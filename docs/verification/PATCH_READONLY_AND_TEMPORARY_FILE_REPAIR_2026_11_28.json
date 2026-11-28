@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-28T23:19:51.150834+00:00",
+  "scope": "SOURCE_QUALIFICATION_AND_REAL_DISPOSABLE_WINDOWS_FILESYSTEM_NOT_INSTALLED_ACCEPTANCE",
+  "developmentPatchCommit": "983ee32d2f5b064cd10e7bf0219be23048154338",
+  "developmentDiagnosticCommit": "dd625890ec6b295ddb700b7010b0512d7ce4280c",
+  "minimalSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "minimalParent": "bcd48ea8ddbdf4036ac229e703dc859811cbbe36",
+  "minimalChangedPathsOverOriginal": 5,
+  "bothRemoteSourceReadbacksVerified": true,
+  "independentReview": {
+    "sourceReviewed": "bcd48ea8ddbdf4036ac229e703dc859811cbbe36",
+    "actualCumulativeVerdict": "INCONCLUSIVE",
+    "reportSha256": "383344e47ba6030357afc70da872262886f69ec821a84f8e4b93aa390dacd235",
+    "fourCompletedMessageResponseCharacters": [
+      12492,
+      23358,
+      19595,
+      24936
+    ],
+    "fourCompletedSourceBlobChecksWithOverlap": [
+      1,
+      7,
+      2,
+      5
+    ],
+    "allFourResponsesAutomaticallyCapturedAndClosed": true,
+    "resubmissions": 0,
+    "nativeModelCalls": 0,
+    "nativeFinalizationOrAck": false,
+    "laterExactUnchangedHelperReads": "COMPLETE",
+    "minimalRepairedSourceIndependentlyAccepted": false,
+    "allSixResponseCharacters": [
+      12492,
+      23358,
+      19595,
+      24936,
+      20158,
+      25709
+    ],
+    "allSixBlobChecksWithOverlap": [
+      1,
+      7,
+      2,
+      5,
+      4,
+      4
+    ],
+    "allSixMessagesClosed": true,
+    "helperCoverageVerdict": "No additional concrete defect established; four named transitive boundaries remain for successor review"
+  },
+  "reproducedDefects": [
+    {
+      "id": "BCD-PATCH-01",
+      "cause": "contained_path created parent directories while preview, preimage capture and settled-read recovery used it as a read helper",
+      "observed": "Absent parent directories appeared during disposable preimage capture",
+      "scope": "Real Windows disposable filesystem, no protected or project data"
+    },
+    {
+      "id": "BCD-PATCH-02",
+      "cause": "Predictable process-ID temporary sibling was opened with nonexclusive fs::write",
+      "observed": "A preexisting temporary hardlink changed a sentinel outside assigned src within the same disposable workspace",
+      "scope": "No deployed or cross-project exploit attempted"
+    }
+  ],
+  "redReproduction": {
+    "productionPrefixMatchedFrozenSource": true,
+    "productionPrefixSha256": "3319306454e0d44c4942ca87740842736459891754f056a972a19ef3c1cb7e95",
+    "existingPassingTests": 8,
+    "newExpectedFailures": 2,
+    "countedAsPassingQualification": false,
+    "newFixturesCleanedBeforeAssertions": true
+  },
+  "repair": {
+    "changedProductionFile": "src/delegated/patch_engine.rs",
+    "previewAndPreimage": "Resolve nearest existing parent without filesystem creation; preserve existing containment and target checks",
+    "authorizedCreateApply": "Create missing directories only in mutating create path, then revalidate before exclusive target creation",
+    "temporaryBytes": "Random UUID sibling name plus exclusive create_new; synchronize written bytes before replacement",
+    "preexistingTemporaryCollision": "Refused without overwriting or claiming cleanup ownership of the preexisting file",
+    "replacement": "Recheck destination after preparing bytes; cleanup owned temporary after attempt",
+    "unknownApplyOrNoReplayRulesChanged": false,
+    "newFilesystemOrReleaseSubsystem": false,
+    "universalHostileConcurrentNamespaceProtectionClaimed": false
+  },
+  "qualification": {
+    "development": {
+      "patchEngineTests": 12,
+      "failed": 0,
+      "twoIndependentWorktrees": 1,
+      "exactFileLiteralScope": 1,
+      "conservativeSettledReadRecovery": 1,
+      "strictBackendClippyPassed": true,
+      "formatPassed": true
+    },
+    "minimal": {
+      "observedUtc": "2026-11-28T23:09:45.988746+00:00",
+      "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+      "parent": "bcd48ea8ddbdf4036ac229e703dc859811cbbe36",
+      "changedPathsOverOriginal": 5,
+      "patchTestsPassed": 12,
+      "isolationScopeRecoveryTestsPassed": 3,
+      "reviewAuthorityCompatibilityTestsPassed": 5,
+      "snapshotRebindingRefusalPassed": 1,
+      "totalDistinctTestsInThisContext": 21,
+      "strictOfflineLockedClippyPassed": true,
+      "formatDiffAndGitIntegrityPassed": true,
+      "sourceMatchesAlreadyAuditedDevelopmentPatchBlob": true,
+      "forcePush": false,
+      "newReleaseExeBuilt": false
+    },
+    "repeatedContextsAreNotAdditionalUniqueTests": true,
+    "newReleaseExeBuilt": false
+  },
+  "separateReconcileDiagnosticRepair": {
+    "changedPath": "wake/src/runtime_review_reconcile.rs",
+    "cause": "ATTENTION reason was collapsed to a generic receipt-unproven code",
+    "correction": "Reuse existing closed diagnostic mapper; preserve fixed receipt failures and target-drift category; reject unknown, malformed and extra-field frames",
+    "moduleTestsPassed": 15,
+    "newMatrixCases": 12,
+    "strictWakeAndBackendClippyPassed": true,
+    "negativeEvidenceNeverCreatesReceiptOrAuthorizesReplay": true,
+    "originalDiscardedLiveReasonRecovered": false,
+    "selectedOrInstalledCapability": false
+  },
+  "preservation": {
+    "sourceOnly": true,
+    "frozenReviewContractsAndReportsPreserved": true,
+    "productionReleaseAndRollbackChanged": false,
+    "projectBindingsOrWakeSelectionChanged": false,
+    "brokerSigningOrCredentialChange": false,
+    "tunnelOrPluginChange": false,
+    "historicalUnknownWorkReplayed": false
+  },
+  "installedWebLifecycle": "NOT_ACCEPTED",
+  "nextGate": "Finish exact remaining independent helper coverage and admit a genuine review of the materially repaired source through the existing exact-source contract workflow; producer and installed serving/Wake acceptance remain separate",
+  "remainingExactSourceReads": [
+    "restart helper expected-old identity, backend-only launch and authenticated readiness",
+    "protected exact rename and relative regular-file primitives",
+    "qualified-stopped LKG authority",
+    "production LKG save caller authority ordering"
+  ],
+  "successorReviewAdmission": {
+    "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "sessionId": "nov28-78d05a9-cumulative-backend-review",
+    "contractHash": "fnv1a64:f60152d5993fafb7",
+    "contractFileSha256": "969c66a35e10e6d1c3e4a80b731e4d7a01628d2416b15c20e5fa963719cdd751",
+    "nativeState": "DRAFT",
+    "stateVersion": 1,
+    "startReadiness": "APPROVAL_REQUIRED",
+    "expiresAtUnix": 1795994127,
+    "nativeModelCalls": 0,
+    "approvalOrClaimAttempted": false,
+    "ownedChildExitVerified": true,
+    "listenerClosed": true,
+    "headlessExitCode": 0,
+    "noSendRoutePreflightPassed": true,
+    "frozenMessages": 2,
+    "maximumSecondsEach": 180,
+    "workflowSha256": "1da3e3e6b837cc18fb0ab4e06a156619f97516bc662754baae21f52574668596",
+    "standingRoutineMessageAuthorizationSeparate": true
+  },
+  "cleanup": {
+    "observedUtc": "2026-11-28T23:16:15.2582218+00:00",
+    "scope": "EXACT_CONTROLLED_DEVELOPMENT_BROWSER_RUNTIME_ONLY",
+    "matchingBrowserAdapterOrWakeProcesses": 0,
+    "processActions": 0,
+    "newHeadlessAdmissionOwnerExited": true,
+    "newHeadlessListenerClosed": true
+  }
+}

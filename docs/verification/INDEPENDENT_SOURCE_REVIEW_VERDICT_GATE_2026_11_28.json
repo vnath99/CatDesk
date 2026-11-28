@@ -115,7 +115,7 @@
     "noMissingInternalFailureCauseInvented": true
   },
   "remainingSpecificReview": {
-    "state": "ACTIVE",
+    "state": "COMPLETED_WITH_TWO_CONCRETE_PATCH_FINDINGS",
     "sameApprovedNativeContract": true,
     "newFrozenStandingPermissionBatchMaximumMessages": 2,
     "maximumSecondsPerMessage": 180,
@@ -123,7 +123,10 @@
       "Remaining response association and completion persistence",
       "Patch/journal enforcement and pre-intent interruption/settled-read recovery"
     ],
-    "reviewVerdictSupplied": false
+    "reviewVerdictSupplied": false,
+    "messagesInAllThreeConsumedBatches": 6,
+    "allMessagesClosed": true,
+    "successorRepairEvidence": "docs/verification/PATCH_READONLY_AND_TEMPORARY_FILE_REPAIR_2026_11_28.json"
   },
   "preservation": {
     "selectedDevelopmentControllerSha256": "991a55afcde978613c69cca6a5bd059dc906a533c9ffd2a1bd669f76175e77c9",
