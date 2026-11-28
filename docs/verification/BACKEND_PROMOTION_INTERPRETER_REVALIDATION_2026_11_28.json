@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-28T21:05:08.706179+00:00",
+  "scope": "SOURCE_AND_ACTUAL_WINDOWS_ISOLATED_QUALIFICATION_NOT_PROTECTED_PROMOTION",
+  "developmentCommit": "ef3886704ed51193e60843a3dee553c9ec80c0c8",
+  "minimalRepairCommit": "6875ee6ffaa2b61700bc475f775d7df7d3b42302",
+  "minimalRepairParent": "56aa9912fe790bc50084329aa4932b02c0bbfc4e",
+  "minimalChangedPaths": [
+    "src/daemon_reload.rs",
+    "scripts/promote-reviewed-catdesk-build.ps1",
+    "scripts/test-promote-reviewed-catdesk-build.ps1"
+  ],
+  "publication": {
+    "developmentBranch": "codex/wake-combined-recovery-ready-nov21",
+    "minimalBranch": "codex/backend56aa-promotion-repair-nov28",
+    "bothExactRemoteCommitReadbacksPassed": true,
+    "forcePush": false
+  },
+  "review": {
+    "cumulativeOriginalVerdict": "INCONCLUSIVE",
+    "originalMessagesComplete": 8,
+    "originalNativeState": "WAITING_FOR_CHATGPT",
+    "originalNativeStateVersion": 4,
+    "oldReportAndContractPreserved": true,
+    "changedSourceIndependentlyAccepted": false,
+    "authorityInherited": false
+  },
+  "fixes": {
+    "interpreter": "Recheck exact canonical path and preflight SHA before claim and again in the owned worker; hold a Windows read-only handle denying write and deletion while executing the helper. The helper independently checks its actual process image and SHA.",
+    "ownedWorkerFailure": "Existing PROMOTION_FAILED_OR_AMBIGUOUS result records an owned error before returning it. Preserve claim/owner fences and do not assert no side effects or replay permission.",
+    "retainedConfirmation": "Read exact retained authorization, claim and outcome before fresh interpreter admission. A completed or pending transaction can be observed without restarting its worker.",
+    "preWorkerUncertainty": "Spawn/claim-only ambiguity is still fenced; the failure sink applies only after exclusive worker ownership."
+  },
+  "qualification": {
+    "development": {
+      "focusedNativePromotionTestsPassed": 9,
+      "actualRustToPowerShellWireTestPassed": true,
+      "wireCases": 16,
+      "retainedConfirmationTestPassed": true,
+      "windowsPowerShell51FixturePassed": true,
+      "powerShell7FixturePassed": true,
+      "strictClippyPassed": true,
+      "rustfmtAndDiffCheckPassed": true
+    },
+    "minimalFrozenBaselineRepair": {
+      "distinctFocusedNativeTestsPassed": 11,
+      "windowsPowerShell51FixturePassed": true,
+      "powerShell7FixturePassed": true,
+      "offlineLockedStrictClippyPassed": true,
+      "rustfmtAndDiffCheckPassed": true,
+      "gitConnectivityPassed": true
+    },
+    "realWindowsEvidence": [
+      "Inert interpreter pin refused write and deletion while held",
+      "Changed bytes, another path with identical bytes and a missing file were refused",
+      "Bounded real System32 PowerShell child exited successfully while the pin was retained"
+    ],
+    "ownedFailureRecordFixtureCases": 5,
+    "ownedFailureRecordCasesAreProtectedProductionFaultInjection": false,
+    "newReleaseArtifactBuilt": false
+  },
+  "backportPreparation": {
+    "onlyThreeIntendedPathsChanged": true,
+    "unrelatedLaterSourceBridgeLifecycleNotImported": true,
+    "conflictPreservedPrivately": true,
+    "firstCompileDetectedMissingRetainedClaimPredicate": true,
+    "existingPredicateReusedBeforeAllPassingQualification": true,
+    "unpublishedFirstPassPreservedInVerifiedPrivateBundle": true,
+    "publishedOrProtectedHistoryRewritten": false
+  },
+  "preservation": {
+    "selectedDevelopmentControllerSha256": "991a55afcde978613c69cca6a5bd059dc906a533c9ffd2a1bd669f76175e77c9",
+    "selectedControllerNotRebuiltByCargoTests": true,
+    "protectedPromotion": false,
+    "wakeSelectionChanged": false,
+    "brokerChanged": false,
+    "newSignature": false,
+    "tunnelOrAuthenticationChanged": false,
+    "historicalUnknownRequestReplayed": false,
+    "nativeModelCalls": 0
+  },
+  "nextGate": "Admit genuine source-bound review of the repair without inheriting the old INCONCLUSIVE verdict or concealing its unresolved baseline findings; producer and installed lifecycle acceptance remain separate.",
+  "installedWebLifecycle": "NOT_ACCEPTED"
+}

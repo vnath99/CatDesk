@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-28T20:02:53.786288+00:00",
+  "observedUtc": "2026-11-28T21:05:08.706179+00:00",
   "localTimeZone": "America/New_York",
   "scope": "CONTROLLED_LIVE_REVIEW_ADMISSION_AND_RESPONSE_CAPTURE_IN_EXISTING_DEVELOPMENT_RUNTIME",
   "developmentSource": "1cf5e6c9cba0d5ca5dc55fd234b7b692ce3df918",
@@ -219,26 +219,68 @@
       "reinterpretAsFrozenCode": false
     },
     "remainingCoverage": [
-      "Central HTTP authentication and project context admission",
-      "Fixed verification command, receipt and write-scope boundary",
-      "Complete exact-receipt and scoped ordinary/manual-Wake sender reads",
-      "Independent review provenance, promotion identity and interrupted-result handling"
+      "Fixed verification scope, receipt provenance and startup cleanup require disposition",
+      "Transitive store, draft-CAS and observer dependencies were only partially inspected",
+      "Promotion interpreter and owned-failure defects now have separate qualified source fixes; changed source has no inherited review authority",
+      "Pre-worker submission ambiguity and installed lifecycle/owner qualification remain separate gates"
     ],
     "supplement": {
-      "state": "EXACT_AUTHORIZATION_REGISTERED_FIRST_PROMPT_RUNNING",
+      "state": "COMPLETE_INCONCLUSIVE",
       "existingContractAndClaimReused": true,
       "newContractCreated": false,
-      "routePreflight": "REVIEW_ROUTE_PREFLIGHT_ONLY",
       "maximumMessages": 3,
       "maximumSecondsPerMessage": 180,
-      "sent": 0,
+      "sent": 3,
+      "responsesRead": 3,
+      "messageRecordsClosed": 3,
+      "responseCharacters": [
+        7396,
+        8055,
+        17014
+      ],
+      "responseEventVerified": [
+        true,
+        true,
+        true
+      ],
+      "reportSha256": [
+        "efd0bc6c0f20aa16f9b9eb5cfb7e4083747579fb9a4fd41b0b7aea0c856a23d6",
+        "354cc644cd8d30fe1bf12b2355b772d27c5352710dd5a75976532651e514ed6c",
+        "61f7bcb6375768c2c4246c97b832f3af4ac438b1902122db51e8d793bc7daa16"
+      ],
+      "publicSourceBlobsChecked": [
+        2,
+        4,
+        5
+      ],
       "exactAuthorizationReceived": true,
       "nativeContractReapproved": false,
-      "firstFrozenMessagePreflight": "ELIGIBLE"
-    }
+      "allCompletedBeforeGrantExpiration": true,
+      "newMessagesAllowedUnderConsumedGrant": false
+    },
+    "originalFiveMessageReportSha256": "c1cd803f0c7174a8240ad45e5f512c0811e61e0bd26b9cd78e53ecd911417cf8",
+    "cumulativeReportSha256": "61f7bcb6375768c2c4246c97b832f3af4ac438b1902122db51e8d793bc7daa16",
+    "allEightMessageAudit": {
+      "observedUtc": "2026-11-28T20:50:38.722024+00:00",
+      "exactDeliveryReceipts": 8,
+      "completeResponseTimers": 8,
+      "closedWorkRecords": 8,
+      "nativeState": "WAITING_FOR_CHATGPT",
+      "nativeStateVersion": 4,
+      "nativeFinalizationRequested": false,
+      "reviewAcknowledged": false,
+      "producerRequested": false,
+      "nativeModelCalls": 0
+    },
+    "resolvedSupplementCoverage": [
+      "Central auth gating and task route substantially inspected; a missing bearer intentionally hides/refuses central scoped execution",
+      "The corrected compatibility reference names both frozen commits and matches their source-pair allowlists; original package tests were not independently rerun",
+      "The previously truncated receipt branch and scoped sender ordering were read without replay",
+      "Authority/snapshot and canonical readback source coverage improved; the review did not establish full release acceptance"
+    ]
   },
   "cleanup": {
-    "observedUtc": "2026-11-28T19:58:58Z",
+    "observedUtc": "2026-11-28T20:29:23Z",
     "matchingTestProfileBrowserOrAdapterProcesses": 0,
     "processActions": 0,
     "nativeModelCalls": 0,
