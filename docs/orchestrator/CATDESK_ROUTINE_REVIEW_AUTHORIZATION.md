@@ -122,3 +122,32 @@ evidence through the existing supported contract path. Local verifier output,
 an advisory record, a send receipt or this consent grant must never be relabeled
 as independent review or release authority. Existing C208 attestation remains
 distinct from newer source and its promotion owner requirement is unchanged.
+
+## November 28 observed standing workflow and source verdict gate
+
+Recorded 2026-11-28T22:45:13.485978+00:00. Routine public-source followups were performed under the
+existing standing user instruction in the same verified reviewer conversation.
+A new bounded, frozen grant in the existing WebWork ledger recorded that consent;
+it did not expand a consumed exact batch or claim a new individual operator
+decision. The material review key names genuinely different remaining source
+coverage. This does not bypass any platform-required approval.
+
+Native review-start approval is separate. A source change changes its approved
+contract hash where the contract requires exact start approval. The current
+minimal source received that actual decision before claim. Ordinary followup
+message consent supplies neither a native start decision nor a review verdict.
+
+Qualified development source `90f67536` and minimal `bcd48ea8` require, for the
+exact `independent-web-source-review` profile, one approved report artifact and
+explicit complete cumulative PASS fields tied to the approved contract/source.
+Bounded bytes and before/after hashes are checked. Ordinary ACK marks unread=false;
+local file-verification PASSED is not independent semantic acceptance. A genuine
+INCONCLUSIVE response may complete a Web message, but must not be finalized or
+ACKed as passing release authority. Terminal finalization binds report hashes in
+the committed snapshot, and producer admission validates that exact authority.
+
+This parser does not authenticate authorship or prove assertions truthful.
+Genuine attributable review, contract admission and producer/release safeguards
+remain necessary. Other typed/legacy profiles are unchanged. The selected
+controller and protected installation have not been upgraded by these source
+tests. [Source verdict gate and controlled review evidence](docs/verification/INDEPENDENT_SOURCE_REVIEW_VERDICT_GATE_2026_11_28.json).

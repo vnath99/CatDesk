@@ -111,5 +111,15 @@
     "unchangedPreviousSourceBlobs": 21,
     "previousReportedSourceBlobs": 23,
     "nextIndependentSourceGap": "Trace direct review finalization and semantic verdict/ACK admission; retain residual Wake persistence and protected filesystem limitations. Five exact immutable-source function references are prepared privately."
+  },
+  "laterSemanticAuthorityReview": {
+    "observedUtc": "2026-11-28T22:45:13.485978+00:00",
+    "sourceOnlyFollowupUsesStandingPermission": true,
+    "cumulativeVerdict": "INCONCLUSIVE",
+    "reportSha256": "c677157ef63f7da7275206c7392f5481224f2b3bb18dbe0ce05ef41928adceb3",
+    "precedingDeclaredReportPreserved": true,
+    "semanticGapReproducedAndRepairedInMinimalSuccessor": "bcd48ea8ddbdf4036ac229e703dc859811cbbe36",
+    "evidence": "docs/verification/INDEPENDENT_SOURCE_REVIEW_VERDICT_GATE_2026_11_28.json",
+    "noAuthorityInherited": true
   }
 }

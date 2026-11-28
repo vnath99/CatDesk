@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-28T22:45:13.485978+00:00",
+  "scope": "QUALIFIED_SOURCE_AND_CONTROLLED_DEVELOPMENT_REVIEW_NOT_INSTALLED_RELEASE_ACCEPTANCE",
+  "developmentSourceCommit": "90f67536f330ed1612684c330437448092b64d4f",
+  "minimalSourceCommit": "bcd48ea8ddbdf4036ac229e703dc859811cbbe36",
+  "minimalParentCommit": "6875ee6ffaa2b61700bc475f775d7df7d3b42302",
+  "originalBaseCommit": "56aa9912fe790bc50084329aa4932b02c0bbfc4e",
+  "publication": {
+    "bothSourceBranchesExactRemoteReadbackVerified": true,
+    "forcePush": false
+  },
+  "demonstratedDefect": {
+    "ordinaryInboxAcknowledgement": "Sets unread=false; does not evaluate a review verdict",
+    "localVerificationSummary": "Git/file verification is distinct from independent semantic acceptance",
+    "disposableRedFixture": "An acknowledged locally verified INCONCLUSIVE source report was accepted by the old resolver; the negative assertion failed",
+    "oldFrozenAndDevelopmentResolverBodiesIdentical": true,
+    "oldResolverBodySha256": "d438876ace4b6c97b2e8d86937d493bd6fae504af600944f19f4f1991b45a14c",
+    "redTestCountedAsPassing": false,
+    "producerOrProtectedPromotionInvoked": false,
+    "endToEndInstalledExploitDemonstrated": false
+  },
+  "sourceCorrection": {
+    "path": "src/delegated/autonomy_supervisor.rs",
+    "guardedProfile": "independent-web-source-review",
+    "soleApprovedCompletionArtifactRequired": true,
+    "maximumReportBytes": 1048576,
+    "exactBytesAndBeforeAfterHashesChecked": true,
+    "required": {
+      "schemaVersion": 1,
+      "contractId": "exact approved contract",
+      "sourceCommit": "exact lowercase source commit",
+      "verdict": "PASS",
+      "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+      "reviewReportComplete": true,
+      "substantiveCoverageComplete": true,
+      "independentReviewPassed": true
+    },
+    "optionalFinalVerdict": "Must be PASS when non-null/present",
+    "duplicateDecisiveFieldsRefused": true,
+    "unknownReportMetadataAllowed": true,
+    "staticPrivacyPreservingErrorsOnly": true,
+    "otherTypedAndLegacyProfilesUnchanged": true,
+    "authorshipOrTruthfulnessEstablishedByFieldParsingAlone": false
+  },
+  "qualification": {
+    "developmentDistinctFocusedTestsPassed": 5,
+    "minimalSourceSameFiveTestsPassed": true,
+    "fiveAreNotTenUniqueTests": true,
+    "negativeFieldCases": 11,
+    "malformedOrBoundedReadCases": 5,
+    "missingAndStaleHashRefusalsPassed": true,
+    "strictOfflineLockedClippyBothContextsPassed": true,
+    "formatDiffAndGitConnectivityPassed": true,
+    "additionalExistingSnapshotRegressionPassed": {
+      "test": "reviewed_source_snapshot::tests::rejects_changed_completion_output_authority_without_overwrite",
+      "passed": 1,
+      "failed": 0,
+      "source": "bcd48ea8ddbdf4036ac229e703dc859811cbbe36",
+      "reason": "New independent-review question about report replacement after ACK"
+    },
+    "newReleaseArtifactBuilt": false
+  },
+  "reportSnapshotBinding": {
+    "independentlyInspected": true,
+    "terminalFinalizationCommitsExactReportOutputHash": true,
+    "producerPreparationValidatesCommittedSnapshotAgainstCurrentExpectations": true,
+    "changedReportCannotReplaceExistingSnapshotAuthority": true,
+    "resolverOnlyTestNotEndToEndProducerProof": true
+  },
+  "routineAuthorization": {
+    "existingUserStandingPermissionUsed": true,
+    "existingWorkLedgerOnly": true,
+    "newIndividualMessageApprovalClaimed": false,
+    "changedSourceNativeStartSeparatelyExplicitlyAuthorized": true,
+    "nativeContract": "nov28-bcd48ea-cumulative-backend-review",
+    "nativeContractHash": "fnv1a64:1e6bebea64672520",
+    "nativeState": "WAITING_FOR_CHATGPT",
+    "stateVersion": 4,
+    "nativeModelCalls": 0,
+    "oldConsumedExactGrantsNotExpanded": true,
+    "mandatoryPlatformApprovalsStillRequired": true
+  },
+  "completedCurrentBatch": {
+    "messagesSubmittedOnce": 2,
+    "responseCharacters": [
+      12492,
+      23358
+    ],
+    "sourceBlobChecksWithOverlap": [
+      1,
+      7
+    ],
+    "responsesComplete": 2,
+    "workRecordsClosed": 2,
+    "firstReportSha256": "73c459b953820b54fdf7f5778ffa51b002cd61f650147caa8a1e0d2fb0f311d6",
+    "cumulativeReportSha256": "70f9160621391d230de4f71793137cdac032029d3c16ebc08f530b1fb0aaa1ac",
+    "cumulativeVerdict": "INCONCLUSIVE",
+    "soleDeclaredOutputRetained": true,
+    "nativeFinalizationRequested": false,
+    "reviewAcknowledged": false,
+    "producerRequested": false
+  },
+  "actualSecondMessageRecovery": {
+    "initialError": "SCOPED_REVIEW_TIMEOUT",
+    "originalAttemptPreserved": true,
+    "firstNoSendReconciliation": "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
+    "freshDiagnosis": "One exact USER message, final matching USER, one following turn, empty composer; bounded visible evidence only",
+    "subsequentNoSendReconciliation": "SENT / EXACT_USER_MESSAGE_APPENDED",
+    "readbackEventVerified": true,
+    "readbackMilliseconds": 38667,
+    "firstCompletionObservation": "RESPONSE_TARGET_DRIFT",
+    "freshCompletionObservation": "COMPLETE",
+    "resubmissions": 0,
+    "noMissingInternalFailureCauseInvented": true
+  },
+  "remainingSpecificReview": {
+    "state": "ACTIVE",
+    "sameApprovedNativeContract": true,
+    "newFrozenStandingPermissionBatchMaximumMessages": 2,
+    "maximumSecondsPerMessage": 180,
+    "scope": [
+      "Remaining response association and completion persistence",
+      "Patch/journal enforcement and pre-intent interruption/settled-read recovery"
+    ],
+    "reviewVerdictSupplied": false
+  },
+  "preservation": {
+    "selectedDevelopmentControllerSha256": "991a55afcde978613c69cca6a5bd059dc906a533c9ffd2a1bd669f76175e77c9",
+    "selectedControllerDoesNotContainThisGuard": true,
+    "protectedProductionChanged": false,
+    "brokerOrSignatureChanged": false,
+    "wakeSelectionOrProjectBindingsChanged": false,
+    "tunnelPluginOrAuthenticationChanged": false,
+    "historicalUnknownSubmissionReplayed": false
+  },
+  "installedWebLifecycle": "NOT_ACCEPTED",
+  "remainingReleaseGates": [
+    "Genuine cumulative independent source acceptance",
+    "Qualified producer attestation and protected promotion prerequisites",
+    "Existing separate persistent-owner, conditional-stop, authentication and compatible Wake release requirements",
+    "Actual installed Web edit, verification, scoped Git checkpoint, self-Wake and continuation"
+  ]
+}
