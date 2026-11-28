@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -1781,6 +1782,21 @@ impl AutonomousSupervisorV1 {
                 state: "PRESENT_SHA256".into(),
                 sha256: now,
             });
+        }
+        // Local verification and marking an inbox record read do not imply
+        // that the independent source-review report actually passed.
+        if contract.verification_policy.profile == INDEPENDENT_SOURCE_REVIEW_PROFILE {
+            if completion_artifact_ids.len() != 1 || current_observations.len() != 1 {
+                return Err("INDEPENDENT_SOURCE_REVIEW_AMBIGUOUS".into());
+            }
+            require_passing_source_review(
+                &policy,
+                &completion_artifact_ids[0],
+                current_observations[0]
+                    .sha256
+                    .as_deref()
+                    .ok_or("INDEPENDENT_SOURCE_REVIEW_UNAVAILABLE")?,
+            )?;
         }
         let mut final_review = Sha256::new();
         final_review.update(completion.final_review.as_bytes());
@@ -4236,6 +4252,84 @@ fn valid_slug(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
+const INDEPENDENT_SOURCE_REVIEW_PROFILE: &str = "independent-web-source-review";
+const MAX_SOURCE_REVIEW_VERDICT_BYTES: u64 = 1024 * 1024;
+
+/// These fields describe the independent report, not the local verifier's
+/// completion summary. Rich findings/limitations may remain in the same JSON.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IndependentSourceReviewVerdictV1 {
+    schema_version: u32,
+    contract_id: String,
+    source_commit: String,
+    verdict: String,
+    verdict_scope: String,
+    review_report_complete: bool,
+    substantive_coverage_complete: bool,
+    independent_review_passed: bool,
+    #[serde(default)]
+    final_verdict: Option<String>,
+}
+
+fn require_passing_source_review(
+    policy: &AutonomousPolicyEngineV1,
+    artifact_id: &str,
+    expected_sha256: &str,
+) -> Result<(), String> {
+    let unavailable = || "INDEPENDENT_SOURCE_REVIEW_UNAVAILABLE".to_string();
+    if safe_task_output_hash(policy, artifact_id)
+        .map_err(|_| unavailable())?
+        .as_deref()
+        != Some(expected_sha256)
+    {
+        return Err(unavailable());
+    }
+    // Reuse the existing typed-artifact admission pattern: scope/hash check,
+    // bounded read, digest of the parsed bytes, then current scope/hash check.
+    let file =
+        fs::File::open(policy.contract().workspace.join(artifact_id)).map_err(|_| unavailable())?;
+    let mut bytes = Vec::new();
+    file.take(MAX_SOURCE_REVIEW_VERDICT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| unavailable())?;
+    if bytes.len() as u64 > MAX_SOURCE_REVIEW_VERDICT_BYTES
+        || format!("{:x}", Sha256::digest(&bytes)) != expected_sha256
+        || safe_task_output_hash(policy, artifact_id)
+            .map_err(|_| unavailable())?
+            .as_deref()
+            != Some(expected_sha256)
+    {
+        return Err(unavailable());
+    }
+    // Typed deserialization rejects duplicate decisive fields. Unknown
+    // non-authoritative findings/metadata are preserved in the hashed report.
+    let report: IndependentSourceReviewVerdictV1 = serde_json::from_slice(&bytes)
+        .map_err(|_| "INDEPENDENT_SOURCE_REVIEW_NOT_PASSING".to_string())?;
+    let contract = policy.contract();
+    if report.schema_version != 1
+        || report.contract_id != contract.contract_id
+        || report.source_commit != contract.base_commit
+        || report.source_commit.len() != 40
+        || !report
+            .source_commit
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err("INDEPENDENT_SOURCE_REVIEW_IDENTITY_INVALID".into());
+    }
+    if report.verdict != "PASS"
+        || report.verdict_scope != "CUMULATIVE_BACKEND_SOURCE_REVIEW"
+        || !report.review_report_complete
+        || !report.substantive_coverage_complete
+        || !report.independent_review_passed
+        || report.final_verdict.as_deref().is_some_and(|v| v != "PASS")
+    {
+        return Err("INDEPENDENT_SOURCE_REVIEW_NOT_PASSING".into());
+    }
+    Ok(())
+}
+
 /// Promotion authority is deliberately stricter than general legacy
 /// completion compatibility: a DAG task must name its approved graph member,
 /// never inherit the contract-level legacy artifact list.
@@ -5289,6 +5383,179 @@ mod tests {
         assert!(reviewed_promotion_completion_artifact_ids(&approved, "legacy").is_err());
         assert!(reviewed_promotion_completion_artifact_ids(&approved, "missing").is_err());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn reviewed_promotion_ack_does_not_accept_inconclusive_source_review() {
+        use crate::delegated::coordinator::{VerificationStatusV1, VerificationSummaryV1};
+        let root = std::env::temp_dir().join(format!(
+            "catdesk-source-review-semantics-test-{}",
+            Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(root.join("src")).expect("disposable workspace");
+        struct Cleanup(PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(root.clone());
+        let mut approved = contract(&root);
+        approved.project_id = "catdesk".into();
+        approved.base_commit = "a".repeat(40);
+        approved.verification_policy.profile = "independent-web-source-review".into();
+        approved.completion_artifact_ids = vec!["src/review.json".into()];
+        handle_tool(
+            "autonomy_contract_create",
+            json!({"contract":approved.clone()}),
+            &root,
+        )
+        .expect("disposable draft");
+        let store = AutonomousStateStoreV1::open(root.join(".catdesk/autonomy")).unwrap();
+        let hash = approved.decision_hash().unwrap();
+        let mut snapshot = store.load_session("session-1").unwrap();
+        snapshot.active = false;
+        snapshot.state = AutonomousSessionStateV1::CompletedVerified;
+        snapshot.current_task_id = Some("work".into());
+        snapshot.approved_contract_hash = Some(hash.clone());
+        store.save_session(&snapshot).unwrap();
+        store
+            .write_completion_artifacts(
+                "session-1",
+                &VerificationSummaryV1 {
+                    status: VerificationStatusV1::Passed,
+                    command: "fixture-only local Git verification".into(),
+                    summary: "passed".into(),
+                },
+                "authoritative-diff: clean",
+                r#"{"verificationStatus":"PASSED","result":"reviewed locally"}"#,
+            )
+            .unwrap();
+        store
+            .save_task_output_baseline(
+                "session-1",
+                &super::super::autonomy_state::AutonomousTaskOutputBaselineV1 {
+                    schema_version: AUTONOMY_STATE_SCHEMA_VERSION,
+                    session_id: "session-1".into(),
+                    task_id: "work".into(),
+                    approved_contract_hash: hash,
+                    completion_artifact_ids: approved.completion_artifact_ids.clone(),
+                    observations: vec![AutonomousTaskOutputObservationV1 {
+                        artifact_id: "src/review.json".into(),
+                        state: "ABSENT".into(),
+                        sha256: None,
+                    }],
+                },
+            )
+            .unwrap();
+        std::fs::write(
+            root.join("src/review.json"),
+            serde_json::to_vec(&json!({
+                "schemaVersion":1, "contractId":"session-1",
+                "sourceCommit":approved.base_commit, "verdict":"INCONCLUSIVE",
+                "verdictScope":"CUMULATIVE_BACKEND_SOURCE_REVIEW",
+                "reviewReportComplete":true, "substantiveCoverageComplete":false,
+                "independentReviewPassed":false
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let record = store
+            .emit_review_inbox_record(
+                "session-1",
+                "catdesk",
+                AutonomousSessionStateV1::CompletedVerified,
+                "independent_final_review",
+                "artifacts/completion.json",
+                1,
+            )
+            .unwrap();
+        store.acknowledge_review_inbox(&record.record_id).unwrap();
+        let result = AutonomousSupervisorV1::open(&root)
+            .unwrap()
+            .resolve_reviewed_promotion_review_authority(&record.record_id);
+        assert_eq!(
+            result.unwrap_err(),
+            "INDEPENDENT_SOURCE_REVIEW_NOT_PASSING",
+            "ordinary ACK plus local verification cannot upgrade INCONCLUSIVE"
+        );
+        let supervisor = AutonomousSupervisorV1::open(&root).unwrap();
+        let valid = json!({
+            "schemaVersion":1, "contractId":"session-1",
+            "sourceCommit":approved.base_commit, "verdict":"PASS",
+            "verdictScope":"CUMULATIVE_BACKEND_SOURCE_REVIEW",
+            "reviewReportComplete":true, "substantiveCoverageComplete":true,
+            "independentReviewPassed":true, "finalVerdict":"PASS",
+            "findings":[], "limitations":["fixture only; no release action"]
+        });
+        let artifact = root.join("src/review.json");
+        std::fs::write(&artifact, serde_json::to_vec(&valid).unwrap()).unwrap();
+        let authority = supervisor
+            .resolve_reviewed_promotion_review_authority(&record.record_id)
+            .expect("explicit cumulative passing report remains eligible");
+        assert_eq!(
+            authority.snapshot_expected.current_outputs[0].sha256,
+            format!("{:x}", Sha256::digest(std::fs::read(&artifact).unwrap()))
+        );
+        for (field, value) in [
+            ("verdict", json!("FAIL")),
+            ("verdict", json!("INCONCLUSIVE")),
+            ("verdict", json!("PASS_WITH_LIMITATIONS")),
+            ("verdictScope", json!("MINIMAL_REPAIR_SOURCE_REVIEW_ONLY")),
+            ("reviewReportComplete", json!(false)),
+            ("substantiveCoverageComplete", json!(false)),
+            ("independentReviewPassed", json!(false)),
+            ("finalVerdict", json!("INCONCLUSIVE")),
+            ("contractId", json!("another-contract")),
+            ("sourceCommit", json!("b".repeat(40))),
+            ("schemaVersion", json!(2)),
+        ] {
+            let mut invalid = valid.clone();
+            invalid[field] = value;
+            std::fs::write(&artifact, serde_json::to_vec(&invalid).unwrap()).unwrap();
+            assert!(
+                supervisor
+                    .resolve_reviewed_promotion_review_authority(&record.record_id)
+                    .is_err(),
+                "{field} must not be accepted"
+            );
+        }
+        let mut missing = valid.clone();
+        missing
+            .as_object_mut()
+            .unwrap()
+            .remove("independentReviewPassed");
+        let duplicate = serde_json::to_string(&valid).unwrap().replacen(
+            r#""verdict":"PASS""#,
+            r#""verdict":"PASS","verdict":"FAIL""#,
+            1,
+        );
+        for bytes in [
+            serde_json::to_vec(&missing).unwrap(),
+            duplicate.into_bytes(),
+            br#"{"verificationStatus":"PASSED","result":"reviewed locally"}"#.to_vec(),
+            b"PRIVATE_REPORT invalid JSON".to_vec(),
+            vec![b' '; MAX_SOURCE_REVIEW_VERDICT_BYTES as usize + 1],
+        ] {
+            std::fs::write(&artifact, bytes).unwrap();
+            let error = supervisor
+                .resolve_reviewed_promotion_review_authority(&record.record_id)
+                .unwrap_err();
+            assert!(error.starts_with("INDEPENDENT_SOURCE_REVIEW_"));
+            assert!(!error.contains("PRIVATE_REPORT"));
+        }
+        std::fs::write(&artifact, serde_json::to_vec(&valid).unwrap()).unwrap();
+        let policy = AutonomousPolicyEngineV1::new(approved).unwrap();
+        assert_eq!(
+            require_passing_source_review(&policy, "src/review.json", &"0".repeat(64)).unwrap_err(),
+            "INDEPENDENT_SOURCE_REVIEW_UNAVAILABLE"
+        );
+        std::fs::remove_file(&artifact).unwrap();
+        assert!(
+            supervisor
+                .resolve_reviewed_promotion_review_authority(&record.record_id)
+                .is_err()
+        );
     }
 
     #[test]
