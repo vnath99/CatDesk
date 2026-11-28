@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-28T19:26:40Z",
+  "observedUtc": "2026-11-28T20:02:53.786288+00:00",
   "localTimeZone": "America/New_York",
   "scope": "CONTROLLED_LIVE_REVIEW_ADMISSION_AND_RESPONSE_CAPTURE_IN_EXISTING_DEVELOPMENT_RUNTIME",
-  "developmentSource": "5898ed9d83cfe8cc125b8b4517d69c82e6dce6f9",
+  "developmentSource": "1cf5e6c9cba0d5ca5dc55fd234b7b692ce3df918",
   "frozenBackendSource": "56aa9912fe790bc50084329aa4932b02c0bbfc4e",
   "authentication": {
     "operatorSignInCompleted": true,
@@ -43,7 +43,7 @@
     "nativeModelCalls": 0,
     "frozenMessagesApproved": 5,
     "maximumOwnerSecondsPerMessage": 180,
-    "messagesDispatchedAtCheckpoint": 3
+    "messagesDispatchedAtCheckpoint": 5
   },
   "approvalPacketCorrection": {
     "issue": "Windows newline translation changed the saved workflow JSON from its advertised checksum.",
@@ -73,27 +73,50 @@
       "publicSourceBlobsChecked": 4,
       "verdict": "STATIC_REVIEW_PERFORMED_WITH_COVERAGE_GAPS",
       "limitationsPreserved": true
+    },
+    {
+      "part": 3,
+      "exactUserReceipt": true,
+      "browserEventVerified": true,
+      "characters": 35307,
+      "candidateAndFallbackSourceBlobsChecked": 12,
+      "verdict": "STATIC_REVIEW_PERFORMED_WITH_EXPLICIT_COVERAGE_GAPS",
+      "limitationsPreserved": true
+    },
+    {
+      "part": 4,
+      "exactUserReceipt": true,
+      "browserEventVerified": true,
+      "characters": 30521,
+      "publicSourceBlobsChecked": 4,
+      "verdict": "STATIC_REVIEW_PERFORMED_WITH_SUBSTANTIVE_COVERAGE_GAPS",
+      "limitationsPreserved": true
+    },
+    {
+      "part": 5,
+      "originalSubmissions": 1,
+      "originalOwnerLimitSeconds": 180,
+      "initialOwnerResult": "SCOPED_REVIEW_TIMEOUT",
+      "retainedPhaseBeforeReconciliation": "SUBMITTING",
+      "originalTimeoutCauseEstablished": false,
+      "originalAttemptPreservedPrivately": true,
+      "noSendReconciliation": "SENT",
+      "reconciledReceiptEvidence": "EXACT_USER_MESSAGE_APPENDED",
+      "reconciliationMilliseconds": 22463,
+      "initialCaptureCharacters": 49152,
+      "observedVisibleUnits": 63440,
+      "initialReadResult": "WEB_REVIEW_RESPONSE_NOT_COMPLETE",
+      "correctedReadEventVerified": true,
+      "correctedReadCharacters": 63440,
+      "correctedReadMilliseconds": 36577,
+      "correctedReadNewMessages": 0,
+      "responseCompletionReobserved": "COMPLETE",
+      "messageRecordClosed": true,
+      "nativeTaskCompletionVerified": false,
+      "verdict": "INCONCLUSIVE",
+      "reportSha256": "c1cd803f0c7174a8240ad45e5f512c0811e61e0bd26b9cd78e53ecd911417cf8"
     }
   ],
-  "readerCorrection": {
-    "maxExplicitReviewBodyBytes": 49152,
-    "original32768ProfileAccepted": true,
-    "userReservationBytes": 16384,
-    "ordinaryReadBytes": 8192,
-    "wireBytes": 65536,
-    "receiptScopeAndInstabilityGuardsRetained": true,
-    "tests": {
-      "adapterPassed": 48,
-      "focusedNativeBoundaryPassed": true,
-      "fullDomMethodsRun": 140,
-      "initialDomBoundaryErrors": 2,
-      "affectedMethodsContainingThoseErrors": 1,
-      "correctedReviewPairMethodsPassed": 3,
-      "unaffectedMethodsPassedInitially": 139,
-      "fullSuiteRepeatedAfterCorrection": false,
-      "rustfmtAndDiffCheckPassed": true
-    }
-  },
   "developmentSelection": {
     "result": "PACKAGE_UPDATED_STOPPED",
     "mode": "DEVELOPMENT_UNPROTECTED",
@@ -112,13 +135,113 @@
     "publicCode": "Reported GitHub blobs matched frozen source"
   },
   "remaining": {
-    "partThreeRunning": true,
-    "finalReviewVerdict": false,
+    "finalReviewVerdict": "INCONCLUSIVE",
+    "passingIndependentReview": false,
     "producerAuthority": false,
     "protectedBackendPromotion": false,
     "protectedWakePromotion": false,
     "canonicalConnectorChanged": false,
     "historicalUnknownTaskReplays": 0,
-    "installedWebEditCheckpointSelfWakeContinuationAccepted": false
+    "installedWebEditCheckpointSelfWakeContinuationAccepted": false,
+    "canonical401AndIndependentOwnerRecovery": "SEPARATE_RETAINED_BLOCKERS_NOT_REPROBED"
+  },
+  "initialReaderCorrection": {
+    "maxExplicitReviewBodyBytes": 49152,
+    "original32768ProfileAccepted": true,
+    "userReservationBytes": 16384,
+    "ordinaryReadBytes": 8192,
+    "wireBytes": 65536,
+    "receiptScopeAndInstabilityGuardsRetained": true,
+    "tests": {
+      "adapterPassed": 48,
+      "focusedNativeBoundaryPassed": true,
+      "fullDomMethodsRun": 140,
+      "initialDomBoundaryErrors": 2,
+      "affectedMethodsContainingThoseErrors": 1,
+      "correctedReviewPairMethodsPassed": 3,
+      "unaffectedMethodsPassedInitially": 139,
+      "fullSuiteRepeatedAfterCorrection": false,
+      "rustfmtAndDiffCheckPassed": true
+    }
+  },
+  "currentReviewReader": {
+    "scope": "EXACT_RECEIPT_BOUND_SOURCE_REVIEW_ONLY",
+    "maxBodyBytes": 98304,
+    "maxWireBytes": 131072,
+    "genericSnapshotWireBytes": 65536,
+    "genericReadBytes": 8192,
+    "ordinaryFrameBytes": 8192,
+    "originalProfiles32768And49152Retained": true,
+    "scopeReceiptDraftOwnershipAndUncertaintyGuardsRetained": true,
+    "unicodeAndJsonEscapingRemainBounded": true,
+    "tests": {
+      "adapterPassed": 48,
+      "affectedDomMethodsPassed": 4,
+      "nativePrivateSnapshotPrivacyAndFrameTestsPassed": 20,
+      "nativeReviewReadBoundaryPassed": 1,
+      "rustfmtAndDiffCheckPassed": true
+    },
+    "actualFinalReadQualified": true,
+    "protectedInstalledReaderUpdated": false
+  },
+  "finalDevelopmentSelection": {
+    "result": "PACKAGE_UPDATED_STOPPED",
+    "mode": "DEVELOPMENT_UNPROTECTED",
+    "hostAndBackendExecutableBytesReused": true,
+    "oldPackageFourArtifactsPreserved": true,
+    "preservedStatePins": 19,
+    "changedStatePins": 0,
+    "hostStarted": false,
+    "recurringSchedulerStarted": false,
+    "controllerSha256": "991a55afcde978613c69cca6a5bd059dc906a533c9ffd2a1bd669f76175e77c9",
+    "adapterSha256": "a4d2bc252c202a3bcadf1718b203d7fdebc1682c58d7c41f630746c79efaec33",
+    "bridgeSha256": "a81c3994e62c507fe613ffb159f541e6d9b9ec5e0d8803873d09e1fe89f3d7b3",
+    "preparationCorrection": "A first inert staging check used the pointer directory without its versions parent and stopped before invoking the updater; four staged artifacts were retained and reverified before the supported update."
+  },
+  "finalIndependentReview": {
+    "actualVerdict": "INCONCLUSIVE",
+    "uniqueImplementationFilesRetrieved": 16,
+    "reportedCandidateAndFallbackBlobsIndependentlyMatched": 22,
+    "unresolvedItems": 14,
+    "reportRetainedInSoleDeclaredContractOutput": true,
+    "reportPromotedIntoPassingAuthority": false,
+    "nativeState": "WAITING_FOR_CHATGPT",
+    "nativeStateVersion": 4,
+    "nativeFinalizationRequested": false,
+    "reviewAcknowledged": false,
+    "producerRequested": false,
+    "frozenSourceAndOriginalContractUnchanged": true,
+    "compatibilityEvidenceReferenceCorrection": {
+      "sourceCommitUrlsHadNoSuchFile": true,
+      "actualPublicEvidenceCommit": "54487df224014ac681127cd839685ee162d9a328",
+      "path": "docs/verification/BACKEND_WAKE_PAIR_COMPATIBILITY_2026_11_21.json",
+      "laterEvidenceNamesBothFrozenSources": true,
+      "reinterpretAsFrozenCode": false
+    },
+    "remainingCoverage": [
+      "Central HTTP authentication and project context admission",
+      "Fixed verification command, receipt and write-scope boundary",
+      "Complete exact-receipt and scoped ordinary/manual-Wake sender reads",
+      "Independent review provenance, promotion identity and interrupted-result handling"
+    ],
+    "supplement": {
+      "state": "EXACT_AUTHORIZATION_REGISTERED_FIRST_PROMPT_RUNNING",
+      "existingContractAndClaimReused": true,
+      "newContractCreated": false,
+      "routePreflight": "REVIEW_ROUTE_PREFLIGHT_ONLY",
+      "maximumMessages": 3,
+      "maximumSecondsPerMessage": 180,
+      "sent": 0,
+      "exactAuthorizationReceived": true,
+      "nativeContractReapproved": false,
+      "firstFrozenMessagePreflight": "ELIGIBLE"
+    }
+  },
+  "cleanup": {
+    "observedUtc": "2026-11-28T19:58:58Z",
+    "matchingTestProfileBrowserOrAdapterProcesses": 0,
+    "processActions": 0,
+    "nativeModelCalls": 0,
+    "scope": "EXACT_CONTROLLED_DEVELOPMENT_RUNTIME_ONLY"
   }
 }
