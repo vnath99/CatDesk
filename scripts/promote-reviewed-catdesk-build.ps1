@@ -190,6 +190,22 @@ function Assert-PromotionAuthorizationRecord($Record) {
     }
 }
 
+function Assert-PromotionInterpreterIdentity($Record) {
+    try {
+        $expected = [string]$Record.trustedPowershellPath
+        if (-not [IO.Path]::IsPathRooted($expected) -or [string]$Record.trustedPowershellSha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'invalid' }
+        $process = [Diagnostics.Process]::GetCurrentProcess()
+        try { $actual = $process.MainModule.FileName } finally { $process.Dispose() }
+        $expected = [IO.Path]::GetFullPath($expected)
+        $actual = [IO.Path]::GetFullPath($actual)
+        # The reviewed native resolver may retain the ordinary Windows final
+        # path prefix. Normalize that representation, not the executable bytes.
+        if ($expected.StartsWith('\\?\', [StringComparison]::Ordinal)) { $expected = $expected.Substring(4) }
+        if ($actual.StartsWith('\\?\', [StringComparison]::Ordinal)) { $actual = $actual.Substring(4) }
+        if ($expected -ine $actual -or (Get-PromotionHash $actual) -cne [string]$Record.trustedPowershellSha256) { throw 'invalid' }
+    } catch { throw 'REVIEWED_PROMOTION_INTERPRETER_CHANGED' }
+}
+
 function Get-ProtectedPromotionAuthorization([string]$Root, [string]$Token, [string]$TransactionId, [string]$Candidate, [string]$CandidateHash, [string]$PriorHash) {
     $seamed = Invoke-PromotionSeam -Name 'ProtectedAuthorization' -Arguments @($Root, $Token, $TransactionId, $Candidate, $CandidateHash, $PriorHash) -Default { param($ignoredRoot, $ignoredToken, $ignoredTransaction, $ignoredCandidate, $ignoredCandidateHash, $ignoredPriorHash) $null }
     if ($null -ne $seamed) {
@@ -211,6 +227,7 @@ function Get-ProtectedPromotionAuthorization([string]$Root, [string]$Token, [str
         if ([string]$record.candidateSha256 -ne $CandidateHash -or [string]$record.priorCanonicalSha256 -ne $PriorHash -or [string]$record.promotionScriptSha256 -ne (Get-PromotionHash $PSCommandPath)) { throw 'invalid' }
         if ([string]$record.candidateRelativePath -ne (Get-WorkspaceRelativePath -Root $Root -Path $Candidate -Label 'reviewed promotion candidate')) { throw 'invalid' }
         if (-not [string]$record.trustedPowershellPath -or [string]$record.trustedPowershellSha256 -notmatch '^[a-f0-9]{64}$' -or [string]$record.reviewSessionId -notmatch '^[A-Za-z0-9_-]{1,128}$' -or [string]$record.reviewRecordId -notmatch '^[A-Za-z0-9_-]{1,128}$' -or [string]$record.reviewRecordSha256 -notmatch '^[a-f0-9]{64}$') { throw 'invalid' }
+        Assert-PromotionInterpreterIdentity $record
         $claimPath = Assert-CatDeskRecoveryContainedPath -Root $Root -Path (Join-Path $Root '.catdesk\promotion-control\claim.json') -Label 'reviewed promotion claim'
         $claimItem = Get-Item -LiteralPath $claimPath -Force -ErrorAction Stop
         if ($claimItem.PSIsContainer -or ($claimItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $claimItem.Length -lt 1 -or $claimItem.Length -gt 1024) { throw 'invalid' }
@@ -219,7 +236,10 @@ function Get-ProtectedPromotionAuthorization([string]$Root, [string]$Token, [str
         $claimNames = @($claim.PSObject.Properties.Name)
         if ($claimNames.Count -ne $claimRequired.Count -or @($claimNames | Where-Object { $_ -notin $claimRequired }).Count -ne 0 -or $claim.schemaVersion -ne 1 -or [string]$claim.authorizationId -ne [string]$record.authorizationId -or [string]$claim.claimId -ne [string]$record.claimId -or [string]$claim.transactionId -ne $TransactionId -or [string]$claim.candidateRelativePath -ne [string]$record.candidateRelativePath -or [string]$claim.state -ne 'CLAIMED_PENDING') { throw 'invalid' }
         return $record
-    } catch { throw 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED' }
+    } catch {
+        if ($_.Exception.Message -ceq 'REVIEWED_PROMOTION_INTERPRETER_CHANGED') { throw 'REVIEWED_PROMOTION_INTERPRETER_CHANGED' }
+        throw 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED'
+    }
 }
 
 function Write-ReviewedPromotionAuthority([string]$Root, $Transaction, $Canonical) {
