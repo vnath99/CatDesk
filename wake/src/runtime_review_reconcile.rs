@@ -652,6 +652,36 @@ where
     }
 }
 
+// Negative browser evidence never permits a receipt commit or another send.
+// Reuse the snapshot boundary's closed categories; never return adapter text.
+fn reconciliation_refusal_code(value: &Value) -> String {
+    const UNPROVEN: &str = "SCOPED_RECONCILE_RECEIPT_UNPROVEN";
+    let Some(object) = value.as_object() else {
+        return UNPROVEN.into();
+    };
+    if object.len() != 2 || object.get("stage").and_then(Value::as_str) != Some("ATTENTION") {
+        return UNPROVEN.into();
+    }
+    let Some(reason) = object.get("reason").and_then(Value::as_str) else {
+        return UNPROVEN.into();
+    };
+    match reason {
+        "SUBMIT_RECEIPT_QUERY_FAILED"
+        | "SUBMIT_RECEIPT_SEQUENCE_DRIFT"
+        | "SUBMIT_RECEIPT_UNPROVEN"
+        | "SUBMIT_RECEIPT_ROUND_TRIP_FAILED" => reason.into(),
+        "RESPONSE_TARGET_DRIFT" | "TARGET_DRIFT" => "SCOPED_RECONCILE_TARGET_DRIFT".into(),
+        _ => {
+            let code = snapshot_diagnostic_code(reason);
+            if code == "SOURCE_SNAPSHOT_FAILED" {
+                UNPROVEN.into()
+            } else {
+                code
+            }
+        }
+    }
+}
+
 fn read_receipt<A: SubmissionAdapter>(
     adapter: &mut A,
     delivery: &Delivery,
@@ -702,7 +732,7 @@ fn read_receipt<A: SubmissionAdapter>(
                     }
                     preliminary = Some(receipt);
                 }
-                Some("ATTENTION") => return Err("SCOPED_RECONCILE_RECEIPT_UNPROVEN".into()),
+                Some("ATTENTION") => return Err(reconciliation_refusal_code(&value)),
                 // In particular, never answer BEFORE_SUBMIT or retry frames.
                 _ => return Err("SCOPED_RECONCILE_FRAME_INVALID".into()),
             },
@@ -916,6 +946,94 @@ mod tests {
             assert!(requests.borrow().iter().all(|v| v.get("submit").is_none()));
         }
     }
+    #[test]
+    fn reconciliation_attention_keeps_safe_reason_and_original_unknown_state() {
+        for (frame, expected) in [
+            (
+                json!({"stage":"ATTENTION","reason":"LOGIN_OR_PROFILE_REQUIRED"}),
+                "LOGIN_OR_PROFILE_REQUIRED",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":"BROWSER_SESSION_START_TIMEOUT"}),
+                "BROWSER_SESSION_START_TIMEOUT",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":"RESPONSE_NETWORK_ERROR"}),
+                "RESPONSE_NETWORK_ERROR",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":"RESPONSE_TARGET_DRIFT"}),
+                "SCOPED_RECONCILE_TARGET_DRIFT",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_SEQUENCE_DRIFT"}),
+                "SUBMIT_RECEIPT_SEQUENCE_DRIFT",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_QUERY_FAILED"}),
+                "SUBMIT_RECEIPT_QUERY_FAILED",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_UNPROVEN"}),
+                "SUBMIT_RECEIPT_UNPROVEN",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_ROUND_TRIP_FAILED"}),
+                "SUBMIT_RECEIPT_ROUND_TRIP_FAILED",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":"LOGIN_OR_PROFILE_REQUIRED: private-fixture-value"}),
+                "LOGIN_OR_PROFILE_REQUIRED",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":"private-fixture-value /private/path"}),
+                "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":false}),
+                "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
+            ),
+            (
+                json!({"stage":"ATTENTION","reason":"LOGIN_OR_PROFILE_REQUIRED","receipt":{"evidence":"EXACT_USER_MESSAGE_APPENDED"}}),
+                "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
+            ),
+        ] {
+            let (store, delivery, _) = fixture();
+            let control = std::fs::read(store.root().join("control.json")).unwrap();
+            let fake = reader(vec![frame]);
+            let requests = fake.requests.clone();
+            let finished = fake.finished.clone();
+            let authority_checks = Cell::new(0);
+            let error = reconcile_with_adapter(
+                &store,
+                "alpha",
+                &delivery.target,
+                &delivery.event.event_id,
+                &|| Ok(()),
+                |_, commit| {
+                    authority_checks.set(authority_checks.get() + 1);
+                    commit()
+                },
+                Duration::from_secs(1),
+                |_, _| Ok(fake),
+            )
+            .unwrap_err();
+            assert_eq!(error, expected);
+            assert!(!error.contains("private-fixture-value"));
+            assert!(!error.contains("/private/path"));
+            preserved(&store, &delivery, &control);
+            assert!(finished.get());
+            assert_eq!(
+                authority_checks.get(),
+                1,
+                "negative evidence must not reach receipt commit"
+            );
+            assert_eq!(requests.borrow().len(), 1);
+            assert_eq!(requests.borrow()[0]["reconcile"], true);
+            assert!(requests.borrow()[0].get("submit").is_none());
+        }
+    }
+
     #[test]
     fn wrong_target_and_denied_dispatch_never_open_the_browser() {
         let (store, d, _) = fixture();
