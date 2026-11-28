@@ -21,6 +21,28 @@ if ($source -match '(?s)param\s*\([^)]*\$PSScriptRoot') { throw 'promotion param
 
 function Require([bool]$Condition, [string]$Message) { if (-not $Condition) { throw "assertion failed: $Message" } }
 function Hash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+# Execute the exact entry guard against this real Windows PowerShell image.
+# This extracts one inert function definition; it never runs the promoter.
+$entryAst = [System.Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors)
+$entryGuard = $entryAst.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Assert-PromotionInterpreterIdentity' }, $true)
+if ($null -eq $entryGuard) { throw 'promotion interpreter guard is absent' }
+. ([scriptblock]::Create($entryGuard.Extent.Text))
+function Get-PromotionHash([string]$Path) { Hash $Path }
+$selfProcess = [Diagnostics.Process]::GetCurrentProcess()
+try { $selfImage = $selfProcess.MainModule.FileName } finally { $selfProcess.Dispose() }
+$selfHash = Hash $selfImage
+Assert-PromotionInterpreterIdentity ([pscustomobject]@{trustedPowershellPath=$selfImage;trustedPowershellSha256=$selfHash})
+Assert-PromotionInterpreterIdentity ([pscustomobject]@{trustedPowershellPath=('\\?\' + $selfImage);trustedPowershellSha256=$selfHash})
+foreach ($bad in @(
+    [pscustomobject]@{trustedPowershellPath=$selfImage;trustedPowershellSha256=('0' * 64)},
+    [pscustomobject]@{trustedPowershellPath=($selfImage + '.different');trustedPowershellSha256=$selfHash},
+    [pscustomobject]@{trustedPowershellPath='relative.exe';trustedPowershellSha256=$selfHash}
+)) {
+    $refused = $false
+    try { Assert-PromotionInterpreterIdentity $bad } catch { $refused = $_.Exception.Message -ceq 'REVIEWED_PROMOTION_INTERPRETER_CHANGED' }
+    Require $refused 'changed interpreter authority fails closed before the promotion helper'
+}
+
 function New-Fixture([string]$Root) {
     $release = Join-Path $Root 'target\release'
     New-Item -ItemType Directory -Path $release -Force | Out-Null

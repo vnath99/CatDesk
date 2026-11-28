@@ -631,6 +631,45 @@ fn pin_local_promotion_source_pair(
     pins.map_err(|_| label.into())
 }
 
+/// Retain the exact interpreter frozen at preflight until this phase exits.
+/// The normal trusted resolver still selects the executable; this adds no
+/// caller-selectable program or replacement authority.
+fn retain_reviewed_promotion_interpreter(
+    authorization: &ReviewedPromotionAuthorizationV1,
+    current: &Path,
+) -> Result<fs::File, String> {
+    let refused = "reviewed promotion interpreter identity drifted";
+    let expected = Path::new(&authorization.trusted_powershell_path);
+    if !expected.is_absolute() || !current.is_absolute() {
+        return Err(refused.into());
+    }
+    let expected = fs::canonicalize(expected).map_err(|_| refused.to_string())?;
+    let current = fs::canonicalize(current).map_err(|_| refused.to_string())?;
+    if expected != current {
+        return Err(refused.into());
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Permit other readers, but not replacement or writes while the
+        // identity is measured and the reviewed helper is executing.
+        options.share_mode(1);
+    }
+    let retained = options.open(&current).map_err(|_| refused.to_string())?;
+    if !retained
+        .metadata()
+        .map_err(|_| refused.to_string())?
+        .is_file()
+        || sha256_file(&current).map_err(|_| refused.to_string())?
+            != authorization.trusted_powershell_sha256
+    {
+        return Err(refused.into());
+    }
+    Ok(retained)
+}
+
 pub fn confirm_reviewed_promotion(
     workspace: &Path,
     candidate: &Path,
@@ -689,8 +728,10 @@ pub fn confirm_reviewed_promotion(
         &workspace.join("scripts/promote-reviewed-catdesk-build.ps1"),
         "reviewed promotion script",
     )?;
-    let _powershell = crate::operator_facade::trusted_windows_powershell(&workspace)
+    let powershell = crate::operator_facade::trusted_windows_powershell(&workspace)
         .map_err(|_| "trusted promotion PowerShell is unavailable".to_string())?;
+    let _powershell_pin =
+        retain_reviewed_promotion_interpreter(&preflight.authorization, &powershell)?;
     let attestation = validate_producer_attestation(
         &workspace,
         &preflight.authorization.review_session_id,
@@ -815,6 +856,33 @@ pub(crate) fn require_new_local_promotion(
     Ok(())
 }
 
+/// Persist ambiguity for a failure after exclusive worker ownership.
+/// The original claim and owner remain; this never proves zero side effects
+/// or grants permission to replay the attempt.
+fn record_promotion_worker_failure<T>(
+    workspace: &Path,
+    authorization: &ReviewedPromotionAuthorizationV1,
+    result: Result<T, String>,
+) -> Result<T, String> {
+    match result {
+        Ok(value) => Ok(value),
+        Err(reason) => {
+            atomic_json_write(
+                &reviewed_promotion_result_path(workspace),
+                &ReviewedPromotionResultV1 {
+                    schema_version: 1,
+                    state: "PROMOTION_FAILED_OR_AMBIGUOUS".into(),
+                    authorization_generation: authorization.generation,
+                    candidate_sha256: authorization.candidate_sha256.clone(),
+                    transaction_id: authorization.transaction_id.clone(),
+                    serving_state: None,
+                },
+            )?;
+            Err(reason)
+        }
+    }
+}
+
 pub fn run_reviewed_promotion_worker(args: ReviewedPromotionWorkerArgsV1) -> Result<(), String> {
     let workspace = canonical_directory(&args.workspace, "reviewed promotion workspace")?;
     let authorization: ReviewedPromotionAuthorizationV1 = read_bounded_json(
@@ -872,22 +940,33 @@ pub fn run_reviewed_promotion_worker(args: ReviewedPromotionWorkerArgsV1) -> Res
         Err(_) => return Err("reviewed promotion worker ownership is unavailable".into()),
     }
     thread::sleep(Duration::from_millis(1500));
-    let invocation = if authorization.local_backend_only {
-        crate::operator_facade::reviewed_promotion_invocation_with_profile(
-            &workspace,
-            &workspace.join(&args.candidate_relative_path),
-            &authorization.authorization_id,
-            &authorization.transaction_id,
-            true,
-        )?
-    } else {
-        crate::operator_facade::reviewed_promotion_invocation(
-            &workspace,
-            &workspace.join(&args.candidate_relative_path),
-            &authorization.authorization_id,
-            &authorization.transaction_id,
-        )?
-    };
+    let invocation = record_promotion_worker_failure(
+        &workspace,
+        &authorization,
+        if authorization.local_backend_only {
+            crate::operator_facade::reviewed_promotion_invocation_with_profile(
+                &workspace,
+                &workspace.join(&args.candidate_relative_path),
+                &authorization.authorization_id,
+                &authorization.transaction_id,
+                true,
+            )
+        } else {
+            crate::operator_facade::reviewed_promotion_invocation(
+                &workspace,
+                &workspace.join(&args.candidate_relative_path),
+                &authorization.authorization_id,
+                &authorization.transaction_id,
+            )
+        },
+    )?;
+    // The worker rechecks and retains the preflight identity before any helper
+    // or source bridge runs. A refusal keeps the original claim/owner fence.
+    let _powershell_pin = record_promotion_worker_failure(
+        &workspace,
+        &authorization,
+        retain_reviewed_promotion_interpreter(&authorization, &invocation.program),
+    )?;
     // A previously qualified stopped release can supply the old listener using
     // its existing bounded headless mode. The normal handoff/promotion remains
     // the sole writer of the canonical pair and release authority.
@@ -896,20 +975,7 @@ pub fn run_reviewed_promotion_worker(args: ReviewedPromotionWorkerArgsV1) -> Res
         match source_bridge::prepare_local_source(&workspace, &authorization) {
             Ok((lease, bridge)) => (Some(lease), bridge),
             Err(error) => {
-                // No promotion helper ran. Preserve a terminal ambiguous result;
-                // never replay a consumed claim or assert cleanup from this label.
-                atomic_json_write(
-                    &reviewed_promotion_result_path(&workspace),
-                    &ReviewedPromotionResultV1 {
-                        schema_version: 1,
-                        state: "PROMOTION_FAILED_OR_AMBIGUOUS".into(),
-                        authorization_generation: authorization.generation,
-                        candidate_sha256: authorization.candidate_sha256,
-                        transaction_id: authorization.transaction_id,
-                        serving_state: None,
-                    },
-                )?;
-                return Err(error);
+                return record_promotion_worker_failure(&workspace, &authorization, Err(error));
             }
         }
     } else {
@@ -918,9 +984,9 @@ pub fn run_reviewed_promotion_worker(args: ReviewedPromotionWorkerArgsV1) -> Res
     let result = crate::operator_facade::run_fixed_powershell_invocation_blocking(invocation);
     #[cfg(windows)]
     if let Some(bridge) = source_bridge.as_mut() {
-        bridge.stop()?;
+        record_promotion_worker_failure(&workspace, &authorization, bridge.stop())?;
     }
-    let result = result?;
+    let result = record_promotion_worker_failure(&workspace, &authorization, result)?;
     let state = if result.success
         && result.stderr.trim().is_empty()
         && result.stdout.len() <= 4096
@@ -3946,6 +4012,151 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn reviewed_promotion_retains_exact_interpreter_and_refuses_post_preflight_changes() {
+        let fixture_parent = fs::canonicalize(std::env::temp_dir()).unwrap();
+        let root = fixture_parent.join(format!("catdesk-promotion-interpreter-{}", Uuid::new_v4()));
+        fs::create_dir(&root).unwrap();
+        let image = root.join("interpreter.exe");
+        let other = root.join("other.exe");
+        fs::write(&image, b"inert interpreter identity fixture").unwrap();
+        fs::copy(&image, &other).unwrap();
+        let mut authority = sample_reviewed_promotion_authorization();
+        authority.trusted_powershell_path = image.to_string_lossy().into_owned();
+        authority.trusted_powershell_sha256 = sha256_file(&image).unwrap();
+        let pin = retain_reviewed_promotion_interpreter(&authority, &image).unwrap();
+        assert!(OpenOptions::new().write(true).open(&image).is_err());
+        assert!(fs::remove_file(&image).is_err());
+        assert!(retain_reviewed_promotion_interpreter(&authority, &other).is_err());
+        drop(pin);
+        fs::write(&image, b"different bytes after preflight").unwrap();
+        assert_eq!(
+            retain_reviewed_promotion_interpreter(&authority, &image).unwrap_err(),
+            "reviewed promotion interpreter identity drifted"
+        );
+        authority.trusted_powershell_sha256 = sha256_file(&image).unwrap();
+        drop(retain_reviewed_promotion_interpreter(&authority, &image).unwrap());
+        fs::remove_file(&image).unwrap();
+        assert!(retain_reviewed_promotion_interpreter(&authority, &image).is_err());
+        let resolved = fs::canonicalize(&root).unwrap();
+        assert_eq!(resolved.parent(), Some(fixture_parent.as_path()));
+        fs::remove_dir_all(resolved).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reviewed_promotion_interpreter_pin_allows_actual_bounded_powershell_process() {
+        let workspace = std::env::current_dir().unwrap();
+        let image = crate::operator_facade::trusted_windows_powershell(&workspace).unwrap();
+        let mut authority = sample_reviewed_promotion_authorization();
+        authority.trusted_powershell_path = image.to_string_lossy().into_owned();
+        authority.trusted_powershell_sha256 = sha256_file(&image).unwrap();
+        let pin = retain_reviewed_promotion_interpreter(&authority, &image).unwrap();
+        let mut child = Command::new(&image)
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "exit 0",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("retained reviewed interpreter can start");
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    assert!(status.success());
+                    break;
+                }
+                Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(20)),
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    panic!("owned interpreter did not exit within its bound");
+                }
+            }
+        }
+        drop(pin);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn reviewed_promotion_worker_failure_is_recorded_without_releasing_original_fences() {
+        let root = temp_workspace("promotion-worker-outcome");
+        let authority = sample_reviewed_promotion_authorization();
+        fs::create_dir_all(reviewed_promotion_control_dir(&root)).unwrap();
+        let claim = ReviewedPromotionClaimV1 {
+            schema_version: 1,
+            authorization_id: authority.authorization_id.clone(),
+            claim_id: authority.claim_id.clone(),
+            transaction_id: authority.transaction_id.clone(),
+            candidate_relative_path: authority.candidate_relative_path.clone(),
+            state: "CLAIMED_PENDING".into(),
+        };
+        let claim_bytes = serde_json::to_vec(&claim).unwrap();
+        fs::write(reviewed_promotion_claim_path(&root), &claim_bytes).unwrap();
+        fs::write(
+            reviewed_promotion_worker_owner_path(&root),
+            authority.transaction_id.as_bytes(),
+        )
+        .unwrap();
+        for stage in [
+            "invocation",
+            "interpreter",
+            "source-bridge",
+            "helper",
+            "cleanup",
+        ] {
+            let result: Result<(), String> = record_promotion_worker_failure(
+                &root,
+                &authority,
+                Err(format!("fixture {stage} refusal")),
+            );
+            assert_eq!(result.unwrap_err(), format!("fixture {stage} refusal"));
+            let outcome: ReviewedPromotionResultV1 = read_bounded_json(
+                &reviewed_promotion_result_path(&root),
+                "test promotion result",
+            )
+            .unwrap();
+            assert_eq!(outcome.state, "PROMOTION_FAILED_OR_AMBIGUOUS");
+            assert_eq!(outcome.authorization_generation, authority.generation);
+            assert_eq!(outcome.transaction_id, authority.transaction_id);
+            assert_eq!(outcome.candidate_sha256, authority.candidate_sha256);
+            assert!(outcome.serving_state.is_none());
+            assert_eq!(
+                reviewed_promotion_claim_outcome(&root, &authority)
+                    .unwrap()
+                    .state,
+                "PROMOTION_FAILED_OR_AMBIGUOUS"
+            );
+            assert_eq!(
+                fs::read(reviewed_promotion_claim_path(&root)).unwrap(),
+                claim_bytes
+            );
+            assert_eq!(
+                fs::read(reviewed_promotion_worker_owner_path(&root)).unwrap(),
+                authority.transaction_id.as_bytes()
+            );
+        }
+        let result_bytes = fs::read(reviewed_promotion_result_path(&root)).unwrap();
+        assert_eq!(
+            record_promotion_worker_failure(&root, &authority, Ok(7)).unwrap(),
+            7
+        );
+        assert_eq!(
+            fs::read(reviewed_promotion_result_path(&root)).unwrap(),
+            result_bytes
+        );
+        let resolved = fs::canonicalize(&root).unwrap();
+        assert!(resolved.starts_with(fs::canonicalize(std::env::temp_dir()).unwrap()));
+        fs::remove_dir_all(resolved).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn repeated_promotion_confirmation_observes_the_original_claim_without_rewriting_it() {
         let root = temp_workspace("promotion-confirmation-reentry");
         let mut authorization = sample_reviewed_promotion_authorization();
@@ -4088,6 +4299,9 @@ switch($Mode){{
  'wrong-output' {{ $record.snapshotExpected.current_outputs[0].artifactId='other/report.md' }}
  'wrong-path' {{ $record.candidateRelativePath='other/candidate.exe' }}
  'extra' {{ $record|Add-Member -NotePropertyName callerOverride -NotePropertyValue $true }}
+ 'interpreter-hash-drift' {{ $record.trustedPowershellSha256=('0'*64) }}
+ 'interpreter-path-drift' {{ $record.trustedPowershellPath=($record.trustedPowershellPath+'.different') }}
+ 'interpreter-prefix' {{ $record.trustedPowershellPath=('\\?\'+$record.trustedPowershellPath) }}
 }}
 $record|ConvertTo-Json -Depth 12 -Compress|Set-Content -LiteralPath $InputPath -Encoding utf8
 $actualRelative=Get-WorkspaceRelativePath $PSScriptRoot $candidate 'wire fixture candidate'
@@ -4097,6 +4311,8 @@ if($accepted.candidateRelativePath -cne 'build/candidate.exe'){{throw 'wrong wir
 'ACTUAL_RUST_AUTHORIZATION_CONSUMED'
 "#)).unwrap();
         let powershell = crate::operator_facade::trusted_windows_powershell(&root).unwrap();
+        authorization.trusted_powershell_path = powershell.to_string_lossy().into_owned();
+        authorization.trusted_powershell_sha256 = sha256_file(&powershell).unwrap();
         let prepared = Command::new(&powershell)
             .args([
                 "-NoLogo",
@@ -4145,6 +4361,9 @@ if($accepted.candidateRelativePath -cne 'build/candidate.exe'){{throw 'wrong wir
             "wrong-output",
             "wrong-path",
             "extra",
+            "interpreter-hash-drift",
+            "interpreter-path-drift",
+            "interpreter-prefix",
         ] {
             let mut wire = authorization.clone();
             if matches!(mode, "current-hash" | "malformed-current-hash") {
@@ -4170,11 +4389,20 @@ if($accepted.candidateRelativePath -cne 'build/candidate.exe'){{throw 'wrong wir
                 .unwrap();
             assert_eq!(
                 output.status.success(),
-                matches!(mode, "valid" | "current-hash" | "local"),
+                matches!(
+                    mode,
+                    "valid" | "current-hash" | "local" | "interpreter-prefix"
+                ),
                 "wire mode {mode}: stdout={} stderr={}",
                 String::from_utf8_lossy(&output.stdout),
                 String::from_utf8_lossy(&output.stderr)
             );
+            if matches!(mode, "interpreter-hash-drift" | "interpreter-path-drift") {
+                assert!(
+                    String::from_utf8_lossy(&output.stderr)
+                        .contains("REVIEWED_PROMOTION_INTERPRETER_CHANGED")
+                );
+            }
         }
         let resolved = root.canonicalize().unwrap();
         assert!(resolved.starts_with(std::env::temp_dir().canonicalize().unwrap()));
