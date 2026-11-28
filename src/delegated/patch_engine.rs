@@ -706,14 +706,23 @@ fn contained_path(root: &Path, relative_path: &str) -> Result<PathBuf, PatchErro
     validate_relative_path(relative_path)?;
     let root = root.canonicalize()?;
     let path = root.join(relative_path);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let canonical_parent = path
+    let mut existing_parent = path
         .parent()
-        .ok_or_else(|| PatchError::OutOfScope(relative_path.into()))?
-        .canonicalize()?;
-    if !canonical_parent.starts_with(&root) {
+        .ok_or_else(|| PatchError::OutOfScope(relative_path.into()))?;
+    // Resolve the nearest existing parent without creating anything. This
+    // helper is also used by preview, preimage capture and read-only recovery.
+    loop {
+        match fs::symlink_metadata(existing_parent) {
+            Ok(_) => break,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                existing_parent = existing_parent
+                    .parent()
+                    .ok_or_else(|| PatchError::OutOfScope(relative_path.into()))?;
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+    if !existing_parent.canonicalize()?.starts_with(&root) {
         return Err(PatchError::OutOfScope(relative_path.into()));
     }
     reject_link_or_reparse_target(&path)?;
@@ -754,7 +763,40 @@ fn read_patch_text(root: &Path, relative_path: &str) -> Result<Option<String>, P
     }
 }
 
+fn write_new_patch_temporary(path: &Path, text: &str) -> Result<(), PatchError> {
+    // A preexisting file, hardlink, symlink or reparse point is never opened
+    // for writing, and an unsuccessful exclusive open grants no cleanup right.
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    let result = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all());
+    drop(file);
+    if let Err(error) = result {
+        let _ = fs::remove_file(path);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+fn create_patch_temporary(target: &Path, text: &str) -> Result<PathBuf, PatchError> {
+    let path = target.with_file_name(format!(
+        ".catdesk-patch-{}.tmp",
+        uuid::Uuid::new_v4().simple()
+    ));
+    write_new_patch_temporary(&path, text)?;
+    Ok(path)
+}
+
 fn atomic_create_contained(root: &Path, relative_path: &str, text: &str) -> Result<(), PatchError> {
+    let path = contained_path(root, relative_path)?;
+    // Directory creation is a mutation and belongs only to authorized apply.
+    fs::create_dir_all(
+        path.parent()
+            .ok_or_else(|| PatchError::OutOfScope(relative_path.into()))?,
+    )?;
     let path = contained_path(root, relative_path)?;
     match fs::symlink_metadata(&path) {
         Ok(_) => {
@@ -765,14 +807,7 @@ fn atomic_create_contained(root: &Path, relative_path: &str, text: &str) -> Resu
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(PatchError::Io(error.to_string())),
     }
-    let tmp = path.with_extension(format!("catdesk-create-tmp-{}", std::process::id()));
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&tmp)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()?;
-    drop(file);
+    let tmp = create_patch_temporary(&path, text)?;
     let link_result = fs::hard_link(&tmp, &path);
     let _ = fs::remove_file(&tmp);
     link_result.map_err(|error| PatchError::StaleBase(error.to_string()))?;
@@ -781,10 +816,16 @@ fn atomic_create_contained(root: &Path, relative_path: &str, text: &str) -> Resu
 
 fn atomic_write_contained(root: &Path, relative_path: &str, text: &str) -> Result<(), PatchError> {
     let path = contained_path(root, relative_path)?;
-    let tmp = path.with_extension(format!("catdesk-tmp-{}", std::process::id()));
-    fs::write(&tmp, text)?;
-    fs::rename(&tmp, &path)?;
-    Ok(())
+    let tmp = create_patch_temporary(&path, text)?;
+    let result = (|| {
+        // Recheck the destination after preparing bytes; this is not authority
+        // to replay an interrupted apply or to defeat concurrent local writers.
+        let path = contained_path(root, relative_path)?;
+        fs::rename(&tmp, &path)?;
+        Ok(())
+    })();
+    let _ = fs::remove_file(&tmp);
+    result
 }
 
 fn reject_link_or_reparse_target(path: &Path) -> Result<(), PatchError> {
@@ -1042,6 +1083,108 @@ mod tests {
         );
         assert!(result.actual_diff.contains("+++ b/src/new.txt"));
         assert_eq!(result.actual_paths_changed, vec!["src/new.txt"]);
+    }
+
+    #[test]
+    fn preview_and_preimage_do_not_create_absent_parent_directories() {
+        let root = temp_workspace("preview-nested-read-only");
+        let contract = contract(&root);
+        let engine = PatchEngine::new(&root, &contract).unwrap();
+        let path = "src/missing/nested/artifact.txt";
+        let proposal = create_proposal(&root, "patch-read-only", path, "hello\n");
+        let created_by_capture = root.join("src/missing").exists();
+        let preview = engine.preview(&proposal);
+        let created_by_preview = root.join("src/missing").exists();
+        let captured_again = capture_patch_preimage(&root, &[path.into()]);
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(&root).unwrap();
+        assert!(preview.is_ok());
+        assert!(captured_again.is_ok());
+        assert!(
+            !created_by_capture,
+            "preimage capture created missing directories"
+        );
+        assert!(!created_by_preview, "preview created missing directories");
+    }
+
+    #[test]
+    fn patch_apply_does_not_write_legacy_temporary_hardlink() {
+        let root = temp_workspace("temporary-hardlink");
+        fs::write(root.join("src/bug.txt"), "answer=41\n").unwrap();
+        let protected = root.join("outside-scope.txt");
+        fs::write(&protected, "preserve fixture outside assigned src\n").unwrap();
+        commit_all(&root);
+        let linked_temp = root
+            .join("src/bug.txt")
+            .with_extension(format!("catdesk-tmp-{}", std::process::id()));
+        fs::hard_link(&protected, &linked_temp).unwrap();
+        let contract = contract(&root);
+        let engine = PatchEngine::new(&root, &contract).unwrap();
+        let patch = proposal(&root, "patch-temp-hardlink", None, "answer=41", "answer=42");
+        let result = engine.apply(&patch);
+        let observed_protected = fs::read_to_string(&protected).unwrap();
+        let observed_target = fs::read_to_string(root.join("src/bug.txt")).unwrap();
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(&root).unwrap();
+        assert!(result.is_ok());
+        assert_eq!(observed_target, "answer=42\n");
+        assert_eq!(
+            observed_protected,
+            "preserve fixture outside assigned src\n"
+        );
+    }
+
+    #[test]
+    fn nested_creation_is_deferred_until_authorized_apply() {
+        let root = temp_workspace("nested-apply");
+        let contract = contract(&root);
+        let engine = PatchEngine::new(&root, &contract).unwrap();
+        let patch = create_proposal(&root, "patch-nested", "src/new/nested/file.txt", "hello\n");
+        engine.preview(&patch).unwrap();
+        assert!(!root.join("src/new").exists());
+        let applied = engine.apply(&patch).unwrap();
+        assert_eq!(applied.status, PatchApplyStatus::Applied);
+        assert_eq!(
+            fs::read_to_string(root.join("src/new/nested/file.txt")).unwrap(),
+            "hello\n"
+        );
+        assert!(applied.actual_diff.contains("src/new/nested/file.txt"));
+        assert!(
+            !fs::read_dir(root.join("src/new/nested"))
+                .unwrap()
+                .any(|entry| {
+                    entry
+                        .unwrap()
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with(".catdesk-patch-")
+                })
+        );
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn exclusive_temporary_creation_preserves_preexisting_link_and_bytes() {
+        let root = temp_workspace("exclusive-temp");
+        let protected = root.join("outside-scope.txt");
+        fs::write(&protected, "retained sentinel\n").unwrap();
+        let existing = root.join("src/preexisting.tmp");
+        fs::hard_link(&protected, &existing).unwrap();
+        assert!(write_new_patch_temporary(&existing, "replacement").is_err());
+        assert_eq!(
+            fs::read_to_string(&protected).unwrap(),
+            "retained sentinel\n"
+        );
+        assert_eq!(
+            fs::read_to_string(&existing).unwrap(),
+            "retained sentinel\n"
+        );
+        let new = root.join("src/owned.tmp");
+        write_new_patch_temporary(&new, "owned bytes").unwrap();
+        assert_eq!(fs::read_to_string(&new).unwrap(), "owned bytes");
+        assert!(root.starts_with(std::env::temp_dir()));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
