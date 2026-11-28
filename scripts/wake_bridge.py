@@ -4426,7 +4426,7 @@ class NewConversationSink(CdpSink):
         # adapter's independently bounded 64 KiB wire frame. The 32 KiB
         # profile remains valid for existing initialization readers.
         if (type(review_pair) is not bool or type(max_message_bytes) is not int or
-                max_message_bytes not in ({32768, 49152} if review_pair else {4096, 8192})):
+                max_message_bytes not in ({32768, 49152, 98304} if review_pair else {4096, 8192})):
             raise ValueError("unsupported private snapshot message budget")
         script = """(() => {
             const messageLimit = __CATDESK_SNAPSHOT_MESSAGE_BYTES__;

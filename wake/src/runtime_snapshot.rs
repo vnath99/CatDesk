@@ -209,7 +209,11 @@ fn snapshot(
                     .min(Duration::from_secs(30)),
                 guard,
                 phase,
-                AdapterResponseBudget::SourceSnapshot,
+                if delivered_review.is_some() && !needs_sent_event {
+                    AdapterResponseBudget::SourceReviewSnapshot
+                } else {
+                    AdapterResponseBudget::SourceSnapshot
+                },
             )
         },
     )

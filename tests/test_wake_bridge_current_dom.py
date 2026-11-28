@@ -1125,6 +1125,22 @@ class CurrentDomTests(unittest.TestCase):
                 self.sink.visible_message_snapshot(
                     CurrentDom(), max_message_bytes=budget, review_pair=review)
 
+    def test_final_review_pair_reads_63440_characters_with_separate_bounded_profile(self):
+        for size, complete in [(63440, True), (98304, True), (98305, False)]:
+            with self.subTest(size=size):
+                observed = self.sink.visible_message_snapshot(
+                    CurrentDom(answer="r" * size), max_message_bytes=98304, review_pair=True)
+                user, answer = observed["messages"]
+                self.assertEqual(user["text"], "exact wake message")
+                self.assertTrue(user["textComplete"])
+                self.assertEqual(answer["text"], "r" * min(size, 98304))
+                self.assertEqual(answer["textComplete"], complete)
+                self.assertEqual(answer["revisionComplete"], complete)
+        for budget, review in [(98304, False), (98305, True)]:
+            with self.subTest(budget=budget, review=review), self.assertRaises(ValueError):
+                self.sink.visible_message_snapshot(
+                    CurrentDom(), max_message_bytes=budget, review_pair=review)
+
     def test_sent_review_pair_caps_unicode_without_discarding_user(self):
         observed = self.sink.visible_message_snapshot(CurrentDom(answer="😀" * 10000),
             max_message_bytes=32768, review_pair=True)

@@ -16,6 +16,7 @@ CHANNEL = sys.stdout
 ROOT = Path(sys.argv[1])
 MAX_BOOTSTRAP_REQUEST_BYTES = 32 * 1024
 SOURCE_SNAPSHOT_RESPONSE_BYTES = 64 * 1024
+SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES = 128 * 1024
 BOOTSTRAP_RESPONSE_LIFECYCLE_V1 = True
 INITIALIZATION_READBACK_DIAGNOSTICS_V1 = True
 INITIALIZATION_READBACK_HOME_ONLY_V1 = True
@@ -1005,7 +1006,7 @@ def source_snapshot(bridge, sb, request):
             raise bridge.Attention("SOURCE_REVIEW_SEQUENCE_DRIFT")
     require_review_turn()
     snapshot = bounded_source_snapshot(bridge, sink, cdp,
-        max_message_bytes=49152 if review is not None else 8192, review_pair=review is not None)
+        max_message_bytes=98304 if review is not None else 8192, review_pair=review is not None)
     if event is not None:
         messages = snapshot["messages"]
         pair = messages[-2:]
@@ -1060,12 +1061,14 @@ def source_snapshot(bridge, sb, request):
     # discard a complete USER witness preceding a complete assistant answer.
     # Ordinary frames and generic context limits stay unchanged; receipt-bound
     # review pair text limits were applied above.
+    wire_limit = (SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES if review is not None
+                  else SOURCE_SNAPSHOT_RESPONSE_BYTES)
     while (len(json.dumps(payload, separators=(",", ":")).encode("utf-8")) + 1 >
-           SOURCE_SNAPSHOT_RESPONSE_BYTES):
+           wire_limit):
         messages = snapshot["messages"]
         snapshot["truncated"] = True
         if review is not None:
-            # Escaping/metadata may exhaust the unchanged64KiB wire cap.
+            # Escaping/metadata may exhaust the bounded review-only wire cap.
             # Retain the exact USER and honestly mark the answer incomplete.
             if len(messages) != 2 or not messages[-1]["text"]:
                 raise bridge.Attention("SOURCE_SNAPSHOT_TOO_LARGE")

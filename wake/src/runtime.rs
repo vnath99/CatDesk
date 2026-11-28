@@ -2066,11 +2066,13 @@ mod adapter_teardown_tests;
 
 const ORDINARY_ADAPTER_RESPONSE_BYTES: usize = 8192;
 const SOURCE_SNAPSHOT_RESPONSE_BYTES: usize = 64 * 1024;
+const SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES: usize = 128 * 1024;
 
 #[derive(Clone, Copy)]
 enum AdapterResponseBudget {
     Ordinary,
     SourceSnapshot,
+    SourceReviewSnapshot,
 }
 
 fn read_adapter_response(
@@ -2082,6 +2084,9 @@ fn read_adapter_response(
         AdapterResponseBudget::Ordinary => read_line_bounded(reader, bytes)?,
         AdapterResponseBudget::SourceSnapshot => {
             read_line_with_limit(reader, bytes, SOURCE_SNAPSHOT_RESPONSE_BYTES)?;
+        }
+        AdapterResponseBudget::SourceReviewSnapshot => {
+            read_line_with_limit(reader, bytes, SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES)?;
         }
     }
     let value: serde_json::Value = serde_json::from_slice(bytes)
@@ -4857,6 +4862,45 @@ mod bootstrap_runtime_tests {
                     AdapterResponseBudget::SourceSnapshot,
                 )
                 .unwrap_err(),
+                "BROWSER_ADAPTER_RESPONSE_TOO_LARGE"
+            );
+        }
+    }
+
+    #[test]
+    fn private_source_review_frame_has_its_own_cap_without_expanding_generic_snapshots() {
+        let read = |stage: &str, padding: usize, budget| {
+            let mut frame = serde_json::to_vec(
+                &serde_json::json!({"stage":stage,"padding":"r".repeat(padding)}),
+            )
+            .unwrap();
+            frame.push(b'\n');
+            read_adapter_response(&mut std::io::Cursor::new(frame), &mut Vec::new(), budget)
+        };
+        assert!(
+            read(
+                "SOURCE_SNAPSHOT",
+                70 * 1024,
+                AdapterResponseBudget::SourceReviewSnapshot
+            )
+            .is_ok()
+        );
+        for budget in [
+            AdapterResponseBudget::Ordinary,
+            AdapterResponseBudget::SourceSnapshot,
+        ] {
+            assert_eq!(
+                read("SOURCE_SNAPSHOT", 70 * 1024, budget).unwrap_err(),
+                "BROWSER_ADAPTER_RESPONSE_TOO_LARGE"
+            );
+        }
+        for (stage, padding) in [
+            ("READY", 8192),
+            ("ATTENTION", 8192),
+            ("SOURCE_SNAPSHOT", SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES),
+        ] {
+            assert_eq!(
+                read(stage, padding, AdapterResponseBudget::SourceReviewSnapshot).unwrap_err(),
                 "BROWSER_ADAPTER_RESPONSE_TOO_LARGE"
             );
         }
