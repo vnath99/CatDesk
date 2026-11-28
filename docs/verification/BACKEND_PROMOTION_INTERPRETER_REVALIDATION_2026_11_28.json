@@ -80,5 +80,36 @@
     "nativeModelCalls": 0
   },
   "nextGate": "Admit genuine source-bound review of the repair without inheriting the old INCONCLUSIVE verdict or concealing its unresolved baseline findings; producer and installed lifecycle acceptance remain separate.",
-  "installedWebLifecycle": "NOT_ACCEPTED"
+  "installedWebLifecycle": "NOT_ACCEPTED",
+  "repairedSourceReview": {
+    "observedUtc": "2026-11-28T21:49:53.493147+00:00",
+    "exactUserStartAndBatchAuthorizationReceived": true,
+    "nativeState": "WAITING_FOR_CHATGPT",
+    "stateVersion": 4,
+    "providerTurnCount": 1,
+    "nativeModelCalls": 0,
+    "messagesSentOnce": 3,
+    "responsesReadAndClosed": 3,
+    "responseCharacters": [
+      12873,
+      10116,
+      29386
+    ],
+    "sourceBlobChecksPerReportWithOverlap": [
+      3,
+      9,
+      20
+    ],
+    "narrowRepairVerdict": "PASS",
+    "cumulativeVerdict": "INCONCLUSIVE",
+    "cumulativeReportSha256": "38cee260a75607dec353a2be80f0f59d5594bbf8baea41b4fd475c24aaa43b0a",
+    "soleDeclaredOutputRetained": true,
+    "nativeFinalizationRequested": false,
+    "reviewAcknowledged": false,
+    "producerRequested": false,
+    "original56aaContractAndReportPreserved": true,
+    "unchangedPreviousSourceBlobs": 21,
+    "previousReportedSourceBlobs": 23,
+    "nextIndependentSourceGap": "Trace direct review finalization and semantic verdict/ACK admission; retain residual Wake persistence and protected filesystem limitations. Five exact immutable-source function references are prepared privately."
+  }
 }

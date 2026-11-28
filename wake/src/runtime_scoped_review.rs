@@ -71,13 +71,13 @@ fn scoped_work_timeout_frame(
     target: &Target,
     delivery: &crate::store::Delivery,
     status: &Status,
-    selection: (bool, u64),
+    selection: (bool, bool, u64),
     elapsed: Duration,
     timings: (&ScopedCallbackTiming, &ScopedCallbackTiming),
 ) -> Value {
-    let (manual, maximum_seconds) = selection;
+    let (manual, review, maximum_seconds) = selection;
     let (guard, before_submit) = timings;
-    json!({"action":if manual {"scoped_manual_end_turn_run"} else {"scoped_work_request_run"},
+    json!({"action":if review {"scoped_review_run"} else if manual {"scoped_manual_end_turn_run"} else {"scoped_work_request_run"},
         "status":"attention", "errorCode":"SCOPED_REVIEW_TIMEOUT", "projectId":event.project_id,
         "eventId":event.event_id, "targetGeneration":target.generation, "targetDigest":target.digest,
         "messageSha256":delivery.message_digest, "deliveryPhase":delivery.phase, "receiptPresent":delivery.receipt.is_some(),
@@ -90,7 +90,7 @@ fn scoped_work_timeout_frame(
             "timingCapped":guard.capped.get() || before_submit.capped.get() || elapsed.as_millis() > u32::MAX as u128}})
 }
 
-/// Only this closed native timeout envelope retains the CLI's existing exit2.
+/// Closed work, manual-Wake and source-review timeouts retain the CLI's existing exit2.
 pub fn is_scoped_work_timeout(value: &Value) -> bool {
     const FIELDS: &[&str] = &[
         "action",
@@ -135,7 +135,7 @@ pub fn is_scoped_work_timeout(value: &Value) -> bool {
         && object.keys().all(|k| FIELDS.contains(&k.as_str()))
         && matches!(
             value["action"].as_str(),
-            Some("scoped_work_request_run" | "scoped_manual_end_turn_run")
+            Some("scoped_work_request_run" | "scoped_manual_end_turn_run" | "scoped_review_run")
         )
         && value["status"] == "attention"
         && value["errorCode"] == "SCOPED_REVIEW_TIMEOUT"
@@ -668,7 +668,7 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
             }
             _ => {}
         }
-        if (work || manual) && reason == "SCOPED_REVIEW_TIMEOUT" {
+        if (work || manual || review) && reason == "SCOPED_REVIEW_TIMEOUT" {
             let current = store
                 .delivery(event_id)?
                 .ok_or("SCOPED_REVIEW_RECEIPT_REQUIRED")?;
@@ -680,7 +680,7 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
                 &delivery.target,
                 &current,
                 &status,
-                (manual, maximum_seconds),
+                (manual, review, maximum_seconds),
                 started.elapsed(),
                 (&guard_timing, &before_submit_timing),
             ));
@@ -732,7 +732,7 @@ fn local_status(delivery: &crate::store::Delivery) -> Status {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{cell::Cell, collections::VecDeque, rc::Rc};
+    use std::{cell::Cell, collections::VecDeque, fs, rc::Rc};
 
     struct FakeAdapter {
         frames: VecDeque<Value>,
@@ -2535,9 +2535,107 @@ mod tests {
             &|| Ok(()),
             |_, _| Ok(fake),
         );
-        assert_eq!(result.unwrap_err(), "SCOPED_REVIEW_TIMEOUT");
+        let frame = result.unwrap();
+        assert!(is_scoped_work_timeout(&frame));
+        assert_eq!(frame["action"], "scoped_review_run");
+        assert_eq!(frame["deliveryPhase"], "ATTENTION");
+        assert_eq!(frame["receiptPresent"], false);
         assert!(start.elapsed() < Duration::from_secs(3));
         assert_eq!(ack.get(), 0);
+    }
+
+    #[test]
+    fn scoped_review_timeout_keeps_unknown_and_allows_independent_project() {
+        let (store, event, target) = fixture("review-response-timeout");
+        let beta = store.config().unwrap().targets["beta"].clone();
+        let beta_event = work_event(&store, "beta", &beta);
+        let mut fake = adapter(&event, &target);
+        fake.frames = [
+            json!({"stage":"BEFORE_SUBMIT"}),
+            json!({"stage":"SUBMISSION_ACCEPTED"}),
+        ]
+        .into_iter()
+        .chain((0..100).map(|_| json!({"stage":"GENERATION_ACTIVE"})))
+        .collect();
+        fake.terminal_refusal = Some(json!({"stage":"GENERATION_ACTIVE"}));
+        fake.delay = Duration::from_millis(25);
+        let admitted = fake.admitted.clone();
+        let ack = fake.ack_count.clone();
+        let consumes = Cell::new(0);
+        let frame = run_with_adapter(
+            &store,
+            &event.event_id,
+            1,
+            &mut |_, _| {
+                consumes.set(consumes.get() + 1);
+                admitted.set(true);
+                Ok(())
+            },
+            &|| Ok(()),
+            |_, _| Ok(fake),
+        )
+        .unwrap();
+        assert!(is_scoped_work_timeout(&frame));
+        assert_eq!(frame["action"], "scoped_review_run");
+        assert_eq!(frame["deliveryPhase"], "SUBMITTING");
+        assert_eq!(frame["receiptPresent"], false);
+        assert_eq!(frame["submissionOutcome"], "UNKNOWN");
+        assert_eq!(frame["retryAuthorized"], false);
+        assert_eq!(frame["diagnosis"]["lastAdapterStage"], "GENERATION_ACTIVE");
+        assert_eq!(consumes.get(), 1);
+        assert_eq!(ack.get(), 1);
+        assert_eq!(
+            store
+                .timer(&event.event_id)
+                .unwrap()
+                .unwrap()
+                .response_state,
+            ResponseState::Observing
+        );
+        let retained = fs::read(
+            store
+                .root()
+                .join("deliveries")
+                .join(format!("{}.json", event.event_id)),
+        )
+        .unwrap();
+        let replay = run_with_adapter::<FakeAdapter>(
+            &store,
+            &event.event_id,
+            1,
+            &mut |_, _| panic!("do not consume another grant"),
+            &|| Ok(()),
+            |_, _| panic!("do not open another browser"),
+        );
+        assert_eq!(replay.unwrap_err(), "SCOPED_REVIEW_REPLAY_REFUSED");
+        let beta_fake = adapter(&beta_event, &beta);
+        let beta_admitted = beta_fake.admitted.clone();
+        let beta_result = run_selected_with_adapter(
+            &store,
+            &beta_event.event_id,
+            1,
+            Selection::WorkRequest(&beta_event, &beta),
+            &mut |_, _| {
+                beta_admitted.set(true);
+                Ok(())
+            },
+            &|| Ok(()),
+            |_, _| Ok(beta_fake),
+        )
+        .unwrap();
+        assert_eq!(beta_result["phase"], "SENT");
+        assert_eq!(
+            retained,
+            fs::read(
+                store
+                    .root()
+                    .join("deliveries")
+                    .join(format!("{}.json", event.event_id))
+            )
+            .unwrap()
+        );
+        assert_eq!(consumes.get(), 1);
+        assert_eq!(ack.get(), 1);
     }
 
     #[test]
@@ -2661,7 +2759,7 @@ mod tests {
             &target,
             &delivery,
             &status,
-            (false, 1),
+            (false, false, 1),
             Duration::from_secs(1),
             (
                 &ScopedCallbackTiming::default(),

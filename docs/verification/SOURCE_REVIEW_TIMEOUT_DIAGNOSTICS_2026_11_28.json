@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-28T21:49:53.493147+00:00",
+  "scope": "CONTROLLED_DEVELOPMENT_REVIEW_RECOVERY_AND_SOURCE_ONLY_DIAGNOSTIC_QUALIFICATION",
+  "developmentParentCommit": "d3bf58b7fdba4045c4f3ad298ea030825dcad820",
+  "sourceChangedPaths": [
+    "wake/src/runtime_scoped_review.rs",
+    "src/web_review_work.rs"
+  ],
+  "frozenMinimalRepairCommit": "6875ee6ffaa2b61700bc475f775d7df7d3b42302",
+  "frozenSourceChangedByDiagnosticWork": false,
+  "actualReview": {
+    "authorizedMessages": 3,
+    "maximumSecondsPerSend": 180,
+    "originalSubmissions": 3,
+    "resubmissions": 0,
+    "completeAutomaticReadbacks": 3,
+    "messageRecordsClosed": 3,
+    "responseCharacters": [
+      12873,
+      10116,
+      29386
+    ],
+    "sourceBlobChecksPerReportWithOverlap": [
+      3,
+      9,
+      20
+    ],
+    "reportSha256": [
+      "09d647e8514e5f3eb1fa2cd63d5850a234a66db679b4489f62c5480665493a5b",
+      "9a89e85967d683e7354030e8c132b34ec725f5bbf323d2178343aff41462bf58",
+      "38cee260a75607dec353a2be80f0f59d5594bbf8baea41b4fd475c24aaa43b0a"
+    ],
+    "narrowRepairVerdict": "PASS",
+    "cumulativeVerdict": "INCONCLUSIVE",
+    "nativeFinalizationRequested": false,
+    "reviewAcknowledged": false,
+    "producerRequested": false,
+    "nativeModelCalls": 0
+  },
+  "actualThirdMessageRecovery": {
+    "initialExitCode": 2,
+    "initialErrorCode": "SCOPED_REVIEW_TIMEOUT",
+    "outerWrapperTimedOut": false,
+    "initialDeliveryPhase": "SUBMITTING",
+    "initialResponseState": "OBSERVING",
+    "originalAttemptPreserved": true,
+    "preciseAdapterTimeoutPhaseRecordedByOldController": false,
+    "noSendReconciliation": "SENT",
+    "receiptEvidence": "EXACT_USER_MESSAGE_APPENDED",
+    "reconciliationMilliseconds": 32449,
+    "readbackEventVerified": true,
+    "readbackMilliseconds": 35372,
+    "completionReobservation": "COMPLETE",
+    "additionalUserMessages": 0,
+    "unknownOutcomeNeverTreatedAsFailedSubmission": true
+  },
+  "demonstratedDiagnosticGap": "Source-review timeouts returned only a generic code while the existing ordinary/manual Wake timeout path retained closed phase, stage and timing details. No precise prior internal phase is invented.",
+  "sourceCorrection": {
+    "reusesExistingBoundedTimeoutEnvelope": true,
+    "sourceReviewAction": "scoped_review_run",
+    "cliExitCode": 2,
+    "exactProjectEventMessageAndTargetChecked": true,
+    "unmatchedOrPrivateDiagnosticFieldsRefused": true,
+    "normalSuccessfulReviewWrapperPreserved": true,
+    "urlsDraftsResponseBodiesOrRawErrorsExported": false,
+    "unknownSubmissionStillFenced": true,
+    "retryAuthorized": false,
+    "noAutomaticReceiptOrTaskCompletionCreated": true,
+    "browserOwnershipAndSubmissionFlowChanged": false
+  },
+  "tests": {
+    "scopedDeliveryModule": {
+      "initialPassed": 41,
+      "initialFailed": 1,
+      "ignoredProtectedPackageChecks": 2,
+      "initialFailure": "New test tried to register an already-existing Beta fixture target at generation zero; the intended CAS refused. The test now reuses the registered target.",
+      "correctedPreviouslyFailingTestPassed": 1,
+      "totalDistinctPassingTests": 42,
+      "unaffected41NotRepeatedAfterFixtureCorrection": true,
+      "newTestVerifies": [
+        "Post-ACK timeout preserves unknown receipt and OBSERVING timer",
+        "Consumed grant and original submission ACK stay at one",
+        "Duplicate attempt refused before browser admission",
+        "Independent Beta work succeeds without changing retained Alpha evidence"
+      ]
+    },
+    "nativeReviewWorkflowTestsPassed": 3,
+    "privacyScopeAndTargetRefusalsCovered": true,
+    "strictWakeLibraryClippyPassed": true,
+    "strictBackendClippyPassed": true,
+    "offlineLocked": true,
+    "formatAndDiffCheckPassed": true,
+    "otherPreparationCorrections": [
+      "The first new library test compile lacked its std::fs import; corrected before qualification",
+      "A filename-based filter matched zero tests and is not counted",
+      "The native projection initially borrowed a partially moved input; changed to the retained project/grant context before all three tests passed"
+    ],
+    "newLiveCanaryOrProtectedInstallationTest": false
+  },
+  "cleanup": {
+    "observedUtc": "2026-11-28T21:43:35.4780170+00:00",
+    "scope": "EXACT_CONTROLLED_DEVELOPMENT_RUNTIME_ONLY",
+    "matchingBrowserAdapterOrWakeProcesses": 0,
+    "processActions": 0,
+    "headlessAdmissionAndStartOwnersExited": true,
+    "headlessEphemeralListenersClosed": true
+  },
+  "preservation": {
+    "selectedDevelopmentControllerSha256": "991a55afcde978613c69cca6a5bd059dc906a533c9ffd2a1bd669f76175e77c9",
+    "selectedControllerRebuilt": false,
+    "protectedInstallationChanged": false,
+    "wakeSelectionOrBindingsChanged": false,
+    "brokerOrCredentialsChanged": false,
+    "externalTunnelOrPluginChanged": false,
+    "productionLifecycleChanged": false,
+    "historicalUnknownTaskReplayed": false
+  },
+  "remainingReleaseGates": [
+    "Cumulative independent source review remains INCONCLUSIVE; five exact finalization/ACK function references are prepared",
+    "Separate existing persistent-owner and conditional Secure MCP stop limitations are unchanged and were not reprobed",
+    "Producer, compatible Wake/backend promotion and actual installed Web edit/checkpoint/self-Wake/continuation remain unaccepted"
+  ],
+  "operatorActionForCompletedBatch": "NONE; no manual response relay or signature is needed. Further messages require valid scoped authorization; the exact three-message batch is consumed."
+}
