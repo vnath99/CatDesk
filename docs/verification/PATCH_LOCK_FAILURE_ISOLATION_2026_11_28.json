@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-28T23:29:40.527032+00:00",
+  "scope": "DEVELOPMENT_TEST_ONLY_REAL_WINDOWS_FILE_LOCK_NOT_INSTALLED_ACCEPTANCE",
+  "test": "project_task_locked_patch_preserves_unknown_fence_while_peer_progresses",
+  "passed": 1,
+  "failed": 0,
+  "actualFileReplacementDeniedByWindowsShareMode": true,
+  "originalBytesUnchanged": true,
+  "ownedTemporaryFilesRemoved": true,
+  "journalStatus": "OutcomeUnknown",
+  "afterLockReleaseReplayRefused": "PROJECT_TASK_RECOVERY_REQUIRED",
+  "journalBytesUnchangedByRepeatAttempt": true,
+  "uncertainClosePreservesMarker": true,
+  "peerTaskProgressed": true,
+  "bothNativeSourceWorkspacesUnchanged": true,
+  "disposableNamespacesRemovedAfterHandleRelease": true,
+  "productionCodeChanged": false,
+  "candidateChanged": false,
+  "candidateReviewContractChanged": false,
+  "nativeModelCalls": 0,
+  "newBrowserWakeOrProductionAction": false,
+  "buildCache": {
+    "initialCompileFailedBeforeTests": true,
+    "errors": 23,
+    "missingApisFromOldSiblingWakeArtifact": true,
+    "supportedPackageScopedCacheRefreshResolvedCompilation": true,
+    "targetRootVerifiedBeforeCleanup": true,
+    "dryRunPerformed": true,
+    "selectedControllerSha256Unchanged": "991a55afcde978613c69cca6a5bd059dc906a533c9ffd2a1bd669f76175e77c9",
+    "immutableReleaseArtifactsChanged": false
+  },
+  "coverageLimits": {
+    "patchEngineAndIntegratedServiceProductionPrefixesMatchCandidate": true,
+    "developmentProjectTaskProductionPrefixDiffersFromCandidate": true,
+    "noAdditionalInstalledOrExactCandidateAcceptanceClaimed": true
+  },
+  "pendingNativeReviewStart": "fnv1a64:f60152d5993fafb7"
+}

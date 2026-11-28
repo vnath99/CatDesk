@@ -3915,6 +3915,94 @@ pub(crate) mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn project_task_locked_patch_preserves_unknown_fence_while_peer_progresses() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (a_scope, a_root, a_assignment) = fixture("alpha");
+        let (b_scope, b_root, b_assignment) = fixture("beta");
+        let a = ProjectTask::open(&a_scope, &a_assignment).unwrap();
+        let b = ProjectTask::open(&b_scope, &b_assignment).unwrap();
+        a.execute(preview("preview-locked")).await.unwrap();
+        b.execute(preview("preview-peer")).await.unwrap();
+        let target = a_root.join("src/lib.rs");
+        let before = fs::read(&target).unwrap();
+        // Permit readers, but make the real Windows rename fail until released.
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&target)
+            .unwrap();
+        let apply = call(
+            "apply-locked",
+            "patch.apply",
+            json!({"patchId":"patch-fixture"}),
+        );
+        let (failed, peer) = tokio::join!(
+            a.execute(apply.clone()),
+            b.execute(call(
+                "apply-peer",
+                "patch.apply",
+                json!({"patchId":"patch-fixture"})
+            ))
+        );
+        assert_eq!(
+            failed.unwrap_err(),
+            "PROJECT_TASK_TOOL_REJECTED_SEE_DURABLE_JOURNAL_NO_BLIND_RETRY"
+        );
+        peer.unwrap();
+        assert_eq!(fs::read(&target).unwrap(), before);
+        assert!(!fs::read_dir(a_root.join("src")).unwrap().any(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".catdesk-patch-")
+        }));
+        let run = RunId::new("task-fixture").unwrap();
+        let journal = a.journal.run_dir(&run).unwrap().join("tool_calls.json");
+        let retained = fs::read(&journal).unwrap();
+        assert_eq!(
+            a.journal.load_tool_calls(&run).unwrap()["apply-locked"].status,
+            ToolCallStatus::OutcomeUnknown
+        );
+        drop(held);
+        assert_eq!(
+            a.execute(apply).await.unwrap_err(),
+            "PROJECT_TASK_RECOVERY_REQUIRED"
+        );
+        assert_eq!(fs::read(&journal).unwrap(), retained);
+        assert_eq!(fs::read(&target).unwrap(), before);
+        assert!(
+            fs::read_to_string(b_root.join("src/lib.rs"))
+                .unwrap()
+                .contains("{ 2 }")
+        );
+        assert!(
+            fs::read_to_string(a_scope.project.workspace.join("src/lib.rs"))
+                .unwrap()
+                .contains("{ 1 }")
+        );
+        assert!(
+            fs::read_to_string(b_scope.project.workspace.join("src/lib.rs"))
+                .unwrap()
+                .contains("{ 1 }")
+        );
+        assert_eq!(
+            a.close().await.unwrap_err(),
+            "PROJECT_TASK_UNCERTAIN_MARKER_RETAINED"
+        );
+        b.close().await.unwrap();
+        drop(a);
+        drop(b);
+        // Only the two disposable namespaces are removed, after all handles exit.
+        let temporary = std::env::temp_dir().canonicalize().unwrap();
+        for root in [a_root, b_root] {
+            let parent = root.parent().unwrap().canonicalize().unwrap();
+            assert_eq!(parent.parent(), Some(temporary.as_path()));
+            fs::remove_dir_all(parent).unwrap();
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn project_task_two_worktrees_patch_independently_and_resume_without_duplicate() {
         let (a_scope, a_root, a_assignment) = fixture("alpha");
         let (b_scope, b_root, b_assignment) = fixture("beta");
