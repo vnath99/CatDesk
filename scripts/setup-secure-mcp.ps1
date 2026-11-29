@@ -917,6 +917,9 @@ function Invoke-SecureMcpSameAliasHandoff {
         $headers=Get-LocalMcpProbeHeaders -LocalMcp $Local
         if ($headers.Authorization -cne $authorization) { throw 'SECURE_MCP_RECONNECT_BEARER_MISMATCH' }
         $clientPin=Open-LocalMcpBearerClient -Path $ClientPath
+        # Admission already hashed this retained stream. Recheck its complete
+        # bytes, not the unread suffix left by the admission helper.
+        $clientPin.Position=0
         if ((Get-FileHash -Algorithm SHA256 -InputStream $clientPin).Hash.ToLowerInvariant() -cne $ExpectedTunnelClientSha256) {
             throw 'SECURE_MCP_RECONNECT_CLIENT_CHANGED'
         }

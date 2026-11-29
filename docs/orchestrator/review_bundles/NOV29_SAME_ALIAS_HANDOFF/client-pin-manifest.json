@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "scope": "NARROW_RETAINED_CLIENT_CURSOR_REPAIR_ONLY",
+  "sourceParentCommit": "ed2593c60a4dac0225785d21a3a41ff1121cf051",
+  "previousReviewedCommit": "3ad643a4ae9e7849fc986a61ee62564c9d6fe060",
+  "previousCumulativeSourcePassReportSha256": "d73deae7709326440fb50b51e12fb9e044006061d4de2666509073cb68c18ec3",
+  "sourceGitBlobs": {
+    "scripts/setup-secure-mcp.ps1": "6e9a7efb13b552e7500ea7282603f505f281b4fc",
+    "scripts/test-secure-mcp-same-alias-handoff.ps1": "2f9e5910a3791f836a7378bec32e9bfda1fa26d3"
+  },
+  "productionDelta": "Rewind the already admitted retained file stream before its independent expected-hash comparison. No changed expected digest or weaker file admission.",
+  "reviewParts": {
+    "client-pin-admission.txt": "adfc061c6d342f03df220a2f5e5a38b16dc00f46d5b578269c26bcbd10c96fb8",
+    "client-pin-transaction-prefix.txt": "89e21e0eba459815894e787af2e34d31caaaba061b833033b6669af8c0a5c10c",
+    "client-pin-fixture.txt": "28570f9d3f40fc1b520ecbbd5693affbf6454b67bb653549cc5703e8316279ee",
+    "client-pin-delta.patch": "efb9ddba74399667d29c78af7aad50bd681c786049b6c5791c4517db78e74394"
+  },
+  "coverageLimits": "The transaction source part is an explicit prefix through the first possible stop. The complete patch proves that the remaining production function and existing authority/no-replay path are unchanged from the previously reviewed source. Full changed fixture source is supplied."
+}

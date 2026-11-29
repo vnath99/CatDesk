@@ -45,7 +45,14 @@ function Start-OwnedChild {
 # identity, process signaling, files, receipts and controller bodies are real.
 function Open-LocalMcpBearerClient([string]$Path) {
     Need ($Path -ceq $hostExe) 'FIXTURE_CLIENT_CHANGED'
-    return [IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    $pin=[IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    # Preserve the real admission helper's cursor contract: hashing consumes
+    # the stream. The transaction must independently seek before rehashing.
+    try {
+        $null=Get-FileHash -InputStream $pin -Algorithm SHA256
+        Need ($pin.Position -eq $pin.Length) 'FIXTURE_CLIENT_HASH_CURSOR_UNPROVEN'
+        return $pin
+    }catch{$pin.Dispose();throw}
 }
 function Resolve-TrustedBootstrapHelperPath([string]$Path,[string]$FailureMessage) {
     $item=Get-Item -LiteralPath $Path -Force -ErrorAction Stop
@@ -97,6 +104,7 @@ function Connect-Runtime {
 }
 $cases=@(
  @('complete','SECURE_MCP_RECONNECT_REPLACEMENT_READY',1,$true),
+ @('wrong-client-digest','SECURE_MCP_RECONNECT_CLIENT_CHANGED',0,$false),
  @('compact-profile','SECURE_MCP_RECONNECT_PROFILE_REGENERATION_UNPROVEN',0,$false),
  @('empty-url-path','SECURE_MCP_RECONNECT_PROFILE_REGENERATION_UNPROVEN',0,$false),
  @('non-native-log','SECURE_MCP_RECONNECT_NATIVE_PROFILE_BINDING_UNPROVEN',0,$false),
@@ -125,6 +133,7 @@ try {
     $ExpectedBackendSha256='c'*64;$ExpectedTunnelClientSha256=$hostHash
     if($OnlyCase){$selected=@();foreach($entry in $cases){if($entry[0] -ceq $OnlyCase){$selected+=,$entry}};$cases=$selected;Need ($cases.Count -eq 1) 'FIXTURE_CASE_UNAVAILABLE'}
     foreach($case in $cases){
+        $ExpectedTunnelClientSha256=if($case[0] -ceq 'wrong-client-digest'){'f'*64}else{$hostHash}
         $script:caseName=$case[0];$caseRoot=Join-Path $fixture $script:caseName;$script:caseRoot=$caseRoot;[void][IO.Directory]::CreateDirectory($caseRoot)
         $lease=Enter-CatDeskStoppedLifecycleLease $caseRoot;$allLeases.Add($lease)
         $script:profileDir=Join-Path $caseRoot 'native-profile';[void][IO.Directory]::CreateDirectory($script:profileDir)
@@ -151,7 +160,7 @@ try {
         try{
             try{$result=Invoke-SecureMcpSameAliasHandoff -Root $caseRoot -LifecycleLease $lease -Original $script:original -Canonical $canonical -Local $script:local -Backend $backend -ClientPath $hostExe;$state=$result.state}catch{$state=Reason $_}
             if($state -cne $case[1]){
-                $nativeShape=[ordered]@{aliasMatches=($script:lastStatus.alias -ceq $RuntimeAlias);tunnelMatches=($script:lastStatus.tunnel_id -ceq $TunnelId);profileMatches=($script:lastStatus.profile_name -ceq $ProfileName);rootedProfile=[IO.Path]::IsPathRooted($script:lastStatus.profile_path);runningIsBoolean=($script:lastStatus.process_running -is [bool]);mode=$script:lastStatus.process.mode;processAliasMatches=($script:lastStatus.process.alias -ceq $RuntimeAlias);processTunnelMatches=($script:lastStatus.process.tunnel_id -ceq $TunnelId);targetKind=$script:lastStatus.process.target_kind;targetMatches=($script:lastStatus.process.target_value -ceq $script:local.Uri)}
+                $nativeShape=if($script:statusReads -eq 0){[ordered]@{phase='BEFORE_NATIVE_STATUS';state=$state}}else{[ordered]@{aliasMatches=($script:lastStatus.alias -ceq $RuntimeAlias);tunnelMatches=($script:lastStatus.tunnel_id -ceq $TunnelId);profileMatches=($script:lastStatus.profile_name -ceq $ProfileName);rootedProfile=[IO.Path]::IsPathRooted($script:lastStatus.profile_path);runningIsBoolean=($script:lastStatus.process_running -is [bool]);mode=$script:lastStatus.process.mode;processAliasMatches=($script:lastStatus.process.alias -ceq $RuntimeAlias);processTunnelMatches=($script:lastStatus.process.tunnel_id -ceq $TunnelId);targetKind=$script:lastStatus.process.target_kind;targetMatches=($script:lastStatus.process.target_value -ceq $script:local.Uri)}}
                 [Console]::Error.WriteLine(($nativeShape|ConvertTo-Json -Compress))
             }
             Need ($state -ceq $case[1]) ('CASE_WRONG '+$script:caseName+' expected='+$case[1]+' actual='+$state);$checks++

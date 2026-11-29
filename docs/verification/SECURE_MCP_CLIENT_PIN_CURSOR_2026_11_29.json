@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T23:51:55.974455+00:00",
+  "scope": "ACTUAL_PRE_STOP_REFUSAL_RECONCILIATION_AND_LOCAL_SOURCE_REPAIR_NOT_INSTALLED_ACCEPTANCE",
+  "sourceParentCommit": "ed2593c60a4dac0225785d21a3a41ff1121cf051",
+  "sourceGitBlobs": {
+    "scripts/setup-secure-mcp.ps1": "6e9a7efb13b552e7500ea7282603f505f281b4fc",
+    "scripts/test-secure-mcp-same-alias-handoff.ps1": "2f9e5910a3791f836a7378bec32e9bfda1fa26d3"
+  },
+  "previousBoundaryRepairReview": {
+    "sourceCommit": "3ad643a4ae9e7849fc986a61ee62564c9d6fe060",
+    "verdict": "PASS",
+    "reportSha256": "d73deae7709326440fb50b51e12fb9e044006061d4de2666509073cb68c18ec3",
+    "messagesSentOnce": 2,
+    "responsesAutomaticallyRead": 2,
+    "responsesComplete": 2,
+    "requestsClosed": 2,
+    "verifiedFinalCitedBlobs": 8,
+    "originalFailPreserved": true,
+    "sourceOnly": true
+  },
+  "actualReviewedReconnectAttempt": {
+    "state": "OWNER_ADAPTER_CONTROLLER_REFUSED_NO_RETRY",
+    "controllerState": "SECURE_MCP_RECONNECT_CLIENT_CHANGED",
+    "independentHostVerified": true,
+    "reconnectEligibleHostProof": true,
+    "scheduledTaskCompletionVerified": true,
+    "temporaryTaskRemoved": true,
+    "outerStopInvoked": null,
+    "outerConnectInvoked": null,
+    "originalRecordsPreserved": true
+  },
+  "readOnlyReconciliation": {
+    "state": "CONFIRMED_PRE_STOP_RETAINED_STREAM_DIGEST_REFUSAL",
+    "observedUtc": "2026-11-29T23:46:56.8350382+00:00",
+    "clientBytes": 21826048,
+    "clientFullSha256": "fcc85a69ec0ad82518e4f8964f60c45e31787957782a0fc9c1b0c44e82d61b9b",
+    "clientFullHashMatchesExpected": true,
+    "admissionReturnedStreamAtEnd": true,
+    "secondDigestWasEmptyFileSha256": true,
+    "rewindingReadsTheExpectedCompleteHash": true,
+    "originalRuntimeOwnerStillExact": true,
+    "reconnectTransactionLeavesAbsent": true,
+    "sourceOrderProvesBeforeStopAndConnect": true,
+    "reconciledStopInvocations": 0,
+    "reconciledConnectInvocations": 0,
+    "originalAttemptReplayAllowed": false,
+    "authorityCreated": false
+  },
+  "regression": {
+    "beforeRepair": "Realistic consumed-stream fixture reproduced CLIENT_CHANGED before native status or stop.",
+    "afterRepair": {
+      "cases": 23,
+      "checks": 96,
+      "realOwnedWindowsProcesses": 33,
+      "nativeStatusAndConnectSimulated": true,
+      "realLeaseAndDurableFiles": true,
+      "realRetainedOwnerHandleStop": true,
+      "allOwnedProcessesExited": true,
+      "fixtureRemoved": true,
+      "authAndModuleChecks": 129
+    },
+    "negativeCase": "A genuinely wrong expected client digest still refuses without stop or connect."
+  },
+  "repairReview": "PENDING_NARROW_DELTA_ONLY",
+  "backendAndOriginalNativeOwnerPreserved": true,
+  "productionExePromotions": 0,
+  "newTunnels": 0,
+  "protectedWakeChanges": 0,
+  "nativeCodexModelCalls": 0,
+  "installedWebAcceptance": false
+}

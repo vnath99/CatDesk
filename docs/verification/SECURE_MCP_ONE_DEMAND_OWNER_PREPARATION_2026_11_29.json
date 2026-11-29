@@ -258,5 +258,26 @@
     "Retain and bind parent intent/start/exclusive owner entry to current packet, task definition, coordinator, current PID/creation time, exact scheduler instance and engine",
     "Compare actual effectful invocation with every frozen parameter and fixed transient fields/defaults before eligibility",
     "Preserve existing release lease, backend/profile proofs and immutable no-replay journals"
-  ]
+  ],
+  "latestBoundaryRepairReview": {
+    "sourceCommit": "3ad643a4ae9e7849fc986a61ee62564c9d6fe060",
+    "verdict": "PASS",
+    "reportSha256": "d73deae7709326440fb50b51e12fb9e044006061d4de2666509073cb68c18ec3",
+    "messagesSentOnce": 2,
+    "responsesAutomaticallyRead": 2,
+    "responsesComplete": 2,
+    "requestsClosed": 2,
+    "verifiedFinalCitedBlobs": 8,
+    "originalFailPreserved": true,
+    "sourceOnly": true
+  },
+  "firstReviewedReconnectOutcome": {
+    "observedUtc": "2026-11-29T23:51:55.974455+00:00",
+    "state": "CONFIRMED_PRE_STOP_RETAINED_STREAM_DIGEST_REFUSAL",
+    "controllerState": "SECURE_MCP_RECONNECT_CLIENT_CHANGED",
+    "readOnlyReconciledBeforeStopAndConnect": true,
+    "taskRemoved": true,
+    "originalAttemptPreserved": true,
+    "next": "REVIEW_NARROW_RETAINED_STREAM_CURSOR_REPAIR_BEFORE_FRESH_RECOVERY_OPERATION"
+  }
 }
