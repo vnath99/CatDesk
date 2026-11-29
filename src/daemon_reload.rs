@@ -21,10 +21,12 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::reviewed_build::validate_producer_attestation;
 use crate::reviewed_source_snapshot::{
     ReviewedSourceSnapshotExpectedV1, validate_committed_snapshot,
 };
+
+#[path = "promotion_producer.rs"]
+pub(crate) mod producer;
 
 #[path = "promotion_retirement.rs"]
 #[cfg(windows)]
@@ -490,18 +492,19 @@ pub fn prepare_reviewed_promotion_with_profile(
     // The shared validator recomputes the completion/output/baseline binding
     // and every byte-object digest.  Legacy sibling `<session>.json` state is
     // intentionally never read.
-    let snapshot = validate_committed_snapshot(&workspace, snapshot_expected)
+    let producer =
+        producer::for_relative(&workspace, &candidate_relative_path, local_backend_only)?;
+    let snapshot = validate_committed_snapshot(producer.workspace(), snapshot_expected)
         .map_err(|_| "REVIEWED_SOURCE_SNAPSHOT_REQUIRED".to_string())?;
-    let attestation = validate_producer_attestation(
-        &workspace,
-        review_session_id,
-        review_record_id,
-        review_record_sha256,
-        snapshot_expected,
-        &candidate_relative_path,
-        &candidate_sha256,
-    )
-    .map_err(|_| "reviewed build attestation is unavailable".to_string())?;
+    let attestation = producer
+        .validate_attestation(
+            review_session_id,
+            review_record_id,
+            review_record_sha256,
+            snapshot_expected,
+            &candidate_sha256,
+        )
+        .map_err(|_| "reviewed build attestation is unavailable".to_string())?;
     if attestation.snapshot_id != snapshot.snapshot_id
         || attestation.snapshot_authority_digest != snapshot.authority_digest
         || attestation.snapshot_manifest_digest != snapshot.manifest_digest
@@ -732,16 +735,16 @@ pub fn confirm_reviewed_promotion(
         .map_err(|_| "trusted promotion PowerShell is unavailable".to_string())?;
     let _powershell_pin =
         retain_reviewed_promotion_interpreter(&preflight.authorization, &powershell)?;
-    let attestation = validate_producer_attestation(
-        &workspace,
-        &preflight.authorization.review_session_id,
-        &preflight.authorization.review_record_id,
-        &preflight.authorization.review_record_sha256,
-        &preflight.authorization.snapshot_expected,
-        &relative,
-        &preflight.authorization.candidate_sha256,
-    )
-    .map_err(|_| "reviewed promotion evidence drifted".to_string())?;
+    let producer = producer::for_authorization(&workspace, &preflight.authorization)?;
+    let attestation = producer
+        .validate_attestation(
+            &preflight.authorization.review_session_id,
+            &preflight.authorization.review_record_id,
+            &preflight.authorization.review_record_sha256,
+            &preflight.authorization.snapshot_expected,
+            &preflight.authorization.candidate_sha256,
+        )
+        .map_err(|_| "reviewed promotion evidence drifted".to_string())?;
     if attestation.attestation_digest != preflight.authorization.build_attestation_sha256
         || attestation.build_attempt_id != preflight.authorization.build_attempt_id
         || attestation.snapshot_id != preflight.authorization.snapshot_id
@@ -904,16 +907,16 @@ pub fn run_reviewed_promotion_worker(args: ReviewedPromotionWorkerArgsV1) -> Res
     if !promotion_claim_matches(&claim, &authorization) {
         return Err("reviewed promotion claim is unavailable".into());
     }
-    let attestation = validate_producer_attestation(
-        &workspace,
-        &authorization.review_session_id,
-        &authorization.review_record_id,
-        &authorization.review_record_sha256,
-        &authorization.snapshot_expected,
-        &authorization.candidate_relative_path,
-        &authorization.candidate_sha256,
-    )
-    .map_err(|_| "reviewed promotion authorization is unavailable".to_string())?;
+    let producer = producer::for_authorization(&workspace, &authorization)?;
+    let attestation = producer
+        .validate_attestation(
+            &authorization.review_session_id,
+            &authorization.review_record_id,
+            &authorization.review_record_sha256,
+            &authorization.snapshot_expected,
+            &authorization.candidate_sha256,
+        )
+        .map_err(|_| "reviewed promotion authorization is unavailable".to_string())?;
     if attestation.attestation_digest != authorization.build_attestation_sha256
         || attestation.build_attempt_id != authorization.build_attempt_id
         || attestation.snapshot_id != authorization.snapshot_id
@@ -1523,16 +1526,16 @@ fn validate_release_pair_review_freshness(
         workspace,
         &reviewed.authorization,
     )?;
-    let attestation = validate_producer_attestation(
-        workspace,
-        &reviewed.authorization.review_session_id,
-        &reviewed.authorization.review_record_id,
-        &reviewed.authorization.review_record_sha256,
-        &reviewed.authorization.snapshot_expected,
-        &authorization.candidate_relative_path,
-        &authorization.candidate_sha256,
-    )
-    .map_err(|_| "release-pair reviewed build attestation drifted".to_string())?;
+    let producer = producer::for_authorization(workspace, &reviewed.authorization)?;
+    let attestation = producer
+        .validate_attestation(
+            &reviewed.authorization.review_session_id,
+            &reviewed.authorization.review_record_id,
+            &reviewed.authorization.review_record_sha256,
+            &reviewed.authorization.snapshot_expected,
+            &authorization.candidate_sha256,
+        )
+        .map_err(|_| "release-pair reviewed build attestation drifted".to_string())?;
     if attestation.attestation_digest != reviewed.authorization.build_attestation_sha256
         || attestation.build_attempt_id != reviewed.authorization.build_attempt_id
         || attestation.snapshot_id != reviewed.authorization.snapshot_id
@@ -4008,6 +4011,36 @@ mod tests {
             snapshot_expected: expected,
             local_backend_only: false,
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn nested_producer_authorization_binds_attempt_and_keeps_existing_wire() {
+        let root = temp_workspace("nested-producer-authorization");
+        fs::create_dir(root.join("review")).unwrap();
+        let mut authorization = sample_reviewed_promotion_authorization();
+        authorization.local_backend_only = true;
+        authorization.build_attempt_id = "a".repeat(32);
+        authorization.candidate_relative_path = format!(
+            "review/target/reviewed-builds/{}/catdesk.exe",
+            authorization.build_attempt_id,
+        );
+        {
+            let pinned = producer::for_authorization(&root, &authorization).unwrap();
+            assert_eq!(
+                pinned.workspace().canonicalize().unwrap(),
+                root.join("review").canonicalize().unwrap()
+            );
+            let wire = serde_json::to_value(&authorization).unwrap();
+            assert!(wire.get("producerWorkspace").is_none());
+            assert!(wire.get("sourceWorkspace").is_none());
+            authorization.build_attempt_id = "b".repeat(32);
+            assert!(producer::for_authorization(&root, &authorization).is_err());
+            authorization.build_attempt_id = "a".repeat(32);
+            authorization.local_backend_only = false;
+            assert!(producer::for_authorization(&root, &authorization).is_err());
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(windows)]

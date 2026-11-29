@@ -1030,13 +1030,12 @@ fn inspect_locked(
             "{LABEL} disk transaction requires its original recovery"
         ));
     }
-    let attestation = validate_producer_attestation(
-        workspace,
+    let producer = producer::for_authorization(workspace, &auth)?;
+    let attestation = producer.validate_attestation(
         &auth.review_session_id,
         &auth.review_record_id,
         &auth.review_record_sha256,
         &auth.snapshot_expected,
-        &auth.candidate_relative_path,
         &auth.candidate_sha256,
     )?;
     if attestation.attestation_digest != auth.build_attestation_sha256
@@ -1651,13 +1650,12 @@ fn completed_handoff_evidence(
         transaction,
         true,
     )?;
-    let attestation = validate_producer_attestation(
-        workspace,
+    let producer = producer::for_authorization(workspace, &auth)?;
+    let attestation = producer.validate_attestation(
         &auth.review_session_id,
         &auth.review_record_id,
         &auth.review_record_sha256,
         &auth.snapshot_expected,
-        &auth.candidate_relative_path,
         &auth.candidate_sha256,
     )?;
     if attestation.attestation_digest != auth.build_attestation_sha256
@@ -1873,6 +1871,12 @@ mod tests {
         preflight.authorization.candidate_sha256 = sha256_file(&candidate).unwrap();
         preflight.authorization.prior_canonical_sha256 = sha256_file(&binary).unwrap();
         preflight.authorization.promotion_script_sha256 = sha256_file(&script).unwrap();
+        // Reach the intended missing-producer refusal after the real, separate
+        // interpreter gate; a dummy path no longer proves that boundary.
+        let interpreter = crate::operator_facade::trusted_windows_powershell(&root).unwrap();
+        preflight.authorization.trusted_powershell_path =
+            interpreter.to_string_lossy().into_owned();
+        preflight.authorization.trusted_powershell_sha256 = sha256_file(&interpreter).unwrap();
         let preflight_path = reviewed_promotion_preflight_path(&root);
         let prepared = serde_json::to_vec(&preflight).unwrap();
         fs::write(&preflight_path, &prepared).unwrap();

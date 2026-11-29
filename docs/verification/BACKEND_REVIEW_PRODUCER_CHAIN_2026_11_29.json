@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T04:04:19.853865+00:00",
+  "observedUtc": "2026-11-29T04:28:24.300680+00:00",
   "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
   "reviewReportSha256": "cc5c8331e3e233cee50284b89137711765f11ac5518c9aff79e0843dd93747a7",
   "nativeState": "COMPLETED_VERIFIED",
@@ -51,7 +51,7 @@
   "productionChanged": false,
   "protectedPromotionPerformed": false,
   "installedWebAcceptance": false,
-  "nextOperation": "Qualify a minimal handoff within the existing protected promotion machinery that keeps producer/source authority in its admitted worktree and installed pair/rollback in the canonical root; do not manufacture co-located authority or an extra installation.",
+  "nextOperation": "Publish reviewed source, build a separate ordinary controller using the existing development lane while preserving the qualified controller, obtain genuine bounded independent review under standing permission, then run the existing protected preflight.",
   "callerCapture": {
     "state": "CONFIRM_CAPTURE_TIMEOUT_WITH_NATIVE_TERMINAL_RECONCILED",
     "confirmationRepeated": false,
@@ -185,5 +185,6 @@
     "candidateOneHashResolver": "FROZEN_SOURCE_UNSUPPORTED_RETURNS_ATTENTION",
     "operatorActionRequiredNow": false,
     "nextEligibleEngineering": "Qualify a minimal handoff within the existing protected promotion machinery that keeps producer/source authority in its admitted worktree and installed pair/rollback in the canonical root; do not manufacture co-located authority or an extra installation."
-  }
+  },
+  "promotionHandoffSource": "PROMOTION_PRODUCER_WORKSPACE_HANDOFF_2026_11_29.json"
 }

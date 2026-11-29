@@ -705,11 +705,14 @@ pub(crate) fn revalidate_release_pair_review_authority(
     let workspace = workspace
         .canonicalize()
         .map_err(|_| "independent review authority is unavailable".to_string())?;
+    let producer = crate::daemon_reload::producer::for_authorization(&workspace, authorization)?;
+    let _review_store = producer.pin_existing_review_store()?;
+    let workspace = producer.workspace();
     let store_root = workspace.join(".catdesk").join("autonomy");
     if !store_root.is_dir() || fs::symlink_metadata(&store_root).is_err() {
         return Err("independent review authority is unavailable".into());
     }
-    let supervisor = AutonomousSupervisorV1::open(&workspace)
+    let supervisor = AutonomousSupervisorV1::open_existing(workspace)
         .map_err(|_| "independent review authority is unavailable".to_string())?;
     let reviewed =
         supervisor.resolve_reviewed_promotion_review_authority(&authorization.review_record_id)?;
@@ -757,6 +760,14 @@ impl AutonomousSupervisorV1 {
         Ok(Self {
             store: AutonomousStateStoreV1::open(workspace.join(".catdesk").join("autonomy"))
                 .map_err(|_| "autonomy state store could not be opened".to_string())?,
+            workspace: workspace.into(),
+        })
+    }
+
+    fn open_existing(workspace: &Path) -> Result<Self, String> {
+        Ok(Self {
+            store: AutonomousStateStoreV1::open_existing(workspace.join(".catdesk/autonomy"))
+                .map_err(|_| "independent review authority is unavailable".to_string())?,
             workspace: workspace.into(),
         })
     }
@@ -2355,7 +2366,15 @@ impl AutonomousSupervisorV1 {
                     .as_bool()
                     .ok_or("reviewed promotion profile is invalid")?,
             };
-            let review_authority = self.resolve_reviewed_promotion_review_authority(record_id)?;
+            let producer = crate::daemon_reload::producer::for_candidate(
+                &self.workspace,
+                &candidate,
+                local_backend_only,
+            )?;
+            let _review_store = producer.pin_existing_review_store()?;
+            let authority_owner = AutonomousSupervisorV1::open_existing(producer.workspace())?;
+            let review_authority =
+                authority_owner.resolve_reviewed_promotion_review_authority(record_id)?;
             let preflight = if local_backend_only {
                 crate::daemon_reload::prepare_reviewed_promotion_with_profile(
                     &self.workspace,
@@ -2385,7 +2404,10 @@ impl AutonomousSupervisorV1 {
         }
         let bound = crate::daemon_reload::reviewed_promotion_preflight_authority(&self.workspace)
             .map_err(|_| "reviewed promotion confirmation was rejected".to_string())?;
-        let review_authority = self
+        let producer = crate::daemon_reload::producer::for_authorization(&self.workspace, &bound)?;
+        let _review_store = producer.pin_existing_review_store()?;
+        let authority_owner = AutonomousSupervisorV1::open_existing(producer.workspace())?;
+        let review_authority = authority_owner
             .resolve_reviewed_promotion_review_authority(&bound.review_record_id)
             .map_err(|_| "reviewed promotion confirmation was rejected".to_string())?;
         if review_authority.session_id != bound.review_session_id
