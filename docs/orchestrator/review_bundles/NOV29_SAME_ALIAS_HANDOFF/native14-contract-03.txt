@@ -70,4 +70,3 @@
 	connectCmd.Flags().StringVar(&tunnelClientBin, "tunnel-client-bin", "", "Compatibility flag; only the current tunnel-client executable is accepted")
 	_ = connectCmd.MarkFlagRequired("alias")
 	cmd.AddCommand(connectCmd)
-

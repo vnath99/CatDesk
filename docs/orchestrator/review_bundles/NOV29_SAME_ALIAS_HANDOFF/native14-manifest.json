@@ -159,18 +159,18 @@
   "parts": [
     {
       "path": "native14-contract-01.txt",
-      "chars": 13388,
-      "sha256": "e8d52b218e1af8b9939ad0feabe8f12b3469aab06a102b3853a553e10896019d"
+      "chars": 13774,
+      "sha256": "70874e90d1a0996e931813ed3438d4be63c8cfd91b126a17ded25c1aa99af60a"
     },
     {
       "path": "native14-contract-02.txt",
-      "chars": 12510,
-      "sha256": "18340157aaa97a23433ee1470ca181d895396ecd5e802e40243cd6a7bb4f26be"
+      "chars": 12857,
+      "sha256": "5b257bc62768e97a6433a9182cceb70e55c6df1b932e78b13a60bc2d3d96ba06"
     },
     {
       "path": "native14-contract-03.txt",
-      "chars": 3592,
-      "sha256": "63b387a1de863f16ac1f6867d3002537a51a4bcae0d725bdc41b74523e4aae64"
+      "chars": 3663,
+      "sha256": "59f230f1a9c76a346cf3ebe7eb4e1ece090f9776392a4b9e055bef4748535c35"
     }
   ]
 }

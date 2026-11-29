@@ -4,9 +4,9 @@
   "preservedJobGuard": "scripts/start-catdesk-stack.ps1:Test-IndependentBackendHandoffHost",
   "parts": [
     {
-      "chars": 12939,
+      "chars": 13113,
       "path": "public-guard-01.txt",
-      "sha256": "e9625ed1fe2b4623646760fef5cb19faf28c08720e919207db35cc441e2595c2"
+      "sha256": "e62615af485b926e7b576dde4ed4bb1557de2efc47630bdf67f77f6f87fdc6fc"
     }
   ],
   "scope": "WORKING_SOURCE_PUBLIC_ADMISSION_NOT_PERSISTENT_OWNER_QUALIFICATION",

@@ -385,4 +385,3 @@ func StartOrReuse(
 		LogTail:        LogTail(logPath, 20),
 	}, nil
 }
-

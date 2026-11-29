@@ -346,4 +346,3 @@ func runtimeLaunchEnvOverrides(secretRef string, lookupEnv func(string) (string,
 	}
 	return map[string]string{envName: value}
 }
-

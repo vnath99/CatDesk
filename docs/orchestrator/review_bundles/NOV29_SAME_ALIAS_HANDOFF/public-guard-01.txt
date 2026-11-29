@@ -173,4 +173,3 @@ function New-ReconnectPreflightResult {
         operatorActionReady=$false; webDiscoveryVerified=$false
     }
 }
-
