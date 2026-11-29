@@ -1,0 +1,3 @@
+             Need ($receipt.state -ceq $result.state -and $receipt.identityDigest -ceq $digest -and $receipt.connectInvoked -is [bool] -and $receipt.connectInvoked -and $receipt.webDiscoveryVerified -is [bool] -and !$receipt.webDiscoveryVerified -and $receipt.originalOwnerExitVerified -is [bool] -and $receipt.originalOwnerExitVerified -and $receipt.replayAllowed -is [bool] -and !$receipt.replayAllowed) 'OWNER_CONTROLLER_RECEIPT_UNPROVEN_NO_RETRY'
+             $process=Get-Process -Id $receipt.replacementOwner.pid -ErrorAction Stop
+             $created=[DateTimeOffset]::Parse($receipt.replacementOwner.createdUtc).UtcDateTime

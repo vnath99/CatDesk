@@ -1,0 +1,117 @@
+param(
+    [ValidateSet("managed_ephemeral_ngrok", "external_tunnel", "openai_secure_tunnel")]
+    [string]$TransportMode = "openai_secure_tunnel",
+    [ValidateSet("plan", "install", "configure", "connect", "start_all", "status", "repair", "migrate", "stop", "rollback", "reconnect")]
+    [string]$Mode = "plan",
+    [switch]$Plan,
+    [switch]$InstallClient,
+    [switch]$ConfigureCatDesk,
+    [switch]$ConnectRuntime,
+    [switch]$StartAll,
+    [switch]$Status,
+    [switch]$Repair,
+    [switch]$MigrateOfficialRuntime,
+    [switch]$PreserveExistingMigrationBackup,
+    [switch]$StopRuntime,
+    [switch]$RollbackClient,
+    [switch]$ForwardLocalMcpBearer,
+    [string]$TunnelClientPath = "",
+    [string]$ProfileName = "catdesk-local",
+    [string]$RuntimeAlias = "catdesk-local",
+    [string]$TunnelId = "",
+    [string]$LocalMcpUrlPlaceholder = "http://127.0.0.1:<port>/<persistent-route>/mcp",
+    [string]$ConfigPath = "",
+    [ValidateRange(1, 30)][int]$RuntimeCommandTimeoutSeconds = 15,
+    [string]$ReconnectWorkspace,
+    [string]$ExpectedBackendSha256,
+    [string]$ExpectedTunnelClientSha256,
+    [int]$ExpectedRuntimeOwnerPid,
+    [string]$ExpectedRuntimeOwnerCreatedUtc,
+    [switch]$ExecuteReconnect,
+    [string]$ScheduledOwnerPacketPath = '',
+    [string]$ScheduledOwnerPacketSha256 = '',
+    [switch]$LegacyDirectManaged
+)
+
+$ErrorActionPreference = "Stop"
+$script:SecureMcpControllerScriptPath = $PSCommandPath
+
+if ($Mode -eq 'reconnect' -and ($Plan -or $InstallClient -or $ConfigureCatDesk -or $ConnectRuntime -or
+    $StartAll -or $Status -or $Repair -or $MigrateOfficialRuntime -or $StopRuntime -or $RollbackClient)) {
+    '{"mode":"reconnect","state":"SECURE_MCP_RECONNECT_ARGUMENTS_CONFLICT","webDiscoveryVerified":false}'
+    return
+}
+if ($Plan) { $Mode = "plan" }
+if ($InstallClient) { $Mode = "install" }
+if ($ConfigureCatDesk) { $Mode = "configure" }
+if ($ConnectRuntime) { $Mode = "connect" }
+if ($StartAll) { $Mode = "start_all" }
+if ($Status) { $Mode = "status" }
+if ($Repair) { $Mode = "repair" }
+if ($MigrateOfficialRuntime) { $Mode = "migrate" }
+if ($StopRuntime) { $Mode = "stop" }
+if ($RollbackClient) { $Mode = "rollback" }
+
+$lifecycleEngine = Join-Path $PSScriptRoot 'start-catdesk-stack.ps1'
+$UserProfile = [Environment]::GetFolderPath("UserProfile")
+if (-not $ConfigPath) {
+    $ConfigPath = Join-Path $UserProfile ".catdesk\config.toml"
+}
+
+function Invoke-SecureMcpGuardedExecution {
+    # Reuse the existing host proof and release lease. This does not create a
+    # persistent owner or treat membership in an arbitrary caller's Job as safe.
+    param([string]$Root,[Diagnostics.Process]$Original,$Canonical,$Local,$Backend,[string]$ClientPath)
+    $lease=$null;$hostVerified=$false;$transactionEntered=$false
+    $emit={param($State,$StopInvoked,$ConnectInvoked,$Entered,$HostVerified)
+        [pscustomobject][ordered]@{
+            mode='reconnect';state=$State;scope='GUARDED_SAME_ALIAS_EXECUTION'
+            executionAttempted=$Entered;independentHostVerified=$HostVerified
+            stopInvoked=$StopInvoked;connectInvoked=$ConnectInvoked
+            replayAllowed=$false;webDiscoveryVerified=$false
+        }
+    }
+    try {
+        if (-not (Test-IndependentBackendHandoffHost)) {
+            if([string]::IsNullOrWhiteSpace($ScheduledOwnerPacketPath) -or [string]::IsNullOrWhiteSpace($ScheduledOwnerPacketSha256)){
+                return & $emit 'SECURE_MCP_RECONNECT_INDEPENDENT_HOST_REQUIRED' $false $false $false $false
+            }
+            $scheduled=Test-SecureMcpQualifiedScheduledHost -PacketPath $ScheduledOwnerPacketPath -PacketSha256 $ScheduledOwnerPacketSha256 -ControllerPath $script:SecureMcpControllerScriptPath
+            if($scheduled.Verified -isnot [bool] -or !$scheduled.Verified){
+                return & $emit $scheduled.state $false $false $false $false
+            }
+        }
+        $hostVerified=$true
+        if ($null -eq $Backend -or $Backend.OwnerMode -cne 'BACKEND_ONLY') {
+            return & $emit 'SECURE_MCP_RECONNECT_BACKEND_ONLY_REQUIRED' $false $false $false $hostVerified
+        }
+        try { $lease=Enter-CatDeskStoppedLifecycleLease -Root $Root }
+        catch { return & $emit 'SECURE_MCP_RECONNECT_LIFECYCLE_BUSY' $false $false $false $hostVerified }
+        if ((Get-CatDeskReleaseStartupGate -Root $Root -HeldLifecycleLease $lease) -cne 'READY') {
+            return & $emit 'SECURE_MCP_RECONNECT_RELEASE_UNAVAILABLE' $false $false $false $hostVerified
+        }
+        $transactionEntered=$true
+        $result=Invoke-SecureMcpSameAliasHandoff -Root $Root -LifecycleLease $lease -Original $Original -Canonical $Canonical -Local $Local -Backend $Backend -ClientPath $ClientPath
+        if ($result.state -ceq 'SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY' -and
+            $result.stopInvoked -is [bool] -and -not $result.stopInvoked -and
+            $result.connectInvoked -is [bool] -and -not $result.connectInvoked) {
+            return & $emit $result.state $false $false $true $hostVerified
+        }
+        if ($result.state -cnotmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z' -or
+            $result.originalOwnerExitVerified -isnot [bool] -or -not $result.originalOwnerExitVerified -or
+            $result.connectInvoked -isnot [bool] -or $result.replayAllowed -isnot [bool] -or $result.replayAllowed -or
+            $result.webDiscoveryVerified -isnot [bool] -or $result.webDiscoveryVerified) {
+            throw 'SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY'
+        }
+        return & $emit $result.state $true $result.connectInvoked $true $hostVerified
+    } catch {
+        $state=$_.Exception.GetBaseException().Message
+        if ($state -cnotmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z') {
+            $state='SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY'
+        }
+        # An exception after entering the transaction cannot prove zero effects.
+        # Its immutable original journals remain authoritative; never retry it.
+        $knownFalse=if($transactionEntered){$null}else{$false}
+        return & $emit $state $knownFalse $knownFalse $transactionEntered $hostVerified
+    } finally { if($null -ne $lease){$lease.Dispose()} }
+}

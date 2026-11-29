@@ -1,0 +1,121 @@
+diff --git a/scripts/invoke-reviewed-secure-mcp-owner-once.ps1 b/scripts/invoke-reviewed-secure-mcp-owner-once.ps1
+index 6c8097a4..ffa3e2ff 100644
+--- a/scripts/invoke-reviewed-secure-mcp-owner-once.ps1
++++ b/scripts/invoke-reviewed-secure-mcp-owner-once.ps1
+@@ -53,7 +53,7 @@ function Read-OwnerEvidence([string]$Path){
+     $pins.Add($pin)
+     $hash=(Get-FileHash -InputStream $pin).Hash.ToLowerInvariant();$pin.Position=0
+     $reader=[IO.StreamReader]::new($pin,[Text.Encoding]::UTF8,$true,4096,$true)
+-    try{$value=$reader.ReadToEnd()|ConvertFrom-Json -ErrorAction Stop}finally{$reader.Dispose()}
++    try{$value=ConvertFrom-CatDeskLiteralJson ($reader.ReadToEnd())}finally{$reader.Dispose()}
+     [pscustomobject]@{value=$value;sha256=$hash}
+ }
+ function Get-OwnerDefinitionDigest([string]$Name,[string]$Sid,[string]$HostPath,[string]$Arguments,[string]$Directory){
+@@ -76,6 +76,47 @@ function Assert-OwnerDemandRecords([string]$Directory,[string]$PacketHash,[strin
+     Need ([long]$start.value.startInvocations -eq 1 -and $start.value.replayAllowed -is [bool] -and !$start.value.replayAllowed) 'OWNER_DEMAND_START_UNPROVEN'
+     [pscustomobject]@{intent=$intent;start=$start}
+ }
++function Get-OwnerEngineRelationship([int]$Engine,[int]$Owner,[int]$Parent){
++    Need ($Engine -gt 0 -and $Owner -gt 0 -and $Parent -gt 0 -and $Owner -ne $Parent) 'OWNER_TASK_ENGINE_IDENTITY_UNPROVEN'
++    if($Engine -eq $Owner){return 'OWNER_PROCESS'}
++    if($Engine -eq $Parent){return 'DIRECT_PARENT'}
++    throw 'OWNER_TASK_ENGINE_IDENTITY_UNPROVEN'
++}
++function Find-ExactOwnerRunningTask($Candidates,[string]$Name,[string]$Path){
++    $matches=@($Candidates|Where-Object{$null -ne $_ -and $_.Name -ceq $Name -and $_.Path -ceq $Path})
++    Need ($matches.Count -eq 1) 'OWNER_TASK_INSTANCE_COUNT_UNPROVEN'
++    return $matches[0]
++}
++function Get-OwnerCurrentJobObservation {
++    if(-not ('CatDesk.SecureMcp.OwnerJobReadOnlyV1' -as [type])){
++        Add-Type -TypeDefinition @"
++using System;
++using System.Runtime.InteropServices;
++namespace CatDesk.SecureMcp {
++ public static class OwnerJobReadOnlyV1 {
++  [StructLayout(LayoutKind.Sequential)] struct Basic { public long processTime,jobTime;public uint flags;public UIntPtr min,max;public uint active;public UIntPtr affinity;public uint priority,scheduling; }
++  [StructLayout(LayoutKind.Sequential)] struct Io { public ulong readOps,writeOps,otherOps,readBytes,writeBytes,otherBytes; }
++  [StructLayout(LayoutKind.Sequential)] struct Extended { public Basic basic;public Io io;public UIntPtr processMemory,jobMemory,peakProcessMemory,peakJobMemory; }
++  [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
++  [DllImport("kernel32.dll",SetLastError=true)] static extern bool IsProcessInJob(IntPtr process,IntPtr job,out bool contained);
++  [DllImport("kernel32.dll",SetLastError=true)] static extern bool QueryInformationJobObject(IntPtr job,int kind,IntPtr data,uint length,out uint returned);
++  public static object Read() {
++   bool contained;bool membership=IsProcessInJob(GetCurrentProcess(),IntPtr.Zero,out contained);
++   int memberError=membership?0:Marshal.GetLastWin32Error();
++   int size=Marshal.SizeOf(typeof(Extended));IntPtr buffer=Marshal.AllocHGlobal(size);
++   try {
++    uint returned;bool limits=membership&&contained&&QueryInformationJobObject(IntPtr.Zero,9,buffer,(uint)size,out returned);
++    int limitError=limits?0:Marshal.GetLastWin32Error();uint flags=limits?((Extended)Marshal.PtrToStructure(buffer,typeof(Extended))).basic.flags:0;
++    uint uiReturned;bool ui=membership&&contained&&QueryInformationJobObject(IntPtr.Zero,4,buffer,4,out uiReturned);int uiError=ui?0:Marshal.GetLastWin32Error();uint uiFlags=ui?(uint)Marshal.ReadInt32(buffer):0;
++    return new { scope="CURRENT_PROCESS_IMMEDIATE_JOB_ONLY_OUTER_CHAIN_NOT_PROVEN",membershipQuerySucceeded=membership,membershipWin32Error=memberError,inJob=contained,limitsQuerySucceeded=limits,limitsWin32Error=limitError,structureBytes=size,limitFlags=flags,killOnJobClose=limits&&(flags&0x2000)!=0,breakawayAllowed=limits&&(flags&0x800)!=0,silentBreakawayAllowed=limits&&(flags&0x1000)!=0,uiQuerySucceeded=ui,uiWin32Error=uiError,uiRestrictions=uiFlags,processOrJobActions=0 };
++   } finally { Marshal.FreeHGlobal(buffer); }
++  }
++ }
++}
++"@
++    }
++    [CatDesk.SecureMcp.OwnerJobReadOnlyV1]::Read()
++}
+ function Assert-OwnerControllerFacts($Result){
+     $allowed=@('state','controllerEntered','executionAttempted','independentHostVerified','stopInvoked','connectInvoked','replayAllowed','webDiscoveryVerified')
+     Need (@($Result.PSObject.Properties).Count -eq $allowed.Count -and
+@@ -86,6 +127,12 @@ function Assert-OwnerControllerFacts($Result){
+     foreach($name in @('executionAttempted','independentHostVerified','stopInvoked','connectInvoked')){
+         Need ($null -eq $Result.$name -or $Result.$name -is [bool]) 'OWNER_CONTROLLER_EFFECT_TYPE_INVALID'
+     }
++    if($Result.state -ceq 'OWNER_INDEPENDENT_HOST_QUALIFIED'){
++        Need (!$Result.controllerEntered -and $Result.executionAttempted -is [bool] -and !$Result.executionAttempted -and
++            $Result.independentHostVerified -is [bool] -and $Result.independentHostVerified -and
++            $Result.stopInvoked -is [bool] -and !$Result.stopInvoked -and
++            $Result.connectInvoked -is [bool] -and !$Result.connectInvoked) 'OWNER_INERT_QUALIFICATION_FACTS_INVALID'
++    }
+     if($Result.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){
+         Need ($Result.controllerEntered -and $Result.executionAttempted -is [bool] -and $Result.executionAttempted -and
+             $Result.independentHostVerified -is [bool] -and $Result.independentHostVerified -and
+@@ -99,6 +146,7 @@ function Get-OwnerFinalState($Facts,[string]$Cleanup,[string]$Failure){
+     if(![string]::IsNullOrEmpty($Failure)){return $Failure}
+     if($null -eq $Facts){return 'OWNER_ADAPTER_RESULT_UNPROVEN_NO_RETRY'}
+     Assert-OwnerControllerFacts $Facts
++    if($Facts.state -ceq 'OWNER_INDEPENDENT_HOST_QUALIFIED'){return 'OWNER_ADAPTER_QUALIFICATION_COMPLETE'}
+     if($Facts.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){return 'OWNER_ADAPTER_COMPLETE'}
+     return 'OWNER_ADAPTER_CONTROLLER_REFUSED_NO_RETRY'
+ }
+@@ -107,8 +155,8 @@ $instance=$null;$process=$null
+ try{
+     Need ([IO.Path]::IsPathRooted($PacketPath)) 'ABSOLUTE_OWNER_PACKET_REQUIRED'
+     $packetPin=Open-PinnedOwnerFile $PacketPath $PacketSha256;$pins.Add($packetPin)
+-    $packet=[IO.File]::ReadAllText($PacketPath)|ConvertFrom-Json -ErrorAction Stop
+-    Need ($packet.purpose -ceq 'EXISTING_SAME_ALIAS_RECONNECT_ONCE' -and
++    $packet=[IO.File]::ReadAllText($PacketPath)|ConvertFrom-Json -DateKind String -ErrorAction Stop
++    Need ($packet.purpose -cin @('EXISTING_SAME_ALIAS_RECONNECT_ONCE','QUALIFY_INDEPENDENT_OWNER_ONCE') -and
+         [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -lt [long]$packet.expiresUtc -and
+         $packet.taskName -cmatch '\ACatDesk\.SecureMcp\.Once\.[a-f0-9]{16}\z') 'OWNER_PACKET_SCOPE_OR_EXPIRY_INVALID'
+     $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+@@ -119,8 +167,9 @@ try{
+     $pins.Add((Open-PinnedOwnerFile $wrapper $packet.wrapperSha256))
+     $manifestPath=Join-Path $package 'manifest.private.json'
+     $pins.Add((Open-PinnedOwnerFile $manifestPath $packet.controllerManifestSha256))
+-    $manifest=[IO.File]::ReadAllText($manifestPath)|ConvertFrom-Json -ErrorAction Stop
+-    Need ($manifest.scope -ceq 'INERT_EXACT_REVIEWED_CONTROLLER_PACKAGE_NOT_PRODUCTION_INSTALL' -and
++    $manifest=[IO.File]::ReadAllText($manifestPath)|ConvertFrom-Json -DateKind String -ErrorAction Stop
++    Need (($manifest.scope -ceq 'INERT_EXACT_REVIEWED_CONTROLLER_PACKAGE_NOT_PRODUCTION_INSTALL' -or
++         ($packet.purpose -ceq 'QUALIFY_INDEPENDENT_OWNER_ONCE' -and $manifest.scope -ceq 'INERT_QUALIFICATION_CONTROLLER_PACKAGE_NOT_PRODUCTION_INSTALL')) -and
+         $manifest.sourceCommit -ceq $packet.controllerSourceCommit -and $manifest.files.Count -eq 4) 'REVIEWED_CONTROLLER_MANIFEST_REQUIRED'
+     $required=@('scripts/setup-secure-mcp.ps1','scripts/start-catdesk-stack.ps1','scripts/catdesk-release-recovery.ps1','scripts/query-catdesk-windows-inventory.ps1')
+     foreach($relative in $required){
+@@ -130,7 +179,7 @@ try{
+     }
+     $parametersPath=Join-Path $package 'reconnect-parameters.private.json'
+     $pins.Add((Open-PinnedOwnerFile $parametersPath $manifest.parametersSha256))
+-    $parameters=@{};([IO.File]::ReadAllText($parametersPath)|ConvertFrom-Json).PSObject.Properties|ForEach-Object{$parameters[$_.Name]=$_.Value}
++    $parameters=@{};([IO.File]::ReadAllText($parametersPath)|ConvertFrom-Json -DateKind String).PSObject.Properties|ForEach-Object{$parameters[$_.Name]=$_.Value}
+     Need ($parameters.Mode -ceq 'reconnect' -and $parameters.ForwardLocalMcpBearer -is [bool] -and
+         $parameters.ForwardLocalMcpBearer -and !$parameters.ContainsKey('ExecuteReconnect')) 'OWNER_PARAMETERS_SCOPE_INVALID'
+     Need ([IO.Directory]::Exists($packet.nativeStateDirectory)) 'EXISTING_NATIVE_NAMESPACE_REQUIRED'
+@@ -140,7 +189,7 @@ try{
+     . (Join-Path $package 'controller/scripts/catdesk-release-recovery.ps1')
+     $t=$null;$e=$null;$setupAst=[Management.Automation.Language.Parser]::ParseFile($setup,[ref]$t,[ref]$e)
+     Need ($e.Count -eq 0) 'FROZEN_CONTROLLER_PARSE_FAILED'
+-    foreach($name in @('ConvertTo-NativeCommandLineArgument','Get-SecureMcpReconnectIdentityDigest','Initialize-SecureMcpRetainedOwnerType')){
++    foreach($name in @('ConvertTo-NativeCommandLineArgument','Get-SecureMcpReconnectIdentityDigest','Initialize-SecureMcpRetainedOwnerType','Test-SecureMcpQualifiedScheduledHost')){
+         $node=$setupAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true)

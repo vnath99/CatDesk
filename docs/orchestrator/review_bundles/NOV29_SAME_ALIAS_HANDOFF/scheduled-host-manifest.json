@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "d171701cbc4aefc8f7a8b39e19b7afdacaa63fcd",
+  "baseSourceCommit": "633e570bcee09329e46f89e0413994af5459189f",
+  "scope": "NARROW_QUALIFIED_OS_TASK_HOST_ONLY_NOT_RELEASE_OR_INSTALLED_ACCEPTANCE",
+  "baseIndependentPassReportSha256": "52d27617125ee6341219eac80f00c5cd9834422befb37cb740da0879058f1ff6",
+  "qualificationReceipt": {
+    "path": "docs/verification/SECURE_MCP_OWNED_TASK_CHILD_LIFETIME_2026_11_29.json",
+    "sha256": "91d0fff48cfd2736a97dfcbbd4af8ef86b5f0cf2f26184682e234fcf53279c9b",
+    "gitBlob": "721bd349dada832bf656b8dd5d7f9be454049c23"
+  },
+  "coverage": [
+    {
+      "sourcePath": "scripts/setup-secure-mcp.ps1",
+      "sourceGitBlob": "82fad2d73981c930b861261a5b9cd087561b3d15",
+      "scope": "COMPLETE_QUALIFIED_TASK_HOST_FUNCTION",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-proof-01.txt",
+          "bytes": 7638,
+          "sha256": "b5024ab92f8fc329cae1f822753db1f0d2fee74e1c8bdd05de20eac8371e67b5"
+        }
+      ]
+    },
+    {
+      "sourcePath": "scripts/setup-secure-mcp.ps1",
+      "sourceGitBlob": "82fad2d73981c930b861261a5b9cd087561b3d15",
+      "scope": "FULL_HEADER_AND_GUARDED_CALLER",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-caller-01.txt",
+          "bytes": 6178,
+          "sha256": "cc314ca35cbabb2779bc53b01615f0f70efb077240508236f5c8bb3382cd9a1f"
+        }
+      ]
+    },
+    {
+      "sourcePath": "scripts/invoke-reviewed-secure-mcp-owner-once.ps1",
+      "sourceGitBlob": "ffa3e2fffd89de2e655f7e62bd1d32e43b52a36c",
+      "scope": "COMPLETE_DIFF_FROM_INDEPENDENTLY_REVIEWED_BASE",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-wrapper-delta-01.txt",
+          "bytes": 9930,
+          "sha256": "3eed2d0356ba3b2869a05a008fb63fbbb5ebfd1ced6ae8c2d5d232b826ccb0d4"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-wrapper-delta-02.txt",
+          "bytes": 9949,
+          "sha256": "e90de3dcebf169d5692bd2ddeaa6d4120af055c73e54f687da449d5a7f470f8a"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-wrapper-delta-03.txt",
+          "bytes": 633,
+          "sha256": "2d74f0f26ea875cdedca8d4f925738770633f3a8cc7a524207679d745ddf9f71"
+        }
+      ]
+    },
+    {
+      "sourcePath": "scripts/test-secure-mcp-qualified-scheduled-host.ps1",
+      "sourceGitBlob": "c278efa5d9bd36af2e850a0a21aad339f48367fb",
+      "scope": "FULL_REFUSAL_FIXTURE",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-negative-01.txt",
+          "bytes": 5639,
+          "sha256": "a6382a56883f90c05e6daeb727fc49542906c5c91d625774acea54cd2514c950"
+        }
+      ]
+    },
+    {
+      "sourcePath": "scripts/test-secure-mcp-scheduled-child-lifetime.ps1",
+      "sourceGitBlob": "d45dc92343146b6199ca725029f3108eaf9c4c5b",
+      "scope": "FULL_ACTUAL_WINDOWS_LIFETIME_FIXTURE",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-lifetime-01.txt",
+          "bytes": 9490,
+          "sha256": "9e191aa4c2888ca42d61665b4115b3fdd5e05d33001970174e15edbc839d2f37"
+        }
+      ]
+    },
+    {
+      "sourcePath": "scripts/test-reviewed-secure-mcp-owner-once.ps1",
+      "sourceGitBlob": "952522e48c281aaef50946f1875d1e3d7d32eb9d",
+      "scope": "COMPLETE_CHANGED_OWNER_TESTS",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-owner-test-delta-01.txt",
+          "bytes": 7018,
+          "sha256": "8e93ebd15b414108c7660c6a73533805244e61b360e8a568c0bb24298ae89c67"
+        }
+      ]
+    }
+  ],
+  "actualPositiveQualification": {
+    "state": "OWNER_ADAPTER_QUALIFICATION_COMPLETE",
+    "scheduledTaskCompletionVerified": true,
+    "taskRemoved": true,
+    "credentialsRead": false,
+    "controllerEntered": false,
+    "stopInvoked": false,
+    "connectInvoked": false,
+    "persistentServingQualified": false,
+    "installedWebAcceptance": false
+  },
+  "formatting": "Only terminal blank separator lines trimmed in caller/proof excerpts; no source statements omitted."
+}
