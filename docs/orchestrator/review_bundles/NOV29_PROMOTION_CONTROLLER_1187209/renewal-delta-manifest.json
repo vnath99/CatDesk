@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "205bec679a6c7c8994cadc9d716ba48a1b33d597",
+  "baseSourceCommit": "52f55f8073e3b09833c67a0d12563ce09cff998c",
+  "path": "src/daemon_reload.rs",
+  "sourceBlob": "23f2e0fe4a26fe913be6887b5d9c5802f39bf78e",
+  "completeDeltaSha256": "93e7ef555b4673ec1788e25e04513d21905640bfb733725dbf75ea805fbd1859",
+  "completeDeltaLines": 269,
+  "parts": [
+    {
+      "path": "renewal-delta-1.txt",
+      "sha256": "8183fc1862eee3dac23c83daa529bfea577be353bf10caccfeb5b92994b7466d",
+      "firstDiffLine": 1,
+      "lastDiffLine": 180,
+      "renderedLines": 185
+    },
+    {
+      "path": "renewal-delta-2.txt",
+      "sha256": "c09ff8e0534f87e0b379292b3a85ba6361ea0624d7984e23f40d44ba55bea6bf",
+      "firstDiffLine": 181,
+      "lastDiffLine": 269,
+      "renderedLines": 94
+    }
+  ],
+  "testEvidence": "30 affected Windows reload tests, strict Clippy and formatting passed. Source tests do not supply review or production authority.",
+  "scope": "Only expired, identical-evidence, never-confirmed preflight renewal using existing mutation lease and pinned filesystem. Preserve genuine source52 PASS, source118 FAIL and source78 producer."
+}

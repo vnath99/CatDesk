@@ -1,0 +1,94 @@
+Exact Git diff 52f55f8073e3b09833c67a0d12563ce09cff998c -> 205bec679a6c7c8994cadc9d716ba48a1b33d597; src/daemon_reload.rs
+Diff lines 181..269 of 269
+
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn expired_preflight_refuses_every_confirmation_or_transaction_marker_without_mutation() {
++        for (folder, name) in [
++            ("promotion-control", "authorization.json"),
++            ("promotion-control", "claim.json"),
++            ("promotion-control", "worker-owner"),
++            ("promotion-control", "result.json"),
++            ("promotion-control", "reviewed-build-attestation.json"),
++            ("promotion-recovery", "promotion-transaction.json"),
++            ("promotion-recovery", ".promotion-transaction.tmp"),
++        ] {
++            let (root, old, fresh) = renewal_fixture();
++            let original = fs::read(reviewed_promotion_preflight_path(&root)).unwrap();
++            let marker = root.join(".catdesk").join(folder).join(name);
++            fs::create_dir_all(marker.parent().unwrap()).unwrap();
++            fs::write(&marker, b"uncertain operation - preserve").unwrap();
++            assert!(
++                renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err(),
++                "{name}"
++            );
++            assert_eq!(
++                fs::read(reviewed_promotion_preflight_path(&root)).unwrap(),
++                original
++            );
++            assert_eq!(
++                fs::read(&marker).unwrap(),
++                b"uncertain operation - preserve"
++            );
++            fs::remove_file(&marker).unwrap();
++            // A substituted directory is not absence.
++            fs::create_dir(&marker).unwrap();
++            assert!(
++                renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err(),
++                "{name}"
++            );
++            assert_eq!(
++                fs::read(reviewed_promotion_preflight_path(&root)).unwrap(),
++                original
++            );
++            fs::remove_dir_all(root).unwrap();
++        }
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn expired_preflight_refuses_changed_scope_active_token_malformed_identity_and_archive_collision()
++     {
++        for case in 0..10 {
++            let (root, mut old, mut fresh) = renewal_fixture();
++            match case {
++                0 => fresh.authorization.candidate_sha256 = "e".repeat(64),
++                1 => fresh.authorization.review_record_sha256 = "d".repeat(64),
++                2 => fresh.authorization.local_backend_only = !old.authorization.local_backend_only,
++                3 => {
++                    old.expires_at_unix = now_unix() + 60;
++                    old.authorization.expires_at_unix = old.expires_at_unix;
++                }
++                4 => old.authorization.expires_at_unix += 1,
++                5 => fresh.confirmation_token = old.confirmation_token.clone(),
++                6 => old.authorization.transaction_id = "not-a-native-id".into(),
++                7 => fresh.authorization.generation = old.authorization.generation,
++                8 => fresh.authorization.snapshot_manifest_digest = "e".repeat(64),
++                _ => {}
++            }
++            atomic_json_write(&reviewed_promotion_preflight_path(&root), &old).unwrap();
++            let original = fs::read(reviewed_promotion_preflight_path(&root)).unwrap();
++            if case == 9 {
++                let archive = reviewed_promotion_control_dir(&root).join(format!(
++                    "expired-preflight-{:x}.json",
++                    Sha256::digest(&original)
++                ));
++                fs::write(archive, b"collision - retain").unwrap();
++            }
++            assert!(
++                renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err(),
++                "case {case}"
++            );
++            assert_eq!(
++                fs::read(reviewed_promotion_preflight_path(&root)).unwrap(),
++                original
++            );
++            assert!(!reviewed_promotion_claim_path(&root).exists());
++            fs::remove_dir_all(root).unwrap();
++        }
++    }
++
+
+END EXACT DIFF PART
