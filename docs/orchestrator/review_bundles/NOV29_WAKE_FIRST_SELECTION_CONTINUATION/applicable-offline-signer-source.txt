@@ -1,0 +1,90 @@
+"""Use the existing product signer for one exact V3 preimage."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+ROOT = Path(__file__).resolve().parent
+POLICY = Path("C:/ProgramData/CatDesk/WakeProtectedInstallV1/broker-policy.json")
+POLICY_SHA = "6508ffc30ade16dddf0de652d56c9fbb6d9ff3d3cbef492c8caa733560517dc9"
+ISSUER_SHA = "25a0e9226e1eb836ee263d16eef7d8995855bb009a4d69309aca6f12841d0beb"
+PAYLOAD_SHA = "1a3fcf33e5cb2a5e6d705f84797dc5cc3cc823a2d8b62111c7039d45978aa5ea"
+PREIMAGE_SHA = "cba8236cef4af7b82be9f91291a029d7a0521c1bce596d519be632d8e898d7f6"
+DOMAIN = b"CatDeskWakeSameStateRootSelectionApprovalV3\0"
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def need(condition, code):
+    if not condition:
+        raise ValueError(code)
+
+
+def write_new(path, raw):
+    with path.open("xb") as f:
+        f.write(raw)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def main():
+    raw = (ROOT / "draft-payload.canonical.json").read_bytes()
+    preimage = (ROOT / "draft-signing-preimage.bin").read_bytes()
+    policy_bytes = POLICY.read_bytes()
+    need(sha(raw) == PAYLOAD_SHA and sha(preimage) == PREIMAGE_SHA, "FROZEN_V3_BYTES_CHANGED")
+    need(sha(policy_bytes) == POLICY_SHA and preimage == DOMAIN + raw, "V3_POLICY_OR_DOMAIN_CHANGED")
+    payload = json.loads(raw)
+    policy = json.loads(policy_bytes)
+    need(payload["operation"] == "SELECT_SAME_STATE_RELEASE"
+         and payload["approvalId"] == "wake-first-selection-recovery-nov29-1795968382"
+         and payload["rollbackAuthority"]["mode"] == "REVIEWED_SOURCE_RECONSTRUCTION",
+         "V3_OPERATION_CHANGED")
+    need(payload["issuedUtcSeconds"] <= int(time.time()) <= payload["expiresUtcSeconds"] - 300,
+         "V3_DRAFT_EXPIRED_OR_VALIDITY_TOO_SHORT")
+    public = bytes.fromhex(policy["approvalPublicKeyHex"])
+    need(sha(public) == ISSUER_SHA, "EXISTING_PRODUCT_PUBLIC_KEY_CHANGED")
+    if sys.argv[1:] == ["--check"]:
+        print(json.dumps({"state": "V3_UNSIGNED_INPUTS_VERIFIED", "privateKeyReads": 0}))
+        return
+    need(sys.argv[1:] == ["--operator-sign"], "V3_EXPLICIT_SIGNING_MODE_REQUIRED")
+    path = os.environ.pop("CATDESK_V3_OPERATOR_OFFLINE_KEY_PATH", None)
+    need(path and re.match(r"^[A-Za-z]:\\", path), "V3_EXISTING_LOCAL_KEY_PATH_REQUIRED")
+    attempt = ROOT / "operator-selection-attempt"
+    marker = attempt / "signing-attempt.json"
+    need(marker.is_file() and json.loads(marker.read_bytes())["preimageSha256"] == PREIMAGE_SHA,
+         "V3_SIGNING_ATTEMPT_NOT_BOUND")
+    signature_path = attempt / "selection-signature.bin"
+    envelope_path = attempt / "selection-envelope.json"
+    need(not signature_path.exists() and not envelope_path.exists(), "V3_EXISTING_SIGNATURE_PRESERVE")
+    with Path(path).open("rb") as f:
+        key_bytes = f.read(33)
+    need(len(key_bytes) == 32, "V3_EXISTING_RAW_32_BYTE_KEY_REQUIRED")
+    signer = Ed25519PrivateKey.from_private_bytes(key_bytes)
+    need(signer.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw) == public,
+         "V3_EXISTING_PRODUCT_KEY_MISMATCH")
+    signature = signer.sign(preimage)
+    Ed25519PublicKey.from_public_bytes(public).verify(signature, preimage)
+    envelope = b'{"payload":' + raw + b',"signatureHex":"' + signature.hex().encode("ascii") + b'"}'
+    need(len(envelope) <= 16 * 1024, "V3_ENVELOPE_TOO_LARGE")
+    write_new(signature_path, signature)
+    write_new(envelope_path, envelope)
+    print(json.dumps({"state": "V3_DETACHED_SIGNATURE_AND_ENVELOPE_VERIFIED",
+                      "signatureSha256": sha(signature), "envelopeSha256": sha(envelope),
+                      "privateKeyExported": False}))
+
+
+try:
+    main()
+except Exception as exc:
+    message = str(exc)
+    code = message if re.fullmatch(r"[A-Z_0-9]{3,96}", message) else "V3_OFFLINE_SIGNING_REFUSED"
+    print(json.dumps({"state": code, "retryAllowed": False}))
+    sys.exit(2)

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "observedUtc": "2026-11-29T16:16:17.565377+00:00",
   "scope": "SOURCE_AND_INERT_OPERATOR_PROCEDURE_PREPARATION_NOT_INSTALLATION",
-  "state": "SOURCE_QUALIFIED_INDEPENDENT_REVIEW_OPEN",
+  "state": "GENUINE_INCONCLUSIVE_REVIEW_REPAIR_AND_COVERAGE_SUPPLEMENT_READY",
   "sourceFiles": [
     "scripts/continue-reviewed-wake-first-selection.ps1",
     "scripts/test-reviewed-wake-first-selection.ps1"
@@ -57,7 +57,7 @@
     "correctedArtifactTakenFromCargoCompilerArtifactRecord": true,
     "source78HasSignedPreflightCommand": false
   },
-  "independentReview": "NOT_YET_REQUESTED",
+  "independentReview": "GENUINE_INCONCLUSIVE_PRESERVED",
   "operatorCommandReady": false,
   "privateKeyReads": 0,
   "signatures": 0,
@@ -65,5 +65,27 @@
   "submissions": 0,
   "protectedWrites": 0,
   "installedWebAcceptance": false,
-  "nativeCodexModelCalls": 0
+  "nativeCodexModelCalls": 0,
+  "reviewFollowup": {
+    "observedUtc": "2026-11-29T16:30:38.814710+00:00",
+    "originalReportSha256": "0203b704ca6d6fb043746d1834994cebe839dc06dc5423126972627450afc319",
+    "originalPublicGitBlobMatches": 3,
+    "inputMeasurementConsumptionGapRepaired": true,
+    "holdsExactReadOnlyFileStreamsThroughUse": true,
+    "metadataConsumedFromVerifiedOpenStream": true,
+    "retainsNativeAncestorAndFileIdentities": true,
+    "newWindowsWriteFileRenameAndParentRenameDenialsPassed": true,
+    "newWindowsWriteAfterReleasePassed": true,
+    "focusedChecksPassed": 27,
+    "newSourceScriptSha256": "642dcc97b57638f56702df7e3b2279537de67072d803a64999a3d35f591393e5",
+    "universalOutputMemoryOrJobEmptyClaimed": false,
+    "governingOutputModel": "TRUSTED_FIXED_NATIVE_CLI_WITH_TYPED_BOUNDED_FRAMES",
+    "coverageFiles": [
+      "native-critical-tail.txt",
+      "applicable-offline-signer-source.txt",
+      "retained-read-only-metadata-source.txt",
+      "unchanged-mutation-client.txt"
+    ],
+    "newSigningOrServiceActions": 0
+  }
 }

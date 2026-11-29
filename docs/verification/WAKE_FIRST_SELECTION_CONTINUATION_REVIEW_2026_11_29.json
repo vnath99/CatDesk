@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T16:30:38.814710+00:00",
+  "sourceCommit": "d7231fbb71451cf7223f8d710a55c419550f9619",
+  "originalResponseSha256": "0203b704ca6d6fb043746d1834994cebe839dc06dc5423126972627450afc319",
+  "report": {
+    "schemaVersion": 1,
+    "reviewId": "nov29-first-selection-continuation",
+    "sourceCommit": "d7231fbb71451cf7223f8d710a55c419550f9619",
+    "verdict": "INCONCLUSIVE",
+    "reviewReportComplete": true,
+    "substantiveCoverageComplete": false,
+    "independentReviewPassed": false,
+    "verdictReason": "The continuation script establishes substantial fresh-purpose, exact-intake, pristine-generation and one-attempt controls. However, the signed native preflight's immediate read-only ledger dependency and the offline signer implementation remain uninspected. Additionally, several hash-checked executable inputs and the signed envelope are not retained against replacement through consumption. These boundaries require disposition before independent PASS.",
+    "projectState": {
+      "ownershipContext": "EXPLICIT_REPORT_ONLY_ASSIGNMENT",
+      "liveOwnershipVerified": false,
+      "existingSessionsModified": false,
+      "duplicateExecutionInitiated": false
+    },
+    "findings": [
+      {
+        "id": "FIRST-SELECTION-01",
+        "status": "CONTROL_PRESENT",
+        "reason": "The packet requires an absolute regular non-reparse file, exact supplied SHA256 and closed purpose-specific schema. A retained read-share handle protects the packet itself throughout execution."
+      },
+      {
+        "id": "FIRST-SELECTION-02",
+        "status": "CONTROL_PRESENT",
+        "reason": "Explicit true Inspect and Select modes are mutually exclusive. Inspect returns before attempt-directory creation, signing, service startup or submission."
+      },
+      {
+        "id": "FIRST-SELECTION-03",
+        "status": "CONTROL_PRESENT",
+        "reason": "The new approval must have a different approval ID, generation one, SELECT_SAME_STATE_RELEASE operation and REVIEWED_SOURCE_RECONSTRUCTION rollback mode. Whole-proposal comparison permits changes only to approval ID, issuance, expiry and state snapshot."
+      },
+      {
+        "id": "FIRST-SELECTION-04",
+        "status": "CONTROL_PRESENT",
+        "reason": "The original reviewed state-root identity and current-state SHA256 must remain unchanged. Candidate, rollback release, reviewed receipts, policy and planned selection cannot silently change."
+      },
+      {
+        "id": "FIRST-SELECTION-05",
+        "status": "CONTROL_PRESENT",
+        "reason": "The protected intake must already exist. Its exact three-directory inventory, regular non-reparse files, artifact hashes, manifest hashes and six receipt hashes are checked. The script contains no protected intake staging, replacement, deletion, ACL or ownership mutation."
+      },
+      {
+        "id": "FIRST-SELECTION-06",
+        "status": "CONTROL_PRESENT_WITH_NATIVE_DEPENDENCY",
+        "reason": "Protected intake root security is checked for Administrators ownership, protected DACL and exactly two allowed SYSTEM/Administrators ACEs. Native retained input validation remains necessary for descendant security and identity."
+      },
+      {
+        "id": "FIRST-SELECTION-07",
+        "status": "CONTROL_PRESENT",
+        "reason": "Repeated current-state checks require sufficient remaining validity, exact broker policy hash, stopped broker with PID zero, no WakeHost process, pristine ledger directory inventory and exact state-root/current/control/config identities and hashes."
+      },
+      {
+        "id": "FIRST-SELECTION-08",
+        "status": "CONTROL_PRESENT",
+        "reason": "Execution requires the enrolled elevated operator, explicit fresh-purpose confirmation and locally entered signing-key path. The attempt directory and exclusive signing-attempt record precede signing. An existing attempt directory refuses another invocation."
+      },
+      {
+        "id": "FIRST-SELECTION-09",
+        "status": "SIGNED_GATE_PRESENT",
+        "reason": "The script requires verified signing output, measures the envelope and signature, then invokes a separate signed read-only preflight. Startup is prohibited unless that result matches the envelope SHA256, generation one and explicit nonmutation/nonadmission indicators."
+      },
+      {
+        "id": "FIRST-SELECTION-10",
+        "status": "NATIVE_GATE_PARTIALLY_ESTABLISHED",
+        "reason": "The supplied native parser admits only the exact signed-preflight argument shape. The client requires the signed V3 selection form, loads fixed policy read-only, validates current operator and invokes the fresh same-state readback boundary. The supplied policy function verifies the signature against observed state and revalidates retained pins.",
+        "qualification": "The ledger readback implementation, CLI dispatch and immediate pin-observation implementation are not included in the supplied excerpts."
+      },
+      {
+        "id": "FIRST-SELECTION-11",
+        "status": "CONTROL_PRESENT",
+        "reason": "One broker-start attempt and one submission attempt are recorded using exclusive synchronized files. Submission requires successful SCM_RUNNING_ONLY startup, fixed pipe availability and matching running service PID. No automatic startup or submission retry is present."
+      },
+      {
+        "id": "FIRST-SELECTION-12",
+        "status": "CONTROL_PRESENT",
+        "reason": "Success requires native COMPLETE, STOPPED runtime state, matching signed-envelope digest, expected selected digest, no browser/Wake startup, natural broker stop with PID zero and matching current.json bytes. Failures preserve attempt evidence and report observed cleanup state without retry."
+      },
+      {
+        "id": "FIRST-SELECTION-INPUT-IDENTITY-01",
+        "status": "OPEN_TRUST_BOUNDARY",
+        "reason": "Unlike the packet handle, Pin performs a pathname hash check without retaining a read-share handle. The signer, Python interpreter, metadata helper, native executable and envelope can have a measurement-to-consumption interval. The envelope is rehashed before service startup but not retained through native submission.",
+        "concreteSubstitutionDemonstrated": false,
+        "requiredDisposition": "Establish protected immutable ownership for these paths or retain exact inputs through consumption. In particular, determine whether native submission independently binds the exact envelope digest approved by signed preflight before mutation."
+      },
+      {
+        "id": "FIRST-SELECTION-OUTPUT-01",
+        "status": "BOUNDEDNESS_LIMITATION",
+        "reason": "Invoke-Native uses asynchronous ReadToEnd and checks output length only after complete collection. Its timeout attempts process-tree kill and confirms immediate child exit, not independent Job-empty proof. This establishes result-size validation and bounded waiting under trusted native executable behavior, not a strict memory bound or universal descendant cleanup guarantee."
+      },
+      {
+        "id": "FIRST-SELECTION-TEST-01",
+        "status": "ADVISORY_SOURCE_COVERAGE",
+        "reason": "All test bodies were inspected. They exercise proposal mutation refusal, explicit mode validation, packet hash/schema rejection, native exit-code/stdout/stderr preservation and timeout cleanup using inert children. They do not execute the real signed first-selection continuation."
+      }
+    ],
+    "remainingCriticalReads": [
+      {
+        "id": "FIRST-SELECTION-NATIVE-TAIL",
+        "ref": "37bf9f406ebe53118eff48182a911bc6604bd195",
+        "functions": [
+          "with_fixed_fresh_same_state_readback",
+          "SameStateReadPinsV3::observe_for_operation",
+          "SameStateReadPinsV3::revalidate_for_payload"
+        ],
+        "required": "Establish actual read-only pristine-generation enforcement, retained identity and signature-state binding, without ledger admission or writes. Inspect actual signed-preflight CLI dispatch."
+      },
+      {
+        "id": "FIRST-SELECTION-SIGNER",
+        "required": "Inspect the exact applicable public signer implementation or independently attributable immutable signer evidence. Establish preimage-to-payload binding, fresh approval identity, expected public-key verification and detached envelope construction. Do not access private signing-key material."
+      },
+      {
+        "id": "FIRST-SELECTION-CONSUMPTION",
+        "required": "Dispose the executable/helper/envelope measurement-to-consumption boundary and verify the fixed older native start/submit path against the approved signed preflight request. Preserve the closed prior V3 operation."
+      },
+      {
+        "id": "FIRST-SELECTION-OUTPUT-LIMIT",
+        "required": "Dispose post-read output bounds and immediate-child cleanup under the governing trusted native process model; do not claim strict output-memory or Job-empty guarantees absent supporting implementation."
+      }
+    ],
+    "inspectedPaths": [
+      {
+        "path": "scripts/continue-reviewed-wake-first-selection.ps1",
+        "ref": "d7231fbb71451cf7223f8d710a55c419550f9619",
+        "blobSha": "6bf65db50966f8d618ad6a3fb60abe5a9f3d9102",
+        "coverage": "Complete production script"
+      },
+      {
+        "path": "scripts/test-reviewed-wake-first-selection.ps1",
+        "ref": "d7231fbb71451cf7223f8d710a55c419550f9619",
+        "blobSha": "7c937b995fee8805439db5d4e410260b96fa3849",
+        "coverage": "Complete test script"
+      },
+      {
+        "path": "docs/orchestrator/review_bundles/NOV29_WAKE_FIRST_SELECTION_CONTINUATION/native-read-only-preflight.txt",
+        "ref": "d7231fbb71451cf7223f8d710a55c419550f9619",
+        "blobSha": "1b605cd035c9194fdb72ca7ab6d34aa980e72946",
+        "coverage": "Complete supplied native parser, client and policy excerpts"
+      }
+    ],
+    "limitations": [
+      "All three requested public files were completely inspected.",
+      "The supplied native excerpts are evidence from a separate source version; they are not independent measurements of installed executable bytes.",
+      "The 22 reported Windows checks were not independently executed.",
+      "Actual protected intake, private approval packet, signing key, state identities and live broker ownership were not inspected.",
+      "No prior V3 PASS or authorization is inherited. The closed prior operation remains closed.",
+      "No execution, signing, edits, tests, installation, bindings, native Codex calls or retries performed."
+    ],
+    "completedArtifacts": [
+      "Fresh continuation source review",
+      "Exact reviewed-release and intake preservation analysis",
+      "Pristine-generation and signed-preflight gate assessment",
+      "Single-attempt and cleanup analysis",
+      "Bounded remaining qualification register"
+    ],
+    "priorV3Preserved": true,
+    "firstSelectionAuthorized": false,
+    "firstSelectionExecuted": false,
+    "projectTaskCompletionVerified": false,
+    "releaseAuthorized": false
+  },
+  "verifiedPublicGitBlobCount": 3,
+  "deliveryInvocations": 1,
+  "receiptEvidence": "EXACT_USER_MESSAGE_APPENDED",
+  "responseReadMethod": "EXISTING_RECEIPT_BOUND_READ_ONLY_BROWSER_SNAPSHOT_AFTER_COMPLETION",
+  "nativeHistoryPartialReadAcceptedAsVerdict": false,
+  "manualRelayRequired": false,
+  "reviewReportCompleted": true,
+  "sourceQualificationComplete": false,
+  "releaseAuthoritySupplied": false
+}

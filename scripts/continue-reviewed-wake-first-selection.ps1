@@ -17,6 +17,8 @@ if ($packetFile -isnot [IO.FileInfo] -or ($packetFile.Attributes -band [IO.FileA
     throw 'WAKE_PACKET_FILE_UNPROVEN'
 }
 $packetPin = [IO.File]::Open($packetFile.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+$script:ConsumedInputPins=@{}
+$script:ConsumptionScope=$null
 try {
 if ((Get-FileHash -InputStream $packetPin -Algorithm SHA256).Hash.ToLowerInvariant() -cne $PacketSha256) {
     throw 'WAKE_PACKET_HASH_CHANGED'
@@ -64,8 +66,39 @@ function Need-ExplicitMode([string]$parameterSet,[bool]$inspect,[bool]$select) {
         ($parameterSet -ceq 'Select' -and $select -and !$inspect)) 'V3_EXPLICIT_TRUE_MODE_REQUIRED'
 }
 function Hash([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
-function Pin([string]$path,[string]$expected) { Need ((Hash $path) -ceq $expected) 'V3_FROZEN_INPUT_CHANGED' }
-function Read-Json([string]$path) { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable -DateKind String }
+function Pin([string]$path,[string]$expected) {
+    $full=[IO.Path]::GetFullPath($path)
+    if($script:ConsumedInputPins.ContainsKey($full)) {
+        Need ($script:ConsumedInputPins[$full].Sha256 -ceq $expected) 'V3_FROZEN_INPUT_CHANGED'
+        return
+    }
+    $item=Get-Item -LiteralPath $full -Force -ErrorAction Stop
+    Need ($item -is [IO.FileInfo] -and !($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'V3_FROZEN_INPUT_UNSAFE'
+    $held=[IO.File]::Open($full,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    try {
+        $actual=(Get-FileHash -InputStream $held -Algorithm SHA256).Hash.ToLowerInvariant()
+        Need ($actual -ceq $expected) 'V3_FROZEN_INPUT_CHANGED'
+        if($null -ne $script:ConsumptionScope) {
+            Need ($script:ConsumptionScope.File($full,268435456,$false).Sha256 -ceq $expected) 'V3_FROZEN_INPUT_CHANGED'
+        }
+        $held.Position=0
+        $script:ConsumedInputPins[$full]=@{Stream=$held;Sha256=$actual}
+        $held=$null
+    } finally { if($null -ne $held){$held.Dispose()} }
+}
+function Read-PinnedText([string]$path) {
+    $full=[IO.Path]::GetFullPath($path)
+    Need ($script:ConsumedInputPins.ContainsKey($full)) 'V3_INPUT_NOT_RETAINED'
+    $held=$script:ConsumedInputPins[$full].Stream
+    $held.Position=0
+    $reader=[IO.StreamReader]::new($held,[Text.Encoding]::UTF8,$true,4096,$true)
+    try { return $reader.ReadToEnd() } finally { $reader.Dispose();$held.Position=0 }
+}
+function Read-Json([string]$path) {
+    $full=[IO.Path]::GetFullPath($path)
+    if($script:ConsumedInputPins.ContainsKey($full)){return (Read-PinnedText $full)|ConvertFrom-Json -AsHashtable -DateKind String}
+    Get-Content -LiteralPath $full -Raw | ConvertFrom-Json -AsHashtable -DateKind String
+}
 function Write-Record([string]$name,$value) {
     $file = [IO.File]::Open((Join-Path $attempt $name),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
     try { $file.Write([Text.Encoding]::UTF8.GetBytes(($value | ConvertTo-Json -Depth 7 -Compress))); $file.Flush($true) }
@@ -136,12 +169,12 @@ function Invoke-Native([string[]]$argv,[int]$milliseconds,[string]$image=$hostIm
         if (!$child.WaitForExit($milliseconds)) {
             try { $child.Kill($true) } catch {}
             $exited = $child.WaitForExit(5000)
-            return [ordered]@{processId=$childId;processCreatedUtc=$childCreated;timedOut=$true;childExited=$exited;exitCode=$null;stdout=$null;stderr=$null}
+            return [ordered]@{outputModel='TRUSTED_FIXED_NATIVE_CLI';universalDescendantExitProved=$false;processId=$childId;processCreatedUtc=$childCreated;timedOut=$true;childExited=$exited;exitCode=$null;stdout=$null;stderr=$null}
         }
         Need ([Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($out,$err),3000)) 'V3_NATIVE_STREAMS_UNVERIFIED'
         $stdout=$out.GetAwaiter().GetResult(); $stderr=$err.GetAwaiter().GetResult()
         Need ($stdout.Length -le 65536 -and $stderr.Length -le 65536) 'V3_NATIVE_OUTPUT_BOUNDS'
-        return [ordered]@{processId=$childId;processCreatedUtc=$childCreated;timedOut=$false;childExited=$true;exitCode=$child.ExitCode;stdout=$stdout;stderr=$stderr}
+        return [ordered]@{outputModel='TRUSTED_FIXED_NATIVE_CLI';universalDescendantExitProved=$false;processId=$childId;processCreatedUtc=$childCreated;timedOut=$false;childExited=$true;exitCode=$child.ExitCode;stdout=$stdout;stderr=$stderr}
     } finally { $child.Dispose() }
 }
 function Assert-PrivateStage([string]$path) {
@@ -183,8 +216,8 @@ Need (Test-Path -LiteralPath $fixed -PathType Container) 'V3_RETAINED_PROTECTED_
 $policy = Read-Json $policyPath
 $payload = Read-Json (Join-Path $packet 'draft-payload.canonical.json')
 $proof = Read-Json (Join-Path $root 'reviewed-intake.private.json')
-$original = Read-Json (Join-Path $root 'draft-payload.canonical.json')
 Pin (Join-Path $root 'draft-payload.canonical.json') 'c771d764a1a4c0d8065a823ccb6dc488d67520b92b92b774e23e3f82b4ca6bb9'
+$original = Read-Json (Join-Path $root 'draft-payload.canonical.json')
 Assert-FreshReviewedProposal $payload $original $plan
 $rollback = $payload.rollbackAuthority.release
 $intake = [ordered]@{candidate=[ordered]@{};previous=[ordered]@{};receipts=[ordered]@{}}
@@ -208,8 +241,14 @@ Need ($admin -and $correctOperator) 'V3_ELEVATED_ENROLLED_INTAKE_VIEW_REQUIRED'
 Test-ExactIntake $root
 Assert-PrivateStage $fixed
 Test-ExactIntake $fixed
-. $metadata
+. ([scriptblock]::Create((Read-PinnedText $metadata)))
 Initialize-DevLocalTargetMetadata
+$script:ConsumptionScope=[CatDesk.DevLocalTarget.ReadOnlyScope]::new()
+# Retain ancestor and file identities as well as data handles. Initialization
+# consumes metadata from the already hash-verified open file, not its pathname.
+foreach($entry in $script:ConsumedInputPins.GetEnumerator()) {
+    Need ($script:ConsumptionScope.File($entry.Key,268435456,$false).Sha256 -ceq $entry.Value.Sha256) 'V3_FROZEN_INPUT_CHANGED'
+}
 Need-CurrentState
 $signerCheck = @(& $python -I -B $signer --check)
 Need ($LASTEXITCODE -eq 0 -and $signerCheck.Count -eq 1 -and
@@ -322,4 +361,8 @@ try {
     throw
 }
 
-} finally { $packetPin.Dispose() }
+} finally {
+    if($null -ne $script:ConsumptionScope){$script:ConsumptionScope.Dispose()}
+    foreach($entry in $script:ConsumedInputPins.Values){$entry.Stream.Dispose()}
+    $packetPin.Dispose()
+}

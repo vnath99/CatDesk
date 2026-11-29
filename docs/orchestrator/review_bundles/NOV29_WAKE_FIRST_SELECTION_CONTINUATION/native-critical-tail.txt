@@ -1,0 +1,639 @@
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/bin/CatDeskWakeHost.rs Git blob 0297e44abb7b07a53a9679e36c0b9bf5d8da5577 FUNCTION install_broker_action
+fn install_broker_action(args: &[String]) -> Result<Option<serde_json::Value>> {
+    use catdesk_wake::{
+        install_broker_client::{
+            connect_fixed_broker_for_approval, submit_fixed_local_update_on_running_broker,
+        },
+        install_broker_policy::load_fixed_broker_policy_read_only,
+        install_broker_preflight::inspect_fixed_broker_read_only,
+    };
+    let Some(action) = parse_install_broker_action(args)? else {
+        return Ok(None);
+    };
+    if let InstallBrokerAction::Result {
+        generation,
+        request_sha256,
+    } = &action
+    {
+        return catdesk_wake::install_broker_ledger::inspect_fixed_same_state_result(
+            *generation,
+            request_sha256,
+        )
+        .map(Some);
+    }
+    // First provisioning cannot require the already-installed broker. Its
+    // separate native entry verifies exact frozen enrollment, elevated owner,
+    // existing state identity, absent destinations and pinned parent safety.
+    if let InstallBrokerAction::Bootstrap {
+        preflight_only,
+        approval,
+        approval_sha256,
+        public_key_sha256,
+    } = &action
+    {
+        use catdesk_wake::install_broker_bootstrap::{
+            bootstrap_fixed_broker, preflight_fixed_broker,
+        };
+        return if *preflight_only {
+            preflight_fixed_broker(approval, approval_sha256, public_key_sha256)
+        } else {
+            bootstrap_fixed_broker(approval, approval_sha256, public_key_sha256)
+        }
+        .map(Some);
+    }
+    if action == InstallBrokerAction::StartOnce {
+        return catdesk_wake::install_broker_lifecycle::start_fixed_broker_once().map(Some);
+    }
+    if action == InstallBrokerAction::StartLocalOnce {
+        return catdesk_wake::install_broker_lifecycle::start_fixed_broker_for_local_update()
+            .map(Some);
+    }
+    if let InstallBrokerAction::PreflightSignedSelection(path) = &action {
+        let request = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_client::inspect_fresh_signed_selection(&request)
+            .map(Some);
+    }
+    if let InstallBrokerAction::PreflightLocalIntake(path) = &action {
+        let request = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_client::inspect_local_user_review_intake(&request)
+            .map(Some);
+    }
+    if let InstallBrokerAction::PreflightLocalUpdate(path) = &action {
+        let request = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_client::inspect_fresh_local_user_update(&request)
+            .map(Some);
+    }
+    if let InstallBrokerAction::UpdateLocalOnce(path) = &action {
+        let request = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_client::update_fixed_broker_local_once(&request)
+            .map(Some);
+    }
+    let preflight = inspect_fixed_broker_read_only()?;
+    let policy = load_fixed_broker_policy_read_only()?;
+    let local_update = matches!(action, InstallBrokerAction::SubmitLocal(_));
+    match action {
+        InstallBrokerAction::Preflight => Ok(Some(
+            serde_json::json!({"action":"install_broker_preflight",
+            "broker":preflight,"policy":policy.readback()?,"sameState":policy.same_state_configuration_status()?,
+            "stateStoreOpened":false,"serviceStarted":false,"installationAttempted":false}),
+        )),
+        InstallBrokerAction::Submit(path) | InstallBrokerAction::SubmitLocal(path) => {
+            let bytes = read_frozen_broker_request(&path)?;
+            // Fixed policy/service/pipe attestation precedes the one write.
+            // No state-root, service-start, signing or settings argument exists.
+            if local_update {
+                submit_fixed_local_update_on_running_broker(&policy, &bytes).map(Some)
+            } else {
+                connect_fixed_broker_for_approval(&policy)?
+                    .submit_same_state_approval_v3(&bytes)
+                    .map(Some)
+            }
+        }
+        _ => Err("WAKE_INSTALL_BROKER_ARGUMENTS_INVALID".into()),
+    }
+}
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/install_broker_ledger_same_state.rs Git blob 37fc8114a09cf8526d9ef7164564dd39e1a99e25 FUNCTION with_fixed_fresh_same_state_readback
+pub(crate) fn with_fixed_fresh_same_state_readback(
+    expected_root: &ObjectIdentityV1,
+    generation: u64,
+    request_sha256: &str,
+    now: u64,
+    inspect: impl FnOnce(&SameStateLedgerAdmissionV3) -> Result<(String, String)>,
+) -> Result<()> {
+    let root = crate::install_broker_preflight::acquire_fixed_protected_root_for_reader()?;
+    if root.root_identity() != expected_root {
+        return Err("WAKE_LEDGER_ROOT_CHANGED".into());
+    }
+    with_fresh_same_state_readback(root.root(), generation, request_sha256, now, |observed| {
+        let (approval_id, payload_sha256) = inspect(observed)?;
+        require_no_other_approval(
+            root.root(),
+            expected_root,
+            &approval_id,
+            &payload_sha256,
+            None,
+        )
+    })
+}
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/install_broker_ledger_same_state.rs Git blob 37fc8114a09cf8526d9ef7164564dd39e1a99e25 FUNCTION with_fresh_same_state_readback
+pub(crate) fn with_fresh_same_state_readback<T>(
+    root: &OwnedHandle,
+    generation: u64,
+    request_sha256: &str,
+    now: u64,
+    inspect: impl FnOnce(&SameStateLedgerAdmissionV3) -> Result<T>,
+) -> Result<T> {
+    let lock = open_optional(root, GLOBAL_LOCK_NAME)?.ok_or("WAKE_LEDGER_LOCK_UNPROVISIONED")?;
+    file_info(&lock, Some(0))?;
+    let observed = observe_same_state_admission(root, request_sha256, now)?;
+    if observed.resume_binding.is_some() {
+        return Err("WAKE_LOCAL_UPDATE_REQUEST_ALREADY_RECORDED_NO_RETRY".into());
+    }
+    if generation != observed.install_generation {
+        return Err("WAKE_LOCAL_UPDATE_GENERATION_CHANGED".into());
+    }
+    inspect(&observed)
+}
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/install_broker_ledger_same_state.rs Git blob 37fc8114a09cf8526d9ef7164564dd39e1a99e25 FUNCTION observe_same_state_admission
+fn observe_same_state_admission(
+    root: &OwnedHandle,
+    envelope_sha256: &str,
+    now: u64,
+) -> Result<SameStateLedgerAdmissionV3> {
+    if !lowercase_hex(envelope_sha256, 64) || now == 0 {
+        return Err("WAKE_SAME_STATE_ADMISSION_INVALID".into());
+    }
+    let root_id = root_info(root)?;
+    let inventory = ledger_inventory(root)?;
+    let mut next = 1;
+    let mut last_time = 0;
+    let mut previous_completed_signed_select = None;
+    for (&generation, present) in &inventory {
+        if generation != next {
+            return Err("WAKE_LEDGER_STALE_GENERATION".into());
+        }
+        if is_v3_generation(root, generation)? {
+            let (binding, phase, _, original, envelope) =
+                history_v3(root, generation, present, &root_id)?;
+            if binding.accepted_at_utc_seconds < last_time {
+                return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
+            }
+            if binding.signed_envelope_sha256 == envelope_sha256 {
+                return Ok(SameStateLedgerAdmissionV3 {
+                    install_generation: generation,
+                    accepted_at_utc_seconds: binding.accepted_at_utc_seconds,
+                    resume_binding: Some(binding),
+                    original_selection: Some(original),
+                    original_envelope: Some(envelope),
+                    selection_attempt_present: present[POINTER_ATTEMPT_SLOT],
+                    previous_completed_signed_select,
+                    envelope_sha256: envelope_sha256.into(),
+                });
+            }
+            if phase != InstallPhaseV1::Complete {
+                return Err("WAKE_LEDGER_PRIOR_INCOMPLETE".into());
+            }
+            last_time = binding.accepted_at_utc_seconds;
+            previous_completed_signed_select = (!binding.local_user_authorized()
+                && !binding.is_rollback())
+            .then_some((binding, envelope));
+        } else {
+            let (intent, phase, _, _) = historical_intent(root, generation, present, &root_id)?;
+            if phase != InstallPhaseV1::Complete {
+                return Err("WAKE_LEDGER_PRIOR_INCOMPLETE".into());
+            }
+            if intent.accepted_at_utc_seconds < last_time {
+                return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
+            }
+            last_time = intent.accepted_at_utc_seconds;
+            previous_completed_signed_select = None;
+        }
+        next = generation
+            .checked_add(1)
+            .ok_or("WAKE_LEDGER_GENERATION_INVALID")?;
+    }
+    if now < last_time {
+        return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
+    }
+    Ok(SameStateLedgerAdmissionV3 {
+        install_generation: next,
+        accepted_at_utc_seconds: now,
+        resume_binding: None,
+        original_selection: None,
+        original_envelope: None,
+        selection_attempt_present: false,
+        previous_completed_signed_select,
+        envelope_sha256: envelope_sha256.into(),
+    })
+}
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/install_broker_ledger_same_state.rs Git blob 37fc8114a09cf8526d9ef7164564dd39e1a99e25 FUNCTION require_no_other_approval
+fn require_no_other_approval(
+    root: &OwnedHandle,
+    root_id: &ObjectIdentityV1,
+    approval_id: &str,
+    payload_sha256: &str,
+    permitted_generation: Option<u64>,
+) -> Result<()> {
+    for (&generation, present) in &ledger_inventory(root)? {
+        let (id, payload) = if is_v3_generation(root, generation)? {
+            let (old, _, _, _, _) = history_v3(root, generation, present, root_id)?;
+            (old.approval_id, old.signed_payload_sha256)
+        } else {
+            let (old, _, _, _) = historical_intent(root, generation, present, root_id)?;
+            (old.approval_id, old.signed_approval_sha256)
+        };
+        if (id == approval_id || payload == payload_sha256)
+            && Some(generation) != permitted_generation
+        {
+            return Err("WAKE_LEDGER_APPROVAL_REPLAY".into());
+        }
+    }
+    Ok(())
+}
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/runtime_same_state_install.rs Git blob 0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51 FUNCTION observe_for_operation
+    pub(crate) fn observe_for_operation(
+        policy: &BrokerProtectedPolicyV1,
+        admission: &SameStateLedgerAdmissionV3,
+        operation: &str,
+        request: &Value,
+    ) -> Result<Self> {
+        let rollback_authority = &request["payload"]["rollbackAuthority"];
+        match operation {
+            "SELECT_SAME_STATE_RELEASE"
+                if request["authorization"] == "LOCAL_USER_POLICY"
+                    && rollback_authority["mode"] == "VERIFIED_WORKING_PREVIOUS" =>
+            {
+                let id = rollback_authority["release"]["manifest"]["packageId"]
+                    .as_str()
+                    .ok_or("WAKE_SAME_STATE_LOCAL_PREDECESSOR_INVALID")?;
+                let mut pins = Self::observe_with_mode(
+                    policy,
+                    admission,
+                    SameStateIntakeV3::Fixed,
+                    false,
+                    Some(id),
+                )?;
+                pins.local_user = true;
+                Ok(pins)
+            }
+            "SELECT_SAME_STATE_RELEASE" => Self::observe(policy, admission),
+            "ROLLBACK_SAME_STATE_RELEASE" => {
+                let mut pins = Self::observe_with_mode(
+                    policy,
+                    admission,
+                    SameStateIntakeV3::Fixed,
+                    true,
+                    None,
+                )?;
+                pins.local_user = request["authorization"] == "LOCAL_USER_POLICY";
+                Ok(pins)
+            }
+            _ => Err("WAKE_SAME_STATE_OPERATION_INVALID".into()),
+        }
+    }
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/runtime_same_state_install.rs Git blob 0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51 FUNCTION observe_with_mode
+    fn observe_with_mode(
+        policy: &BrokerProtectedPolicyV1,
+        admission: &SameStateLedgerAdmissionV3,
+        intake: SameStateIntakeV3,
+        rollback: bool,
+        local_previous: Option<&str>,
+    ) -> Result<Self> {
+        let configured = policy.same_state_resource_v2()?;
+        let root = PathBuf::from(&configured.path);
+        // Existing-only Store validation precedes any writable/open/create API.
+        let read_store = Store::open_read_only(&root)?;
+        if read_store.root()
+            != std::fs::canonicalize(&root).map_err(|_| "WAKE_SAME_STATE_ROOT_INVALID")?
+        {
+            return Err("WAKE_SAME_STATE_ROOT_INVALID".into());
+        }
+        let mut ancestors = Vec::new();
+        for path in root.ancestors().collect::<Vec<_>>().into_iter().rev() {
+            ancestors.push(OfflineObjectPinV2::same_state_directory(path)?);
+        }
+        let root_identity = ancestors
+            .last()
+            .ok_or("WAKE_SAME_STATE_ROOT_INVALID")?
+            .identity()
+            .full
+            .clone();
+        if root_identity != configured.identity {
+            return Err("WAKE_SAME_STATE_ROOT_MISMATCH".into());
+        }
+        let mut current = OfflineObjectPinV2::open(&root.join("current.json"), false)?;
+        let mut control = OfflineObjectPinV2::open(&root.join("control.json"), false)?;
+        let mut config = OfflineObjectPinV2::open(&root.join("config.json"), false)?;
+        let (current_object, current_raw) = object(&mut current)?;
+        let (control_object, control_raw) = object(&mut control)?;
+        let (config_object, _) = object(&mut config)?;
+        let desired: Control =
+            serde_json::from_slice(&control_raw).map_err(|_| "WAKE_SAME_STATE_CONTROL_INVALID")?;
+        if desired.schema_version != 1 || desired.desired != "STOPPED" {
+            return Err("WAKE_SAME_STATE_STOPPED_REQUIRED".into());
+        }
+        let original_raw = admission
+            .original_selection
+            .clone()
+            .unwrap_or_else(|| current_raw.clone());
+        if let Some(binding) = &admission.resume_binding
+            && digest(&current_raw) != binding.before_selection_sha256
+            && digest(&current_raw) != binding.planned_selection_sha256
+        {
+            return Err("WAKE_SAME_STATE_SELECTION_UNKNOWN".into());
+        }
+        let target = if rollback {
+            Some(original_previous(&original_raw)?)
+        } else {
+            None
+        };
+        let candidate = if let Some(target) = &target {
+            RuntimePackagePinsV3::installed(&root, install_id(&target.pointer)?)?
+        } else {
+            match &intake {
+                SameStateIntakeV3::Fixed => {
+                    RuntimePackagePinsV3::fixed(RuntimeSourceRoleV3::Candidate)
+                        .map_err(|_| "WAKE_SAME_STATE_CANDIDATE_INTAKE_UNAVAILABLE")?
+                }
+                #[cfg(test)]
+                SameStateIntakeV3::Isolated(path) => {
+                    RuntimePackagePinsV3::isolated(path, RuntimeSourceRoleV3::Candidate)?
+                }
+            }
+        };
+        let original: Value = serde_json::from_slice(&original_raw)
+            .map_err(|_| "WAKE_SAME_STATE_SELECTION_INVALID")?;
+        let previous = if let Some(target) = &target {
+            RuntimePackagePinsV3::installed(&root, install_id(&target.pointer)?)?
+        } else if let Some(id) = local_previous {
+            // A request can name only current or recorded previous on the
+            // escrowed original selection. It never supplies a source path.
+            let inspected = install_selection::inspect_install_selection(&original_raw)?;
+            let selection = &inspected["selection"];
+            if selection.is_null()
+                || (selection["current"]["pointer"]["directory"].as_str() != Some(id)
+                    && selection["previous"]["pointer"]["directory"].as_str() != Some(id))
+            {
+                return Err("WAKE_SAME_STATE_LOCAL_PREDECESSOR_INVALID".into());
+            }
+            RuntimePackagePinsV3::installed(&root, id)?
+        } else {
+            match &intake {
+                #[cfg(test)]
+                SameStateIntakeV3::Isolated(path) => {
+                    RuntimePackagePinsV3::isolated(path, RuntimeSourceRoleV3::Previous)?
+                }
+                SameStateIntakeV3::Fixed
+                    if Path::new(r"C:\ProgramData\CatDesk\WakeSubmissionV1\previous").exists() =>
+                {
+                    RuntimePackagePinsV3::fixed(RuntimeSourceRoleV3::Previous)?
+                }
+                SameStateIntakeV3::Fixed => {
+                    let pointer = original
+                        .get("selection")
+                        .and_then(|s| s.get("previous"))
+                        .and_then(|p| p.get("pointer"))
+                        .unwrap_or(&original);
+                    RuntimePackagePinsV3::installed(&root, install_id(pointer)?)?
+                }
+            }
+        };
+        let receipt_root = match intake {
+            SameStateIntakeV3::Fixed => PathBuf::from(FIXED_REVIEW_INTAKE),
+            #[cfg(test)]
+            SameStateIntakeV3::Isolated(path) => path.join("receipts"),
+        };
+        let resume = admission
+            .resume_binding
+            .as_ref()
+            .map(|b| SameStateRetainedResumeV3 {
+                original_snapshot_sha256: b.state_snapshot_sha256.clone(),
+                before_selection_sha256: b.before_selection_sha256.clone(),
+                planned_selection_sha256: b.planned_selection_sha256.clone(),
+                original_escrow_sha256: digest(&original_raw),
+                selection_attempt_present: admission.selection_attempt_present,
+            });
+        Ok(Self {
+            rollback,
+            root,
+            _ancestors: ancestors,
+            current: Some(current),
+            control,
+            config,
+            snapshot: SameStateSnapshotV3 {
+                root: root_identity,
+                current: current_object,
+                control: control_object,
+                config: config_object,
+                desired: desired.desired,
+            },
+            current_raw,
+            original_raw,
+            candidate,
+            previous,
+            planned: Vec::new(),
+            resume,
+            review_intake: SameStateReviewIntakeV3::new(receipt_root),
+            local_user: false,
+            retained_rollback_review_sha256: None,
+            retained_predecessor_review_sha256: None,
+        })
+    }
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/runtime_same_state_install.rs Git blob 0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51 FUNCTION observed
+    pub(crate) fn observed(
+        &mut self,
+        policy: &BrokerProtectedPolicyV1,
+        payload: &SameStateRootSelectionApprovalV3,
+        admission: &SameStateLedgerAdmissionV3,
+    ) -> Result<SameStateObservedV3> {
+        self.revalidate()?;
+        if self.rollback != (payload.operation == "ROLLBACK_SAME_STATE_RELEASE") {
+            return Err("WAKE_SAME_STATE_OPERATION_INVALID".into());
+        }
+        validate_same_state_runtime_manifest_v3(
+            self.candidate.runtime_manifest_bytes(),
+            &payload.candidate,
+        )?;
+        validate_same_state_runtime_manifest_v3(
+            self.previous.runtime_manifest_bytes(),
+            payload.rollback_authority.release(),
+        )?;
+        if self.candidate.manifest() != &payload.candidate.manifest
+            || self.previous.manifest() != &payload.rollback_authority.release().manifest
+        {
+            return Err("WAKE_SAME_STATE_PACKAGE_MISMATCH".into());
+        }
+        if self.local_user {
+            let key = policy.readback()?.approval_public_key_sha256;
+            if self.rollback {
+                self.retained_rollback_review_sha256 = retained_local_rollback_review_sha256(
+                    admission,
+                    &self.original_raw,
+                    payload,
+                    &key,
+                )?;
+            } else {
+                self.retained_predecessor_review_sha256 = retained_local_predecessor_review_sha256(
+                    admission,
+                    &self.original_raw,
+                    payload,
+                    &key,
+                )?;
+            }
+        }
+        self.verify_review_receipts(payload)?;
+        let candidate_qualification = digest(
+            &serde_json::to_vec(&payload.candidate)
+                .map_err(|_| "WAKE_SAME_STATE_APPROVAL_INVALID")?,
+        );
+        let previous_release = payload.rollback_authority.release();
+        let previous_qualification = digest(
+            &serde_json::to_vec(previous_release)
+                .map_err(|_| "WAKE_SAME_STATE_APPROVAL_INVALID")?,
+        );
+        let candidate = self.candidate.pointer();
+        let previous = self.previous.pointer();
+        let verify = |p: &Value, q: &str, working: bool| {
+            if (p == &candidate && q == candidate_qualification && !working)
+                || (p == &previous
+                    && q == previous_qualification
+                    && working
+                    && previous_release.working_evidence.is_some())
+            {
+                Ok(())
+            } else {
+                Err("WAKE_SAME_STATE_RELEASE_QUALIFICATION_MISMATCH".into())
+            }
+        };
+        self.planned = if self.rollback {
+            let target = original_previous(&self.original_raw)?;
+            if target.pointer != candidate
+                || target.qualification_sha256 != candidate_qualification
+                || payload.candidate != *previous_release
+                || payload.rollback_authority.is_reconstruction()
+            {
+                return Err("WAKE_SAME_STATE_ROLLBACK_TARGET_MISMATCH".into());
+            }
+            install_selection::propose_install_selection_rollback(
+                &self.original_raw,
+                &digest(&self.original_raw),
+                &verify,
+            )?
+        } else if payload.rollback_authority.is_reconstruction() {
+            install_selection::propose_reconstructed_install_selection(
+                &self.original_raw,
+                &digest(&self.original_raw),
+                &candidate,
+                &candidate_qualification,
+                &previous,
+                &previous_qualification,
+                &verify,
+            )?
+        } else {
+            let original: Value = serde_json::from_slice(&self.original_raw)
+                .map_err(|_| "WAKE_SAME_STATE_SELECTION_INVALID")?;
+            let legacy = original
+                .get("selection")
+                .is_none()
+                .then_some(previous_qualification.as_str());
+            let mut release_before_working = previous_release.clone();
+            let original_qualification = if legacy.is_none()
+                && release_before_working.working_evidence.take().is_some()
+            {
+                Some(
+                    crate::install_broker_approval::same_state::same_state_release_qualification_sha256(
+                        &release_before_working,
+                    )?,
+                )
+            } else {
+                None
+            };
+            install_selection::propose_install_selection_with_working_current(
+                &self.original_raw,
+                &digest(&self.original_raw),
+                &candidate,
+                &candidate_qualification,
+                legacy,
+                original_qualification
+                    .as_deref()
+                    .map(|original| (original, previous_qualification.as_str())),
+                &verify,
+            )?
+        };
+        let original: Value = serde_json::from_slice(&self.original_raw)
+            .map_err(|_| "WAKE_SAME_STATE_SELECTION_INVALID")?;
+        Ok(SameStateObservedV3 {
+            now_utc_seconds: admission.accepted_at_utc_seconds,
+            next_install_generation: admission.install_generation,
+            policy_sha256: policy.readback()?.policy_sha256,
+            state_snapshot: self.snapshot.clone(),
+            candidate_manifest_sha256: self.candidate.manifest_sha256()?,
+            candidate_runtime_manifest_sha256: self.candidate.runtime_manifest_sha256(),
+            previous_manifest_sha256: self.previous.manifest_sha256()?,
+            previous_runtime_manifest_sha256: self.previous.runtime_manifest_sha256(),
+            planned_selection_sha256: digest(&self.planned),
+            allow_reviewed_reconstruction: policy
+                .same_state_resource_v2()?
+                .allow_reviewed_reconstruction,
+            approved_reviewer_identity: policy.same_state_reviewer_identity_v2()?.into(),
+            legacy_current_package_id: original
+                .get("selection")
+                .is_none()
+                .then(|| install_id(&original).map(str::to_owned))
+                .transpose()?,
+            retained_resume: self.resume.clone(),
+            original_previous: if self.rollback {
+                Some(original_previous(&self.original_raw)?)
+            } else {
+                None
+            },
+        })
+    }
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/runtime_same_state_install.rs Git blob 0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51 FUNCTION revalidate_for_payload
+    pub(crate) fn revalidate_for_payload(
+        &mut self,
+        payload: &SameStateRootSelectionApprovalV3,
+    ) -> Result<()> {
+        self.revalidate()?;
+        let mut comparison = self.snapshot.clone();
+        comparison.current = payload.state_snapshot.current.clone();
+        let before = self.snapshot.current == payload.state_snapshot.current;
+        let signed_snapshot_sha = digest(
+            &serde_json::to_vec(&payload.state_snapshot)
+                .map_err(|_| "WAKE_SAME_STATE_APPROVAL_INVALID")?,
+        );
+        let after = self.resume.as_ref().is_some_and(|r| {
+            r.selection_attempt_present
+                && r.original_snapshot_sha256 == signed_snapshot_sha
+                && r.before_selection_sha256 == payload.state_snapshot.current.sha256
+                && r.planned_selection_sha256 == payload.planned_selection_sha256
+                && r.original_escrow_sha256 == digest(&self.original_raw)
+                && self.snapshot.current.sha256 == payload.planned_selection_sha256
+        });
+        if self.rollback != (payload.operation == "ROLLBACK_SAME_STATE_RELEASE")
+            || comparison != payload.state_snapshot
+            || (!before && !after)
+            || digest(&self.planned) != payload.planned_selection_sha256
+            || self.candidate.manifest() != &payload.candidate.manifest
+            || self.previous.manifest() != &payload.rollback_authority.release().manifest
+        {
+            return Err("WAKE_SAME_STATE_SELECTION_CHANGED".into());
+        }
+        validate_same_state_runtime_manifest_v3(
+            self.candidate.runtime_manifest_bytes(),
+            &payload.candidate,
+        )?;
+        validate_same_state_runtime_manifest_v3(
+            self.previous.runtime_manifest_bytes(),
+            payload.rollback_authority.release(),
+        )?;
+        self.verify_review_receipts(payload)
+    }
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/runtime_same_state_install.rs Git blob 0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51 FUNCTION verify_review_receipts
+    fn verify_review_receipts(&mut self, payload: &SameStateRootSelectionApprovalV3) -> Result<()> {
+        if let Some(expected) = &self.retained_rollback_review_sha256 {
+            if *expected == rollback_authority_sha256(payload)? {
+                return Ok(());
+            }
+            return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
+        }
+        if let Some(expected) = &self.retained_predecessor_review_sha256
+            && *expected != rollback_authority_sha256(payload)?
+        {
+            return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
+        }
+        self.review_intake.pin_receipts(
+            payload,
+            self.rollback,
+            self.retained_predecessor_review_sha256.is_some(),
+        )
+    }

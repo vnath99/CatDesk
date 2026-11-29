@@ -1,0 +1,129 @@
+SOURCE 5965face75d42931eaac8d0a7dc995db8bf9a5bf wake/src/bin/CatDeskWakeHost.rs Git blob 5e4096242c5ef7d2d51a2d49e92d4a3b67bb8932 FUNCTION install_broker_action
+fn install_broker_action(args: &[String]) -> Result<Option<serde_json::Value>> {
+    use catdesk_wake::{
+        install_broker_client::connect_fixed_broker_for_approval,
+        install_broker_policy::load_fixed_broker_policy_read_only,
+        install_broker_preflight::inspect_fixed_broker_read_only,
+    };
+    use std::{io::Read, os::windows::fs::OpenOptionsExt};
+    let Some(action) = parse_install_broker_action(args)? else {
+        return Ok(None);
+    };
+    // First provisioning cannot require the already-installed broker. Its
+    // separate native entry verifies exact frozen enrollment, elevated owner,
+    // existing state identity, absent destinations and pinned parent safety.
+    if let InstallBrokerAction::Bootstrap {
+        preflight_only,
+        approval,
+        approval_sha256,
+        public_key_sha256,
+    } = &action
+    {
+        use catdesk_wake::install_broker_bootstrap::{
+            bootstrap_fixed_broker, preflight_fixed_broker,
+        };
+        return if *preflight_only {
+            preflight_fixed_broker(approval, approval_sha256, public_key_sha256)
+        } else {
+            bootstrap_fixed_broker(approval, approval_sha256, public_key_sha256)
+        }
+        .map(Some);
+    }
+    if action == InstallBrokerAction::StartOnce {
+        return catdesk_wake::install_broker_lifecycle::start_fixed_broker_once().map(Some);
+    }
+    if action == InstallBrokerAction::StartLocalOnce {
+        return catdesk_wake::install_broker_lifecycle::start_fixed_broker_for_local_update()
+            .map(Some);
+    }
+    let preflight = inspect_fixed_broker_read_only()?;
+    let policy = load_fixed_broker_policy_read_only()?;
+    let local_update = matches!(action, InstallBrokerAction::SubmitLocal(_));
+    match action {
+        InstallBrokerAction::Preflight => Ok(Some(
+            serde_json::json!({"action":"install_broker_preflight",
+            "broker":preflight,"policy":policy.readback()?,"sameState":policy.same_state_configuration_status()?,
+            "stateStoreOpened":false,"serviceStarted":false,"installationAttempted":false}),
+        )),
+        InstallBrokerAction::Submit(path) | InstallBrokerAction::SubmitLocal(path) => {
+            let metadata = std::fs::symlink_metadata(&path)
+                .map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
+            use std::os::windows::fs::MetadataExt;
+            if !metadata.is_file()
+                || metadata.file_attributes() & 0x400 != 0
+                || metadata.len() == 0
+                || metadata.len() > 16 * 1024
+            {
+                return Err("WAKE_INSTALL_APPROVAL_INVALID".into());
+            }
+            let mut file = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .custom_flags(0x0020_0000)
+                .open(path)
+                .map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
+            let mut bytes = Vec::new();
+            (&mut file)
+                .take(16 * 1024 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
+            if bytes.is_empty() || bytes.len() > 16 * 1024 {
+                return Err("WAKE_INSTALL_APPROVAL_INVALID".into());
+            }
+            // Fixed policy/service/pipe attestation precedes the one write.
+            // No state-root, service-start, signing or settings argument exists.
+            let client = connect_fixed_broker_for_approval(&policy)?;
+            if local_update {
+                client.submit_local_user_selection_v1(&bytes).map(Some)
+            } else {
+                client.submit_same_state_approval_v3(&bytes).map(Some)
+            }
+        }
+        _ => Err("WAKE_INSTALL_BROKER_ARGUMENTS_INVALID".into()),
+    }
+}
+
+SOURCE 5965face75d42931eaac8d0a7dc995db8bf9a5bf wake/src/install_broker_client.rs Git blob 2fc49d467398727ba3cafa5ae5350371e1565214 FUNCTION submit_same_state_approval_v3
+    pub fn submit_same_state_approval_v3(mut self, approval: &[u8]) -> Result<serde_json::Value> {
+        use std::os::windows::io::AsHandle;
+        if approval.is_empty() || approval.len() > MAX_APPROVAL_BYTES {
+            return Err("WAKE_BROKER_CLIENT_APPROVAL_SIZE_INVALID".into());
+        }
+        let request: serde_json::Value =
+            serde_json::from_slice(approval).map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
+        let payload = &request["payload"];
+        if payload["schemaVersion"] != 3
+            || !matches!(
+                payload["operation"].as_str(),
+                Some("SELECT_SAME_STATE_RELEASE" | "ROLLBACK_SAME_STATE_RELEASE")
+            )
+            || payload["approvalId"]
+                .as_str()
+                .is_none_or(|s| !crate::protocol::valid_id(s))
+            || payload["installGeneration"].as_u64().is_none_or(|n| n == 0)
+        {
+            return Err("WAKE_SAME_STATE_REQUEST_INVALID".into());
+        }
+        self.revalidate()?;
+        write_one_message(&self.pipe, approval)?;
+        let raw = crate::install_broker_pipe_io::read_once(
+            self.pipe.as_handle(),
+            8192,
+            std::time::Duration::from_secs(180),
+            &std::sync::atomic::AtomicBool::new(false),
+        )
+        .map_err(|_| "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")?;
+        let result: serde_json::Value =
+            serde_json::from_slice(&raw).map_err(|_| "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")?;
+        if !same_state_complete_reply_matches(
+            &result,
+            payload,
+            &format!("{:x}", Sha256::digest(approval)),
+        ) {
+            return Err("WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY".into());
+        }
+        // The original connected instance was attested before the only write.
+        // Natural SCM exit after its reply is allowed; no reconnect or second
+        // operator request is hidden behind result observation.
+        Ok(result)
+    }

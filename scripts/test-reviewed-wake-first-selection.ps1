@@ -5,7 +5,7 @@ $source=Join-Path $PSScriptRoot 'continue-reviewed-wake-first-selection.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($source,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'CONTINUATION_PARSE_FAILED'}
-foreach($name in @('Need','Need-ExplicitMode','Assert-FreshReviewedProposal','Invoke-Native')){
+foreach($name in @('Need','Need-ExplicitMode','Assert-FreshReviewedProposal','Invoke-Native','Pin','Read-PinnedText')){
     $nodes=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
     if($nodes.Count -ne 1){throw 'CONTINUATION_HELPER_IDENTITY_INVALID'}
     . ([scriptblock]::Create($nodes[0].Extent.Text))
@@ -76,6 +76,40 @@ try{
     $bad=Clone $packet;$bad.payloadSha256='invalid';$hash=Save-Packet $bad
     Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_PACKET_HASH_INVALID';$checks++
     Need (@(Get-ChildItem -LiteralPath $fixture -Force).Count -eq 1) 'INERT_REFUSAL_CREATED_ATTEMPT'
+    # Actual Windows file/ancestor retention, not a mocked hash check.
+    $metadata=Join-Path $PSScriptRoot 'catdesk-dev-local-target-native.ps1'
+    $mt=$null;$me=$null
+    $ma=[Management.Automation.Language.Parser]::ParseFile($metadata,[ref]$mt,[ref]$me)
+    Need ($me.Count -eq 0) 'TEST_METADATA_PARSE_FAILED'
+    $md=@($ma.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Initialize-DevLocalTargetMetadata'},$true))
+    Need ($md.Count -eq 1) 'TEST_METADATA_DEFINITION_INVALID'
+    . ([scriptblock]::Create($md[0].Extent.Text))
+    Initialize-DevLocalTargetMetadata
+    $parent=Join-Path $fixture 'consumed-parent';$moved=Join-Path $fixture 'consumed-parent-moved'
+    foreach($path in @($parent,$moved)) {
+        Need ([IO.Path]::GetFullPath($path).StartsWith([IO.Path]::GetFullPath($fixture)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) 'TEST_MOVE_OUTSIDE_FIXTURE'
+    }
+    $null=[IO.Directory]::CreateDirectory($parent)
+    $consumed=Join-Path $parent 'held.txt';[IO.File]::WriteAllText($consumed,'frozen-input')
+    $script:ConsumedInputPins=@{}
+    $script:ConsumptionScope=[CatDesk.DevLocalTarget.ReadOnlyScope]::new()
+    Pin $consumed (Get-FileHash -LiteralPath $consumed -Algorithm SHA256).Hash.ToLowerInvariant()
+    Need ((Read-PinnedText $consumed) -ceq 'frozen-input') 'PINNED_BYTES_NOT_CONSUMED';$checks++
+    $blocked=$false
+    try{[IO.File]::WriteAllText($consumed,'replacement')}catch{$blocked=$true}
+    Need $blocked 'HELD_INPUT_WRITE_NOT_DENIED';$checks++
+    $blocked=$false
+    try{[IO.File]::Move($consumed,(Join-Path $parent 'other.txt'))}catch{$blocked=$true}
+    Need $blocked 'HELD_INPUT_RENAME_NOT_DENIED';$checks++
+    $blocked=$false
+    try{[IO.Directory]::Move($parent,$moved)}catch{$blocked=$true}
+    Need $blocked 'HELD_INPUT_PARENT_RENAME_NOT_DENIED';$checks++
+    $script:ConsumptionScope.Dispose();$script:ConsumptionScope=$null
+    foreach($entry in $script:ConsumedInputPins.Values){$entry.Stream.Dispose()}
+    $script:ConsumedInputPins=@{}
+    [IO.File]::WriteAllText($consumed,'permitted-after-release')
+    Need ([IO.File]::ReadAllText($consumed) -ceq 'permitted-after-release') 'RELEASED_INPUT_STILL_BLOCKED';$checks++
+    [IO.File]::Delete($consumed);[IO.Directory]::Delete($parent)
     $hostImage=(Get-Process -Id $PID).Path
     $reply=Invoke-Native -argv @('-NoProfile','-NonInteractive','-Command','[Console]::Out.Write("fixture-refusal");[Console]::Error.Write("fixture-stderr");exit 27') -milliseconds 10000 -image $hostImage
     Need (!$reply.timedOut -and $reply.childExited -and $reply.exitCode -eq 27 -and $reply.stdout -ceq 'fixture-refusal' -and $reply.stderr -ceq 'fixture-stderr' -and $reply.processId -gt 0 -and $reply.processCreatedUtc) 'NATIVE_REFUSAL_EVIDENCE_LOST';$checks++
@@ -84,6 +118,13 @@ try{
     Need (@(Get-ChildItem -LiteralPath $fixture -Force).Count -eq 1) 'FIXTURE_UNEXPECTED_WRITES'
     @{state='PASS';checks=$checks;actualOwnedWindowsChildren=2;cleanupVerified=$true;operatorProfileReads=0;privateKeyReads=0;signatures=0;brokerStarts=0;submissions=0;protectedWrites=0}|ConvertTo-Json -Compress
 }finally{
+    if(Get-Variable -Name ConsumptionScope -Scope Script -ErrorAction SilentlyContinue){if($null -ne $script:ConsumptionScope){$script:ConsumptionScope.Dispose()}}
+    if(Get-Variable -Name ConsumedInputPins -Scope Script -ErrorAction SilentlyContinue){foreach($entry in $script:ConsumedInputPins.Values){$entry.Stream.Dispose()}}
+    foreach($leaf in @('consumed-parent','consumed-parent-moved')){
+        $owned=Join-Path $fixture $leaf
+        foreach($fileName in @('held.txt','other.txt')){$ownedFile=Join-Path $owned $fileName;if(Test-Path -LiteralPath $ownedFile){[IO.File]::Delete($ownedFile)}}
+        if(Test-Path -LiteralPath $owned){[IO.Directory]::Delete($owned)}
+    }
     if(Test-Path -LiteralPath (Join-Path $fixture 'packet.json')){[IO.File]::Delete((Join-Path $fixture 'packet.json'))}
     [IO.Directory]::Delete($fixture)
 }
