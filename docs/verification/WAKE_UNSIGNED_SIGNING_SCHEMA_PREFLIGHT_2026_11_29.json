@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "observedUtc": "2026-11-29T17:04:21.203155+00:00",
-  "state": "UNSIGNED_NATIVE_SCHEMA_REPAIR_SOURCE_QUALIFIED_NOT_OPERATOR_READY",
+  "state": "SCHEMA_REPAIR_SOURCE_AND_ACTUAL_CLI_QUALIFIED_NEW_OPERATOR_SELECTION_PENDING",
   "demonstratedFailure": "Required stateSnapshot.desired omitted by refresh; signature bound malformed draft; native typed decoding refused before broker startup.",
   "powershellRegressionBeforeRepair": "EXPECTED_REFUSAL_MISSING for desired removal from a complete snapshot baseline",
   "powershellFocusedChecksPassed": 35,
@@ -59,19 +59,35 @@
     "unsignedSignerCheck": "V3_UNSIGNED_INPUTS_VERIFIED_PRIVATE_KEY_READS_0"
   },
   "independentDeltaReview": {
-    "state": "GENUINE_INCONCLUSIVE_TWO_COVERAGE_GROUPS_NO_CONCRETE_FINDINGS",
-    "sourceCommit": "21e2b7ce9571b8236fcaa221a0361e3f16d6e97d",
-    "reportSha256": "e8f0a72d733840b12a1474e5a55aeefca20015b361261fa50afce0c2fae22014",
-    "sourceBlobIdentitiesVerified": 4,
-    "initialSendRefusal": "RESPONSE_USER_REPRESENTATION_MISMATCH",
-    "noSendReconciliation": "EXACT_USER_MESSAGE_APPENDED",
-    "replayed": false,
-    "boundedRead": "eventVerified=true; full report read automatically",
-    "remainingCriticalReads": [
-      "current regression script bodies",
-      "unchanged signed verifier and native mutation dispatch comparison"
-    ],
-    "operatorReady": false
+    "initialInconclusive": {
+      "state": "GENUINE_INCONCLUSIVE_TWO_COVERAGE_GROUPS_NO_CONCRETE_FINDINGS",
+      "sourceCommit": "21e2b7ce9571b8236fcaa221a0361e3f16d6e97d",
+      "reportSha256": "e8f0a72d733840b12a1474e5a55aeefca20015b361261fa50afce0c2fae22014",
+      "sourceBlobIdentitiesVerified": 4,
+      "initialSendRefusal": "RESPONSE_USER_REPRESENTATION_MISMATCH",
+      "noSendReconciliation": "EXACT_USER_MESSAGE_APPENDED",
+      "replayed": false,
+      "boundedRead": "eventVerified=true; full report read automatically",
+      "remainingCriticalReads": [
+        "current regression script bodies",
+        "unchanged signed verifier and native mutation dispatch comparison"
+      ],
+      "operatorReady": false
+    },
+    "final": {
+      "state": "GENUINE_SOURCE_ONLY_PASS",
+      "sourceCommit": "21e2b7ce9571b8236fcaa221a0361e3f16d6e97d",
+      "reportSha256": "9d6126dc280f7311ede73b4ed8a1b3ef67487965f1afe30d8bb0a28cb05a21ae",
+      "citedGitBlobIdentitiesVerified": 5,
+      "remainingCriticalReads": [],
+      "concreteFindings": [],
+      "actualFullReportReadAutomatically": true,
+      "durableTimer": "COMPLETE",
+      "reviewMessageClosed": true,
+      "newIndividualApproval": false,
+      "releaseAuthorityGranted": false
+    },
+    "priorJudgmentsPreserved": true
   },
   "originalSignedAttemptModified": false,
   "newSignatureRequested": false,
@@ -87,5 +103,34 @@
     "packetSha256": "9e71feee5e3795a06721a8058c768cb20eccb685022ebe1613d00e2476c4e708",
     "noAttemptDirectory": true,
     "operatorReady": false
+  },
+  "operatorHandoff": {
+    "observedUtc": "2026-11-29T17:27:56.061779+00:00",
+    "sourceCommit": "21e2b7ce9571b8236fcaa221a0361e3f16d6e97d",
+    "operatorScriptSha256": "add8d5a1747085515a2a0946f0796ea8028a131eb92e0e1efa1c79d57489ba44",
+    "packetSha256": "9e71feee5e3795a06721a8058c768cb20eccb685022ebe1613d00e2476c4e708",
+    "helperSha256": "97cc011104eb1e66c2ba6f09fb1a3f777e867090ae5f3cfd5c63a4c8a76fef2f",
+    "approvalId": "wake-first-selection-recovery-nov29-1795972292",
+    "expiresUtc": "2026-11-30T17:11:32+00:00",
+    "originalSignedAttemptPreserved": true,
+    "newSigningAttemptCreated": false,
+    "newSignatureRequiredForChangedBytes": true,
+    "expectedSuccess": "V3_WAKE_SELECTION_COMPLETE_STOPPED",
+    "scope": "One fresh signed first legacy selection using the exact retained protected intake, reviewed dev.85 candidate and corrected fallback; no broker reinstall, bindings/tunnel change or Wake startup."
+  },
+  "finalPrerequisites": {
+    "observedUtc": "2026-11-29T17:28:42.6626148+00:00",
+    "rootAndThreeFileIdentitiesStillMatch": true,
+    "brokerStopped": true,
+    "brokerPid": 0,
+    "wakeHostCount": 0,
+    "ownedReviewProfileChromeCount": 0,
+    "exactOriginalBackendMonitorTunnelCreationTimesMatch": true,
+    "cimFormattingComparisonSupersededByExactProcessTimeTicks": true,
+    "legacySelectionSha256": "25b8430dc25fdb7cf2be3465d5f6c5431f6ff274d0dfcf3e09f9c2aa3cb50185",
+    "protectedWrites": 0,
+    "processActions": 0,
+    "signatures": 0,
+    "submissions": 0
   }
 }
