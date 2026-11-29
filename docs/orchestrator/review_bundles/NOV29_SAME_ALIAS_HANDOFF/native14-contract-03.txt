@@ -1,0 +1,73 @@
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// cmd/client/runtimes_command.go:86-154
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+	var connectName string
+	var connectDescription string
+	var connectOrgIDs []string
+	var connectWorkspaceIDs []string
+	var tunnelID string
+	var profileName string
+	var profileDir string
+	var mcpServerURL string
+	var mcpCommand string
+	var runtimeAPIKey string
+	var tunnelClientBin string
+	connectCmd := &cobra.Command{
+		Use:   "connect",
+		Short: "Create or reuse a tunnel alias and run a native profile locally",
+		Long: "Create or reuse a tunnel alias and run a native profile through tunnel-client's managed local runtime supervision.\n\n" +
+			"For a long-lived local runtime managed by Codex, use this command instead of nohup or disown. " +
+			"After connect, run `tunnel-client runtimes status <alias>` before reporting success.",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			alias, err := cmd.Flags().GetString("alias")
+			if err != nil {
+				return err
+			}
+			if err := validateTunnelClientBinOverride(tunnelClientBin); err != nil {
+				return err
+			}
+			payload, runErr := manager.Connect(codexplugin.ConnectOptions{
+				CreateOptions: codexplugin.CreateOptions{
+					Alias:               alias,
+					Name:                connectName,
+					Description:         connectDescription,
+					AdminProfileName:    common.adminProfileName,
+					AdminKeyRef:         common.adminKeyRef,
+					ControlPlaneBaseURL: common.controlPlaneBaseURL,
+					ControlPlaneURLPath: common.controlPlaneURLPath,
+					OrganizationIDs:     connectOrgIDs,
+					WorkspaceIDs:        connectWorkspaceIDs,
+				},
+				TunnelID:      tunnelID,
+				ProfileName:   profileName,
+				ProfileDir:    profileDir,
+				MCPServerURL:  mcpServerURL,
+				MCPCommand:    mcpCommand,
+				RuntimeAPIKey: runtimeAPIKey,
+				TunnelBin:     tunnelClientBin,
+			})
+			if runErr != nil {
+				return maybeWritePayloadError(cmd, common.jsonOutput, payload, runErr)
+			}
+			if common.jsonOutput {
+				return writeJSON(cmd.OutOrStdout(), payload)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Connected %s using %s mode\n", payload["alias"], payload["mode"])
+			return err
+		},
+	}
+	connectCmd.Flags().String("alias", "", "Alias to connect")
+	connectCmd.Flags().StringVar(&connectName, "name", "", "Remote tunnel name override")
+	connectCmd.Flags().StringVar(&connectDescription, "description", "", "Remote tunnel description override")
+	connectCmd.Flags().StringSliceVar(&connectOrgIDs, "organization-id", nil, "Organization scope for remote tunnel lookup/creation")
+	connectCmd.Flags().StringSliceVar(&connectWorkspaceIDs, "workspace-id", nil, "Workspace scope for remote tunnel lookup/creation")
+	connectCmd.Flags().StringVar(&tunnelID, "tunnel-id", "", "Attach to an existing tunnel id without admin CRUD")
+	connectCmd.Flags().StringVar(&profileName, "profile", "", "Profile name to write and run")
+	connectCmd.Flags().StringVar(&profileDir, "profile-dir", "", "Directory for generated native profiles")
+	connectCmd.Flags().StringVar(&mcpServerURL, "mcp-server-url", "", "Remote MCP server URL")
+	connectCmd.Flags().StringVar(&mcpCommand, "mcp-command", "", "Local stdio MCP command")
+	connectCmd.Flags().StringVar(&runtimeAPIKey, "runtime-api-key", "", "Runtime key reference to store in generated config")
+	connectCmd.Flags().StringVar(&tunnelClientBin, "tunnel-client-bin", "", "Compatibility flag; only the current tunnel-client executable is accepted")
+	_ = connectCmd.MarkFlagRequired("alias")
+	cmd.AddCommand(connectCmd)
+

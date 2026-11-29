@@ -283,10 +283,10 @@ $script:BootstrapSeams.Listener = {
         $readback=New-ReconnectPreflightResult -State $state
         Need ($readback.state -ceq $state -and $readback.mode -ceq 'reconnect' -and $readback.scope -ceq 'READ_ONLY_PREFLIGHT') 'RECONNECT_RESULT_CONTRACT_CHANGED'
         Need ($readback.failedLayer -ceq $case[1] -and $readback.nextOperation -ceq $case[2]) 'RECONNECT_FAILURE_LAYER_MISCLASSIFIED'
-        foreach($name in @('ownerConditionalStopSupported','lifecycleMutationImplemented','sameAliasConnectReloadsRunningOwner','clientUpgradeAloneReconcilesLegacyOwner','stopInvoked','connectInvoked','operatorActionReady','webDiscoveryVerified')) {
+        foreach($name in @('sameAliasConnectReloadsRunningOwner','clientUpgradeAloneReconcilesLegacyOwner','stopInvoked','connectInvoked','operatorActionReady','webDiscoveryVerified')) {
             Need ($readback[$name] -is [bool] -and !$readback[$name]) 'RECONNECT_DIAGNOSTIC_CREATED_AUTHORITY'
         }
-        Need ($readback.internalHandoffCodePresent -and !$readback.publicHandoffAdmissionQualified -and !$readback.persistentExecutorQualified) 'INTERNAL_SOURCE_CONFUSED_WITH_PUBLIC_EXECUTION_AUTHORITY'
+        Need ($readback.internalHandoffCodePresent -and $readback.publicHandoffAdmissionImplemented -and $readback.ownerConditionalStopSupported -and $readback.lifecycleMutationImplemented -and !$readback.persistentExecutorQualified) 'INTERNAL_SOURCE_CONFUSED_WITH_PUBLIC_EXECUTION_AUTHORITY'
         $checks+=4
     }
     $intent = Join-Path $root 'existing-intent.json'

@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T20:15:25.956739+00:00",
+  "state": "READINESS_SOURCE_PASS_NATIVE_COMPATIBILITY_COVERAGE_AND_PUBLIC_ADMISSION_REVIEW_OPEN",
+  "sourceBase": "68db96ae0c7d62bcc543b62902ca6ea40987929e",
+  "independentReviews": [
+    {
+      "scope": "READ_ONLY_RUNTIME_READINESS_STATUS_CORRECTION",
+      "verdict": "PASS",
+      "reportSha256": "746558a203ec98d9b157c27866422425211c25014df0beaec8e0aaa5d2639aa1",
+      "verifiedGitBlobs": 6,
+      "exactDeliveryVerified": true,
+      "responseComplete": true,
+      "requestClosed": true,
+      "installedAuthority": false
+    },
+    {
+      "scope": "INTERNAL_SAME_ALIAS_HANDOFF_TRANSACTION",
+      "verdict": "INCONCLUSIVE",
+      "reportSha256": "7e5590d2e0ba1a30cd271040c8a05e8ffcb33fa96e2b5ad096192393755b11a4",
+      "verifiedGitBlobs": 9,
+      "exactDeliveryVerified": true,
+      "responseComplete": true,
+      "requestClosed": true,
+      "findings": [],
+      "remainingGroup": "SAME-ALIAS-NATIVE-CONTRACT-01",
+      "installedAuthority": false
+    }
+  ],
+  "implementation": {
+    "existingPublicHelperOnly": true,
+    "reusesExistingWindowsJobGuard": true,
+    "requiresBackendOnly": true,
+    "holdsExistingExclusiveLifecycleLease": true,
+    "revalidatesReleaseUnderLease": true,
+    "callsOriginalSameAliasTransactionOnce": true,
+    "unknownEffectsReportedAsNull": true,
+    "noReplayRetained": true,
+    "noTaskOrServiceOrOwnerCreated": true
+  },
+  "tests": {
+    "publicAdmission": {
+      "state": "PASS",
+      "cases": 12,
+      "checks": 61,
+      "realExclusiveLease": true,
+      "hostAndNativeEndpointsSimulated": true,
+      "productionActions": 0,
+      "officialRuntimeStarts": 0,
+      "codexModelCalls": 0,
+      "fixtureRemoved": true
+    },
+    "authReceiptsAndFences": {
+      "state": "PASS",
+      "productionAuthChanges": 0,
+      "operatorProfileReads": 0,
+      "checks": 114,
+      "parentEnvironmentPreserved": true,
+      "officialRuntimeStarts": 0,
+      "actualOwnedChild": true
+    },
+    "actualWindowsCaller": {
+      "observedUtc": "2026-11-29T20:12:44.2986937+00:00",
+      "scope": "ACTUAL_WINDOWS_CALLER_HOST_PROOF_READ_ONLY",
+      "independentHostVerified": false,
+      "jobGuardChanged": false,
+      "taskRegistrations": 0,
+      "nativeStarts": 0,
+      "productionActions": 0
+    }
+  },
+  "nativeReference": {
+    "commit": "0f870e50a973fa820d4c409000059e181e8d242b",
+    "upstream": "https://github.com/openai/tunnel-client",
+    "codeBlobsVerified": 4,
+    "licenseAndNoticeBlobsVerified": 2,
+    "boundedCompleteFunctionExcerptsProvided": true,
+    "noClientUpgrade": true
+  },
+  "owner": {
+    "canonicalAutostartReadOnly": "AUTOSTART_REGISTERED_MONITOR_STOPPED",
+    "backendRemainsRunning": true,
+    "currentCodexCallerIndependent": false,
+    "jobGuardChanged": false,
+    "priorSchedulerRunnerDenialPreserved": true,
+    "newSchedulerAttempt": false
+  },
+  "release": {
+    "installedBackendUnchanged": true,
+    "knownGoodRollbackUnchanged": true,
+    "correctedWakePacketUnchanged": true,
+    "wakeSelectionSeparate": true,
+    "originalFailedSigningAttemptNotRetried": true,
+    "liveReconnectExecuted": false,
+    "freshWebConnectorCallMade": false,
+    "installedWebAcceptance": false
+  },
+  "remaining": [
+    "Native compatibility coverage supplement",
+    "Independent review of the public admission delta",
+    "Actual qualified independent Windows executor",
+    "Same-alias authenticated reconnect and one fresh v5 Web call",
+    "Separate pending corrected Wake selection",
+    "Installed Web edit, verification, checkpoint, self-Wake, continuation"
+  ]
+}

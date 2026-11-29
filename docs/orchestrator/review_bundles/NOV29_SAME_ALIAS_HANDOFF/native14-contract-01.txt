@@ -1,0 +1,388 @@
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/state/state.go:110-132
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func ResolveRoot(lookupEnv func(string) (string, bool)) Root {
+	if lookupEnv == nil {
+		lookupEnv = os.LookupEnv
+	}
+	if value, ok := lookupEnv("TUNNEL_CLIENT_STATE_DIR"); ok && strings.TrimSpace(value) != "" {
+		return Root{Path: filepath.Clean(strings.TrimSpace(value))}
+	}
+	for _, candidate := range legacyRootCandidates(lookupEnv) {
+		if rootExists(candidate) {
+			return Root{Path: candidate}
+		}
+	}
+	if value, ok := lookupEnv("XDG_STATE_HOME"); ok && strings.TrimSpace(value) != "" {
+		return Root{Path: filepath.Join(filepath.Clean(strings.TrimSpace(value)), "tunnel-client")}
+	}
+	if value, ok := lookupEnv("HOME"); ok && strings.TrimSpace(value) != "" {
+		return Root{Path: defaultStatePath(filepath.Clean(strings.TrimSpace(value)))}
+	}
+	if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+		return Root{Path: defaultStatePath(filepath.Clean(home))}
+	}
+	return Root{Path: filepath.Join(".", ".tunnel-client")}
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/state/state.go:134-147
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func legacyRootCandidates(lookupEnv func(string) (string, bool)) []string {
+	candidates := []string{}
+	if value, ok := lookupEnv("CODEX_HOME"); ok && strings.TrimSpace(value) != "" {
+		candidates = append(candidates, filepath.Join(filepath.Clean(strings.TrimSpace(value)), "tunnel-mcp"))
+	}
+	if value, ok := lookupEnv("HOME"); ok && strings.TrimSpace(value) != "" {
+		home := filepath.Clean(strings.TrimSpace(value))
+		candidates = append(candidates,
+			filepath.Join(home, ".codex", "tunnel-mcp"),
+			filepath.Join(home, ".tunnel-client"),
+		)
+	}
+	return candidates
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/state/state.go:149-154
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func defaultStatePath(home string) string {
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(home, "Library", "Application Support", "tunnel-client")
+	}
+	return filepath.Join(home, ".local", "state", "tunnel-client")
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/state/state.go:233-267
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func LoadAdminProfiles(root Root) (AdminProfilesFile, error) {
+	if _, err := os.Stat(AdminProfilesPath(root)); err != nil {
+		if os.IsNotExist(err) {
+			return AdminProfilesFile{Profiles: map[string]AdminProfile{}}, nil
+		}
+		return AdminProfilesFile{}, fmt.Errorf("read state file %s: %w", AdminProfilesPath(root), err)
+	}
+	var raw map[string]json.RawMessage
+	if err := loadJSONMap(AdminProfilesPath(root), &raw); err != nil {
+		return AdminProfilesFile{}, err
+	}
+	file := AdminProfilesFile{Profiles: map[string]AdminProfile{}}
+	if active, ok := raw["active_profile"]; ok {
+		if err := json.Unmarshal(active, &file.ActiveProfile); err != nil {
+			return AdminProfilesFile{}, &Error{message: fmt.Sprintf("state file %s must contain a string active_profile", AdminProfilesPath(root))}
+		}
+	}
+	if profilesRaw, ok := raw["profiles"]; ok {
+		if err := json.Unmarshal(profilesRaw, &file.Profiles); err != nil {
+			return AdminProfilesFile{}, &Error{message: fmt.Sprintf("state file %s must contain a profiles object", AdminProfilesPath(root))}
+		}
+		return file, nil
+	}
+	for key, value := range raw {
+		if key == "active_profile" {
+			continue
+		}
+		var profile AdminProfile
+		if err := json.Unmarshal(value, &profile); err != nil {
+			return AdminProfilesFile{}, &Error{message: fmt.Sprintf("state file %s must contain a profiles object", AdminProfilesPath(root))}
+		}
+		file.Profiles[key] = profile
+	}
+	return file, nil
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/state/state.go:183-185
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func AdminProfilesPath(root Root) string {
+	return filepath.Join(root.Path, "admin_profiles.yaml")
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/session/session.go:163-230
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func WriteRuntimeProfile(
+	alias string,
+	profileName string,
+	tunnelID string,
+	baseURL string,
+	urlPath string,
+	apiKey string,
+	target Target,
+	profileDir string,
+	root state.Root,
+	lookupEnv func(string) (string, bool),
+) (string, error) {
+	normalizedAlias, err := state.NormalizeAlias(alias)
+	if err != nil {
+		return "", err
+	}
+	normalizedProfile, err := NormalizeProfileName(profileName, normalizedAlias)
+	if err != nil {
+		return "", err
+	}
+	if err := state.RejectInlineSecretMaterial(target.Value, "mcp "+target.Kind); err != nil {
+		return "", err
+	}
+	if err := state.EnsureDirs(root); err != nil {
+		return "", err
+	}
+	configRoot, err := ResolveProfileDir(profileDir, lookupEnv)
+	if err != nil {
+		return "", err
+	}
+	configPath := filepath.Join(configRoot, normalizedProfile+".yaml")
+	healthURLFile := ProfileHealthURLFile(normalizedAlias, root)
+	payload := map[string]any{
+		"config_version": 1,
+		"control_plane": map[string]any{
+			"base_url":  baseURL,
+			"tunnel_id": tunnelID,
+			"api_key":   apiKey,
+		},
+		"health": map[string]any{
+			"listen_addr": "127.0.0.1:0",
+			"url_file":    healthURLFile,
+		},
+		"admin_ui": map[string]any{
+			"open_browser": false,
+		},
+		"log": map[string]any{
+			"level":  "info",
+			"format": "json",
+			"file":   LogPath(normalizedAlias, root),
+		},
+		"mcp": mcpConfig(target),
+	}
+	if strings.TrimSpace(urlPath) != "" {
+		payload["control_plane"].(map[string]any)["url_path"] = strings.TrimSpace(urlPath)
+	}
+	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
+		return "", fmt.Errorf("create profile directory %s: %w", filepath.Dir(configPath), err)
+	}
+	data, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("marshal profile %s: %w", configPath, err)
+	}
+	if err := os.WriteFile(configPath, append(data, '\n'), 0o600); err != nil {
+		return "", fmt.Errorf("write profile %s: %w", configPath, err)
+	}
+	return configPath, nil
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/session/session.go:145-161
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func NormalizeProfileName(profileName string, alias string) (string, error) {
+	name := strings.TrimSpace(profileName)
+	if name == "" {
+		var err error
+		name, err = state.NormalizeAlias(alias)
+		if err != nil {
+			return "", err
+		}
+	}
+	if name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
+		return "", state.NewError("profile name must not contain path separators")
+	}
+	if !profileNamePattern.MatchString(name) {
+		return "", state.NewError("profile name must use letters, numbers, '.', '_' or '-'")
+	}
+	return name, nil
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/session/session.go:138-143
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func ResolveProfileDir(profileDir string, lookupEnv func(string) (string, bool)) (string, error) {
+	if trimmed := strings.TrimSpace(profileDir); trimmed != "" {
+		return filepath.Clean(trimmed), nil
+	}
+	return DefaultProfileDir(lookupEnv)
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/session/session.go:232-234
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func ProfileHealthURLFile(alias string, root state.Root) string {
+	return filepath.Join(root.Path, "health", mustNormalizeAlias(alias)+".url")
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/session/session.go:584-586
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func LogPath(alias string, root state.Root) string {
+	return filepath.Join(root.Path, "logs", mustNormalizeAlias(alias)+".log")
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/session/session.go:949-972
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func mcpConfig(target Target) map[string]any {
+	switch target.Kind {
+	case "server_url":
+		return map[string]any{
+			"server_urls": []map[string]string{
+				{
+					"channel": "main",
+					"url":     target.Value,
+				},
+			},
+		}
+	case "command":
+		return map[string]any{
+			"commands": []map[string]string{
+				{
+					"channel": "main",
+					"command": target.Value,
+				},
+			},
+		}
+	default:
+		return map[string]any{}
+	}
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/session/session.go:311-448
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func StartOrReuse(
+	rt Runtime,
+	alias string,
+	profileName string,
+	profileDir string,
+	tunnelClientBin string,
+	root state.Root,
+	envOverrides map[string]string,
+	existingPID int,
+	replaceExisting bool,
+) (LaunchResult, error) {
+	if err := validateTunnelClientBin(tunnelClientBin); err != nil {
+		return LaunchResult{}, err
+	}
+	sessionName := TmuxSessionName(alias, root)
+	command, err := currentTunnelClientCommand(profileName, profileDir)
+	if err != nil {
+		return LaunchResult{}, err
+	}
+	logPath := LogPath(alias, root)
+
+	if available, _ := TmuxAvailable(rt); available {
+		hasSession, _ := TmuxHasSessionName(rt, sessionName)
+		if hasSession {
+			if replaceExisting {
+				if result, err := StopTmux(rt, sessionName); err != nil {
+					return LaunchResult{}, err
+				} else if result.ReturnCode != 0 {
+					return LaunchResult{}, fmt.Errorf("tmux kill-session failed: %s", strings.TrimSpace(firstNonEmpty(result.Stderr, result.Stdout)))
+				}
+			} else {
+				observation := WaitForRuntimeHealth(rt, alias, root, "tmux", existingPID, sessionName)
+				return LaunchResult{
+					Mode:           "tmux",
+					Command:        command,
+					Launched:       false,
+					Started:        observation.Healthy,
+					Running:        observation.Running,
+					Healthy:        observation.Healthy,
+					Ready:          observation.Ready,
+					AlreadyRunning: true,
+					HealthURL:      observation.HealthURL,
+					SessionName:    sessionName,
+					LogPath:        logPath,
+					LogTail:        LogTail(logPath, 20),
+				}, nil
+			}
+		}
+		ClearHealthURLFile(alias, root)
+		if result, err := StartTmux(rt, sessionName, tunnelClientBin, profileName, profileDir, envOverrides, logPath); err != nil {
+			return LaunchResult{}, err
+		} else if result.ReturnCode != 0 {
+			return LaunchResult{}, fmt.Errorf("tmux launch failed: %s", strings.TrimSpace(firstNonEmpty(result.Stderr, result.Stdout)))
+		}
+		observation := WaitForRuntimeHealth(rt, alias, root, "tmux", 0, sessionName)
+		return LaunchResult{
+			Mode:           "tmux",
+			Command:        command,
+			Launched:       true,
+			Started:        observation.Healthy,
+			Running:        observation.Running,
+			Healthy:        observation.Healthy,
+			Ready:          observation.Ready,
+			AlreadyRunning: false,
+			HealthURL:      observation.HealthURL,
+			SessionName:    sessionName,
+			LogPath:        logPath,
+			LogTail:        LogTail(logPath, 20),
+		}, nil
+	}
+
+	if existingPID > 0 && PIDIsRunning(existingPID) {
+		if replaceExisting {
+			if err := TerminateProcess(existingPID); err != nil {
+				return LaunchResult{}, err
+			}
+		} else {
+			observation := WaitForRuntimeHealth(rt, alias, root, "process", existingPID, "")
+			return LaunchResult{
+				Mode:           "process",
+				Command:        command,
+				Launched:       false,
+				Started:        observation.Healthy,
+				Running:        observation.Running,
+				Healthy:        observation.Healthy,
+				Ready:          observation.Ready,
+				AlreadyRunning: true,
+				HealthURL:      observation.HealthURL,
+				PID:            existingPID,
+				LogPath:        logPath,
+				LogTail:        LogTail(logPath, 20),
+			}, nil
+		}
+	}
+
+	ClearHealthURLFile(alias, root)
+	args, err := currentTunnelClientInvocation(profileName, profileDir)
+	if err != nil {
+		return LaunchResult{}, err
+	}
+	process, err := rt.Start(args, childEnv(envOverrides), logPath)
+	if err != nil {
+		return LaunchResult{}, err
+	}
+	var exitCodePtr *int
+	if exitCode := exitCodeAfterLaunch(process); exitCode != nil {
+		exitCodePtr = exitCode
+		return LaunchResult{
+			Mode:           "process",
+			Command:        command,
+			Launched:       true,
+			Started:        false,
+			Running:        false,
+			Healthy:        false,
+			Ready:          false,
+			AlreadyRunning: false,
+			PID:            process.PID(),
+			LogPath:        logPath,
+			ExitCode:       exitCodePtr,
+			LogTail:        LogTail(logPath, 20),
+		}, nil
+	}
+	observation := WaitForRuntimeHealth(rt, alias, root, "process", process.PID(), "")
+	return LaunchResult{
+		Mode:           "process",
+		Command:        command,
+		Launched:       true,
+		Started:        observation.Healthy,
+		Running:        observation.Running,
+		Healthy:        observation.Healthy,
+		Ready:          observation.Ready,
+		AlreadyRunning: false,
+		HealthURL:      observation.HealthURL,
+		PID:            process.PID(),
+		LogPath:        logPath,
+		LogTail:        LogTail(logPath, 20),
+	}, nil
+}
+

@@ -1,0 +1,349 @@
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/session/session.go:837-879
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func startProcess(args []string, env map[string]string, logPath string) (Process, error) {
+	profileName, profileDir, err := fixedTunnelClientRunArgs(args)
+	if err != nil {
+		return nil, err
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("resolve current tunnel-client executable: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+		return nil, fmt.Errorf("create log directory %s: %w", filepath.Dir(logPath), err)
+	}
+	logFile, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("open log file %s: %w", logPath, err)
+	}
+	cmd := exec.Command(executable, "run", "--profile-dir", profileDir, "--profile", profileName)
+	cmd.Stdout = logFile
+	cmd.Stderr = logFile
+	cmd.Stdin = nil
+	cmd.Env = envList(env)
+	configureDetachedProcess(cmd)
+	if err := cmd.Start(); err != nil {
+		_ = logFile.Close()
+		return nil, err
+	}
+	waitCh := make(chan int, 1)
+	go func() {
+		err := cmd.Wait()
+		_ = logFile.Close()
+		if err == nil {
+			waitCh <- 0
+			return
+		}
+		var exitErr *exec.ExitError
+		if ok := AsExitError(err, &exitErr); ok {
+			waitCh <- exitErr.ExitCode()
+			return
+		}
+		waitCh <- 1
+	}()
+	return &osProcess{cmd: cmd, waitCh: waitCh}, nil
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/session/session.go:974-986
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func childEnv(overrides map[string]string) map[string]string {
+	env := map[string]string{}
+	for _, entry := range os.Environ() {
+		parts := strings.SplitN(entry, "=", 2)
+		if len(parts) == 2 {
+			env[parts[0]] = parts[1]
+		}
+	}
+	for key, value := range overrides {
+		env[key] = value
+	}
+	return env
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/session/session.go:988-1000
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func envList(overrides map[string]string) []string {
+	env := childEnv(overrides)
+	keys := make([]string, 0, len(env))
+	for key := range env {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	result := make([]string, 0, len(keys))
+	for _, key := range keys {
+		result = append(result, key+"="+env[key])
+	}
+	return result
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/manager.go:336-487
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func (m *Manager) Connect(opts ConnectOptions) (map[string]any, error) {
+	alias, err := pluginstate.NormalizeAlias(opts.Alias)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateCreateOrConnectScope("connect", opts.OrganizationIDs, opts.WorkspaceIDs); err != nil {
+		return nil, err
+	}
+	root := pluginstate.ResolveRoot(m.lookupEnv)
+	if err := pluginstate.EnsureDirs(root); err != nil {
+		return nil, err
+	}
+	profileName, err := session.NormalizeProfileName(opts.ProfileName, alias)
+	if err != nil {
+		return nil, err
+	}
+	profileDir, err := session.ResolveProfileDir(opts.ProfileDir, m.lookupEnv)
+	if err != nil {
+		return nil, err
+	}
+	target, err := targetFromOptions(opts.MCPServerURL, opts.MCPCommand)
+	if err != nil {
+		return nil, err
+	}
+	runtimeAPIKey := firstNonEmpty(strings.TrimSpace(opts.RuntimeAPIKey), defaultRuntimeAPIKeyRef)
+	if err := pluginstate.ValidateSecretReference(runtimeAPIKey, "runtime api_key"); err != nil {
+		return nil, err
+	}
+	aliases, err := pluginstate.LoadAliases(root)
+	if err != nil {
+		return nil, err
+	}
+	previous := aliases[alias]
+	adminProfile, err := m.resolveAdminProfile(root, opts.AdminProfileName, opts.AdminKeyRef, opts.ControlPlaneBaseURL, opts.ControlPlaneURLPath, previous.AdminProfile)
+	if err != nil {
+		return nil, err
+	}
+
+	var tunnel *adminapi.Tunnel
+	remoteErrorText := ""
+	if strings.TrimSpace(opts.TunnelID) != "" {
+		if err := config.ValidateTunnelID(strings.TrimSpace(opts.TunnelID)); err != nil {
+			return nil, err
+		}
+		tunnel, err = m.remoteGet(strings.TrimSpace(opts.TunnelID), adminProfile, runtimeAPIKey)
+		if err != nil {
+			tunnel = providedTunnel(alias, opts)
+			remoteErrorText = err.Error()
+		}
+	} else {
+		tunnel, err = m.resolveTunnel(root, alias, opts.Name, opts.Description, opts.OrganizationIDs, opts.WorkspaceIDs, adminProfile, true)
+		if err != nil {
+			var remoteErr *remoteError
+			if errors.As(err, &remoteErr) && previous.TunnelID != "" && isNotFound(err) {
+				tunnel = localTunnelFromAlias(previous, alias)
+				remoteErrorText = err.Error()
+			} else {
+				return nil, err
+			}
+		}
+	}
+
+	tunnelID := tunnel.ID
+	replaceExistingRuntime := previous.TunnelID != "" && previous.TunnelID != tunnelID
+	configPath, err := session.WriteRuntimeProfile(
+		alias,
+		profileName,
+		tunnelID,
+		adminProfile.ControlPlaneBaseURL,
+		adminProfile.ControlPlaneURLPath,
+		runtimeAPIKey,
+		target,
+		profileDir,
+		root,
+		m.lookupEnv,
+	)
+	if err != nil {
+		return nil, err
+	}
+	healthURLFile := session.ProfileHealthURLFile(alias, root)
+	aliases[alias] = pluginstate.AliasRecordFromTunnel(
+		alias,
+		tunnel.ID,
+		tunnel.Name,
+		defaultDescription(alias, opts.Description, tunnel.Description),
+		tunnel.OrganizationIDs,
+		tunnel.WorkspaceIDs,
+		tunnel.TenantIDs,
+		adminProfile.Name,
+		configPath,
+		profileName,
+		profileDir,
+		configPath,
+		healthURLFile,
+	)
+	if err := pluginstate.SaveAliases(root, aliases); err != nil {
+		return nil, err
+	}
+
+	processes, err := pluginstate.LoadProcesses(root)
+	if err != nil {
+		return nil, err
+	}
+	existingProcess := processes[alias]
+	if replaceExistingRuntime && existingProcess.Alias != "" {
+		_ = pluginstate.AppendHistory(root, "stale-process", alias, existingProcess.TunnelID, fmt.Sprintf("replacing with tunnel_id=%s", tunnelID))
+	}
+	launchEnv := runtimeLaunchEnvOverrides(runtimeAPIKey, m.lookupEnv)
+	launch, err := session.StartOrReuse(
+		m.runtime,
+		alias,
+		profileName,
+		profileDir,
+		opts.TunnelBin,
+		root,
+		launchEnv,
+		existingProcess.PID,
+		replaceExistingRuntime,
+	)
+	if err != nil {
+		return nil, err
+	}
+	processes[alias] = pluginstate.ProcessRecord{
+		Alias:         alias,
+		TunnelID:      tunnelID,
+		AdminProfile:  adminProfile.Name,
+		ConfigPath:    configPath,
+		ProfileName:   profileName,
+		ProfileDir:    profileDir,
+		ProfilePath:   configPath,
+		HealthURLFile: healthURLFile,
+		TargetKind:    target.Kind,
+		TargetValue:   target.Value,
+		Command:       launch.Command,
+		StartedAt:     pluginstate.UTCNow(),
+		Mode:          launch.Mode,
+		SessionName:   launch.SessionName,
+		PID:           launch.PID,
+		LogPath:       launch.LogPath,
+	}
+	if err := pluginstate.SaveProcesses(root, processes); err != nil {
+		return nil, err
+	}
+	_ = pluginstate.AppendHistory(root, "connect", alias, tunnelID, fmt.Sprintf("mode=%s session=%s pid=%d started=%t healthy=%t ready=%t", launch.Mode, valueOrDash(launch.SessionName), launch.PID, launch.Started, launch.Healthy, launch.Ready))
+	record := aliases[alias]
+	process := processes[alias]
+	payload := m.connectPayload(root, alias, *tunnel, adminProfile, record, process, launch, remoteErrorText)
+	if !launch.Healthy {
+		return payload, &PayloadError{Code: 2, Payload: payload}
+	}
+	return payload, nil
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/manager.go:804-848
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func (m *Manager) resolveAdminProfile(root pluginstate.Root, requestedName, adminKeyRef, baseURL, urlPath, defaultName string) (effectiveAdminProfile, error) {
+	name := firstNonEmpty(requestedName, defaultName)
+	if name == "" {
+		if value, ok := m.lookupEnv("TUNNEL_MCP_ADMIN_PROFILE"); ok && strings.TrimSpace(value) != "" {
+			name = strings.TrimSpace(value)
+		} else {
+			name = defaultAdminProfileName
+		}
+	}
+	normalizedName, err := pluginstate.NormalizeAlias(name)
+	if err != nil {
+		return effectiveAdminProfile{}, err
+	}
+	file, err := pluginstate.LoadAdminProfiles(root)
+	if err != nil {
+		return effectiveAdminProfile{}, err
+	}
+	existing := file.Profiles[normalizedName]
+	resolvedBaseURL := firstNonEmpty(strings.TrimSpace(baseURL), existing.ControlPlaneBaseURL, envValue(m.lookupEnv, "CONTROL_PLANE_BASE_URL"), defaultControlPlaneBaseURL)
+	resolvedURLPath := firstNonEmpty(strings.TrimSpace(urlPath), existing.ControlPlaneURLPath, envValue(m.lookupEnv, "CONTROL_PLANE_URL_PATH"))
+	resolvedAdminKey := firstNonEmpty(strings.TrimSpace(adminKeyRef), existing.AdminKey, defaultAdminKeyRef)
+	if err := pluginstate.ValidateSecretReference(resolvedAdminKey, "admin profile "+normalizedName+" admin_key"); err != nil {
+		return effectiveAdminProfile{}, err
+	}
+	if existing.Name == "" || existing.ControlPlaneBaseURL != resolvedBaseURL || existing.ControlPlaneURLPath != resolvedURLPath || existing.AdminKey != resolvedAdminKey {
+		file.Profiles[normalizedName] = pluginstate.AdminProfile{
+			Name:                normalizedName,
+			ControlPlaneBaseURL: resolvedBaseURL,
+			ControlPlaneURLPath: resolvedURLPath,
+			AdminKey:            resolvedAdminKey,
+			UpdatedAt:           pluginstate.UTCNow(),
+		}
+		file.ActiveProfile = normalizedName
+		if err := pluginstate.SaveAdminProfiles(root, file); err != nil {
+			return effectiveAdminProfile{}, err
+		}
+	}
+	return effectiveAdminProfile{
+		Name:                normalizedName,
+		ControlPlaneBaseURL: resolvedBaseURL,
+		ControlPlaneURLPath: resolvedURLPath,
+		AdminKey:            resolvedAdminKey,
+		Path:                pluginstate.AdminProfilesPath(root),
+	}, nil
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/manager.go:970-1013
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func (m *Manager) connectPayload(root pluginstate.Root, alias string, tunnel adminapi.Tunnel, adminProfile effectiveAdminProfile, record pluginstate.AliasRecord, process pluginstate.ProcessRecord, launch session.LaunchResult, remoteErr string) map[string]any {
+	local := m.localRuntimeDetails(root, alias, record, process)
+	effectiveHealth := local["effective_health"].(map[string]any)
+	payload := map[string]any{
+		"alias":              alias,
+		"tunnel":             tunnelToMap(tunnel),
+		"admin_profile":      adminProfile.Name,
+		"admin_profile_path": adminProfile.Path,
+		"profile_name":       record.ProfileName,
+		"profile_dir":        record.ProfileDir,
+		"profile_path":       record.ProfilePath,
+		"profile_exists":     local["profile"].(map[string]any)["exists"],
+		"config_path":        record.ConfigPath,
+		"health_url_file":    record.HealthURLFile,
+		"health_url":         local["health"].(map[string]any)["url"],
+		"ui_url":             local["health"].(map[string]any)["ui"],
+		"runtime_state":      local["runtime_state"],
+		"healthy":            effectiveHealth["healthz"].(map[string]any)["ok"],
+		"ready":              effectiveHealth["readyz"].(map[string]any)["ok"],
+		"launched":           launch.Launched,
+		"mode":               launch.Mode,
+		"command":            launch.Command,
+		"session_name":       launch.SessionName,
+		"log_path":           launch.LogPath,
+		"launch_diagnostics": launchDiagnostics(launch),
+		"started":            launch.Started,
+		"running":            launch.Running,
+		"already_running":    launch.AlreadyRunning,
+		"remote_error":       remoteErr,
+		"tmux":               local["tmux"],
+		"process_running":    local["process_running"],
+		"process":            processToMap(process),
+		"local":              local,
+		"repair_actions":     repairActions(alias, record, process, local, remoteErr),
+		"next_steps":         []string{doctorCommand(record.ProfileName, record.ProfileDir, record.ConfigPath, true)},
+	}
+	if launch.PID > 0 {
+		payload["pid"] = launch.PID
+	}
+	if launch.ExitCode != nil {
+		payload["exit_code"] = *launch.ExitCode
+	}
+	return payload
+}
+
+// Unmodified excerpt: openai/tunnel-client @ 0f870e50a973fa820d4c409000059e181e8d242b
+// pkg/codexplugin/manager.go:1207-1217
+// Apache-2.0: native14-LICENSE.txt and native14-NOTICE.txt
+func runtimeLaunchEnvOverrides(secretRef string, lookupEnv func(string) (string, bool)) map[string]string {
+	if !strings.HasPrefix(secretRef, "env:") {
+		return map[string]string{}
+	}
+	envName := strings.TrimPrefix(secretRef, "env:")
+	value, err := resolveSecretReference(secretRef, lookupEnv)
+	if err != nil {
+		return map[string]string{}
+	}
+	return map[string]string{envName: value}
+}
+

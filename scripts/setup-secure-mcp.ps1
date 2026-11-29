@@ -1040,9 +1040,9 @@ function Get-ReconnectDisposition {
 
 function New-ReconnectPreflightResult {
     param([ValidatePattern('\ASECURE_MCP_RECONNECT_[A-Z_0-9]{1,80}\z')][string]$State)
-    # This entry point is inspection only, including when ExecuteReconnect is
-    # requested. A capability report cannot grant a stop, refresh credentials,
-    # reconcile legacy native metadata or make a Web connector healthy.
+    # This is the non-mutating result for inspection or pre-admission refusal.
+    # Available source capabilities do not qualify the actual caller or grant
+    # a stop. Execution has a separate host, scope and lease admission path.
     $layer = 'CONFIGURATION_OR_OWNERSHIP_UNPROVEN'
     $next = 'RECONCILE_RECORDED_STATE'
     switch -CaseSensitive ($State) {
@@ -1060,13 +1060,65 @@ function New-ReconnectPreflightResult {
     [ordered]@{
         mode='reconnect'; state=$State; scope='READ_ONLY_PREFLIGHT'
         failedLayer=$layer; nextOperation=$next
-        ownerConditionalStopSupported=$false; lifecycleMutationImplemented=$false
-        internalHandoffCodePresent=$true; publicHandoffAdmissionQualified=$false; persistentExecutorQualified=$false
+        ownerConditionalStopSupported=$true; lifecycleMutationImplemented=$true
+        internalHandoffCodePresent=$true; publicHandoffAdmissionImplemented=$true; persistentExecutorQualified=$false
         sameAliasConnectReloadsRunningOwner=$false
         clientUpgradeAloneReconcilesLegacyOwner=$false
         stopInvoked=$false; connectInvoked=$false
         operatorActionReady=$false; webDiscoveryVerified=$false
     }
+}
+
+function Invoke-SecureMcpGuardedExecution {
+    # Reuse the existing host proof and release lease. This does not create a
+    # persistent owner or treat membership in an arbitrary caller's Job as safe.
+    param([string]$Root,[Diagnostics.Process]$Original,$Canonical,$Local,$Backend,[string]$ClientPath)
+    $lease=$null;$hostVerified=$false;$transactionEntered=$false
+    $emit={param($State,$StopInvoked,$ConnectInvoked,$Entered,$HostVerified)
+        [pscustomobject][ordered]@{
+            mode='reconnect';state=$State;scope='GUARDED_SAME_ALIAS_EXECUTION'
+            executionAttempted=$Entered;independentHostVerified=$HostVerified
+            stopInvoked=$StopInvoked;connectInvoked=$ConnectInvoked
+            replayAllowed=$false;webDiscoveryVerified=$false
+        }
+    }
+    try {
+        if (-not (Test-IndependentBackendHandoffHost)) {
+            return & $emit 'SECURE_MCP_RECONNECT_INDEPENDENT_HOST_REQUIRED' $false $false $false $false
+        }
+        $hostVerified=$true
+        if ($null -eq $Backend -or $Backend.OwnerMode -cne 'BACKEND_ONLY') {
+            return & $emit 'SECURE_MCP_RECONNECT_BACKEND_ONLY_REQUIRED' $false $false $false $hostVerified
+        }
+        try { $lease=Enter-CatDeskStoppedLifecycleLease -Root $Root }
+        catch { return & $emit 'SECURE_MCP_RECONNECT_LIFECYCLE_BUSY' $false $false $false $hostVerified }
+        if ((Get-CatDeskReleaseStartupGate -Root $Root -HeldLifecycleLease $lease) -cne 'READY') {
+            return & $emit 'SECURE_MCP_RECONNECT_RELEASE_UNAVAILABLE' $false $false $false $hostVerified
+        }
+        $transactionEntered=$true
+        $result=Invoke-SecureMcpSameAliasHandoff -Root $Root -LifecycleLease $lease -Original $Original -Canonical $Canonical -Local $Local -Backend $Backend -ClientPath $ClientPath
+        if ($result.state -ceq 'SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY' -and
+            $result.stopInvoked -is [bool] -and -not $result.stopInvoked -and
+            $result.connectInvoked -is [bool] -and -not $result.connectInvoked) {
+            return & $emit $result.state $false $false $true $hostVerified
+        }
+        if ($result.state -cnotmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z' -or
+            $result.originalOwnerExitVerified -isnot [bool] -or -not $result.originalOwnerExitVerified -or
+            $result.connectInvoked -isnot [bool] -or $result.replayAllowed -isnot [bool] -or $result.replayAllowed -or
+            $result.webDiscoveryVerified -isnot [bool] -or $result.webDiscoveryVerified) {
+            throw 'SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY'
+        }
+        return & $emit $result.state $true $result.connectInvoked $true $hostVerified
+    } catch {
+        $state=$_.Exception.GetBaseException().Message
+        if ($state -cnotmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z') {
+            $state='SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY'
+        }
+        # An exception after entering the transaction cannot prove zero effects.
+        # Its immutable original journals remain authoritative; never retry it.
+        $knownFalse=if($transactionEntered){$null}else{$false}
+        return & $emit $state $knownFalse $knownFalse $transactionEntered $hostVerified
+    } finally { if($null -ne $lease){$lease.Dispose()} }
 }
 
 function Invoke-ExistingRuntimeReconnect {
@@ -1100,7 +1152,9 @@ function Invoke-ExistingRuntimeReconnect {
                 'Get-ConfiguredRuntimeAlias', 'Read-OfficialRuntimeProcessMode',
                 'Get-CanonicalCatDeskIdentity', 'Get-ConfiguredLocalMcp',
                 'Get-LoopbackCatDeskListener', 'Get-CatDeskDaemonProcessCandidates',
-                'Get-LocalMcpReadiness', 'Get-CatDeskRuntimeMcpReadyBodyGate'
+                'Get-LocalMcpReadiness', 'Get-CatDeskRuntimeMcpReadyBodyGate',
+                'Test-IndependentBackendHandoffHost', 'Enter-CatDeskStoppedLifecycleLease',
+                'Resolve-CatDeskRecoveryRoot', 'Write-CatDeskDurableBytes', 'ConvertFrom-CatDeskLiteralJson'
             )
         }
         Import-Module $lifecycle -Scope Local
@@ -1142,7 +1196,10 @@ function Invoke-ExistingRuntimeReconnect {
         $profile = Resolve-TrustedBootstrapHelperPath -Path $status.profile_path -FailureMessage 'runtime profile identity unproven'
         $profileDirectory = (Split-Path -Parent $profile)
         if ($profileDirectory -ine $status.profile_dir) { return 'SECURE_MCP_RECONNECT_IDENTITY_UNPROVEN' }
-        return Get-ReconnectDisposition $status $original $attempt $resultPath ([bool]$ExecuteReconnect)
+        if ($ExecuteReconnect) {
+            return Invoke-SecureMcpGuardedExecution -Root $root -Original $original -Canonical $canonical -Local $local -Backend $backend -ClientPath $pinnedClient
+        }
+        return Get-ReconnectDisposition $status $original $attempt $resultPath $false
     } catch {
         $code=$_.Exception.GetBaseException().Message
         if($code -cmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z'){return $code}
@@ -1155,8 +1212,9 @@ function Invoke-ExistingRuntimeReconnect {
 }
 
 if ($Mode -eq 'reconnect') {
-    New-ReconnectPreflightResult -State (Invoke-ExistingRuntimeReconnect) |
-        ConvertTo-Json -Compress
+    $reconnectResult=Invoke-ExistingRuntimeReconnect
+    if($reconnectResult -is [string]){ $reconnectResult=New-ReconnectPreflightResult -State $reconnectResult }
+    $reconnectResult | ConvertTo-Json -Compress
     return
 }
 if ($ExecuteReconnect -or $ReconnectWorkspace -or $ExpectedBackendSha256 -or $ExpectedTunnelClientSha256 -or

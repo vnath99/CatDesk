@@ -1,0 +1,15 @@
+{
+  "regression": "scripts/test-secure-mcp-public-admission.ps1",
+  "priorInternalTransactionSource": "68db96ae0c7d62bcc543b62902ca6ea40987929e",
+  "preservedJobGuard": "scripts/start-catdesk-stack.ps1:Test-IndependentBackendHandoffHost",
+  "parts": [
+    {
+      "chars": 12939,
+      "path": "public-guard-01.txt",
+      "sha256": "e9625ed1fe2b4623646760fef5cb19faf28c08720e919207db35cc441e2595c2"
+    }
+  ],
+  "scope": "WORKING_SOURCE_PUBLIC_ADMISSION_NOT_PERSISTENT_OWNER_QUALIFICATION",
+  "sourceSha256": "e0be4c9f12bdb78a576f0992ab5837755ce2c231698a259ed6e79230c934fbae",
+  "schemaVersion": 1
+}

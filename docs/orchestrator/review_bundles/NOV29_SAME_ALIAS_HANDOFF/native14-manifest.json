@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "scope": "PINNED_NATIVE_COMPATIBILITY_SOURCE_EXCERPTS_NOT_A_NEW_RUNTIME",
+  "upstreamCommit": "0f870e50a973fa820d4c409000059e181e8d242b",
+  "sourceBlobs": [
+    {
+      "path": "LICENSE",
+      "upstreamBlob": "3c4dfe081ce477528cd0ddd6da48bf092a02a3f7",
+      "codeBlobVerified": true
+    },
+    {
+      "path": "NOTICE",
+      "upstreamBlob": "1e816a0d8633f71e2a8c27917944e4ae79b3edb6",
+      "codeBlobVerified": true
+    },
+    {
+      "path": "cmd/client/runtimes_command.go",
+      "upstreamBlob": "570e89941342bfecf80e2cbd57b0ebac4735f603",
+      "codeBlobVerified": true
+    },
+    {
+      "path": "pkg/codexplugin/manager.go",
+      "upstreamBlob": "30bdd659b8b7cf89e2aa02254c7f55c49d9a7a30",
+      "codeBlobVerified": true
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "upstreamBlob": "b9558bdfe00756bc17b6b8e2b3ade3691dc41343",
+      "codeBlobVerified": true
+    },
+    {
+      "path": "pkg/codexplugin/state/state.go",
+      "upstreamBlob": "0e362a276c1327e3782cb7515a3a7f6d34a9578e",
+      "codeBlobVerified": true
+    }
+  ],
+  "excerpts": [
+    {
+      "path": "pkg/codexplugin/state/state.go",
+      "name": "func ResolveRoot(",
+      "startLine": 110,
+      "endLine": 132
+    },
+    {
+      "path": "pkg/codexplugin/state/state.go",
+      "name": "func legacyRootCandidates(",
+      "startLine": 134,
+      "endLine": 147
+    },
+    {
+      "path": "pkg/codexplugin/state/state.go",
+      "name": "func defaultStatePath(",
+      "startLine": 149,
+      "endLine": 154
+    },
+    {
+      "path": "pkg/codexplugin/state/state.go",
+      "name": "func LoadAdminProfiles(",
+      "startLine": 233,
+      "endLine": 267
+    },
+    {
+      "path": "pkg/codexplugin/state/state.go",
+      "name": "func AdminProfilesPath(",
+      "startLine": 183,
+      "endLine": 185
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "name": "func WriteRuntimeProfile(",
+      "startLine": 163,
+      "endLine": 230
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "name": "func NormalizeProfileName(",
+      "startLine": 145,
+      "endLine": 161
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "name": "func ResolveProfileDir(",
+      "startLine": 138,
+      "endLine": 143
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "name": "func ProfileHealthURLFile(",
+      "startLine": 232,
+      "endLine": 234
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "name": "func LogPath(",
+      "startLine": 584,
+      "endLine": 586
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "name": "func mcpConfig(",
+      "startLine": 949,
+      "endLine": 972
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "name": "func StartOrReuse(",
+      "startLine": 311,
+      "endLine": 448
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "name": "func startProcess(",
+      "startLine": 837,
+      "endLine": 879
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "name": "func childEnv(",
+      "startLine": 974,
+      "endLine": 986
+    },
+    {
+      "path": "pkg/codexplugin/session/session.go",
+      "name": "func envList(",
+      "startLine": 988,
+      "endLine": 1000
+    },
+    {
+      "path": "pkg/codexplugin/manager.go",
+      "name": "func (m *Manager) Connect(",
+      "startLine": 336,
+      "endLine": 487
+    },
+    {
+      "path": "pkg/codexplugin/manager.go",
+      "name": "func (m *Manager) resolveAdminProfile(",
+      "startLine": 804,
+      "endLine": 848
+    },
+    {
+      "path": "pkg/codexplugin/manager.go",
+      "name": "func (m *Manager) connectPayload(",
+      "startLine": 970,
+      "endLine": 1013
+    },
+    {
+      "path": "pkg/codexplugin/manager.go",
+      "name": "func runtimeLaunchEnvOverrides(",
+      "startLine": 1207,
+      "endLine": 1217
+    },
+    {
+      "path": "cmd/client/runtimes_command.go",
+      "name": "connect command declaration, flag defaults, dispatch and JSON receipt",
+      "startLine": 86,
+      "endLine": 154
+    }
+  ],
+  "parts": [
+    {
+      "path": "native14-contract-01.txt",
+      "chars": 13388,
+      "sha256": "e8d52b218e1af8b9939ad0feabe8f12b3469aab06a102b3853a553e10896019d"
+    },
+    {
+      "path": "native14-contract-02.txt",
+      "chars": 12510,
+      "sha256": "18340157aaa97a23433ee1470ca181d895396ecd5e802e40243cd6a7bb4f26be"
+    },
+    {
+      "path": "native14-contract-03.txt",
+      "chars": 3592,
+      "sha256": "63b387a1de863f16ac1f6867d3002537a51a4bcae0d725bdc41b74523e4aae64"
+    }
+  ]
+}
