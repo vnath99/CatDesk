@@ -1,0 +1,532 @@
+Exact source: wake/src/install_broker_same_state_approval.rs at 2e4e3645d316380e6578c68c3aaa048b091d6e91; non-contiguous explicit excerpts, not installation authority.
+
+Lines 1-145:
+//! Same-state-root selection evidence. Signed and local request proofs are read-only;
+//! only the fixed policy, admitted native operator and retained physical pins
+//! may turn it into the separate policy-owned transaction capability.
+
+use crate::{
+    Result,
+    install_broker_approval::{PackageManifestV1, validate_manifest},
+    install_broker_offline_v2::FullFileIdentityV2,
+};
+use ed25519_dalek::{Signature, VerifyingKey};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+const DOMAIN: &[u8] = b"CatDeskWakeSameStateRootSelectionApprovalV3\0";
+const LOCAL_USER_DOMAIN: &[u8] = b"CatDeskWakeLocalUserSelectionV1\0";
+const LOCAL_USER_AUTHORIZATION: &str = "LOCAL_USER_POLICY";
+const MAX_ENVELOPE_BYTES: usize = 16 * 1024;
+const MAX_AGE_SECONDS: u64 = 7 * 24 * 60 * 60;
+
+pub const SAME_STATE_SELECT_OPERATION: &str = "SELECT_SAME_STATE_RELEASE";
+pub const SAME_STATE_ROLLBACK_OPERATION: &str = "ROLLBACK_SAME_STATE_RELEASE";
+
+/// Read-only operation classification; it never supplies admission authority.
+pub fn is_same_state_rollback_operation(operation: &str) -> bool {
+    operation == SAME_STATE_ROLLBACK_OPERATION
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SameStateObjectV3 {
+    pub identity: FullFileIdentityV2,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SameStateSnapshotV3 {
+    pub root: FullFileIdentityV2,
+    pub current: SameStateObjectV3,
+    pub control: SameStateObjectV3,
+    pub config: SameStateObjectV3,
+    pub desired: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum SameStateEvidenceVerdictV3 {
+    Pass,
+    Fail,
+    Inconclusive,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SameStateLocalQualificationV3 {
+    pub receipt_sha256: String,
+    pub source_commit: String,
+    pub manifest_sha256: String,
+    pub verdict: SameStateEvidenceVerdictV3,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SameStateIndependentReviewV3 {
+    pub receipt_sha256: String,
+    pub source_commit: String,
+    pub manifest_sha256: String,
+    pub reviewer_identity: String,
+    pub verdict: SameStateEvidenceVerdictV3,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SameStateWorkingEvidenceV3 {
+    pub scope: String,
+    pub receipt_sha256: String,
+    pub source_commit: String,
+    pub manifest_sha256: String,
+    pub observed_utc_seconds: u64,
+    pub owner_verified: bool,
+    pub startup_verified: bool,
+    pub normal_stop_verified: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SameStateQualifiedReleaseV3 {
+    pub manifest: PackageManifestV1,
+    /// Exact raw bytes of the runtime schema-1 MAP manifest, not the broker
+    /// array manifest. Both commitments must match independently pinned data.
+    pub runtime_manifest_sha256: String,
+    pub source_commit: String,
+    pub local_qualification: SameStateLocalQualificationV3,
+    pub independent_review: SameStateIndependentReviewV3,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working_evidence: Option<SameStateWorkingEvidenceV3>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "SCREAMING_SNAKE_CASE", deny_unknown_fields)]
+pub enum SameStateRollbackAuthorityV3 {
+    VerifiedWorkingPrevious {
+        release: SameStateQualifiedReleaseV3,
+    },
+    ReviewedSourceReconstruction {
+        release: SameStateQualifiedReleaseV3,
+        #[serde(rename = "oldRawSelectionEscrowSha256")]
+        old_raw_selection_escrow_sha256: String,
+        #[serde(rename = "reconstructionReceiptSha256")]
+        reconstruction_receipt_sha256: String,
+    },
+}
+
+impl SameStateRollbackAuthorityV3 {
+    pub fn release(&self) -> &SameStateQualifiedReleaseV3 {
+        match self {
+            Self::VerifiedWorkingPrevious { release }
+            | Self::ReviewedSourceReconstruction { release, .. } => release,
+        }
+    }
+    pub fn is_reconstruction(&self) -> bool {
+        matches!(self, Self::ReviewedSourceReconstruction { .. })
+    }
+}
+
+/// Twelve top-level fields. No caller path, PID, key or synthetic CI tuple.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SameStateRootSelectionApprovalV3 {
+    pub schema_version: u32,
+    pub operation: String,
+    pub approval_id: String,
+    pub issued_utc_seconds: u64,
+    pub expires_utc_seconds: u64,
+    pub install_generation: u64,
+    pub reviewer_identity: String,
+    pub policy_sha256: String,
+    pub state_snapshot: SameStateSnapshotV3,
+    pub candidate: SameStateQualifiedReleaseV3,
+    pub rollback_authority: SameStateRollbackAuthorityV3,
+    pub planned_selection_sha256: String,
+}
+
+/// Pure comparison data, never transaction authority. The policy factory must
+/// derive this from its own pinned resources and protected ledger clock.
+
+Lines 250-287:
+fn hex(value: &str, length: usize) -> bool {
+    value.len() == length
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn identity(value: &FullFileIdentityV2) -> bool {
+    value.volume_serial != 0 && hex(&value.file_id_hex, 32) && value.file_id_hex != "0".repeat(32)
+}
+
+fn valid_snapshot(value: &SameStateSnapshotV3) -> bool {
+    let files = [&value.current, &value.control, &value.config];
+    identity(&value.root)
+        && value.desired == "STOPPED"
+        && files.iter().all(|f| {
+            identity(&f.identity)
+                && hex(&f.sha256, 64)
+                && f.identity.volume_serial == value.root.volume_serial
+                && f.identity != value.root
+        })
+        && files[0].identity != files[1].identity
+        && files[0].identity != files[2].identity
+        && files[1].identity != files[2].identity
+}
+
+pub fn same_state_manifest_sha256(manifest: &PackageManifestV1) -> Result<String> {
+    validate_manifest(manifest).map_err(|_| "WAKE_SELECTION_PACKAGE_INVALID")?;
+    let bytes = serde_json::to_vec(manifest).map_err(|_| "WAKE_SELECTION_ENCODING_INVALID")?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+
+pub fn same_state_release_pointer_v3(
+    release: &SameStateQualifiedReleaseV3,
+) -> Result<serde_json::Value> {
+    validate_manifest(&release.manifest).map_err(|_| "WAKE_SELECTION_PACKAGE_INVALID")?;
+    let artifacts = &release.manifest.artifacts;
+    Ok(
+
+Lines 460-523:
+            {
+                return Err("WAKE_SELECTION_RECONSTRUCTION_INVALID".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn signed_bytes(payload: &SameStateRootSelectionApprovalV3) -> Result<Vec<u8>> {
+    let mut bytes = DOMAIN.to_vec();
+    bytes.extend(serde_json::to_vec(payload).map_err(|_| "WAKE_SELECTION_ENCODING_INVALID")?);
+    Ok(bytes)
+}
+
+/// Decode the actual V3 wire type and measure its canonical signing input
+/// before an operator opens an offline key. This is schema/domain inspection
+/// only: no key, signature, filesystem, observed-state or admission authority.
+pub fn inspect_unsigned_signing_input_v3(raw: &[u8]) -> Result<serde_json::Value> {
+    if raw.is_empty() || raw.len() > MAX_ENVELOPE_BYTES {
+        return Err("WAKE_SIGNING_INPUT_SIZE_INVALID".into());
+    }
+    let payload: SameStateRootSelectionApprovalV3 =
+        serde_json::from_slice(raw).map_err(|_| "WAKE_SIGNING_INPUT_SCHEMA_INVALID")?;
+    if payload.schema_version != 3
+        || payload.operation != SAME_STATE_SELECT_OPERATION
+        || !crate::protocol::valid_id(&payload.approval_id)
+        || !crate::protocol::valid_id(&payload.reviewer_identity)
+        || payload.install_generation == 0
+        || !valid_snapshot(&payload.state_snapshot)
+    {
+        return Err("WAKE_SIGNING_INPUT_SCHEMA_INVALID".into());
+    }
+    let canonical =
+        serde_json::to_vec(&payload).map_err(|_| "WAKE_SIGNING_INPUT_SCHEMA_INVALID")?;
+    if canonical != raw {
+        return Err("WAKE_SIGNING_INPUT_NOT_CANONICAL".into());
+    }
+    let future_envelope_len = b"{\"payload\":".len()
+        + canonical.len()
+        + b",\"signatureHex\":\"".len()
+        + 128
+        + b"\"}".len();
+    if future_envelope_len > MAX_ENVELOPE_BYTES {
+        return Err("WAKE_SIGNING_INPUT_SIZE_INVALID".into());
+    }
+    let preimage = signed_bytes(&payload)?;
+    Ok(serde_json::json!({
+        "schemaVersion":1,"state":"WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY",
+        "payloadSchemaVersion":3,
+        "payloadSha256":format!("{:x}",Sha256::digest(raw)),
+        "signingPreimageSha256":format!("{:x}",Sha256::digest(&preimage)),
+        "readOnly":true,"signatureVerified":false,"stateStoreOpened":false,
+        "serviceStarted":false,"ledgerAdmissionPerformed":false,
+        "resourceQualificationPerformed":false,"installationAuthorized":false
+    }))
+}
+
+/// A pure read-only signature proof, deliberately not the policy-owned grant.
+/// Production must derive observed values from retained pins and exact ledger
+/// admission, including the original acceptance clock for a proven resume.
+pub fn verify_same_state_selection_approval_v3(
+    envelope_bytes: &[u8],
+    key: &VerifyingKey,
+    observed: &SameStateObservedV3,
+
+Lines 1669-1764:
+        }
+    }
+    #[test]
+    fn unsigned_signing_input_uses_native_schema_and_domain_without_authority() {
+        let (payload, _, _) = fixture();
+        let raw = serde_json::to_vec(&payload).unwrap();
+        let result = inspect_unsigned_signing_input_v3(&raw).unwrap();
+        assert_eq!(result["state"], "WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY");
+        assert_eq!(
+            result["payloadSha256"],
+            format!("{:x}", Sha256::digest(&raw))
+        );
+        assert_eq!(
+            result["signingPreimageSha256"],
+            format!("{:x}", Sha256::digest(signed_bytes(&payload).unwrap()))
+        );
+        assert_eq!(result["readOnly"], true);
+        for field in [
+            "signatureVerified",
+            "stateStoreOpened",
+            "serviceStarted",
+            "ledgerAdmissionPerformed",
+            "resourceQualificationPerformed",
+            "installationAuthorized",
+        ] {
+            assert_eq!(result[field], false, "{field}");
+        }
+    }
+
+    #[test]
+    fn unsigned_signing_input_rejects_missing_desired_before_any_signature() {
+        let (payload, _, _) = fixture();
+        let mut raw = serde_json::to_value(payload).unwrap();
+        raw["stateSnapshot"]
+            .as_object_mut()
+            .unwrap()
+            .remove("desired");
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&raw).unwrap()).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+    }
+
+    #[test]
+    fn unsigned_signing_input_refuses_running_unknown_duplicate_or_changed_wire_shape() {
+        let (payload, _, _) = fixture();
+        let mut bad = payload.clone();
+        bad.state_snapshot.desired = "RUNNING".into();
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+        let mut bad = serde_json::to_value(&payload).unwrap();
+        bad["unexpectedAuthority"] = serde_json::json!(true);
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+        let raw = serde_json::to_vec(&payload).unwrap();
+        let duplicate = [b"{\"schemaVersion\":3,".as_slice(), &raw[1..]].concat();
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&duplicate).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+        let mut pretty = raw.clone();
+        pretty.push(b'\n');
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&pretty).unwrap_err(),
+            "WAKE_SIGNING_INPUT_NOT_CANONICAL"
+        );
+        bad = serde_json::to_value(&payload).unwrap();
+        bad["stateSnapshot"]["root"]["volumeSerial"] = serde_json::json!(-1);
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+    }
+
+    #[test]
+    fn unsigned_signing_input_refuses_empty_oversized_and_non_selection_purposes() {
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&[]).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SIZE_INVALID"
+        );
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&vec![b'x'; MAX_ENVELOPE_BYTES + 1]).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SIZE_INVALID"
+        );
+        let (mut payload, _, _) = fixture();
+        payload.operation = "ROLLBACK_SAME_STATE_RELEASE".into();
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&payload).unwrap()).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+    }
+}
+
+Exact source: wake/src/bin/CatDeskWakeHost.rs at 2e4e3645d316380e6578c68c3aaa048b091d6e91; non-contiguous explicit excerpts, not installation authority.
+
+Lines 24-115:
+    },
+    Submit(std::path::PathBuf),
+    SubmitLocal(std::path::PathBuf),
+    PreflightSignedSelection(std::path::PathBuf),
+    PreflightSigningInput(std::path::PathBuf),
+    PreflightLocalIntake(std::path::PathBuf),
+    PreflightLocalUpdate(std::path::PathBuf),
+    UpdateLocalOnce(std::path::PathBuf),
+}
+
+#[cfg(windows)]
+fn parse_install_broker_action(args: &[String]) -> Result<Option<InstallBrokerAction>> {
+    if args.first().map(String::as_str) != Some("install-broker") {
+        return Ok(None);
+    }
+    match args {
+        [_, action] if action == "preflight" => Ok(Some(InstallBrokerAction::Preflight)),
+        [_, action, generation, hash]
+            if action == "result"
+                && generation.bytes().all(|b| b.is_ascii_digit())
+                && hash.len() == 64
+                && hash
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) =>
+        {
+            Ok(Some(InstallBrokerAction::Result {
+                generation: generation
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or("WAKE_INSTALL_BROKER_ARGUMENTS_INVALID")?,
+                request_sha256: hash.clone(),
+            }))
+        }
+        [_, action] if action == "start-once" => Ok(Some(InstallBrokerAction::StartOnce)),
+        [_, action] if action == "start-local-once" => {
+            Ok(Some(InstallBrokerAction::StartLocalOnce))
+        }
+        [
+            _,
+            action,
+            file_flag,
+            path,
+            hash_flag,
+            approval_sha256,
+            key_flag,
+            public_key_sha256,
+        ] if matches!(action.as_str(), "bootstrap" | "bootstrap-preflight")
+            && file_flag == "--approval-file"
+            && hash_flag == "--expected-approval-sha256"
+            && key_flag == "--expected-public-key-sha256"
+            && !path.is_empty()
+            && !path.chars().any(char::is_control)
+            && Path::new(path).is_absolute()
+            && [approval_sha256, public_key_sha256].iter().all(|value| {
+                value.len() == 64
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            }) =>
+        {
+            Ok(Some(InstallBrokerAction::Bootstrap {
+                preflight_only: action == "bootstrap-preflight",
+                approval: path.into(),
+                approval_sha256: approval_sha256.clone(),
+                public_key_sha256: public_key_sha256.clone(),
+            }))
+        }
+        [_, action, flag, path]
+            if ((matches!(action.as_str(), "submit" | "preflight-signed-selection")
+                && flag == "--approval-file")
+                || (matches!(
+                    action.as_str(),
+                    "submit-local"
+                        | "preflight-local-intake"
+                        | "preflight-local-update"
+                        | "update-local-once"
+                ) && flag == "--request-file")
+                || (action == "preflight-signing-input" && flag == "--payload-file"))
+                && !path.is_empty()
+                && !path.chars().any(char::is_control)
+                && Path::new(path).is_absolute() =>
+        {
+            Ok(Some(match action.as_str() {
+                "submit-local" => InstallBrokerAction::SubmitLocal(path.into()),
+                "preflight-signing-input" => {
+                    InstallBrokerAction::PreflightSigningInput(path.into())
+                }
+                "preflight-signed-selection" => {
+                    InstallBrokerAction::PreflightSignedSelection(path.into())
+                }
+                "preflight-local-intake" => InstallBrokerAction::PreflightLocalIntake(path.into()),
+
+Lines 126-207:
+fn read_frozen_broker_request(path: &Path) -> Result<Vec<u8>> {
+    use std::{
+        io::Read,
+        os::windows::fs::{MetadataExt, OpenOptionsExt},
+    };
+    let metadata =
+        std::fs::symlink_metadata(path).map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
+    if !metadata.is_file()
+        || metadata.file_attributes() & 0x400 != 0
+        || metadata.len() == 0
+        || metadata.len() > 16 * 1024
+    {
+        return Err("WAKE_INSTALL_APPROVAL_INVALID".into());
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .custom_flags(0x0020_0000)
+        .open(path)
+        .map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
+    let mut bytes = Vec::new();
+    (&mut file)
+        .take(16 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
+    if bytes.is_empty() || bytes.len() > 16 * 1024 {
+        return Err("WAKE_INSTALL_APPROVAL_INVALID".into());
+    }
+    Ok(bytes)
+}
+
+#[cfg(windows)]
+fn install_broker_action(args: &[String]) -> Result<Option<serde_json::Value>> {
+    use catdesk_wake::{
+        install_broker_client::{
+            connect_fixed_broker_for_approval, submit_fixed_local_update_on_running_broker,
+        },
+        install_broker_policy::load_fixed_broker_policy_read_only,
+        install_broker_preflight::inspect_fixed_broker_read_only,
+    };
+    let Some(action) = parse_install_broker_action(args)? else {
+        return Ok(None);
+    };
+    if let InstallBrokerAction::Result {
+        generation,
+        request_sha256,
+    } = &action
+    {
+        return catdesk_wake::install_broker_ledger::inspect_fixed_same_state_result(
+            *generation,
+            request_sha256,
+        )
+        .map(Some);
+    }
+    // First provisioning cannot require the already-installed broker. Its
+    // separate native entry verifies exact frozen enrollment, elevated owner,
+    // existing state identity, absent destinations and pinned parent safety.
+    if let InstallBrokerAction::Bootstrap {
+        preflight_only,
+        approval,
+        approval_sha256,
+        public_key_sha256,
+    } = &action
+    {
+        use catdesk_wake::install_broker_bootstrap::{
+            bootstrap_fixed_broker, preflight_fixed_broker,
+        };
+        return if *preflight_only {
+            preflight_fixed_broker(approval, approval_sha256, public_key_sha256)
+        } else {
+            bootstrap_fixed_broker(approval, approval_sha256, public_key_sha256)
+        }
+        .map(Some);
+    }
+    if let InstallBrokerAction::PreflightSigningInput(path) = &action {
+        let bytes = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_approval::same_state::inspect_unsigned_signing_input_v3(&bytes).map(Some);
+    }
+    if action == InstallBrokerAction::StartOnce {
+        return catdesk_wake::install_broker_lifecycle::start_fixed_broker_once().map(Some);
+    }
+    if action == InstallBrokerAction::StartLocalOnce {

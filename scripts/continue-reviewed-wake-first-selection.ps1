@@ -31,7 +31,7 @@ $plan=$packetText | ConvertFrom-Json -AsHashtable -DateKind String
 $fields=@('approvalId','expiresUtcSeconds','payloadSha256','preimageSha256','purpose','readOnlyPreflightImage','readOnlyPreflightSha256','readOnlyPreflightSourceCommit','retainedInputDirectory','schemaVersion','signerSha256')
 if ((($plan.Keys|Sort-Object) -join '|') -cne (($fields|Sort-Object) -join '|') -or
     $plan.schemaVersion -ne 1 -or $plan.purpose -cne 'FRESH_REVIEWED_FIRST_SELECTION_REUSE_EXACT_INTAKE' -or
-    $plan.readOnlyPreflightSourceCommit -cne '37bf9f406ebe53118eff48182a911bc6604bd195' -or
+    $plan.readOnlyPreflightSourceCommit -cne '2e4e3645d316380e6578c68c3aaa048b091d6e91' -or
     $plan.approvalId -cnotmatch '^wake-first-selection-recovery-nov29-[0-9]{10}$') {
     throw 'WAKE_PACKET_SCOPE_INVALID'
 }

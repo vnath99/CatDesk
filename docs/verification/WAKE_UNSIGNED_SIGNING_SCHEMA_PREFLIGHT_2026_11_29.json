@@ -29,15 +29,37 @@
   "sourceSha256": {
     "wake/src/install_broker_same_state_approval.rs": "37079c7ff2a790a584891c5a5c1f201e67714e2d09064b35ea165994ad833aec",
     "wake/src/bin/CatDeskWakeHost.rs": "e52a262b1a229ca3b80297d48d5cbb2c455d144e23b654b706e04e1c7bb0f2f7",
-    "scripts/continue-reviewed-wake-first-selection.ps1": "8c8e16ff5809b23f6549c98d66066f2e83218136780e7c84765290f45f05ec33",
+    "scripts/continue-reviewed-wake-first-selection.ps1": "add8d5a1747085515a2a0946f0796ea8028a131eb92e0e1efa1c79d57489ba44",
     "scripts/test-reviewed-wake-first-selection.ps1": "2a11f875ae8ce9edd15764c6bbe260c39684442a9f5e5b1c8deafdf7259ad675"
   },
-  "actualCompiledCliRoundtrip": "NEXT_EXECUTABLE_QUALIFICATION",
+  "actualCompiledCliRoundtrip": {
+    "sourceCommit": "2e4e3645d316380e6578c68c3aaa048b091d6e91",
+    "compilerFresh": false,
+    "helperSha256": "97cc011104eb1e66c2ba6f09fb1a3f777e867090ae5f3cfd5c63a4c8a76fef2f",
+    "retainedMalformedPayload": "REJECTED_WAKE_SIGNING_INPUT_SCHEMA_INVALID",
+    "correctedSchemaOnlyPayload": "PASS",
+    "freshCompleteObservedPayload": "PASS",
+    "canonicalPayloadAndDomainDigests": "EXACT_MATCH",
+    "childrenExited": true,
+    "protectedWrites": 0,
+    "privateKeyReads": 0,
+    "signatures": 0,
+    "submissions": 0
+  },
   "independentDeltaReview": "OPEN",
   "originalSignedAttemptModified": false,
   "newSignatureRequested": false,
   "newSignatures": 0,
   "brokerStarts": 0,
   "submissions": 0,
-  "installedAcceptance": false
+  "installedAcceptance": false,
+  "freshUnsignedPreparation": {
+    "approvalId": "wake-first-selection-recovery-nov29-1795972292",
+    "expiresUtc": "2026-11-30T17:11:32+00:00",
+    "payloadSha256": "56d55c3a18e479dd516e81ea09fb61bbbc0f1760b603e32d1ad9b70447fb88e3",
+    "preimageSha256": "de863f61bed828732e62349d2c017df264c55e055765cf9f4f405cba5d32657c",
+    "packetSha256": "9e71feee5e3795a06721a8058c768cb20eccb685022ebe1613d00e2476c4e708",
+    "noAttemptDirectory": true,
+    "operatorReady": false
+  }
 }
