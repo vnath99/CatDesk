@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T05:36:39.462776+00:00",
+  "state": "REVIEW_PROVIDER_LINE_LIMIT_TAIL_INPUT_PREPARED",
+  "sourceCommit": "6c575559cdb409770c3f35f004723b41a583f38e",
+  "sourceChanged": false,
+  "originalInputCommit": "26e20d650d509c2c637231f9a1c13cb5d9b46e05",
+  "originalInputLines": 458,
+  "reviewerReportedOriginalLines": 459,
+  "providerObservedInspectedLines": 240,
+  "tailFirstLine": 241,
+  "tailLastLine": 458,
+  "tailBytes": 8531,
+  "tailSha256": "984c17e50b924dd413fc949edbbf77d31f1ff69e834a70b9b0b6216daf614d81",
+  "renderedTailLines": 224,
+  "ackSourceBlob": "d7679027f260d973cb93e7744f0ed148b042df03",
+  "ackBodySha256": "94de35901a505e6738b1337e331e7de63fbeddf1c27dde4d62ee96aa6e9d4032",
+  "independentVerdictSupplied": false
+}

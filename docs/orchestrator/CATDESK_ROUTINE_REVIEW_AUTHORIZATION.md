@@ -31,7 +31,7 @@ versions do not gain these commands merely because source tests pass.
 
 Grant input is `{projectId, authorization}`. `authorization` contains `grantId`,
 `category: "READ_ONLY_SOURCE_REVIEW"`, `target: {generation,url,digest}`,
-`expiresUtc` (Unix seconds), `maxMessages` (1–32), `maxExecutionSeconds` (1–180),
+`expiresUtc` (Unix seconds), `maxMessages` (1â€“32), `maxExecutionSeconds` (1â€“180),
 `approvalEvidenceSha256` and `messages`. Each message has `requestId`, `eventId`,
 `messageSha256`, and `reviewKey`, all immutable. Expiration is at most 31 days
 from grant creation. A batch may contain more messages than its allowed count.
@@ -189,3 +189,13 @@ promotion checks and installed acceptance remain separate requirements.
 ## November 29 same-scope initiation qualification
 
 2026-11-29T03:49:06.865025+00:00. A fresh short-workspace binding for unchanged source 78d05a9 passed no-send admission, existing exact-hash native approval and claim under actual standing user authorization. One new frozen message to the same verified reviewer obtained its own genuine unchanged-source judgment; the original contract and reports remained intact. The response was read automatically, 47 reported source blobs matched Git, its COMPLETE message was closed, and the new native record reached COMPLETED_VERIFIED and ACK. No new discretionary user decision, self-authored verdict, copied authority, second connection or relaxed guard was used. Producer attestation, protected promotion and installed acceptance remain separate. Source changes still need exact new hash binding; materially broader effects still need their appropriate authority.
+
+## Bounded exact review inputs
+
+When a review source reader exposes only a limited number of lines, split larger
+inputs into explicitly numbered, contiguous pieces that fit that observed limit.
+Keep their source commit, Git blob, original ranges and content hashes. Preserve
+completed reads and send only the missing coverage. The November 29 reader
+inspected only 240 of 458 lines; a separate 218-line tail avoids rereading the
+accepted prefix. Input preparation remains inert and supplies no independent
+verdict, producer or installation authority.

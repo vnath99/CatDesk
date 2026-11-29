@@ -1,0 +1,28 @@
+EXISTING ACKNOWLEDGMENT IMPLEMENTATION; NOT A NEW REQUIREMENT OR VERDICT
+Source commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: src/delegated/autonomy_state.rs
+Git blob: d7679027f260d973cb93e7744f0ed148b042df03
+Complete function: acknowledge_review_inbox
+Body SHA-256: 94de35901a505e6738b1337e331e7de63fbeddf1c27dde4d62ee96aa6e9d4032
+
+    pub fn acknowledge_review_inbox(
+        &self,
+        record_id: &str,
+    ) -> Result<AutonomousReviewInboxRecordV1, AutonomyStateError> {
+        validate_slug(record_id, "review inbox record id").map_err(validation_error)?;
+        let _inbox_lock = self.acquire_inbox_mutation_lock()?;
+        let path = self.root.join("review-inbox.json");
+        let mut records: Vec<AutonomousReviewInboxRecordV1> = read_json(&path)?;
+        let record = records
+            .iter_mut()
+            .find(|record| record.record_id == record_id)
+            .ok_or_else(|| {
+                AutonomyStateError::Validation("review inbox record was not found".into())
+            })?;
+        validate_review_record(record)?;
+        record.unread = false;
+        let result = record.clone();
+        write_json_atomic(&path, &records)?;
+        Ok(result)
+    }
+END EXACT SOURCE INPUT
