@@ -1611,3 +1611,8 @@ A PREFLIGHT_READY result lasts 120 seconds and does not install a release. Do no
 The current canonical backend is healthy, but AUTOSTART_REGISTERED_MONITOR_STOPPED means no live monitor owns its recovery. Preserve the healthy daemon until the existing backend-only monitor has an independently qualified Windows owner. Do not activate a full-stack monitor, provision the separate stable-supervisor root, or use a generic MCP command as an escape from Codex Job containment. This is a lifecycle requirement, not another source-review approval.
 
 [Windows renewal tests and release limits](../verification/EXPIRED_UNCLAIMED_PREFLIGHT_RENEWAL_2026_11_29.json).
+
+
+## November 29: authentication across the bounded controller
+
+An ephemeral maintenance MCP token must not replace the production bearer inherited by a promotion worker. The existing headless --auth-token option authenticates only that controller while its environment remains available unchanged to child processes. The disposable real-Windows canary confirms this distinction; it never resolves or exports a production credential. For actual confirmation use only the existing scoped production credential resolver, preserve that credential in the child environment, and use a distinct temporary controller token. Earlier PREFLIGHT-only harnesses with a random environment token are not suitable for CONFIRM. Do not change stored authentication settings. [Actual canary and limits](../verification/PROMOTION_CONTROLLER_AUTH_INHERITANCE_2026_11_29.json).
