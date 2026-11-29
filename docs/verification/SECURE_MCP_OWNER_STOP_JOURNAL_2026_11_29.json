@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T18:37:35.126516+00:00",
-  "state": "RETAINED_OWNER_REVIEW_PASSED_DURABLE_STOP_PHASE_WINDOWS_QUALIFIED_NOT_DISPATCHED",
+  "observedUtc": "2026-11-29T18:45:22.142281+00:00",
+  "state": "INTERNAL_STOP_PHASE_WINDOWS_QUALIFIED_AND_INDEPENDENTLY_REVIEWED_NOT_PUBLICLY_ENABLED",
   "mechanismReview": {
     "sourceCommit": "a691ceffa150ae38fa05dd9bcc25f1a75d10c8f6",
     "responseSha256": "6b3dbe9271f83c3bed2967ad3dd6d487aec144e98b022baf7c6fd5e3f5587592",
@@ -38,13 +38,14 @@
       "malformed or partial intent",
       "existing exit record",
       "existing final result",
-      "failed intent write",
+      "retained bytes from failed intent write",
       "unknown original-owner settlement",
       "failed completion-record write"
     ],
     "connectInvoked": false,
     "newAuthorityCreated": false,
-    "independentJournalIntegrationReview": "NEXT"
+    "independentJournalIntegrationReview": "PASS_INTERNAL_PHASE_ONLY",
+    "intentFailureBeforeCreation": "No signal occurs; caller must retain the refusal and prohibit automatic retry even if storage could not create a record."
   },
   "actualWindowsFixture": {
     "state": "PASS",
@@ -67,7 +68,7 @@
     "elapsedMilliseconds": 1333
   },
   "browserCleanup": {
-    "observedUtc": "2026-11-29T18:36:36.8566734+00:00",
+    "observedUtc": "2026-11-29T18:44:42.6730349+00:00",
     "scope": "EXACT_REVIEW_PROFILE_READ_ONLY",
     "ownedProfileChromeProcesses": 0,
     "uninspectableChromeProcesses": 0,
@@ -96,5 +97,44 @@
     "Separate corrected Wake operator selection before installed coding/self-Wake cycle"
   ],
   "operatorActionReadyForReconnect": false,
-  "installedWebAcceptance": false
+  "installedWebAcceptance": false,
+  "stopJournalReview": {
+    "sourceCommit": "87b9a4f8b04f7e4baa8e8af1c65440724b2fd033",
+    "responseSha256": "b04b063c90a11403ae59fd66284a4ebf25900b90a40e7954018fa5974d900b97",
+    "verdict": "PASS",
+    "verifiedGitBlobs": [
+      {
+        "path": "scripts/setup-secure-mcp.ps1",
+        "ref": "87b9a4f8b04f7e4baa8e8af1c65440724b2fd033",
+        "blobSha": "f30f9603fec5845b9a7b34e15775bd8ca22ce6da"
+      },
+      {
+        "path": "scripts/test-secure-mcp-reconnect-stop-journal.ps1",
+        "ref": "87b9a4f8b04f7e4baa8e8af1c65440724b2fd033",
+        "blobSha": "a20e81fa1f317256c7b392c2c24b265361ab742d"
+      },
+      {
+        "path": "docs/orchestrator/review_bundles/NOV29_SECURE_MCP_RETAINED_OWNER/durable-stop-context.txt",
+        "ref": "87b9a4f8b04f7e4baa8e8af1c65440724b2fd033",
+        "blobSha": "5d7f82b3510e6e39242f5dd01dc2499c6bd256ca"
+      },
+      {
+        "path": "scripts/setup-secure-mcp.ps1",
+        "ref": "a691ceffa150ae38fa05dd9bcc25f1a75d10c8f6",
+        "blobSha": "36d158038d99cf5351f44fb2337b7613352287a7"
+      }
+    ],
+    "eventVerified": true,
+    "durableResponseComplete": true,
+    "reviewRequestClosed": true,
+    "scope": "INTERNAL_DURABLE_STOP_PHASE_ONLY_NOT_PUBLIC_RECONNECT_AUTHORITY",
+    "reviewerDidNotExecuteTests": true,
+    "actualExecutedFixtureChecks": 26,
+    "reviewerStaticEstimate": 28,
+    "executionEvidenceAuthoritativeForCount": true,
+    "liveIntegrationQualified": false
+  },
+  "lastProvenLiveFailureLayer": "RUNTIME_TO_LOCAL_MCP_AUTH",
+  "newRemoteProbePerformed": false,
+  "nextExecutableWork": "Qualify the existing same-alias caller and persistent launcher, preserving client/profile/backend pins and no-replay intent across the full transaction."
 }
