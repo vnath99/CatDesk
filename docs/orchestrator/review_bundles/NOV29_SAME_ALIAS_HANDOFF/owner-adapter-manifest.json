@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "d7339522f5e7c3d9b2dbe402eba8e4bc95ad5cf5",
+  "scope": "ONE_DEMAND_LIMITED_CURRENT_USER_OWNER_ADAPTER_SOURCE_ONLY",
+  "sourceFiles": [
+    {
+      "path": "scripts/invoke-reviewed-secure-mcp-owner-once.ps1",
+      "gitBlob": "91baaf5581cf72954120611d54c7f5c4d53f9604",
+      "sha256": "71eace76f60365b22e64f998710d66aae2b95fffd73b228a73b9113b45e874ee",
+      "bytes": 16661,
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/owner-adapter-01.txt",
+          "sourceLineStart": 1,
+          "sourceLineEnd": 121,
+          "bytes": 8990,
+          "sha256": "5bd2298a034f788752688340eeb0fe5ce4610632509af44afe579f9aa212b3eb"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/owner-adapter-02.txt",
+          "sourceLineStart": 122,
+          "sourceLineEnd": 209,
+          "bytes": 7671,
+          "sha256": "4576f5359be9a8d633bf64c2b15743ad8df70191c36c1f7078079d971f37a652"
+        }
+      ]
+    },
+    {
+      "path": "scripts/test-reviewed-secure-mcp-owner-once.ps1",
+      "gitBlob": "314134eb034b0c9ccc5fd0bc3020d25e9c9f0edf",
+      "sha256": "86dad9f201c4d5b93795d22798d920a12de6238257c2d176408eea69d9cc4f1d",
+      "bytes": 10854,
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/owner-fixture-01.txt",
+          "sourceLineStart": 1,
+          "sourceLineEnd": 147,
+          "bytes": 10854,
+          "sha256": "86dad9f201c4d5b93795d22798d920a12de6238257c2d176408eea69d9cc4f1d"
+        }
+      ]
+    }
+  ],
+  "qualification": "47 source/refusal checks, six real owned children; no scheduler registration or production controller entry. Actual task executor remains unqualified.",
+  "priorControllerReviewReportSha256": "1692d13f708be8450687f686b58a49d8c1c5fd8ef32bea84664fb50a3f151a9a"
+}
