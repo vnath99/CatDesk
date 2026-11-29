@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T23:29:47.315050+00:00",
+  "scope": "SOURCE_AND_ISOLATED_LOCAL_QUALIFICATION_ONLY_NOT_INSTALLED_ACCEPTANCE",
+  "sourceParentCommit": "b7ee8a1f9c93d7a347884ae4d2e502cc4e962ee4",
+  "sourcePath": "src/web_review_authorization.rs",
+  "sourceGitBlob": "8ec1602ef4a832a9d158d161f664beec6a600c00",
+  "rootCause": "One 32-entry lifetime limit counted expired and spent review history as active capacity. The next grant was rejected before save or browser submission.",
+  "originalLedger": {
+    "retainedGrants": 32,
+    "expiredGrants": 29,
+    "revokedGrants": 3,
+    "bytesUnchangedDuringQualification": true,
+    "protectedEvidenceRetainedPrivately": true
+  },
+  "limits": {
+    "retainedHistory": 128,
+    "usableAuthorizations": 32,
+    "messagesPerGrant": 32,
+    "executionSecondsPerMessage": 180,
+    "ledgerBytes": 262144,
+    "historicalWorkRecords": 128
+  },
+  "compatibility": "No schema fields are rewritten or history removed. Older controllers fail closed if history grows above their 32-entry limit; use the qualified development controller for the expanded ledger.",
+  "regressionBeforeFix": {
+    "matchedTests": 1,
+    "failedTests": 1,
+    "error": "WEB_REVIEW_GRANTS_INVALID"
+  },
+  "regressionAfterFix": {
+    "ledgerTestsPassed": 29,
+    "newRegressionTests": 5,
+    "receiptBoundReaderTestsPassed": 6,
+    "strictClippy": "PASS"
+  },
+  "negativeCoverage": [
+    "Expired-history capacity preserves original identity and refuses renamed replay",
+    "Reserved but not started messages still count toward the 32 usable-grant limit",
+    "Unknown dispatch stays spent and its OPEN work record still blocks another send",
+    "An independent project progresses while the first project is capacity-limited",
+    "The 129th historical grant is refused without writes; exact idempotent repeats are preserved",
+    "Existing 256 KiB serialization limit still refuses oversized history without writes"
+  ],
+  "originalFrozenReview": {
+    "messages": 2,
+    "sendAttempted": false,
+    "payloadsUnchanged": true,
+    "status": "PRESERVED_AWAITING_QUALIFIED_DEVELOPMENT_CONTROLLER"
+  },
+  "productionChanges": 0,
+  "protectedWakeChanges": 0,
+  "nativeCodexModelCalls": 0,
+  "independentRepairReview": "PENDING",
+  "installedWebAcceptance": false
+}

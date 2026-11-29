@@ -4,7 +4,10 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-const MAX_GRANTS: usize = 32;
+// Retain replay evidence separately from the budget for usable authorizations.
+// Older readers keep failing closed after the retained history exceeds 32.
+const MAX_GRANT_HISTORY: usize = 128;
+const MAX_ACTIVE_GRANTS: usize = 32;
 const MAX_MESSAGES: usize = 32;
 const MAX_GRANT_SECONDS: u64 = 31 * 24 * 60 * 60;
 const CATEGORY: &str = "READ_ONLY_SOURCE_REVIEW";
@@ -129,7 +132,7 @@ fn unused_predecessor(grants: &[ReviewGrant], index: usize) -> Result<Option<usi
 }
 
 pub(super) fn validate_grants(grants: &[ReviewGrant], project: &str) -> Result<(), String> {
-    if grants.len() > MAX_GRANTS {
+    if grants.len() > MAX_GRANT_HISTORY {
         return Err("WEB_REVIEW_GRANTS_INVALID".into());
     }
     let mut grant_ids = BTreeSet::new();
@@ -191,6 +194,22 @@ pub(super) fn validate_grants(grants: &[ReviewGrant], project: &str) -> Result<(
 }
 
 impl ReviewGrant {
+    fn retains_dispatch_capacity(&self, now: u64) -> bool {
+        self.revoked_utc.is_none()
+            && now < self.request.expires_utc
+            && (self
+                .reservations
+                .iter()
+                .any(|saved| saved.dispatch_started_utc.is_none())
+                || (self.reservations.len() < self.request.max_messages
+                    && self.request.messages.iter().any(|message| {
+                        !self
+                            .reservations
+                            .iter()
+                            .any(|saved| saved.message == *message)
+                    })))
+    }
+
     fn permit(
         &self,
         message: &ReviewMessageIdentity,
@@ -368,6 +387,18 @@ impl WorkLedger {
             })
         }) {
             return Err("WEB_REVIEW_REQUEST_ALREADY_EXISTS".into());
+        }
+        if ledger.review_authorizations.len() >= MAX_GRANT_HISTORY {
+            return Err("WEB_REVIEW_GRANT_HISTORY_FULL".into());
+        }
+        if ledger
+            .review_authorizations
+            .iter()
+            .filter(|grant| grant.retains_dispatch_capacity(now))
+            .count()
+            >= MAX_ACTIVE_GRANTS
+        {
+            return Err("WEB_REVIEW_ACTIVE_GRANT_LIMIT".into());
         }
         let unused_transfer = request.unused_messages_from_grant.is_some();
         ledger.review_authorizations.push(ReviewGrant {
@@ -591,6 +622,223 @@ mod tests {
             unused_messages_from_grant: None,
         };
         (root, ledger, request)
+    }
+
+    fn numbered_grant(base: &ReviewGrantRequest, project: &str, n: usize) -> ReviewGrantRequest {
+        let mut request = base.clone();
+        request.grant_id = format!("grant-{n}");
+        let id = format!("review-{n}");
+        request.messages = vec![ReviewMessageIdentity {
+            request_id: id.clone(),
+            event_id: expected_event(project, &id),
+            message_sha256: protocol::digest(&format!("message-{n}")),
+            review_key: protocol::digest(&format!("review-key-{n}")),
+        }];
+        request
+    }
+
+    #[test]
+    fn historical_review_grants_do_not_consume_live_capacity_or_erase_fences() {
+        let (root, ledger, base) = fixture("alpha");
+        for n in 0..32 {
+            ledger
+                .authorize_review(numbered_grant(&base, "alpha", n), 100)
+                .unwrap();
+        }
+        let old = ledger.load().unwrap().review_authorizations;
+        let mut next = numbered_grant(&base, "alpha", 32);
+        next.expires_utc = 300;
+        ledger.authorize_review(next.clone(), 201).unwrap();
+        let reopened = WorkLedger::open(&root, "alpha").unwrap();
+        let after = reopened.load().unwrap();
+        assert_eq!(&after.review_authorizations[..32], old.as_slice());
+        assert_eq!(after.review_authorizations.len(), 33);
+        let saved = fs::read(&reopened.path).unwrap();
+        assert_eq!(
+            reopened
+                .check_review(
+                    &old[0].request.grant_id,
+                    &old[0].request.messages[0],
+                    &old[0].request.target,
+                    202
+                )
+                .unwrap_err(),
+            "WEB_REVIEW_GRANT_EXPIRED"
+        );
+        let mut renamed = numbered_grant(&base, "alpha", 33);
+        renamed.expires_utc = 300;
+        renamed.messages[0].review_key = old[0].request.messages[0].review_key.clone();
+        assert!(reopened.authorize_review(renamed, 202).is_err());
+        assert_eq!(fs::read(&reopened.path).unwrap(), saved);
+        assert!(
+            reopened
+                .require_ordinary_request(&old[0].request.messages[0].request_id)
+                .is_err()
+        );
+        reopened
+            .preflight_review(&next.grant_id, &next.messages[0], &next.target, 202)
+            .unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn usable_and_reserved_review_grants_keep_live_bound_and_project_isolation() {
+        let (root, ledger, base) = fixture("alpha");
+        for n in 0..32 {
+            let request = numbered_grant(&base, "alpha", n);
+            ledger.authorize_review(request.clone(), 100).unwrap();
+            // A reserved-but-not-started message remains eligible for recovery.
+            ledger
+                .reserve_review(
+                    &request.grant_id,
+                    &request.messages[0],
+                    &request.target,
+                    101,
+                )
+                .unwrap();
+        }
+        let next = numbered_grant(&base, "alpha", 32);
+        let saved = fs::read(&ledger.path).unwrap();
+        assert_eq!(
+            ledger.authorize_review(next.clone(), 102).unwrap_err(),
+            "WEB_REVIEW_ACTIVE_GRANT_LIMIT"
+        );
+        assert_eq!(fs::read(&ledger.path).unwrap(), saved);
+        let beta = WorkLedger::open(&root, "beta").unwrap();
+        let own = numbered_grant(&base, "beta", 100);
+        beta.authorize_review(own.clone(), 102).unwrap();
+        beta.reserve_review(&own.grant_id, &own.messages[0], &own.target, 103)
+            .unwrap();
+        assert_eq!(fs::read(&ledger.path).unwrap(), saved);
+        ledger.revoke_review("grant-0", 103).unwrap();
+        let revoked = ledger.load().unwrap().review_authorizations[0].clone();
+        ledger.authorize_review(next, 104).unwrap();
+        assert_eq!(ledger.load().unwrap().review_authorizations[0], revoked);
+        assert_eq!(ledger.load().unwrap().review_authorizations.len(), 33);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn started_review_grants_free_capacity_without_replaying_unknown_outcomes() {
+        let (root, ledger, base) = fixture("alpha");
+        for n in 0..32 {
+            let request = numbered_grant(&base, "alpha", n);
+            ledger.authorize_review(request.clone(), 100).unwrap();
+        }
+        let request = numbered_grant(&base, "alpha", 0);
+        let permit = ledger
+            .reserve_review(
+                &request.grant_id,
+                &request.messages[0],
+                &request.target,
+                101,
+            )
+            .unwrap();
+        ledger
+            .prepare(
+                &permit.request_id,
+                &permit.event_id,
+                &permit.message_sha256,
+                &permit.target,
+            )
+            .unwrap();
+        ledger.mark_review_dispatch_started(&permit, 102).unwrap();
+        // Deliberately no response or resolution: its dispatch outcome is unknown.
+        let previous = ledger.load().unwrap();
+        ledger
+            .authorize_review(numbered_grant(&base, "alpha", 32), 103)
+            .unwrap();
+        let reopened = WorkLedger::open(&root, "alpha").unwrap();
+        let after = reopened.load().unwrap();
+        assert_eq!(after.records, previous.records);
+        assert_eq!(
+            &after.review_authorizations[..32],
+            previous.review_authorizations.as_slice()
+        );
+        let saved = fs::read(&reopened.path).unwrap();
+        assert_eq!(
+            reopened
+                .mark_review_dispatch_started(&permit, 104)
+                .unwrap_err(),
+            "WEB_REVIEW_DISPATCH_ALREADY_STARTED"
+        );
+        assert_eq!(
+            reopened
+                .preflight_review(
+                    "grant-32",
+                    &numbered_grant(&base, "alpha", 32).messages[0],
+                    &request.target,
+                    104
+                )
+                .unwrap_err(),
+            "WEB_WORK_ACTIVE_REQUEST"
+        );
+        assert_eq!(fs::read(&reopened.path).unwrap(), saved);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn review_history_full_is_precise_idempotent_and_never_pruned() {
+        let (root, ledger, base) = fixture("alpha");
+        for n in 0..128 {
+            let mut request = numbered_grant(&base, "alpha", n);
+            let at = 100 + n as u64 * 2;
+            request.expires_utc = at + 1;
+            ledger.authorize_review(request, at).unwrap();
+        }
+        let saved = fs::read(&ledger.path).unwrap();
+        let mut next = numbered_grant(&base, "alpha", 128);
+        next.expires_utc = 400;
+        assert_eq!(
+            ledger.authorize_review(next, 357).unwrap_err(),
+            "WEB_REVIEW_GRANT_HISTORY_FULL"
+        );
+        assert_eq!(fs::read(&ledger.path).unwrap(), saved);
+        let mut last = numbered_grant(&base, "alpha", 127);
+        last.expires_utc = 355;
+        assert_eq!(
+            ledger.authorize_review(last, 357).unwrap()["idempotent"],
+            true
+        );
+        assert_eq!(fs::read(&ledger.path).unwrap(), saved);
+        assert_eq!(
+            WorkLedger::open(&root, "alpha")
+                .unwrap()
+                .load()
+                .unwrap()
+                .review_authorizations
+                .len(),
+            128
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn larger_review_history_does_not_relax_the_existing_ledger_byte_bound() {
+        let (root, ledger, base) = fixture("alpha");
+        let mut state = LedgerFile::empty("alpha");
+        for n in 0..32 {
+            let mut request = numbered_grant(&base, "alpha", n);
+            request.max_messages = 32;
+            request.messages = (0..32)
+                .map(|m| {
+                    numbered_grant(&base, "alpha", n * 32 + m)
+                        .messages
+                        .remove(0)
+                })
+                .collect();
+            state.review_authorizations.push(ReviewGrant {
+                request,
+                created_utc: 100,
+                revoked_utc: None,
+                reservations: Vec::new(),
+            });
+        }
+        validate_grants(&state.review_authorizations, "alpha").unwrap();
+        assert!(serde_json::to_vec(&state).unwrap().len() > MAX_BYTES);
+        assert_eq!(ledger.save(&state).unwrap_err(), "WEB_WORK_LEDGER_FULL");
+        assert!(!ledger.path.exists());
+        fs::remove_dir_all(root).unwrap();
     }
 
     fn unused_successor(request: &ReviewGrantRequest, id: &str) -> ReviewGrantRequest {
