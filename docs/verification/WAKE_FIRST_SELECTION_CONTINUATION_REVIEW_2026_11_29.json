@@ -171,5 +171,171 @@
   "manualRelayRequired": false,
   "reviewReportCompleted": true,
   "sourceQualificationComplete": false,
-  "releaseAuthoritySupplied": false
+  "releaseAuthoritySupplied": false,
+  "followup": {
+    "observedUtc": "2026-11-29T16:39:59.067892+00:00",
+    "originalResponseSha256": "9b6ab1e9f62723c817ea6979eb1311bee67cd6bae1bca363dd23e6e288b065bc",
+    "verifiedPublicGitBlobCount": 6,
+    "report": {
+      "schemaVersion": 1,
+      "reviewId": "nov29-first-selection-continuation",
+      "sourceCommit": "9496e1fd40edb0e56c009a0fb9dbeba1e1a674a4",
+      "verdict": "PASS",
+      "finalVerdict": "PASS",
+      "reviewReportComplete": true,
+      "substantiveCoverageComplete": true,
+      "independentReviewPassed": true,
+      "verdictReason": "The repaired continuation establishes retained data and ancestor identity through consumption, exact fresh signing-purpose binding, read-only native signature and ledger qualification, and one submission through the unchanged approved mutation client. The remaining output and process-cleanup limitations are explicitly bounded by the trusted fixed-native execution model. No concrete applicable source defect remains established.",
+      "projectState": {
+        "ownershipContext": "EXPLICIT_REPORT_ONLY_ASSIGNMENT",
+        "liveOwnershipVerified": false,
+        "existingSessionsModified": false,
+        "duplicateExecutionInitiated": false
+      },
+      "priorJudgments": {
+        "sourceCommit": "d7231fbb71451cf7223f8d710a55c419550f9619",
+        "verdict": "INCONCLUSIVE",
+        "preserved": true,
+        "closedPriorV3OperationPreserved": true,
+        "priorV3AuthorityInherited": false
+      },
+      "findings": [],
+      "resolvedFindings": {
+        "FIRST-SELECTION-INPUT-IDENTITY-01": {
+          "status": "RESOLVED_UNDER_CONTROLLED_NAMESPACE_MODEL",
+          "reason": "Pin now retains exact measured file streams with read-only sharing. Metadata executes from retained measured bytes. The initialized consumption scope captures fixed-volume ancestor and leaf handles, refuses reparse and unsafe cloud attributes, verifies canonical path identity and compares measured bytes. Existing inputs receive this additional protection before signing or native execution. Newly created envelope and signature receive both data and ancestor pins before signed preflight and remain retained through native submission and settlement."
+        },
+        "FIRST-SELECTION-SIGNER": {
+          "status": "RESOLVED",
+          "reason": "The supplied applicable signer checks exact payload, preimage and policy digests, requires the preimage to equal its fixed V3 signing domain plus exact payload bytes, checks the fresh approval identity and validity interval, and verifies the existing issuer's public-key identity. Check-only mode does not read private key material. Explicit signing requires the matching retained attempt marker and absent signature/envelope outputs. The signature is verified against the expected public key before exclusive durable output creation."
+        },
+        "FIRST-SELECTION-NATIVE-TAIL": {
+          "status": "RESOLVED",
+          "reason": "Actual native signed-preflight dispatch reads the frozen request and invokes the read-only inspection path. The existing protected root identity must match policy. Fresh ledger readback requires the provisioned lock object, observes historical generations, rejects retained resume authority and requires the requested next generation. Duplicate approval identity or payload digest is refused. These inspected functions do not publish ledger admission or start the service."
+        },
+        "FIRST-SELECTION-NATIVE-STATE": {
+          "status": "RESOLVED",
+          "reason": "Native observation opens the existing state store read-only, retains state-root ancestors and exact state objects, requires STOPPED control, resolves the fixed candidate and previous packages, verifies reviewed receipt bindings, reconstructs the planned selection and revalidates the signed state snapshot, runtime manifests and package identities."
+        },
+        "FIRST-SELECTION-CONSUMPTION": {
+          "status": "RESOLVED",
+          "reason": "The same signed envelope remains pinned across the successful signed read-only gate and unchanged mutation client. The older client opens a bounded regular non-reparse approval file with read-only sharing, consumes its retained bytes, connects through the fixed broker identity boundary, revalidates and writes exactly one approval message. Result validation binds the reply to the consumed payload and exact envelope digest without reconnecting or retrying."
+        },
+        "FIRST-SELECTION-OUTPUT-01": {
+          "status": "ACCEPTED_DOCUMENTED_TRUST_LIMIT",
+          "reason": "The script expressly identifies its output model as TRUSTED_FIXED_NATIVE_CLI and records universalDescendantExitProved=false. Output-length validation follows stream collection. Timeout handling attempts process-tree termination and observes direct-child exit. Natural broker stop and PID-zero readback remain separate requirements for successful selection. No strict stream-memory bound or universal Job-empty guarantee is claimed."
+        }
+      },
+      "verification": {
+        "originalReviewedReleaseFieldsPreserved": true,
+        "legacyEscrowIdentityPreserved": true,
+        "freshApprovalPurposeBound": true,
+        "exactProtectedIntakeReuseRequired": true,
+        "protectedIntakeWritesIntroduced": false,
+        "retainedDataAndAncestorPinsEstablished": true,
+        "signerPayloadPreimageAndIssuerBindingEstablished": true,
+        "freshReadOnlyLedgerGateEstablished": true,
+        "generationOneRequiredByContinuation": true,
+        "previousEnvelopeResumeRefusedByReadOnlyGate": true,
+        "singleNativeStartAndSubmitPathEstablished": true,
+        "signedPreflightEnvelopeRetainedThroughSubmit": true,
+        "nativeReplyEnvelopeBindingEstablished": true,
+        "automaticRetryAuthorized": false,
+        "concreteApplicableSourceDefectsRemaining": false,
+        "testsExecuted": false,
+        "actualProtectedInputsVerified": false,
+        "actualServiceOwnershipVerified": false,
+        "actualSignatureVerified": false,
+        "projectTaskCompletionVerified": false
+      },
+      "remainingCriticalReads": [],
+      "inspectedPaths": [
+        {
+          "path": "scripts/continue-reviewed-wake-first-selection.ps1",
+          "ref": "9496e1fd40edb0e56c009a0fb9dbeba1e1a674a4",
+          "blobSha": "9857dc30ad339dfaa7a400243ad7ec03571d1f3f",
+          "coverage": "Complete production script, lines 1-369"
+        },
+        {
+          "path": "scripts/test-reviewed-wake-first-selection.ps1",
+          "ref": "9496e1fd40edb0e56c009a0fb9dbeba1e1a674a4",
+          "blobSha": "c791de0dfc69d1a5eea19161c074a6f91b330cd9",
+          "coverage": "Complete regression script, including retained file and ancestor protection tests"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_WAKE_FIRST_SELECTION_CONTINUATION/native-critical-tail.txt",
+          "ref": "9496e1fd40edb0e56c009a0fb9dbeba1e1a674a4",
+          "blobSha": "54b2b3f2957b410e3b3eb234c3ad261e01a31088",
+          "coverage": "All 640 lines in bounded ranges; native dispatch, read-only ledger admission, state observation and payload revalidation"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_WAKE_FIRST_SELECTION_CONTINUATION/applicable-offline-signer-source.txt",
+          "ref": "9496e1fd40edb0e56c009a0fb9dbeba1e1a674a4",
+          "blobSha": "c153f6dc32be3d3a14c9dcc5bfc1702373096206",
+          "coverage": "Complete supplied applicable signer implementation"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_WAKE_FIRST_SELECTION_CONTINUATION/retained-read-only-metadata-source.txt",
+          "ref": "9496e1fd40edb0e56c009a0fb9dbeba1e1a674a4",
+          "blobSha": "8e0fd5c8b48c49c6fa1ddb1c1b509a14e24d8349",
+          "coverage": "Complete supplied metadata adapter and retained scope implementation"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_WAKE_FIRST_SELECTION_CONTINUATION/unchanged-mutation-client.txt",
+          "ref": "9496e1fd40edb0e56c009a0fb9dbeba1e1a674a4",
+          "blobSha": "0a329d66946aa3cde695b5ea3852c1e5fb945a4f",
+          "coverage": "Complete supplied mutation CLI dispatch and one-message submission function"
+        }
+      ],
+      "limitations": [
+        "PASS is confined to the fresh first-selection continuation source and its applicable fixed native execution model. It is not general Wake installer approval.",
+        "All six requested public files were substantively inspected. The previous genuine coverage is retained proportionally.",
+        "The native, metadata and signer excerpts are supplied public-source evidence. Actual executable and private packet byte identities were not independently measured.",
+        "Existing protected native broker, state-store and receipt-validation implementations remain trusted dependencies within the previously established mutation path.",
+        "The retained input model assumes the authorized operator and controlled initial namespace. It does not establish resistance to arbitrary privileged concurrent manipulation or interpreter dependency substitution.",
+        "The read-only ledger gate is an observation, not a reservation of generation authority. Native mutation admission must independently enforce freshness.",
+        "Output limits are checked after collection. Universal descendant exit, strict stream-memory containment and complete signer dependency isolation are not claimed.",
+        "The reported 27 Windows checks were not independently executed.",
+        "No private key, actual signature, private approval packet or protected live state was accessed.",
+        "The earlier d7231fb INCONCLUSIVE remains preserved. No previous V3 authorization or completion receipt is transferred.",
+        "No execution, tests, signing, edits, installation, binding changes, native Codex calls or retries were performed."
+      ],
+      "completedArtifacts": [
+        "Final independent continuation source judgment",
+        "Retained input consumption assessment",
+        "Applicable offline signer authority assessment",
+        "Fresh read-only ledger and CLI gate assessment",
+        "Unchanged mutation client compatibility assessment",
+        "Explicit trusted-native output and cleanup disposition"
+      ],
+      "remainingBlockers": {
+        "sourceReview": [],
+        "operational": [
+          "Verify exact applicable private packet and executable identities.",
+          "Verify actual protected intake, pristine ledger and unchanged state snapshot.",
+          "Obtain the enrolled operator's separate fresh-purpose confirmation and genuine signature.",
+          "Require actual signed read-only native preflight success.",
+          "Obtain separately authorized single-attempt submission and verify complete stopped selection readback."
+        ]
+      },
+      "priorV3Preserved": true,
+      "firstSelectionSourceQualified": true,
+      "firstSelectionAuthorized": false,
+      "firstSelectionExecuted": false,
+      "installedAcceptanceVerified": false,
+      "releaseAuthorized": false
+    },
+    "sourceOnlyQualification": true,
+    "operatorScriptSha256": "642dcc97b57638f56702df7e3b2279537de67072d803a64999a3d35f591393e5",
+    "operatorPacketSha256": "f6bafcd3655ec84615a5562343df9e6bb92a41dcd06271342b7df230c6a4f492",
+    "singleOriginalFollowupDelivery": true,
+    "completedAndReadWithoutManualRelay": true,
+    "operatorExecutionPerformed": false
+  },
+  "currentQualification": {
+    "sourceCommit": "9496e1fd40edb0e56c009a0fb9dbeba1e1a674a4",
+    "verdict": "PASS",
+    "operatorProcedureReady": true,
+    "installationOrSubmissionPerformed": false
+  }
 }

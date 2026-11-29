@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "observedUtc": "2026-11-29T16:16:17.565377+00:00",
   "scope": "SOURCE_AND_INERT_OPERATOR_PROCEDURE_PREPARATION_NOT_INSTALLATION",
-  "state": "GENUINE_INCONCLUSIVE_REVIEW_REPAIR_AND_COVERAGE_SUPPLEMENT_READY",
+  "state": "GENUINE_INDEPENDENT_SOURCE_PASS_OPERATOR_EXECUTION_READY",
   "sourceFiles": [
     "scripts/continue-reviewed-wake-first-selection.ps1",
     "scripts/test-reviewed-wake-first-selection.ps1"
@@ -57,8 +57,8 @@
     "correctedArtifactTakenFromCargoCompilerArtifactRecord": true,
     "source78HasSignedPreflightCommand": false
   },
-  "independentReview": "GENUINE_INCONCLUSIVE_PRESERVED",
-  "operatorCommandReady": false,
+  "independentReview": "GENUINE_PASS_REPAIRED_SOURCE_9496E1FD",
+  "operatorCommandReady": true,
   "privateKeyReads": 0,
   "signatures": 0,
   "brokerStarts": 0,
@@ -87,5 +87,26 @@
       "unchanged-mutation-client.txt"
     ],
     "newSigningOrServiceActions": 0
+  },
+  "operatorHandoff": {
+    "sourceCommit": "9496e1fd40edb0e56c009a0fb9dbeba1e1a674a4",
+    "reportSha256": "9b6ab1e9f62723c817ea6979eb1311bee67cd6bae1bca363dd23e6e288b065bc",
+    "verifiedGitBlobs": 6,
+    "operatorScriptSha256": "642dcc97b57638f56702df7e3b2279537de67072d803a64999a3d35f591393e5",
+    "packetSha256": "f6bafcd3655ec84615a5562343df9e6bb92a41dcd06271342b7df230c6a4f492",
+    "expiresUtc": "2026-11-30T16:06:22Z",
+    "currentNativeRootAndThreeStateObjectsRevalidated": true,
+    "testProfileProcessesRemaining": 0,
+    "actualWakeHostProcesses": 0,
+    "brokerStopped": true,
+    "existingCanonicalBackendMonitorAndTunnelExactIdentitiesRetained": true,
+    "reusedOldNumericPidWasNotTreatedAsWakeOwner": true,
+    "unrelatedProcessActions": 0,
+    "requiredOperatorAction": "Run the frozen checked procedure once from Administrator PowerShell 7.5+, confirm the fresh purpose and supply the existing product key path locally.",
+    "reasonNondelegable": "Protected intake ACL requires enrolled elevated view; the offline raw product signing key must remain operator-held.",
+    "newSigningIdentityRequired": false,
+    "oldSignatureReused": false,
+    "runtimeSelectionChanged": false,
+    "installedWebCycleAccepted": false
   }
 }
