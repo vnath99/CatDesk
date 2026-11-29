@@ -1,0 +1,41 @@
+EXACT COMPLETE GIT SOURCE DELTA PART 2 OF 2
+Base reviewed controller: 6c575559cdb409770c3f35f004723b41a583f38e
+Successor source: 52f55f8073e3b09833c67a0d12563ce09cff998c
+Original diff lines: 161-193
+No code omitted between numbered parts. Prior PASS is separate; this input supplies no verdict.
+
++    }
++    Ok(())
++}
++
+@@ -1854,0 +1879,28 @@ mod tests {
++    #[test]
++    fn explicit_completed_receipt_refuses_drift_without_touching_original_records() {
++        let (root, mut value) = fixture();
++        let parent = metadata(&root).unwrap();
++        let control = child(&parent, "promotion-control").unwrap();
++        let before = record_hashes(&control).unwrap();
++        let journal_before = fs::read(root.join(".catdesk/promotion-retirement.json")).unwrap();
++        let receipt = value.plan.historical_handoff_sha256.clone().unwrap();
++        assert!(require_requested_completed_handoff(&value.plan, None).is_ok());
++        assert!(require_requested_completed_handoff(&value.plan, Some(&receipt)).is_err());
++        value.plan.completed_promotion = true;
++        require_requested_completed_handoff(&value.plan, Some(&receipt)).unwrap();
++        for wrong in ["", "../receipt", &"f".repeat(64)] {
++            assert!(require_requested_completed_handoff(&value.plan, Some(wrong)).is_err());
++        }
++        value.plan.historical_handoff_sha256 = None;
++        assert!(require_requested_completed_handoff(&value.plan, Some(&receipt)).is_err());
++        assert_eq!(record_hashes(&control).unwrap(), before);
++        assert!(root.join(".catdesk/restart-handoff/latest.json").is_file());
++        assert_eq!(
++            fs::read(root.join(".catdesk/promotion-retirement.json")).unwrap(),
++            journal_before
++        );
++        drop(control);
++        drop(parent);
++        cleanup_fixture(root);
++    }
++
+
+END EXACT DELTA PART

@@ -1,0 +1,168 @@
+EXACT COMPLETE GIT SOURCE DELTA PART 1 OF 2
+Base reviewed controller: 6c575559cdb409770c3f35f004723b41a583f38e
+Successor source: 52f55f8073e3b09833c67a0d12563ce09cff998c
+Original diff lines: 1-160
+No code omitted between numbered parts. Prior PASS is separate; this input supplies no verdict.
+
+diff --git a/src/operator_facade.rs b/src/operator_facade.rs
+index 2c59e97..848e502 100644
+--- a/src/operator_facade.rs
++++ b/src/operator_facade.rs
+@@ -258,0 +259 @@ pub(crate) enum ReleasePairOperatorAction {
++        receipt_sha256: Option<String>,
+@@ -266,0 +268 @@ pub(crate) enum ReleasePairOperatorAction {
++        receipt_sha256: Option<String>,
+@@ -913 +915,8 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
+-            if args.len() == 5
++            if (args.len() == 5
++                || (command == "inspect-completed-promotion"
++                    && args.len() == 7
++                    && args[5] == "--expected-receipt-sha256"
++                    && args[6].len() == 64
++                    && args[6]
++                        .bytes()
++                        .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())))
+@@ -922,0 +932 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
++                    receipt_sha256: args.get(6).cloned(),
+@@ -934 +944,8 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
+-        ) if args.len() == 7
++        ) if (args.len() == 7
++            || (command == "retire-completed-promotion"
++                && args.len() == 9
++                && args[7] == "--expected-receipt-sha256"
++                && args[8].len() == 64
++                && args[8]
++                    .bytes()
++                    .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())))
+@@ -954,0 +972 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
++                    receipt_sha256: args.get(8).cloned(),
+@@ -1581 +1599,4 @@ pub(crate) async fn execute_operator_action(
+-                ReleasePairOperatorAction::InspectCompletedPromotion { transaction_id } => {
++                ReleasePairOperatorAction::InspectCompletedPromotion {
++                    transaction_id,
++                    receipt_sha256,
++                } => {
+@@ -1586,0 +1608 @@ pub(crate) async fn execute_operator_action(
++                            receipt_sha256.as_deref(),
+@@ -1593 +1615 @@ pub(crate) async fn execute_operator_action(
+-                        let _ = transaction_id;
++                        let _ = (transaction_id, receipt_sha256);
+@@ -1599,0 +1622 @@ pub(crate) async fn execute_operator_action(
++                    receipt_sha256,
+@@ -1606,0 +1630 @@ pub(crate) async fn execute_operator_action(
++                            receipt_sha256.as_deref(),
+@@ -1613 +1637 @@ pub(crate) async fn execute_operator_action(
+-                        let _ = (transaction_id, evidence_sha256);
++                        let _ = (transaction_id, evidence_sha256, receipt_sha256);
+@@ -2484,0 +2509,58 @@ mod tests {
++    #[test]
++    fn completed_promotion_receipt_option_is_explicit_exact_and_completed_only() {
++        let tx = "a".repeat(32);
++        let evidence = "b".repeat(64);
++        let receipt = "c".repeat(64);
++        let inspect = vec![
++            "operator",
++            "release-pair",
++            "inspect-completed-promotion",
++            "--transaction-id",
++            &tx,
++            "--expected-receipt-sha256",
++            &receipt,
++        ]
++        .into_iter()
++        .map(str::to_string)
++        .collect::<Vec<_>>();
++        let retire = vec![
++            "operator",
++            "release-pair",
++            "retire-completed-promotion",
++            "--transaction-id",
++            &tx,
++            "--expected-evidence-sha256",
++            &evidence,
++            "--expected-receipt-sha256",
++            &receipt,
++        ]
++        .into_iter()
++        .map(str::to_string)
++        .collect::<Vec<_>>();
++        assert!(matches!(
++            parse_operator_action(inspect.clone()).unwrap(),
++            Some(OperatorAction::ReleasePair(ReleasePairOperatorAction::InspectCompletedPromotion {
++                transaction_id, receipt_sha256: Some(bound)
++            })) if transaction_id == tx && bound == receipt
++        ));
++        assert!(matches!(
++            parse_operator_action(retire.clone()).unwrap(),
++            Some(OperatorAction::ReleasePair(ReleasePairOperatorAction::RetireCompletedPromotion {
++                transaction_id, evidence_sha256, receipt_sha256: Some(bound)
++            })) if transaction_id == tx && evidence_sha256 == evidence && bound == receipt
++        ));
++        for original in [inspect, retire] {
++            for invalid in ["", "../receipt", &"F".repeat(64)] {
++                let mut wrong = original.clone();
++                *wrong.last_mut().unwrap() = invalid.into();
++                assert!(parse_operator_action(wrong).is_err());
++            }
++            let mut duplicate = original.clone();
++            duplicate.extend(["--expected-receipt-sha256".into(), receipt.clone()]);
++            assert!(parse_operator_action(duplicate).is_err());
++            let mut foreign_mode = original;
++            foreign_mode[2] = foreign_mode[2].replace("completed", "failed");
++            assert!(parse_operator_action(foreign_mode).is_err());
++        }
++    }
++
+diff --git a/src/promotion_retirement.rs b/src/promotion_retirement.rs
+index 127b6e0..fe95c23 100644
+--- a/src/promotion_retirement.rs
++++ b/src/promotion_retirement.rs
+@@ -1213 +1213 @@ pub(crate) fn inspect(workspace: &Path, transaction: &str) -> Result<serde_json:
+-    inspect_for_kind(workspace, transaction, false)
++    inspect_for_kind(workspace, transaction, false, None)
+@@ -1219,0 +1220 @@ pub(crate) fn inspect_completed(
++    receipt_sha256: Option<&str>,
+@@ -1221 +1222 @@ pub(crate) fn inspect_completed(
+-    inspect_for_kind(workspace, transaction, true)
++    inspect_for_kind(workspace, transaction, true, receipt_sha256)
+@@ -1228,0 +1230 @@ fn inspect_for_kind(
++    receipt_sha256: Option<&str>,
+@@ -1237,0 +1240 @@ fn inspect_for_kind(
++            require_requested_completed_handoff(&value.plan, receipt_sha256)?;
+@@ -1248 +1251 @@ fn inspect_for_kind(
+-        combined_completed_retirement(previous.as_ref(), transaction),
++        receipt_sha256.is_some() || combined_completed_retirement(previous.as_ref(), transaction),
+@@ -1249,0 +1253 @@ fn inspect_for_kind(
++    require_requested_completed_handoff(&plan, receipt_sha256)?;
+@@ -1319 +1323 @@ pub(crate) fn retire(
+-    retire_for_kind(workspace, transaction, expected, false)
++    retire_for_kind(workspace, transaction, expected, false, None)
+@@ -1326,0 +1331 @@ pub(crate) fn retire_completed(
++    receipt_sha256: Option<&str>,
+@@ -1328 +1333 @@ pub(crate) fn retire_completed(
+-    retire_for_kind(workspace, transaction, expected, true)
++    retire_for_kind(workspace, transaction, expected, true, receipt_sha256)
+@@ -1336,0 +1342 @@ fn retire_for_kind(
++    receipt_sha256: Option<&str>,
+@@ -1351,0 +1358 @@ fn retire_for_kind(
++            require_requested_completed_handoff(&value.plan, receipt_sha256)?;
+@@ -1370 +1377 @@ fn retire_for_kind(
+-        combined_completed_retirement(previous.as_ref(), transaction),
++        receipt_sha256.is_some() || combined_completed_retirement(previous.as_ref(), transaction),
+@@ -1371,0 +1379 @@ fn retire_for_kind(
++    require_requested_completed_handoff(&plan, receipt_sha256)?;
+@@ -1378,0 +1387,16 @@ fn retire_for_kind(
++/// An explicit receipt adds the existing combined handoff proof; it never
++/// relaxes the terminal binding, live canonical owner or rollback predicates.
++fn require_requested_completed_handoff(
++    plan: &Plan,
++    receipt_sha256: Option<&str>,
++) -> Result<(), String> {
++    if let Some(expected) = receipt_sha256
++        && (!valid_digest(expected)
++            || !plan.completed_promotion
++            || plan.historical_handoff_sha256.as_deref() != Some(expected))
++    {
++        return Err("completed handoff receipt changed".into());
+
+END EXACT DELTA PART

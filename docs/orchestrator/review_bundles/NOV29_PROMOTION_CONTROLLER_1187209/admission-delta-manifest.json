@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T05:58:25.740213+00:00",
+  "sourceCommit": "52f55f8073e3b09833c67a0d12563ce09cff998c",
+  "baseSourceCommit": "6c575559cdb409770c3f35f004723b41a583f38e",
+  "priorIndependentControllerReportSha256": "6724d0db5fcabd5ef2ba82c4ee5215dbe4b92875da4c7d1be83aa4afc862d295",
+  "completeGitDeltaSha256": "95ffdde3df3f93f7288636652e26a0bf2c956bc92e088870d42633f2e7fc5536",
+  "completeGitDeltaLines": 193,
+  "sourceFiles": [
+    {
+      "path": "src/operator_facade.rs",
+      "baseBlob": "2c59e978f34de058c6c7d7d44cf817584af86520",
+      "sourceBlob": "848e5027f9b7c634289a16f8b8a723b4b9532165"
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "baseBlob": "127b6e080a962ee394b916b8fb064341fecd5866",
+      "sourceBlob": "fe95c2388f9c263a01631148117de1c92580c19c"
+    }
+  ],
+  "parts": [
+    {
+      "path": "admission-delta-1.txt",
+      "sha256": "750480608ed8178e9e5ce71a1e5deee984c1f1ce790156045a0910af00dcdabe",
+      "renderedLines": 168,
+      "originalFirstLine": 1,
+      "originalLastLine": 160
+    },
+    {
+      "path": "admission-delta-2.txt",
+      "sha256": "e924dd94bbb115787cc52ed4bb8e9f2f08bb5c2f606feab268957081e1a30734",
+      "renderedLines": 41,
+      "originalFirstLine": 161,
+      "originalLastLine": 193
+    }
+  ],
+  "noIndependentVerdictSupplied": true,
+  "sourceTestsPassed": 29,
+  "newMcpToolOrGrant": false
+}

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T05:54:32.808500+00:00",
-  "state": "PRIOR_CONTROLLER_INDEPENDENT_PASS_AND_LOCAL_MCP_QUALIFIED_EXPLICIT_COMBINED_ADMISSION_SOURCE_TESTED",
+  "observedUtc": "2026-11-29T05:59:42.580650+00:00",
+  "state": "EXPLICIT_COMBINED_MODE_BUILT_AND_ACTUAL_READONLY_INSPECTION_ELIGIBLE_INDEPENDENT_DELTA_REVIEW_OPEN",
   "priorControllerSourceCommit": "6c575559cdb409770c3f35f004723b41a583f38e",
   "priorControllerSha256": "46759c0e6b7e63f715ba73fafc24ad647f302c73f44731d024c76f7da15525e5",
   "independentReport": {
@@ -81,14 +81,39 @@
     "strictClippy": true,
     "format": true,
     "newOptionIndependentReview": "OPEN",
-    "newOptionInstalledRuntimeQualification": "NOT_ATTEMPTED"
+    "newOptionInstalledRuntimeQualification": "ACTUAL_READONLY_ELIGIBLE_NO_RETIREMENT"
   },
   "productionChanged": false,
   "canonicalSelectionChanged": false,
   "brokerChanged": false,
   "projectBindingsChanged": false,
   "nativeCodexModelCalls": 0,
-  "nextOperation": "Publish the source-qualified explicit option, build through the existing isolated lane while retaining the previous controller, independently qualify the narrow delta, and inspect the exact completed handoff read-only. Retire only after genuine eligibility and exact evidence are established.",
+  "nextOperation": "Obtain proportional independent review of the complete exact delta against the genuine 6c PASS and actual ELIGIBLE read-only result; only then revalidate and retire the exact completed predecessor metadata and proceed through original producer/preflight gates.",
   "operatorActionRequiredNow": false,
-  "installedWebAcceptance": false
+  "installedWebAcceptance": false,
+  "sourceCommit": "52f55f8073e3b09833c67a0d12563ce09cff998c",
+  "controllerArtifact": {
+    "sourceCommit": "52f55f8073e3b09833c67a0d12563ce09cff998c",
+    "controllerSha256": "7e0d6fecb13476f24e120cff3ac6352d5bda5d91ed0cc3e431f338aec25a81ae",
+    "controllerLength": 78578176,
+    "previousControllerRetained": true,
+    "qualifiedBrowserControllerUnchanged": true
+  },
+  "actualCombinedInspection": {
+    "state": "ELIGIBLE",
+    "historicalReceiptIncluded": true,
+    "readOnly": true,
+    "originalAuthorityUnchanged": true,
+    "retirementRequested": false,
+    "promotionConfirmRequested": false,
+    "elapsedSeconds": 11.14,
+    "canonicalSourceUnchanged": true
+  },
+  "reviewInput": {
+    "manifest": "../orchestrator/review_bundles/NOV29_PROMOTION_CONTROLLER_1187209/admission-delta-manifest.json",
+    "completeDeltaLines": 193,
+    "parts": 2,
+    "largestRenderedLines": 168,
+    "noVerdictSupplied": true
+  }
 }
