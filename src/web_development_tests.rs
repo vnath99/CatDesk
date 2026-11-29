@@ -322,7 +322,10 @@ async fn scoped_review_preflight_preserves_runtime_and_keeps_projects_independen
             "SCOPED_PROJECT_SUBMISSION_UNRESOLVED"
         );
     }
-    assert_eq!(store.events().unwrap(), [previous.clone()]);
+    assert_eq!(
+        store.events().unwrap().as_slice(),
+        std::slice::from_ref(&previous)
+    );
     assert_eq!(
         store.delivery(&previous.event_id).unwrap(),
         Some(unresolved)

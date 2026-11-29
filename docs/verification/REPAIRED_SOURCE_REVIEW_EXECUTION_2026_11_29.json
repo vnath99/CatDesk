@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T02:53:15.215900+00:00",
+  "observedUtc": "2026-11-29T03:24:03.810899+00:00",
   "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
   "contractHash": "fnv1a64:f60152d5993fafb7",
   "nativeStartAuthorizedAndClaimed": true,
@@ -105,5 +105,7 @@
   "reviewAcknowledged": true,
   "producerPreparePassed": true,
   "producerAttestation": false,
-  "producerState": "WORKER_OWNED_PENDING_FRESH_SHORT_OUTPUT_GENERATION"
+  "producerState": "BUILD_FAILED_OR_AMBIGUOUS_ROOT101_DESCENDANTS_ACTIVE",
+  "releaseBlocker": "RING_C1083_SOURCE_FILE_ACCESS_DURING_VERIFIED_PRODUCER_BUILD",
+  "nextQualification": "SHORT_NORMAL_GIT_WORKSPACE_WITH_FRESH_SUPPORTED_BINDING"
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T02:53:15.215900+00:00",
+  "observedUtc": "2026-11-29T03:24:03.810899+00:00",
   "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
   "reviewReportSha256": "cc5c8331e3e233cee50284b89137711765f11ac5518c9aff79e0843dd93747a7",
   "nativeState": "COMPLETED_VERIFIED",
@@ -18,7 +18,8 @@
     "capturedStderrLength": 4096,
     "stderrTruncated": true,
     "fullOriginalStderrRetained": false,
-    "exactUnderlyingLinkerConditionEstablished": false
+    "exactUnderlyingLinkerConditionEstablished": false,
+    "retainedFingerprintErrorRecovered": "LNK1104 in eleven retained compiler fingerprint records; original complete stderr remains unavailable."
   },
   "supportedGenerationContinuation": {
     "priorAuthorityRecordsPreservedByteForByte": true,
@@ -26,9 +27,14 @@
     "legacyQuoteExePathCharacters": 267,
     "generationQuoteExePathCharacters": 245,
     "quoteBuildScriptExeCreated": true,
-    "currentState": "WORKER_OWNED_PENDING",
+    "currentState": "BUILD_FAILED_OR_AMBIGUOUS",
     "candidateAttested": false,
-    "confirmationNotResubmitted": "One confirmation per distinct native attempt; no original-claim replay."
+    "confirmationNotResubmitted": "One confirmation per distinct native attempt; no original-claim replay.",
+    "failureCode": "REVIEWED_BUILD_TIMEOUT",
+    "exitCode": 101,
+    "settlementClassification": "DESCENDANTS_ACTIVE",
+    "nativeResultSha256": "72ae1ab556350c462062d82771b466759317c51868a870adda1a973d18a2b9fe",
+    "ownerAndObservedHelperExited": true
   },
   "reviewWorkspaceOnlyWakePolicy": {
     "fromMode": "INDEFINITE",
@@ -45,5 +51,64 @@
   "productionChanged": false,
   "protectedPromotionPerformed": false,
   "installedWebAcceptance": false,
-  "nextOperation": "Monitor current native producer RESULT to its bounded terminal state; validate attestation and candidate before any protected promotion preflight."
+  "nextOperation": "Qualify the identical reviewed source in a short normal Git worktree through fresh supported review/producer binding. Preserve original contracts, PASS, claims and failures; no old grant/receipt transplant or protected-state changes.",
+  "callerCapture": {
+    "state": "CONFIRM_CAPTURE_TIMEOUT_WITH_NATIVE_TERMINAL_RECONCILED",
+    "confirmationRepeated": false,
+    "nextCaptureMethod": "Owned output files and separate authoritative RESULT monitoring; do not interpret pipe timeout as execution refusal."
+  },
+  "diagnosticSourceRepair": {
+    "scope": "CFG_TEST_WINDOWS_ONLY",
+    "knownNaturalRootExitRequired": 101,
+    "admittedTimeoutStates": [
+      "DESCENDANTS_ACTIVE",
+      "STDERR_EOF_PENDING"
+    ],
+    "unknownRunningUnprovedAttestedStatesRefused": true,
+    "productionAuthorityChanged": false,
+    "redFailed": 1,
+    "greenDistinctGateTests": 6,
+    "independentProjectRegressionPassed": 1,
+    "strictClippyAndFormatPassed": true
+  },
+  "singleDisposableDiagnostic": {
+    "harnessExitCode": 0,
+    "seconds": 29.77,
+    "cargoBudgetSeconds": 95,
+    "outerOwnerBudgetSeconds": 240,
+    "ownedOwnerExited": true,
+    "protectedRecordsAndPassReportUnchanged": true,
+    "sourcePathUnits": 195,
+    "targetPathUnits": 168,
+    "cargoHomeUnits": 172,
+    "tempUnits": 172,
+    "compilerClassification": "CARGO_EXIT_NONZERO",
+    "signals": [
+      "CUSTOM_BUILD_COMMAND_FAILED",
+      "PROCESS_EXITED_UNSUCCESSFULLY",
+      "CC_RS_ERROR",
+      "MSVC_C1083"
+    ],
+    "customBuildCrate": "ring",
+    "customBuildVersion": "0.17.14",
+    "c1083Kind": "SOURCE_FILE",
+    "capturedStderrSha256": "9d20d7997cbc483f5fc6cde854465c6ef1e50fcdcdbff3c20dbff6a8bee0ebad",
+    "capturedStderrLength": 4096,
+    "stderrTruncated": true,
+    "notProducerOrInstalledAcceptance": true
+  },
+  "sourceAccessQualification": {
+    "ringFilesExistAndMatchCargoLockCheckedArchive": 107,
+    "ringPathsAtLeast260Characters": 99,
+    "maximumSourcePathCharacters": 281,
+    "pathLengthCauseProven": false,
+    "permissionsSdkOrCacheMutation": false
+  },
+  "cleanup": {
+    "observedUtc": "2026-11-29T03:24:53.6375110Z",
+    "scope": "Exact manual-test owner and registered review browser/Wake/producer process markers",
+    "matchingOwnedProcesses": 0,
+    "processesStoppedByInventory": 0,
+    "unrelatedProcessesPreserved": true
+  }
 }

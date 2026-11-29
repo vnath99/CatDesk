@@ -6540,6 +6540,20 @@ fn validate_active_unclassified_cargo_diagnostic_audit(
 ) -> Result<(), String> {
     let refused = "REVIEWED_BUILD_CARGO_REPRODUCTION_GATE_REFUSED";
     let diagnostic = audit.result.failure_diagnostic.as_ref().ok_or(refused)?;
+    // Diagnostic-only: retain a measured natural Cargo failure even when its
+    // descendants or stderr settled only at the deadline. A running root or
+    // unproved cleanup never establishes the required exit code 101 below.
+    let admitted_failure = matches!(
+        (
+            audit.result.failure_code.as_deref(),
+            diagnostic.classification.as_str()
+        ),
+        (Some("REVIEWED_BUILD_FAILED"), "CARGO_EXIT_NONZERO")
+            | (
+                Some("REVIEWED_BUILD_TIMEOUT"),
+                "DESCENDANTS_ACTIVE" | "STDERR_EOF_PENDING"
+            )
+    );
     if audit.schema_version != 1
         || audit.attempt != *attempt
         || digest_attempt(attempt)
@@ -6557,11 +6571,10 @@ fn validate_active_unclassified_cargo_diagnostic_audit(
         || attempt.policy != fixed_policy()
         || audit.result.state != "BUILD_FAILED_OR_AMBIGUOUS"
         || audit.result.attestation_digest.is_some()
-        || audit.result.failure_code.as_deref() != Some("REVIEWED_BUILD_FAILED")
+        || !admitted_failure
         || diagnostic.schema_version != 1
         || diagnostic.phase != "CARGO_BUILD"
         || diagnostic.exit_code != Some(101)
-        || diagnostic.classification != "CARGO_EXIT_NONZERO"
         || !diagnostic.stderr_truncated
         || diagnostic.captured_stderr_length != MAX_CARGO_FAILURE_DIAGNOSTIC_BYTES
         || !valid_sha256(&diagnostic.captured_stderr_sha256)
@@ -13754,6 +13767,71 @@ mod tests {
             .unwrap(),
         ));
         (attempt, audit)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn active_unclassified_cargo_diagnostic_accepts_only_settled_failure_timeouts() {
+        let (attempt, base) = active_unclassified_cargo_diagnostic_fixture();
+        for phase in ["DESCENDANTS_ACTIVE", "STDERR_EOF_PENDING"] {
+            let mut settled = base.clone();
+            settled.result.failure_code = Some("REVIEWED_BUILD_TIMEOUT".into());
+            settled
+                .result
+                .failure_diagnostic
+                .as_mut()
+                .unwrap()
+                .classification = phase.into();
+            let before = settled.clone();
+            assert!(
+                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &settled).is_ok(),
+                "known natural Cargo failure with settled-root timeout: {phase}"
+            );
+            assert_eq!(
+                settled, before,
+                "diagnosis cannot rewrite terminal evidence"
+            );
+            for exit in [None, Some(0), Some(137)] {
+                let mut unknown = settled.clone();
+                unknown
+                    .result
+                    .failure_diagnostic
+                    .as_mut()
+                    .unwrap()
+                    .exit_code = exit;
+                assert!(
+                    validate_active_unclassified_cargo_diagnostic_audit(&attempt, &unknown)
+                        .is_err(),
+                    "timeout alone cannot establish the required natural exit 101"
+                );
+            }
+            let mut running = settled.clone();
+            running
+                .result
+                .failure_diagnostic
+                .as_mut()
+                .unwrap()
+                .classification = "ROOT_RUNNING".into();
+            assert!(
+                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &running).is_err()
+            );
+            let mut mismatched = settled.clone();
+            mismatched.result.failure_code = Some("REVIEWED_BUILD_FAILED".into());
+            assert!(
+                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &mismatched).is_err()
+            );
+            let mut unproved = settled.clone();
+            unproved.result.failure_code =
+                Some("REVIEWED_BUILD_PROCESS_QUIESCENCE_UNPROVEN".into());
+            assert!(
+                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &unproved).is_err()
+            );
+            let mut attested = settled.clone();
+            attested.result.attestation_digest = Some("a".repeat(64));
+            assert!(
+                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &attested).is_err()
+            );
+        }
     }
 
     #[cfg(windows)]
