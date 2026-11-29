@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T18:37:35.126516+00:00",
+  "state": "RETAINED_OWNER_REVIEW_PASSED_DURABLE_STOP_PHASE_WINDOWS_QUALIFIED_NOT_DISPATCHED",
+  "mechanismReview": {
+    "sourceCommit": "a691ceffa150ae38fa05dd9bcc25f1a75d10c8f6",
+    "responseSha256": "6b3dbe9271f83c3bed2967ad3dd6d487aec144e98b022baf7c6fd5e3f5587592",
+    "verdict": "PASS",
+    "verifiedGitBlobs": [
+      {
+        "path": "scripts/setup-secure-mcp.ps1",
+        "blobSha": "36d158038d99cf5351f44fb2337b7613352287a7"
+      },
+      {
+        "path": "scripts/test-secure-mcp-retained-owner.ps1",
+        "blobSha": "f327dfe15608747ba31887fd9bafe633fb09bf65"
+      },
+      {
+        "path": "docs/orchestrator/review_bundles/NOV29_SECURE_MCP_RETAINED_OWNER/unchanged-dispatch-context.txt",
+        "blobSha": "86cee655852a6ad56e914959520492dff9b392eb"
+      }
+    ],
+    "eventVerified": true,
+    "durableResponseComplete": true,
+    "reviewRequestClosed": true,
+    "scope": "MECHANISM_ONLY_SOURCE_REVIEW",
+    "reviewedMechanismBodyUnchangedInNewJournalSource": true,
+    "releaseAuthorized": false
+  },
+  "stopJournal": {
+    "implementation": "Existing Secure MCP helper",
+    "namespace": "Existing recovery-evidence reconnect intent",
+    "lease": "Existing release-pair-control stopped-owner.lock",
+    "durableWriter": "Existing Write-CatDeskDurableBytes CreateNew/exclusive/Flush(true)",
+    "leaseKernelHandleRetainedThroughSettlement": true,
+    "noReplayOn": [
+      "existing intent",
+      "malformed or partial intent",
+      "existing exit record",
+      "existing final result",
+      "failed intent write",
+      "unknown original-owner settlement",
+      "failed completion-record write"
+    ],
+    "connectInvoked": false,
+    "newAuthorityCreated": false,
+    "independentJournalIntegrationReview": "NEXT"
+  },
+  "actualWindowsFixture": {
+    "state": "PASS",
+    "checks": 26,
+    "actualWindowsChildren": 4,
+    "originalOwnerStopped": true,
+    "unrelatedOwnerPreserved": true,
+    "exclusiveExistingLifecycleLease": true,
+    "callerLeaseDisposalPreservesKernelLock": true,
+    "intentDurableBeforeSignal": true,
+    "partialIntentRefusedWithoutSignal": true,
+    "intentWriteFailureSignalsNothing": true,
+    "exitRecordFailureRetainsIntent": true,
+    "replayRefused": true,
+    "runtimeConnectCalls": 0,
+    "productionProcessActions": 0,
+    "protectedWrites": 0,
+    "ownedChildrenExited": true,
+    "fixtureRemoved": true,
+    "elapsedMilliseconds": 1333
+  },
+  "browserCleanup": {
+    "observedUtc": "2026-11-29T18:36:36.8566734+00:00",
+    "scope": "EXACT_REVIEW_PROFILE_READ_ONLY",
+    "ownedProfileChromeProcesses": 0,
+    "uninspectableChromeProcesses": 0,
+    "processActions": 0,
+    "browserStarts": 0
+  },
+  "preserved": {
+    "publicReconnectBodyUnchanged": true,
+    "publicReconnectMutationEnabled": false,
+    "productionOwnersStopped": 0,
+    "nativeRuntimeConnectCalls": 0,
+    "wakeSigningPacketChanged": false,
+    "operatorPacketAttemptPresent": false,
+    "originalSignedMalformedPacketPreserved": true,
+    "codexModelCalls": 0
+  },
+  "sourceSha256": {
+    "scripts/setup-secure-mcp.ps1": "34be2b1e3f23a3c1f4aee63e4fca8d085eb7727196fd37e0acb41bbcbf5a32f0",
+    "scripts/test-secure-mcp-reconnect-stop-journal.ps1": "8dcbac8e8a142a26751a02217e1fd239e07f1e437f86e1301c2fd590025a9ae9"
+  },
+  "remainingLiveRequirements": [
+    "Qualified persistent replacement launcher through existing lifecycle",
+    "Exact alias/profile/backend/client admission and preservation",
+    "Single same-alias connect with child-only bearer forwarding",
+    "Authenticated native MCP and actual v5 ChatGPT Web call",
+    "Separate corrected Wake operator selection before installed coding/self-Wake cycle"
+  ],
+  "operatorActionReadyForReconnect": false,
+  "installedWebAcceptance": false
+}

@@ -1,0 +1,61 @@
+Existing release primitives reused verbatim by the internal reconnect stop journal. These do not supply reconnect or release authority.
+
+function Resolve-CatDeskRecoveryRoot([string]$Root) {
+    $resolved = (Resolve-Path -LiteralPath $Root -ErrorAction Stop).Path
+    $item = Get-Item -LiteralPath $resolved -Force -ErrorAction Stop
+    if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'release recovery workspace is invalid'
+    }
+    return $resolved
+}
+
+function Assert-CatDeskRecoveryContainedPath([string]$Root, [string]$Path, [string]$Label, [switch]$AllowMissingLeaf) {
+    $rootPath = Resolve-CatDeskRecoveryRoot $Root
+    $full = [IO.Path]::GetFullPath($Path)
+    $prefix = $rootPath.TrimEnd('\') + '\'
+    if (-not $full.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "$Label is outside the approved workspace"
+    }
+    $relative = $full.Substring($prefix.Length)
+    if ([string]::IsNullOrWhiteSpace($relative) -or $relative -match '(^|\\)\.\.?($|\\)') {
+        throw "$Label path is invalid"
+    }
+    $cursor = $rootPath
+    $segments = $relative.Split('\', [StringSplitOptions]::RemoveEmptyEntries)
+    for ($i = 0; $i -lt $segments.Count; $i++) {
+        $cursor = Join-Path $cursor $segments[$i]
+        if (-not (Test-Path -LiteralPath $cursor)) {
+            if ($AllowMissingLeaf -and $i -eq ($segments.Count - 1)) { break }
+            if ($AllowMissingLeaf) { continue }
+            throw "$Label is unavailable"
+        }
+        $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "$Label traverses a reparse point"
+        }
+    }
+    return $full
+}
+
+function Write-CatDeskDurableBytes([string]$Path, [byte[]]$Bytes) {
+    $parent = Split-Path -Parent $Path
+    if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
+        New-Item -ItemType Directory -Path $parent -Force -ErrorAction Stop | Out-Null
+    }
+    $stream = [IO.FileStream]::new($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try {
+        $stream.Write($Bytes, 0, $Bytes.Length)
+        $stream.Flush($true)
+    } finally {
+        $stream.Dispose()
+    }
+}
+
+function Enter-CatDeskStoppedLifecycleLease([string]$Root) {
+    $rootPath=Resolve-CatDeskRecoveryRoot $Root
+    $control=Assert-CatDeskRecoveryContainedPath $rootPath (Join-Path $rootPath '.catdesk\release-pair-control') 'release-pair control' -AllowMissingLeaf
+    if(-not(Test-Path -LiteralPath $control)){[void](New-Item -ItemType Directory -Path $control -Force -ErrorAction Stop)}
+    [void](Assert-CatDeskRecoveryContainedPath $rootPath $control 'release-pair control')
+    $lease=Assert-CatDeskRecoveryContainedPath $rootPath (Join-Path $control 'stopped-owner.lock') 'release-pair lifecycle lease' -AllowMissingLeaf
+    return [IO.File]::Open($lease,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+}

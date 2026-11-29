@@ -624,6 +624,82 @@ namespace CatDesk.SecureMcp {
 '@
 }
 
+
+function Invoke-SecureMcpRetainedOwnerStop {
+    # Internal mechanism only. The caller still owns fixed-client/profile,
+    # backend, executor and reconnect admission. No public mode calls this.
+    param(
+        [string]$Root, [System.IO.FileStream]$LifecycleLease,
+        [Diagnostics.Process]$Original, [int]$ExpectedPid,
+        [long]$ExpectedCreatedUtcTicks, [string]$ExpectedImage,
+        [string]$IdentityDigest
+    )
+    if ($IdentityDigest -cnotmatch '\A[a-f0-9]{64}\z') { throw 'SECURE_MCP_RECONNECT_IDENTITY_REQUIRED' }
+    $rootPath = Resolve-CatDeskRecoveryRoot $Root
+    $leasePath = Join-Path $rootPath '.catdesk\release-pair-control\stopped-owner.lock'
+    if ($null -eq $LifecycleLease -or -not $LifecycleLease.CanRead -or -not $LifecycleLease.CanWrite -or
+        $LifecycleLease.SafeFileHandle.IsClosed -or
+        -not [IO.Path]::GetFullPath($LifecycleLease.Name).Equals([IO.Path]::GetFullPath($leasePath),[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'SECURE_MCP_RECONNECT_LIFECYCLE_LEASE_REQUIRED'
+    }
+    # Retain the exclusive kernel handle through settlement even if the caller
+    # disposes its FileStream concurrently. Do not reopen the lease by name.
+    $leaseRetained = $LifecycleLease.SafeFileHandle
+    $leaseReferenced = $false
+    try {
+        $leaseRetained.DangerousAddRef([ref]$leaseReferenced)
+        $directory = Assert-CatDeskRecoveryContainedPath $rootPath (Join-Path $rootPath '.catdesk\recovery-evidence') 'reconnect evidence' -AllowMissingLeaf
+        $attempt = Assert-CatDeskRecoveryContainedPath $rootPath (Join-Path $directory "secure-mcp-reconnect-$IdentityDigest.json") 'reconnect attempt' -AllowMissingLeaf
+        $exitRecord = Assert-CatDeskRecoveryContainedPath $rootPath (Join-Path $directory "secure-mcp-reconnect-$IdentityDigest.owner-exit.json") 'reconnect owner exit' -AllowMissingLeaf
+        $resultPath = Assert-CatDeskRecoveryContainedPath $rootPath (Join-Path $directory "secure-mcp-reconnect-$IdentityDigest.result.json") 'reconnect result' -AllowMissingLeaf
+        # Any retained bytes, including malformed/partial intent, fence a replay.
+        if ((Test-Path -LiteralPath $attempt) -or (Test-Path -LiteralPath $exitRecord) -or (Test-Path -LiteralPath $resultPath)) {
+            throw 'SECURE_MCP_RECONNECT_ATTEMPT_EXISTS_NO_RETRY'
+        }
+        Initialize-SecureMcpRetainedOwnerType
+        $pin = [CatDesk.SecureMcp.RetainedOwnerV1]::Pin($Original,$ExpectedPid,$ExpectedCreatedUtcTicks,$ExpectedImage)
+        try {
+            $intent = [ordered]@{
+                schemaVersion=1; phase='ORIGINAL_OWNER_STOP_ARMED'; observedUtc=[DateTimeOffset]::UtcNow.ToString('o')
+                identityDigest=$IdentityDigest
+                originalOwner=@{pid=$ExpectedPid;createdUtcTicks=$ExpectedCreatedUtcTicks;image=$ExpectedImage}
+                scope='EXACT_RETAINED_PROCESS_ONLY'; replayAllowed=$false; connectInvoked=$false
+            }
+            try {
+                # Existing release writer: CreateNew, exclusive write, Flush(true).
+                # If writing fails, its partial file stays and no signal is issued.
+                Write-CatDeskDurableBytes $attempt ([Text.Encoding]::UTF8.GetBytes(($intent | ConvertTo-Json -Depth 5 -Compress)))
+            } catch {
+                throw [InvalidOperationException]::new('SECURE_MCP_RECONNECT_STOP_INTENT_UNPROVEN_NO_RETRY',$_.Exception)
+            }
+            $settlement = $null
+            $errorCode = $null
+            try {
+                $settlement = $pin.StopOnce()
+                if (-not $pin.VerifyExit()) { throw 'SECURE_MCP_OWNER_EXIT_UNPROVEN_NO_RETRY' }
+            } catch {
+                $errorCode = $_.Exception.GetBaseException().Message
+                if ($errorCode -cnotmatch '\ASECURE_MCP_[A-Z0-9_]{1,100}\z') { $errorCode='SECURE_MCP_OWNER_SETTLEMENT_UNPROVEN_NO_RETRY' }
+            }
+            $record = [ordered]@{
+                schemaVersion=1; phase=if($errorCode){'ORIGINAL_OWNER_STOP_UNPROVEN_NO_RETRY'}else{'ORIGINAL_OWNER_EXIT_VERIFIED'}
+                observedUtc=[DateTimeOffset]::UtcNow.ToString('o'); identityDigest=$IdentityDigest
+                originalOwnerExitVerified=($null -eq $errorCode); settlement=$settlement; errorCode=$errorCode
+                replayAllowed=$false; connectInvoked=$false
+            }
+            try {
+                Write-CatDeskDurableBytes $exitRecord ([Text.Encoding]::UTF8.GetBytes(($record | ConvertTo-Json -Compress)))
+            } catch {
+                # The original intent is never removed or rewritten after a signal.
+                throw [InvalidOperationException]::new('SECURE_MCP_RECONNECT_STOP_RECORD_UNPROVEN_NO_RETRY',$_.Exception)
+            }
+            return [pscustomobject]$record
+        } finally { $pin.Dispose() }
+    } finally {
+        if ($leaseReferenced) { $leaseRetained.DangerousRelease() }
+    }
+}
+
 function Test-ReconnectBackendOwner {
     param($Local, $Canonical, $Expected, [ValidateSet('BACKEND_ONLY','FULL_STACK')][string]$OwnerMode = 'BACKEND_ONLY')
     $Current = Get-LoopbackCatDeskListener -Port $Local.Port -Canonical $Canonical
