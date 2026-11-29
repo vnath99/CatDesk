@@ -1,0 +1,161 @@
+BOUNDED TRANSITIVE SOURCE INPUTS; NOT A REVIEW VERDICT
+
+These complete the three named tail reads; the lineage wrapper and its full matching implementation are both included. Source78 comparison is exact function bytes, not inherited approval. Existing reports remain preserved. The review must independently dispose of the worker ACK freshness requirement and actual installed worker compatibility. No protected action or authority transition is performed by this document.
+
+EXACT COMPLETE FUNCTION
+Source commit: 11872093373d909eef06e38f6c3d979b3ec5ea48
+Path: src/daemon_reload.rs
+Git blob: 2f46b3806e0a25ecc10195cde4afa26a7e984a69
+Name: canonical_workspace_regular_file
+Source-body SHA-256: eb07437a8e6ba18c7831514411c8e4eeb2f8e11d312144c56dc2c64f5bbd4dfa
+Byte-identical body at source78: true
+
+fn canonical_workspace_regular_file(
+    workspace: &Path,
+    path: &Path,
+    label: &str,
+) -> Result<PathBuf, String> {
+    let candidate = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        workspace.join(path)
+    };
+    let canonical = candidate
+        .canonicalize()
+        .map_err(|_| format!("{label} could not be canonicalized"))?;
+    if !canonical.starts_with(workspace) || !canonical.is_file() {
+        return Err(format!(
+            "{label} must be an existing file inside the CatDesk workspace"
+        ));
+    }
+    Ok(canonical)
+}
+
+EXACT COMPLETE FUNCTION
+Source commit: 11872093373d909eef06e38f6c3d979b3ec5ea48
+Path: src/reviewed_build.rs
+Git blob: bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93
+Name: validate_active_candidate
+Source-body SHA-256: f181fb595d2019c1235894698c579889f54ba7c4285995959622adcfa1033dc5
+Byte-identical body at source78: false
+
+fn validate_active_candidate(
+    workspace: &Path,
+    control: &BuildControlRoot,
+    attempt: &ReviewedBuildAttemptV1,
+    expected_sha256: Option<&str>,
+) -> Result<ReviewedBuildAttestationV2, String> {
+    let attestation: ReviewedBuildAttestationV2 = control_read_json(control, "attestation.json")?;
+    if expected_sha256.is_some_and(|expected| attestation.candidate_sha256 != expected) {
+        return Err("REVIEWED_PROMOTION_ACTIVE_ARTIFACT_MISMATCH".into());
+    }
+    validate_producer_attestation(
+        workspace,
+        &attempt.review_session_id,
+        &attempt.review_record_id,
+        &attempt.review_authority_sha256,
+        &attempt.snapshot_expected,
+        &attestation.candidate_relative_path,
+        &attestation.candidate_sha256,
+    )
+}
+
+EXACT COMPLETE FUNCTION
+Source commit: 11872093373d909eef06e38f6c3d979b3ec5ea48
+Path: src/reviewed_build.rs
+Git blob: bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93
+Name: reachable_producer_control
+Source-body SHA-256: 37d1b116172e817d919b75a4843d4b716906d7127ddfab29da834df3ae845a5a
+Byte-identical body at source78: true
+
+fn reachable_producer_control(
+    workspace: &Path,
+    requested_attempt: &str,
+) -> Result<BuildControlRoot, String> {
+    reachable_control_matching(workspace, |_, attempt| {
+        Ok(attempt.build_attempt_id == requested_attempt)
+    })?
+    .ok_or_else(|| "REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into())
+}
+
+EXACT COMPLETE FUNCTION
+Source commit: 11872093373d909eef06e38f6c3d979b3ec5ea48
+Path: src/reviewed_build.rs
+Git blob: bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93
+Name: reachable_control_matching
+Source-body SHA-256: ee9019e85433baf528c1541a15b3e12eaa75b97d91bb8755edc1b9de461ecc50
+Byte-identical body at source78: true
+
+fn reachable_control_matching(
+    workspace: &Path,
+    mut matches: impl FnMut(&BuildControlRoot, &ReviewedBuildAttemptV1) -> Result<bool, String>,
+) -> Result<Option<BuildControlRoot>, String> {
+    let active = existing_control_root(workspace)?;
+    let current: ReviewedBuildAttemptV1 = control_read_json(&active, "attempt.json")?;
+    if active.guard.path() == active.base_guard.path() {
+        return Ok(matches(&active, &current)?.then_some(active));
+    }
+    let pointer = read_active_pointer(&active.base_guard)?;
+    let mut next = BuildControlRoot {
+        guard: active
+            .base_guard
+            .try_clone("reviewed build original family")?,
+        base_guard: active.base_guard.try_clone("reviewed build lineage")?,
+    };
+    let mut selected = None;
+    let mut visited = BTreeSet::new();
+    for _ in 0..MAX_REVIEWED_BUILD_GENERATIONS {
+        let attempt: ReviewedBuildAttemptV1 = control_read_json(&next, "attempt.json")?;
+        if digest_attempt(&attempt)? != attempt.attempt_digest
+            || !visited.insert(attempt.build_attempt_id.clone())
+        {
+            return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+        }
+        if matches(&next, &attempt)? {
+            if selected.is_some() {
+                return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+            }
+            selected = Some(BuildControlRoot {
+                guard: next.guard.try_clone("reviewed build retained producer")?,
+                base_guard: next
+                    .base_guard
+                    .try_clone("reviewed build retained producer")?,
+            });
+        }
+        let mut plans = next.base_guard.try_clone("reviewed build lineage plans")?;
+        plans.descend_existing(RETRY_PLAN_DIRECTORY, "reviewed build lineage plans")?;
+        let plan: ReviewedBuildRetryPlanV1 = read_control_record(
+            &plans,
+            &retry_child_name(&attempt.build_attempt_id)?,
+            "reviewed build lineage plan",
+        )?;
+        validate_predecessor_plan(workspace, &next, &attempt, &plan)?;
+        let target = retry_plan_target(&next, &plan)?;
+        if target.build_attempt_id == current.build_attempt_id {
+            if pointer.source_attempt_id != attempt.build_attempt_id
+                || pointer.source_attempt_digest != attempt.attempt_digest
+                || pointer.active_attempt_id != target.build_attempt_id
+                || pointer.active_attempt_digest != target.attempt_digest
+                || target != current
+                || read_active_pointer(&active.base_guard)? != pointer
+            {
+                return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+            }
+            if matches(&active, &target)? {
+                if selected.is_some() {
+                    return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+                }
+                selected = Some(active);
+            }
+            return Ok(selected);
+        }
+        let mut guard = next.base_guard.try_clone("reviewed build lineage family")?;
+        guard.descend_existing(RETRY_GENERATION_DIRECTORY, "reviewed build lineage family")?;
+        guard.descend_existing(&target.build_attempt_id, "reviewed build lineage family")?;
+        next = BuildControlRoot {
+            guard,
+            base_guard: next.base_guard,
+        };
+    }
+    Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into())
+}

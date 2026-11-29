@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T05:16:40.970244+00:00",
+  "sourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
+  "comparisonSource": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "entries": [
+    {
+      "path": "src/daemon_reload.rs",
+      "name": "canonical_workspace_regular_file",
+      "gitBlobSha": "2f46b3806e0a25ecc10195cde4afa26a7e984a69",
+      "startByte": 126555,
+      "endByte": 127131,
+      "sourceBodySha256": "eb07437a8e6ba18c7831514411c8e4eeb2f8e11d312144c56dc2c64f5bbd4dfa",
+      "bodyBytes": 576,
+      "byteIdenticalToSource78": true
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "name": "validate_active_candidate",
+      "gitBlobSha": "bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93",
+      "startByte": 224321,
+      "endByte": 225092,
+      "sourceBodySha256": "f181fb595d2019c1235894698c579889f54ba7c4285995959622adcfa1033dc5",
+      "bodyBytes": 771,
+      "byteIdenticalToSource78": false
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "name": "reachable_producer_control",
+      "gitBlobSha": "bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93",
+      "startByte": 367522,
+      "endByte": 367836,
+      "sourceBodySha256": "37d1b116172e817d919b75a4843d4b716906d7127ddfab29da834df3ae845a5a",
+      "bodyBytes": 314,
+      "byteIdenticalToSource78": true
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "name": "reachable_control_matching",
+      "gitBlobSha": "bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93",
+      "startByte": 368873,
+      "endByte": 372293,
+      "sourceBodySha256": "ee9019e85433baf528c1541a15b3e12eaa75b97d91bb8755edc1b9de461ecc50",
+      "bodyBytes": 3420,
+      "byteIdenticalToSource78": true
+    }
+  ],
+  "renderedBytes": 6837,
+  "renderedSha256": "35b8309167bcbe7f5a5c432a9015ee520d770fa28d8d4bb7b0776a820c879c5e",
+  "reviewVerdictSupplied": false
+}
