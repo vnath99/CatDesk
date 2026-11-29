@@ -185,3 +185,7 @@ This is an operating decision to reuse supported exact-hash approval calls,
 not a change to native validation or protected release authority. Genuine
 independent PASS, committed source/output snapshots, producer attestation,
 promotion checks and installed acceptance remain separate requirements.
+
+## November 29 same-scope initiation qualification
+
+2026-11-29T03:49:06.865025+00:00. A fresh short-workspace binding for unchanged source 78d05a9 passed no-send admission, existing exact-hash native approval and claim under actual standing user authorization. One new frozen message to the same verified reviewer obtained its own genuine unchanged-source judgment; the original contract and reports remained intact. The response was read automatically, 47 reported source blobs matched Git, its COMPLETE message was closed, and the new native record reached COMPLETED_VERIFIED and ACK. No new discretionary user decision, self-authored verdict, copied authority, second connection or relaxed guard was used. Producer attestation, protected promotion and installed acceptance remain separate. Source changes still need exact new hash binding; materially broader effects still need their appropriate authority.

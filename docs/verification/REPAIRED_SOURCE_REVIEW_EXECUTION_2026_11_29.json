@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T03:24:03.810899+00:00",
+  "observedUtc": "2026-11-29T04:04:19.853865+00:00",
   "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
   "contractHash": "fnv1a64:f60152d5993fafb7",
   "nativeStartAuthorizedAndClaimed": true,
@@ -104,8 +104,91 @@
   "nativeState": "COMPLETED_VERIFIED",
   "reviewAcknowledged": true,
   "producerPreparePassed": true,
-  "producerAttestation": false,
-  "producerState": "BUILD_FAILED_OR_AMBIGUOUS_ROOT101_DESCENDANTS_ACTIVE",
-  "releaseBlocker": "RING_C1083_SOURCE_FILE_ACCESS_DURING_VERIFIED_PRODUCER_BUILD",
-  "nextQualification": "SHORT_NORMAL_GIT_WORKSPACE_WITH_FRESH_SUPPORTED_BINDING"
+  "producerAttestation": true,
+  "producerState": "BUILD_ATTESTED",
+  "releaseBlocker": "PRODUCER_AND_CANONICAL_INSTALL_WORKSPACES_ARE_DISTINCT_EXISTING_PROMOTION_IS_WORKSPACE_BOUND",
+  "nextQualification": "EXISTING_PROTECTED_PROMOTION_WORKSPACE_HANDOFF",
+  "shortWorkspaceQualification": {
+    "state": "BUILD_ATTESTED_AUTHENTICATED_LOCAL_CANDIDATE_QUALIFIED",
+    "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "workspaceRootCharacters": 63,
+    "normalLinkedGitWorktree": true,
+    "originalLongWorkspaceAndAuthorityPreserved": true,
+    "freshContractHash": "fnv1a64:52d8e84510f8f0cf",
+    "genuineReportSha256": "f826b873a5b4543228e98b3f1321333e974054231b65da7745fcfe092a20d862",
+    "browserMessages": 1,
+    "responseCharacters": 21787,
+    "sourceBlobChecks": 47,
+    "responseTimer": "COMPLETE",
+    "deliverySubmissions": 1,
+    "workMessageClosed": true,
+    "nativeState": "COMPLETED_VERIFIED",
+    "stateVersion": 7,
+    "reviewAcknowledged": true,
+    "producerPrepared": true,
+    "oldGrantsOrReceiptsTransplanted": false,
+    "newIndividualApprovalClaimed": false,
+    "nativeModelCalls": 0,
+    "sameRegisteredReviewerAndSourceOnlyScope": true,
+    "productionChanged": false,
+    "attested": true,
+    "ownerAndListenerCleanupVerified": true,
+    "inertAdmissionPrerequisites": {
+      "partialConfigRefusedBeforeAnyRpc": true,
+      "missingExcludedBuildDirectoriesRefusedCreate": true,
+      "unchangedContractAdmittedAfterPreparingOnlyExcludedDirectories": true,
+      "securityGuardWeakened": false
+    },
+    "candidateSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "candidateLength": 40465920,
+    "attestationDigest": "97a525c8b107dcda4b9f381a943f5ab67cfe8a6ee4179f809dfc4ad7053f391e",
+    "attestationFileSha256": "b78ae0d305488abc5f33e5aae80fd11cd7457d759031e5b704a1ef45261e320c",
+    "nativeResultFileSha256": "735462cb413d665609c6e1aadf7a3354aa4b9f0c90ff9df41d13ef527c64a765",
+    "producerElapsedSeconds": 614.2,
+    "maximumProducerSeconds": 900,
+    "confirmations": 1,
+    "maximumRingSourcePathCharacters": 215,
+    "ringSourcePathsAtLeast260": 0,
+    "ringObjectFilesObserved": 16,
+    "ringStaticLibrariesObserved": 4,
+    "localCandidateMcp": {
+      "scope": "ISOLATED_LOOPBACK_SUPERVISOR_ONLY_NOT_INSTALLED_V5",
+      "authenticatedInitializePassed": true,
+      "toolsListed": 79,
+      "unauthenticatedStatus": 401,
+      "nativeProducerResult": "BUILD_ATTESTED",
+      "reviewState": "COMPLETED_VERIFIED",
+      "ownerExitedAndListenerClosed": true
+    },
+    "privateMonitorDefects": {
+      "compactCliResultOmitsAttemptId": "Reconciled against actual native result and attestation without repeat confirmation",
+      "catalogEvidenceFilenameSlash": "Corrected inert reader harness; original owner exited before preflight; continued read-only checks",
+      "nativeOrProductionStateChangedToFixDiagnostics": false
+    }
+  },
+  "nextOperation": "Qualify a minimal handoff within the existing protected promotion machinery that keeps producer/source authority in its admitted worktree and installed pair/rollback in the canonical root; do not manufacture co-located authority or an extra installation.",
+  "installedPromotionGate": {
+    "nativePreflightAttemptedOnce": true,
+    "nativeReportedMessage": "Autonomy MCP error: reviewed promotion preflight was rejected",
+    "nativeInnerErrorRetained": false,
+    "independentlyObservedPrerequisite": "The source-bound producer workspace has no canonical image/fingerprint. Existing protected preflight expects canonical pair and review/producer authority in the same workspace. The healthy installed pair remains in the canonical project root.",
+    "existingSourceEvidence": [
+      "src/daemon_reload.rs: prepare_reviewed_promotion_with_profile",
+      "src/delegated/autonomy_supervisor.rs: reviewed_build_promotion"
+    ],
+    "canonicalPairHashesMatch": true,
+    "preservedCanonicalSha256": "0c19770e1a73101a260778a19b8d4c8d94f7c44bfa24eb04b9b1207787b5e901",
+    "crossWorkspaceAuthorityCopied": false,
+    "promotionConfirmed": false,
+    "candidateOneHashResolver": "FROZEN_SOURCE_UNSUPPORTED_RETURNS_ATTENTION",
+    "operatorActionRequiredNow": false,
+    "nextEligibleEngineering": "Qualify a minimal handoff within the existing protected promotion machinery that keeps producer/source authority in its admitted worktree and installed pair/rollback in the canonical root; do not manufacture co-located authority or an extra installation."
+  },
+  "cleanup": {
+    "observedUtc": "2026-11-29T04:03:26.6821615Z",
+    "scope": "EXACT_SHORT_REVIEW_PRODUCER_AND_REVIEW_PROFILE_MARKERS",
+    "matchingOwnedProcesses": 0,
+    "processesStoppedByInventory": 0,
+    "unrelatedProcessesPreserved": true
+  }
 }
