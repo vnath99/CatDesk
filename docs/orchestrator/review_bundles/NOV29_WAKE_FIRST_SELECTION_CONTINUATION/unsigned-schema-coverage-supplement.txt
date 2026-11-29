@@ -1,0 +1,430 @@
+Narrow unsigned-schema coverage supplement. No changed installer, candidate, signer or mutation client. Exact Git sources below. Previous genuine judgments remain preserved.
+
+FULL current regression script at 21e2b7ce, blob 1841ee10e5a77038b96b989fe958b1169a3f278b
+#Requires -Version 7.5
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+$source=Join-Path $PSScriptRoot 'continue-reviewed-wake-first-selection.ps1'
+$tokens=$null;$errors=$null
+$ast=[Management.Automation.Language.Parser]::ParseFile($source,[ref]$tokens,[ref]$errors)
+if($errors.Count){throw 'CONTINUATION_PARSE_FAILED'}
+foreach($name in @('Need','Need-ExplicitMode','Assert-FreshReviewedProposal','Invoke-Native','Pin','Read-PinnedText','Assert-UnsignedSigningPreflight')){
+    $nodes=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
+    if($nodes.Count -ne 1){throw 'CONTINUATION_HELPER_IDENTITY_INVALID'}
+    . ([scriptblock]::Create($nodes[0].Extent.Text))
+}
+function Refuses([scriptblock]$action,[string]$code){
+    try{& $action;throw 'EXPECTED_REFUSAL_MISSING'}catch{if($_.Exception.Message -cne $code){throw ('WRONG_REFUSAL expected='+$code+' actual='+$_.Exception.Message)}}
+}
+function Clone($value){($value|ConvertTo-Json -Depth 50 -Compress)|ConvertFrom-Json -AsHashtable -DateKind String}
+$checks=0
+$original=[ordered]@{approvalId='old-approval';expiresUtcSeconds=100;issuedUtcSeconds=1;installGeneration=1
+    operation='SELECT_SAME_STATE_RELEASE';policySha256=('a'*64)
+    candidate=[ordered]@{sourceCommit=('b'*40);manifest=[ordered]@{packageId='candidate'};independentReview=[ordered]@{receiptSha256=('c'*64)}}
+    rollbackAuthority=[ordered]@{mode='REVIEWED_SOURCE_RECONSTRUCTION';release=[ordered]@{sourceCommit=('d'*40)}}
+    stateSnapshot=[ordered]@{root=[ordered]@{volumeSerial=17;fileIdHex=('a'*32)};current=[ordered]@{sha256=('e'*64);identity='old-current'};config=[ordered]@{sha256=('f'*64)};control=[ordered]@{sha256=('0'*64)};desired='STOPPED'}
+    plannedSelectionSha256=('1'*64)}
+$payload=Clone $original
+$payload.approvalId='fresh-approval';$payload.issuedUtcSeconds=200;$payload.expiresUtcSeconds=300
+$payload.stateSnapshot.control.sha256='2'*64;$payload.stateSnapshot.config.sha256='3'*64
+$plan=@{approvalId=$payload.approvalId;expiresUtcSeconds=$payload.expiresUtcSeconds}
+Assert-FreshReviewedProposal $payload $original $plan;$checks++
+$missingDesired=Clone $payload;$missingDesired.stateSnapshot.Remove('desired')
+Refuses {Assert-FreshReviewedProposal $missingDesired $original $plan} 'V3_STATE_SNAPSHOT_SCHEMA_INVALID';$checks++
+
+foreach($mutate in @(
+    {param($v)$v.installGeneration=2},
+    {param($v)$v.approvalId='old-approval'},
+    {param($v)$v.operation='ROLLBACK_SAME_STATE_RELEASE'},
+    {param($v)$v.rollbackAuthority.mode='VERIFIED_WORKING_PREVIOUS'}
+)){
+    $bad=Clone $payload;& $mutate $bad
+    Refuses {Assert-FreshReviewedProposal $bad $original $plan} 'V3_FRESH_PURPOSE_REQUIRED';$checks++
+}
+foreach($mutate in @(
+    {param($v)$v.candidate.sourceCommit='4'*40},
+    {param($v)$v.candidate.independentReview.receiptSha256='5'*64},
+    {param($v)$v.rollbackAuthority.release.sourceCommit='6'*40},
+    {param($v)$v.policySha256='7'*64},
+    {param($v)$v.plannedSelectionSha256='8'*64}
+)){
+    $bad=Clone $payload;& $mutate $bad
+    Refuses {Assert-FreshReviewedProposal $bad $original $plan} 'V3_REVIEWED_RELEASE_FIELDS_CHANGED';$checks++
+}
+foreach($mutate in @(
+    {param($v)$v.stateSnapshot.root.fileIdHex='9'*32},
+    {param($v)$v.stateSnapshot.current.sha256='a'*64}
+)){
+    $bad=Clone $payload;& $mutate $bad
+    Refuses {Assert-FreshReviewedProposal $bad $original $plan} 'V3_REVIEWED_ROOT_OR_LEGACY_ESCROW_CHANGED';$checks++
+}
+Need-ExplicitMode 'Inspect' $true $false
+Need-ExplicitMode 'Select' $false $true
+Refuses {Need-ExplicitMode 'Inspect' $false $false} 'V3_EXPLICIT_TRUE_MODE_REQUIRED'
+Refuses {Need-ExplicitMode 'Inspect' $true $true} 'V3_EXPLICIT_TRUE_MODE_REQUIRED'
+$checks+=4
+$schemaReply=[ordered]@{schemaVersion=1;state='WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY';payloadSchemaVersion=3;payloadSha256=('a'*64);signingPreimageSha256=('b'*64);readOnly=$true;signatureVerified=$false;stateStoreOpened=$false;serviceStarted=$false;ledgerAdmissionPerformed=$false;resourceQualificationPerformed=$false;installationAuthorized=$false}
+$capture=[ordered]@{timedOut=$false;childExited=$true;exitCode=0;stdout=($schemaReply|ConvertTo-Json -Compress)}
+Assert-UnsignedSigningPreflight $capture ('a'*64) ('b'*64);$checks++
+$refusal=[ordered]@{timedOut=$false;childExited=$true;exitCode=1;stdout='{"error":"WAKE_SIGNING_INPUT_SCHEMA_INVALID"}'}
+Refuses {Assert-UnsignedSigningPreflight $refusal ('a'*64) ('b'*64)} 'WAKE_SIGNING_INPUT_SCHEMA_INVALID';$checks++
+foreach($field in @('signatureVerified','serviceStarted','installationAuthorized','readOnly')) {
+    $bad=Clone $schemaReply;$bad[$field]=!$bad[$field]
+    $capture.stdout=$bad|ConvertTo-Json -Compress
+    Refuses {Assert-UnsignedSigningPreflight $capture ('a'*64) ('b'*64)} 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN';$checks++
+}
+$capture.stdout=$schemaReply|ConvertTo-Json -Compress
+Refuses {Assert-UnsignedSigningPreflight $capture ('c'*64) ('b'*64)} 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN';$checks++
+$fixture=Join-Path ([IO.Path]::GetTempPath()) ('catdesk-first-selection-'+[Guid]::NewGuid().ToString('N'))
+$null=[IO.Directory]::CreateDirectory($fixture)
+try{
+    $file=Join-Path $fixture 'packet.json'
+    $packet=[ordered]@{schemaVersion=1;purpose='FRESH_REVIEWED_FIRST_SELECTION_REUSE_EXACT_INTAKE';retainedInputDirectory=$fixture
+        readOnlyPreflightImage=(Join-Path $fixture 'no-image.exe');readOnlyPreflightSha256=('a'*64)
+        readOnlyPreflightSourceCommit='37bf9f406ebe53118eff48182a911bc6604bd195'
+        payloadSha256=('b'*64);preimageSha256=('c'*64);signerSha256=('d'*64)
+        approvalId='wake-first-selection-recovery-nov29-1795968000';expiresUtcSeconds=1796054400}
+    function Save-Packet($value){[IO.File]::WriteAllText($file,($value|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false));(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()}
+    $hash=Save-Packet $packet
+    Refuses {& $source -PacketPath $file -PacketSha256 ('0'*64) -VerifyInputsOnly} 'WAKE_PACKET_HASH_CHANGED';$checks++
+    $bad=Clone $packet;$bad.purpose='INSTALL_WITHOUT_REVIEW';$hash=Save-Packet $bad
+    Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_PACKET_SCOPE_INVALID';$checks++
+    $bad=Clone $packet;$bad.extra='unexpected';$hash=Save-Packet $bad
+    Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_PACKET_SCOPE_INVALID';$checks++
+    $bad=Clone $packet;$bad.payloadSha256='invalid';$hash=Save-Packet $bad
+    Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_PACKET_HASH_INVALID';$checks++
+    Need (@(Get-ChildItem -LiteralPath $fixture -Force).Count -eq 1) 'INERT_REFUSAL_CREATED_ATTEMPT'
+    # Actual Windows file/ancestor retention, not a mocked hash check.
+    $metadata=Join-Path $PSScriptRoot 'catdesk-dev-local-target-native.ps1'
+    $mt=$null;$me=$null
+    $ma=[Management.Automation.Language.Parser]::ParseFile($metadata,[ref]$mt,[ref]$me)
+    Need ($me.Count -eq 0) 'TEST_METADATA_PARSE_FAILED'
+    $md=@($ma.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Initialize-DevLocalTargetMetadata'},$true))
+    Need ($md.Count -eq 1) 'TEST_METADATA_DEFINITION_INVALID'
+    . ([scriptblock]::Create($md[0].Extent.Text))
+    Initialize-DevLocalTargetMetadata
+    $parent=Join-Path $fixture 'consumed-parent';$moved=Join-Path $fixture 'consumed-parent-moved'
+    foreach($path in @($parent,$moved)) {
+        Need ([IO.Path]::GetFullPath($path).StartsWith([IO.Path]::GetFullPath($fixture)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) 'TEST_MOVE_OUTSIDE_FIXTURE'
+    }
+    $null=[IO.Directory]::CreateDirectory($parent)
+    $consumed=Join-Path $parent 'held.txt';[IO.File]::WriteAllText($consumed,'frozen-input')
+    $script:ConsumedInputPins=@{}
+    $script:ConsumptionScope=[CatDesk.DevLocalTarget.ReadOnlyScope]::new()
+    Pin $consumed (Get-FileHash -LiteralPath $consumed -Algorithm SHA256).Hash.ToLowerInvariant()
+    Need ((Read-PinnedText $consumed) -ceq 'frozen-input') 'PINNED_BYTES_NOT_CONSUMED';$checks++
+    $blocked=$false
+    try{[IO.File]::WriteAllText($consumed,'replacement')}catch{$blocked=$true}
+    Need $blocked 'HELD_INPUT_WRITE_NOT_DENIED';$checks++
+    $blocked=$false
+    try{[IO.File]::Move($consumed,(Join-Path $parent 'other.txt'))}catch{$blocked=$true}
+    Need $blocked 'HELD_INPUT_RENAME_NOT_DENIED';$checks++
+    $blocked=$false
+    try{[IO.Directory]::Move($parent,$moved)}catch{$blocked=$true}
+    Need $blocked 'HELD_INPUT_PARENT_RENAME_NOT_DENIED';$checks++
+    $script:ConsumptionScope.Dispose();$script:ConsumptionScope=$null
+    foreach($entry in $script:ConsumedInputPins.Values){$entry.Stream.Dispose()}
+    $script:ConsumedInputPins=@{}
+    [IO.File]::WriteAllText($consumed,'permitted-after-release')
+    Need ([IO.File]::ReadAllText($consumed) -ceq 'permitted-after-release') 'RELEASED_INPUT_STILL_BLOCKED';$checks++
+    [IO.File]::Delete($consumed);[IO.Directory]::Delete($parent)
+    $hostImage=(Get-Process -Id $PID).Path
+    $reply=Invoke-Native -argv @('-NoProfile','-NonInteractive','-Command','[Console]::Out.Write("fixture-refusal");[Console]::Error.Write("fixture-stderr");exit 27') -milliseconds 10000 -image $hostImage
+    Need (!$reply.timedOut -and $reply.childExited -and $reply.exitCode -eq 27 -and $reply.stdout -ceq 'fixture-refusal' -and $reply.stderr -ceq 'fixture-stderr' -and $reply.processId -gt 0 -and $reply.processCreatedUtc) 'NATIVE_REFUSAL_EVIDENCE_LOST';$checks++
+    $reply=Invoke-Native -argv @('-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 10') -milliseconds 100 -image $hostImage
+    Need ($reply.timedOut -and $reply.childExited -and $null -eq $reply.exitCode -and $reply.processId -gt 0) 'OWNED_TIMEOUT_NOT_PROVED';$checks++
+    Need (@(Get-ChildItem -LiteralPath $fixture -Force).Count -eq 1) 'FIXTURE_UNEXPECTED_WRITES'
+    @{state='PASS';checks=$checks;actualOwnedWindowsChildren=2;cleanupVerified=$true;operatorProfileReads=0;privateKeyReads=0;signatures=0;brokerStarts=0;submissions=0;protectedWrites=0}|ConvertTo-Json -Compress
+}finally{
+    if(Get-Variable -Name ConsumptionScope -Scope Script -ErrorAction SilentlyContinue){if($null -ne $script:ConsumptionScope){$script:ConsumptionScope.Dispose()}}
+    if(Get-Variable -Name ConsumedInputPins -Scope Script -ErrorAction SilentlyContinue){foreach($entry in $script:ConsumedInputPins.Values){$entry.Stream.Dispose()}}
+    foreach($leaf in @('consumed-parent','consumed-parent-moved')){
+        $owned=Join-Path $fixture $leaf
+        foreach($fileName in @('held.txt','other.txt')){$ownedFile=Join-Path $owned $fileName;if(Test-Path -LiteralPath $ownedFile){[IO.File]::Delete($ownedFile)}}
+        if(Test-Path -LiteralPath $owned){[IO.Directory]::Delete($owned)}
+    }
+    if(Test-Path -LiteralPath (Join-Path $fixture 'packet.json')){[IO.File]::Delete((Join-Path $fixture 'packet.json'))}
+    [IO.Directory]::Delete($fixture)
+}
+
+
+{"function": "verify_same_state_selection_approval_v3", "path": "wake/src/install_broker_same_state_approval.rs", "baselineRef": "37bf9f406ebe53118eff48182a911bc6604bd195", "currentRef": "2e4e3645d316380e6578c68c3aaa048b091d6e91", "exactUtf8FunctionSha256": "5c8a2d37f5cb6408a9d1309c6301cf95b4077a72b06a16a229ac72ea96158bc6", "byteEqual": true}
+pub fn verify_same_state_selection_approval_v3(
+    envelope_bytes: &[u8],
+    key: &VerifyingKey,
+    observed: &SameStateObservedV3,
+) -> Result<VerifiedSameStateSelectionApprovalV3> {
+    if envelope_bytes.is_empty() || envelope_bytes.len() > MAX_ENVELOPE_BYTES {
+        return Err("WAKE_SELECTION_ENCODING_INVALID".into());
+    }
+    let envelope: SignedEnvelopeV3 =
+        serde_json::from_slice(envelope_bytes).map_err(|_| "WAKE_SELECTION_ENCODING_INVALID")?;
+    if serde_json::to_vec(&envelope).map_err(|_| "WAKE_SELECTION_ENCODING_INVALID")?
+        != envelope_bytes
+        || !hex(&envelope.signature_hex, 128)
+    {
+        return Err("WAKE_SELECTION_ENCODING_INVALID".into());
+    }
+    validate_payload(&envelope.payload, observed)?;
+    let mut signature = [0u8; 64];
+    for (slot, pair) in signature
+        .iter_mut()
+        .zip(envelope.signature_hex.as_bytes().chunks_exact(2))
+    {
+        *slot = u8::from_str_radix(
+            std::str::from_utf8(pair).map_err(|_| "WAKE_SELECTION_ENCODING_INVALID")?,
+            16,
+        )
+        .map_err(|_| "WAKE_SELECTION_ENCODING_INVALID")?;
+    }
+    let signed = signed_bytes(&envelope.payload)?;
+    key.verify_strict(&signed, &Signature::from_bytes(&signature))
+        .map_err(|_| "WAKE_SELECTION_SIGNATURE_INVALID")?;
+    Ok(VerifiedSameStateSelectionApprovalV3 {
+        payload: envelope.payload,
+        signed_payload_sha256: format!("{:x}", Sha256::digest(signed)),
+        signed_envelope_sha256: format!("{:x}", Sha256::digest(envelope_bytes)),
+        verification_key_sha256: format!("{:x}", Sha256::digest(key.as_bytes())),
+        verified_at_utc_seconds: observed.now_utc_seconds,
+    })
+}
+
+
+{"function": "validate_payload", "path": "wake/src/install_broker_same_state_approval.rs", "baselineRef": "37bf9f406ebe53118eff48182a911bc6604bd195", "currentRef": "2e4e3645d316380e6578c68c3aaa048b091d6e91", "exactUtf8FunctionSha256": "9bdcd029d25e99dd432e4ed49501bb00e43eeb0a88ec5a7d08d22d86a7895ffb", "byteEqual": true}
+fn validate_payload(
+    payload: &SameStateRootSelectionApprovalV3,
+    observed: &SameStateObservedV3,
+) -> Result<()> {
+    if payload.schema_version != 3
+        || !matches!(
+            payload.operation.as_str(),
+            SAME_STATE_SELECT_OPERATION | SAME_STATE_ROLLBACK_OPERATION
+        )
+        || !crate::protocol::valid_id(&payload.approval_id)
+        || !crate::protocol::valid_id(&payload.reviewer_identity)
+        || payload.reviewer_identity.len() > 128
+        || payload.reviewer_identity != observed.approved_reviewer_identity
+    {
+        return Err("WAKE_SELECTION_PURPOSE_INVALID".into());
+    }
+    if payload.issued_utc_seconds > observed.now_utc_seconds
+        || observed.now_utc_seconds > payload.expires_utc_seconds
+        || payload.expires_utc_seconds <= payload.issued_utc_seconds
+        || payload.expires_utc_seconds - payload.issued_utc_seconds > MAX_AGE_SECONDS
+    {
+        return Err("WAKE_SELECTION_TIME_INVALID".into());
+    }
+    if payload.install_generation == 0
+        || payload.install_generation != observed.next_install_generation
+        || !hex(&payload.policy_sha256, 64)
+        || payload.policy_sha256 != observed.policy_sha256
+        || !valid_snapshot(&payload.state_snapshot)
+        || !valid_snapshot(&observed.state_snapshot)
+        || !hex(&payload.planned_selection_sha256, 64)
+        || payload.planned_selection_sha256 != observed.planned_selection_sha256
+        || payload.planned_selection_sha256 == payload.state_snapshot.current.sha256
+    {
+        return Err("WAKE_SELECTION_STATE_MISMATCH".into());
+    }
+    if let Some(resume) = &observed.retained_resume {
+        let original_snapshot = format!(
+            "{:x}",
+            Sha256::digest(
+                serde_json::to_vec(&payload.state_snapshot)
+                    .map_err(|_| "WAKE_SELECTION_ENCODING_INVALID")?
+            )
+        );
+        if resume.original_snapshot_sha256 != original_snapshot
+            || resume.before_selection_sha256 != payload.state_snapshot.current.sha256
+            || resume.original_escrow_sha256 != payload.state_snapshot.current.sha256
+            || resume.planned_selection_sha256 != payload.planned_selection_sha256
+        {
+            return Err("WAKE_SELECTION_STATE_MISMATCH".into());
+        }
+    }
+    if payload.state_snapshot != observed.state_snapshot {
+        let resume = observed
+            .retained_resume
+            .as_ref()
+            .ok_or("WAKE_SELECTION_STATE_MISMATCH")?;
+        let mut projected = observed.state_snapshot.clone();
+        projected.current = payload.state_snapshot.current.clone();
+        if !resume.selection_attempt_present
+            || projected != payload.state_snapshot
+            || observed.state_snapshot.current.sha256 != payload.planned_selection_sha256
+        {
+            return Err("WAKE_SELECTION_STATE_MISMATCH".into());
+        }
+    }
+    validate_release(&payload.candidate, false, observed.now_utc_seconds)?;
+    let previous = payload.rollback_authority.release();
+    validate_release(previous, true, observed.now_utc_seconds)?;
+    let rollback = is_same_state_rollback_operation(&payload.operation);
+    if (!rollback && payload.candidate.manifest.package_id == previous.manifest.package_id)
+        || same_state_manifest_sha256(&payload.candidate.manifest)?
+            != observed.candidate_manifest_sha256
+        || payload.candidate.runtime_manifest_sha256 != observed.candidate_runtime_manifest_sha256
+        || same_state_manifest_sha256(&previous.manifest)? != observed.previous_manifest_sha256
+        || previous.runtime_manifest_sha256 != observed.previous_runtime_manifest_sha256
+    {
+        return Err("WAKE_SELECTION_PACKAGE_MISMATCH".into());
+    }
+    if rollback {
+        let original_previous = observed
+            .original_previous
+            .as_ref()
+            .ok_or("WAKE_SELECTION_ROLLBACK_INVALID")?;
+        if !matches!(
+            &payload.rollback_authority,
+            SameStateRollbackAuthorityV3::VerifiedWorkingPrevious { .. }
+        ) || observed.legacy_current_package_id.is_some()
+            || &payload.candidate != previous
+            || original_previous.pointer != same_state_release_pointer_v3(previous)?
+            || original_previous.qualification_sha256
+                != same_state_release_qualification_sha256(previous)?
+        {
+            return Err("WAKE_SELECTION_ROLLBACK_INVALID".into());
+        }
+        return Ok(());
+    }
+    match &payload.rollback_authority {
+        SameStateRollbackAuthorityV3::VerifiedWorkingPrevious { release } => {
+            if observed
+                .legacy_current_package_id
+                .as_ref()
+                .is_some_and(|id| id != &release.manifest.package_id)
+            {
+                return Err("WAKE_SELECTION_PREDECESSOR_MISMATCH".into());
+            }
+        }
+        SameStateRollbackAuthorityV3::ReviewedSourceReconstruction {
+            release,
+            old_raw_selection_escrow_sha256,
+            reconstruction_receipt_sha256,
+        } => {
+            let old = observed
+                .legacy_current_package_id
+                .as_ref()
+                .ok_or("WAKE_SELECTION_RECONSTRUCTION_INVALID")?;
+            if !observed.allow_reviewed_reconstruction
+                || release.manifest.package_id == *old
+                || payload.candidate.manifest.package_id == *old
+                || !hex(reconstruction_receipt_sha256, 64)
+                || old_raw_selection_escrow_sha256 != &payload.state_snapshot.current.sha256
+            {
+                return Err("WAKE_SELECTION_RECONSTRUCTION_INVALID".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+
+{"function": "signed_bytes", "path": "wake/src/install_broker_same_state_approval.rs", "baselineRef": "37bf9f406ebe53118eff48182a911bc6604bd195", "currentRef": "2e4e3645d316380e6578c68c3aaa048b091d6e91", "exactUtf8FunctionSha256": "f864d57c4493291dc054f3211b0ecaa1e59d4e27a9ad95d133f0b5e33c26672a", "byteEqual": true}
+fn signed_bytes(payload: &SameStateRootSelectionApprovalV3) -> Result<Vec<u8>> {
+    let mut bytes = DOMAIN.to_vec();
+    bytes.extend(serde_json::to_vec(payload).map_err(|_| "WAKE_SELECTION_ENCODING_INVALID")?);
+    Ok(bytes)
+}
+
+
+{"function": "install_broker_action", "path": "wake/src/bin/CatDeskWakeHost.rs", "baselineRef": "37bf9f406ebe53118eff48182a911bc6604bd195", "currentRef": "2e4e3645d316380e6578c68c3aaa048b091d6e91", "onlyDifference": "new pure unsigned branch, shown in previous source-gate bundle; removing only that exact branch yields baseline function byte-for-byte", "baselineFunctionSha256": "12d0d620fd4609f175f17559324b93a7113ecff3334c98c49f321d0d603c60a9"}
+FULL CURRENT FUNCTION:
+fn install_broker_action(args: &[String]) -> Result<Option<serde_json::Value>> {
+    use catdesk_wake::{
+        install_broker_client::{
+            connect_fixed_broker_for_approval, submit_fixed_local_update_on_running_broker,
+        },
+        install_broker_policy::load_fixed_broker_policy_read_only,
+        install_broker_preflight::inspect_fixed_broker_read_only,
+    };
+    let Some(action) = parse_install_broker_action(args)? else {
+        return Ok(None);
+    };
+    if let InstallBrokerAction::Result {
+        generation,
+        request_sha256,
+    } = &action
+    {
+        return catdesk_wake::install_broker_ledger::inspect_fixed_same_state_result(
+            *generation,
+            request_sha256,
+        )
+        .map(Some);
+    }
+    // First provisioning cannot require the already-installed broker. Its
+    // separate native entry verifies exact frozen enrollment, elevated owner,
+    // existing state identity, absent destinations and pinned parent safety.
+    if let InstallBrokerAction::Bootstrap {
+        preflight_only,
+        approval,
+        approval_sha256,
+        public_key_sha256,
+    } = &action
+    {
+        use catdesk_wake::install_broker_bootstrap::{
+            bootstrap_fixed_broker, preflight_fixed_broker,
+        };
+        return if *preflight_only {
+            preflight_fixed_broker(approval, approval_sha256, public_key_sha256)
+        } else {
+            bootstrap_fixed_broker(approval, approval_sha256, public_key_sha256)
+        }
+        .map(Some);
+    }
+    if let InstallBrokerAction::PreflightSigningInput(path) = &action {
+        let bytes = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_approval::same_state::inspect_unsigned_signing_input_v3(&bytes).map(Some);
+    }
+    if action == InstallBrokerAction::StartOnce {
+        return catdesk_wake::install_broker_lifecycle::start_fixed_broker_once().map(Some);
+    }
+    if action == InstallBrokerAction::StartLocalOnce {
+        return catdesk_wake::install_broker_lifecycle::start_fixed_broker_for_local_update()
+            .map(Some);
+    }
+    if let InstallBrokerAction::PreflightSignedSelection(path) = &action {
+        let request = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_client::inspect_fresh_signed_selection(&request)
+            .map(Some);
+    }
+    if let InstallBrokerAction::PreflightLocalIntake(path) = &action {
+        let request = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_client::inspect_local_user_review_intake(&request)
+            .map(Some);
+    }
+    if let InstallBrokerAction::PreflightLocalUpdate(path) = &action {
+        let request = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_client::inspect_fresh_local_user_update(&request)
+            .map(Some);
+    }
+    if let InstallBrokerAction::UpdateLocalOnce(path) = &action {
+        let request = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_client::update_fixed_broker_local_once(&request)
+            .map(Some);
+    }
+    let preflight = inspect_fixed_broker_read_only()?;
+    let policy = load_fixed_broker_policy_read_only()?;
+    let local_update = matches!(action, InstallBrokerAction::SubmitLocal(_));
+    match action {
+        InstallBrokerAction::Preflight => Ok(Some(
+            serde_json::json!({"action":"install_broker_preflight",
+            "broker":preflight,"policy":policy.readback()?,"sameState":policy.same_state_configuration_status()?,
+            "stateStoreOpened":false,"serviceStarted":false,"installationAttempted":false}),
+        )),
+        InstallBrokerAction::Submit(path) | InstallBrokerAction::SubmitLocal(path) => {
+            let bytes = read_frozen_broker_request(&path)?;
+            // Fixed policy/service/pipe attestation precedes the one write.
+            // No state-root, service-start, signing or settings argument exists.
+            if local_update {
+                submit_fixed_local_update_on_running_broker(&policy, &bytes).map(Some)
+            } else {
+                connect_fixed_broker_for_approval(&policy)?
+                    .submit_same_state_approval_v3(&bytes)
+                    .map(Some)
+            }
+        }
+        _ => Err("WAKE_INSTALL_BROKER_ARGUMENTS_INVALID".into()),
+    }
+}
+

@@ -44,9 +44,35 @@
     "protectedWrites": 0,
     "privateKeyReads": 0,
     "signatures": 0,
-    "submissions": 0
+    "submissions": 0,
+    "wrapperFullReadOnlyPrefix": {
+      "nativeSchemaCaptureVerified": true,
+      "prefixReached": "V3_ELEVATED_ENROLLED_INTAKE_VIEW_REQUIRED",
+      "failureExpectedInWorker": true,
+      "executeRequested": false,
+      "attemptCreated": false,
+      "privateKeyReads": 0,
+      "signatures": 0,
+      "serviceStarts": 0,
+      "submissions": 0
+    },
+    "unsignedSignerCheck": "V3_UNSIGNED_INPUTS_VERIFIED_PRIVATE_KEY_READS_0"
   },
-  "independentDeltaReview": "OPEN",
+  "independentDeltaReview": {
+    "state": "GENUINE_INCONCLUSIVE_TWO_COVERAGE_GROUPS_NO_CONCRETE_FINDINGS",
+    "sourceCommit": "21e2b7ce9571b8236fcaa221a0361e3f16d6e97d",
+    "reportSha256": "e8f0a72d733840b12a1474e5a55aeefca20015b361261fa50afce0c2fae22014",
+    "sourceBlobIdentitiesVerified": 4,
+    "initialSendRefusal": "RESPONSE_USER_REPRESENTATION_MISMATCH",
+    "noSendReconciliation": "EXACT_USER_MESSAGE_APPENDED",
+    "replayed": false,
+    "boundedRead": "eventVerified=true; full report read automatically",
+    "remainingCriticalReads": [
+      "current regression script bodies",
+      "unchanged signed verifier and native mutation dispatch comparison"
+    ],
+    "operatorReady": false
+  },
   "originalSignedAttemptModified": false,
   "newSignatureRequested": false,
   "newSignatures": 0,
