@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T02:53:15.215900+00:00",
+  "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "reviewReportSha256": "cc5c8331e3e233cee50284b89137711765f11ac5518c9aff79e0843dd93747a7",
+  "nativeState": "COMPLETED_VERIFIED",
+  "nativeStateVersion": 7,
+  "reviewAcknowledged": true,
+  "nativeModelCalls": 0,
+  "producerPreparePassed": true,
+  "legacyProducer": {
+    "state": "BUILD_FAILED_OR_AMBIGUOUS",
+    "failurePhase": "CARGO_BUILD",
+    "exitCode": 101,
+    "classification": "CARGO_LINK_INPUT_NOT_FOUND",
+    "missingLinkInput": "build_script_build-093ea2ddaef117d7.exe",
+    "capturedStderrSha256": "0d76e5e9b8a1ea6c51c36bc4418d1f2cb5c88433fc20ea973d9a71bc3da7726c",
+    "capturedStderrLength": 4096,
+    "stderrTruncated": true,
+    "fullOriginalStderrRetained": false,
+    "exactUnderlyingLinkerConditionEstablished": false
+  },
+  "supportedGenerationContinuation": {
+    "priorAuthorityRecordsPreservedByteForByte": true,
+    "sameReviewSnapshotToolchainAndPolicy": true,
+    "legacyQuoteExePathCharacters": 267,
+    "generationQuoteExePathCharacters": 245,
+    "quoteBuildScriptExeCreated": true,
+    "currentState": "WORKER_OWNED_PENDING",
+    "candidateAttested": false,
+    "confirmationNotResubmitted": "One confirmation per distinct native attempt; no original-claim replay."
+  },
+  "reviewWorkspaceOnlyWakePolicy": {
+    "fromMode": "INDEFINITE",
+    "fromGeneration": 0,
+    "toMode": "MANUAL_OFF",
+    "toGeneration": 1,
+    "productionPolicyChanged": false
+  },
+  "initialFinalizationPreflight": {
+    "submittedFinalize": false,
+    "reason": "Review workspace default auto-Wake policy not MANUAL_OFF",
+    "originalOwnerExitAndListenerClosureVerified": true
+  },
+  "productionChanged": false,
+  "protectedPromotionPerformed": false,
+  "installedWebAcceptance": false,
+  "nextOperation": "Monitor current native producer RESULT to its bounded terminal state; validate attestation and candidate before any protected promotion preflight."
+}
