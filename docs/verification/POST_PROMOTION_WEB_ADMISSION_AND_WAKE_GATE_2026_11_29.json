@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T15:56:17.787277+00:00",
+  "state": "INSTALLED_BACKEND_ACCEPTED_NEW_WEB_INITIALIZATION_RECOVERED_INSTALLED_DELIVERY_RELEASE_GATE_OPEN",
+  "previousInstalledPromotionEvidence": "INSTALLED_REVIEWED_BACKEND_78_PROMOTION_2026_11_29.json",
+  "installedBackend": {
+    "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "sha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "canonicalPid": 35940,
+    "canonicalStillListening": true,
+    "existingIndependentOneTimeMonitorStillPresent": true,
+    "registrationChanged": false,
+    "automaticLogonOrRebootAccepted": false,
+    "futureSeparateConsoleRequired": false,
+    "installedLifecycleScriptLimitation": "Installed facade still rejects BackendOnly for autostart. Development facade already supports scoped registration; qualify existing lifecycle/script release before changing the retained full-stack registration."
+  },
+  "existingSecureMcp": {
+    "ownerPreserved": true,
+    "nativeReadyzClassification": "MCP_INITIALIZE_AUTH_REQUIRED",
+    "reviewedReadOnlyReconnectPreflight": "SECURE_MCP_RECONNECT_MCP_AUTH_REQUIRED_NO_RETRY",
+    "conditionalAliasStopSupported": false,
+    "executeReconnectInvoked": false,
+    "newTunnelPluginOrAuthenticationChange": false,
+    "freshActualWebToolCallVerified": false
+  },
+  "canonicalGitRecovery": {
+    "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "method": "Normal git init --separate-git-dir, exact public commit fetch, update-ref and index-only read-tree",
+    "oldBrokenPointerRetainedExactly": true,
+    "newAdministrativeIdentityDeclared": true,
+    "fsckFullStrictPassed": true,
+    "checkoutOrReset": false,
+    "canonicalWorkingFilesOverwritten": false,
+    "oldGrantsMigrated": false,
+    "controlRepoIsDevelopmentPublicationRepo": false
+  },
+  "newWebConversation": {
+    "projectId": "catdesk-web-reconstructed-nov22",
+    "originalIntentId": "github-reconstruction-initial-nov23",
+    "initialSendInvocations": 1,
+    "originalResult": "BOOTSTRAP_OUTCOME_UNKNOWN",
+    "originalPhase": "SUBMITTING",
+    "originalProgress": "SEND_ATTEMPTED",
+    "nativeHistoryComplete": true,
+    "nativeTurns": 1,
+    "nativeMessages": 2,
+    "nativeTurnStatus": "completed",
+    "nativeProofSha256": "5876c9448d94883e37a408206721d974e175249f9cf36f50970f4e41607bdb2b",
+    "originalRecordSha256": "89bf315a265ea1a82ed88fd6a1e89988fc3da001d98ba3c1baeb38e28b801b70",
+    "messageDigest": "3f179a96283db5d2ba213613adc029b344a24d42017e66d42934d19b8df0066c",
+    "registrationDigest": "46a6f654b7590abbf89bd4620ab519383e4252c52bb1326a8deb27e70e9d0d17",
+    "readOnlyBrowserRecovery": "INITIALIZATION_READBACK_VERIFIED_NOT_COMMITTED",
+    "recoveryReobservedThenCommitted": true,
+    "completionObservedAfterRefresh": true,
+    "recoveryMessagesSent": 0,
+    "finalPhase": "BOUND",
+    "recoveredWithoutSend": true,
+    "submissionOutcomeUnknown": false,
+    "operatorMessageRelayRequired": false,
+    "centralTargetPaired": true,
+    "centralTargetGeneration": 1,
+    "executionGranted": false,
+    "nativeHistoryAloneWasUsedAsReceipt": false
+  },
+  "freshReadinessRequest": {
+    "requestId": "nov29-fresh-v5-readiness-once",
+    "readOnlyToolRequested": "catdesk_transport_status",
+    "developmentScopeRefusal": "DEV_TARGET_SHARED_WITH_PRODUCTION",
+    "developmentScopeGuardPreserved": true,
+    "installedScopeRequest": "REQUEST_RECORDED",
+    "installedDeliveryInvocations": 1,
+    "installedDeliveryRefusal": "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED",
+    "browserSubmissionReached": false,
+    "noResendPerformed": true,
+    "notClassifiedAs429Or401": true
+  },
+  "wakeCandidateCompatibility": {
+    "observedUtc": "2026-11-29T15:55:11.490449+00:00",
+    "scope": "RETAINED_CANDIDATE_BYTES_AND_INSTALLED_SOURCE_PROTOCOL_COMPATIBILITY_ONLY",
+    "installedBackendSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "candidateSourceCommit": "56aa9912fe790bc50084329aa4932b02c0bbfc4e",
+    "candidatePackageId": "1.0.0-dev.85-5dcbc92ce367-eeacab849df8",
+    "candidateFourArtifactsMatchRetainedReviewedManifest": true,
+    "artifactSha256": {
+      "CatDeskWakeHost.exe": "5dcbc92ce367771acaba0f550717c3778e96e6b663355a988b352479cfa10d78",
+      "CatDeskBinagotchy.exe": "eeacab849df818d08ebdf948ca0d3b7b5e83923b0cc475c798f613cbad71a465",
+      "adapter.py": "d9e1e68a6e48ccb45d132e287d2f13cdbef9c75d252ad64123ef73eb5d0ee118",
+      "wake_bridge.py": "eea29aff3cb6518a2c03e97bbb361d3e52357b5e47a81ca63fdaaa69da890f5d"
+    },
+    "normalizedProtocolPair": [
+      "6d7c8b08bb993fa3e50c549337d701d09da3c35d19bf0a85f608f5d2e11708ad",
+      "f2d4c63bcedbfbdf6f234c586a7db2da68e2337dae736e4a17c551e057568d4e"
+    ],
+    "installedBackendProtocolPairSupported": true,
+    "installationAuthorized": false,
+    "candidateInstalled": false,
+    "originalV3Retried": false,
+    "newSignatureCreated": false,
+    "testsRepeated": false
+  },
+  "freshCodingPreparation": {
+    "originalDraftPreserved": true,
+    "originalRegisteredCheckoutUntouched": true,
+    "newSeparateLinkedExecutionWorktree": true,
+    "taskId": "web-installed-nov29-docs-cycle-1",
+    "assignmentSha256": "7981ce4c163e0e84c06fa81871a56de91fa54c3c6733dbfb951d7e61ad7952b2",
+    "admission": "FRESH_ASSIGNMENT_VALIDATED",
+    "executionAuthorized": false,
+    "grantCreated": false,
+    "codeEdited": false,
+    "gitCheckpointCreated": false,
+    "selfWakeDelivered": false
+  },
+  "preservation": {
+    "observedUtc": "2026-11-29T15:54:37.556304+00:00",
+    "originalProjectRows": 7,
+    "originalProjectRowsUnchanged": true,
+    "registeredProjectCount": 8,
+    "originalPinnedFiles": 24,
+    "unchangedPinnedFiles": 22,
+    "expectedChangedPins": [
+      "project registry: new isolated Web-only row",
+      "Wake config: exact new project target CAS"
+    ],
+    "originalTaskAndRolloverJournalsUnchanged": true,
+    "currentReleaseUnchangedSincePromotion": true,
+    "wakeSelectionUnchanged": true,
+    "oldGrantsMigrated": false,
+    "uncertainRequestsReplayed": false
+  },
+  "processCleanup": {
+    "testControlWorkspaceProcessCount": 0,
+    "boundedBrowserControllersExited": true,
+    "legacyHostStoppedUsingExistingAuthenticatedMcpStop": true,
+    "exactLegacyHostAbsent": true,
+    "historicalSubmittingWakePreserved": true,
+    "brokerState": "Stopped",
+    "brokerPid": 0,
+    "canonicalBackendAndExistingTunnelIntentionallyRetained": true,
+    "recurringWakeStarted": false
+  },
+  "nextEligibleOperations": [
+    "Qualify existing protected Wake selection/recovery using retained compatible candidate, legitimate fallback and existing review authority; do not retry the closed V3 submission or reuse its expired envelope.",
+    "Prepare the qualified same-alias bearer-forwarding owner transition through existing lifecycle mechanisms; alias-only stop is not an identity-conditional stop.",
+    "After those serving/release gates pass, use the admitted fresh task, a fresh exact grant and the original project target for Web edit, verification, scoped checkpoint and self-Wake.",
+    "Qualify scoped automatic Windows logon/lifecycle ownership using the existing implementation, without a permanent separate console or duplicate owner."
+  ],
+  "acceptance": {
+    "actualInstalledWebCodingCycle": false,
+    "twoProjectWebIndependence": false,
+    "nativeCodexModelCalls": 0,
+    "sourceTestsSubstitutedForLiveAcceptance": false
+  },
+  "operatorActionRequestedNow": false
+}
