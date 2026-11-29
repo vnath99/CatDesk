@@ -471,6 +471,49 @@ fn signed_bytes(payload: &SameStateRootSelectionApprovalV3) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Decode the actual V3 wire type and measure its canonical signing input
+/// before an operator opens an offline key. This is schema/domain inspection
+/// only: no key, signature, filesystem, observed-state or admission authority.
+pub fn inspect_unsigned_signing_input_v3(raw: &[u8]) -> Result<serde_json::Value> {
+    if raw.is_empty() || raw.len() > MAX_ENVELOPE_BYTES {
+        return Err("WAKE_SIGNING_INPUT_SIZE_INVALID".into());
+    }
+    let payload: SameStateRootSelectionApprovalV3 =
+        serde_json::from_slice(raw).map_err(|_| "WAKE_SIGNING_INPUT_SCHEMA_INVALID")?;
+    if payload.schema_version != 3
+        || payload.operation != SAME_STATE_SELECT_OPERATION
+        || !crate::protocol::valid_id(&payload.approval_id)
+        || !crate::protocol::valid_id(&payload.reviewer_identity)
+        || payload.install_generation == 0
+        || !valid_snapshot(&payload.state_snapshot)
+    {
+        return Err("WAKE_SIGNING_INPUT_SCHEMA_INVALID".into());
+    }
+    let canonical =
+        serde_json::to_vec(&payload).map_err(|_| "WAKE_SIGNING_INPUT_SCHEMA_INVALID")?;
+    if canonical != raw {
+        return Err("WAKE_SIGNING_INPUT_NOT_CANONICAL".into());
+    }
+    let future_envelope_len = b"{\"payload\":".len()
+        + canonical.len()
+        + b",\"signatureHex\":\"".len()
+        + 128
+        + b"\"}".len();
+    if future_envelope_len > MAX_ENVELOPE_BYTES {
+        return Err("WAKE_SIGNING_INPUT_SIZE_INVALID".into());
+    }
+    let preimage = signed_bytes(&payload)?;
+    Ok(serde_json::json!({
+        "schemaVersion":1,"state":"WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY",
+        "payloadSchemaVersion":3,
+        "payloadSha256":format!("{:x}",Sha256::digest(raw)),
+        "signingPreimageSha256":format!("{:x}",Sha256::digest(&preimage)),
+        "readOnly":true,"signatureVerified":false,"stateStoreOpened":false,
+        "serviceStarted":false,"ledgerAdmissionPerformed":false,
+        "resourceQualificationPerformed":false,"installationAuthorized":false
+    }))
+}
+
 /// A pure read-only signature proof, deliberately not the policy-owned grant.
 /// Production must derive observed values from retained pins and exact ledger
 /// admission, including the original acceptance clock for a proven resume.
@@ -1624,5 +1667,98 @@ pub(crate) mod tests {
                 "WAKE_SELECTION_STATE_MISMATCH"
             );
         }
+    }
+    #[test]
+    fn unsigned_signing_input_uses_native_schema_and_domain_without_authority() {
+        let (payload, _, _) = fixture();
+        let raw = serde_json::to_vec(&payload).unwrap();
+        let result = inspect_unsigned_signing_input_v3(&raw).unwrap();
+        assert_eq!(result["state"], "WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY");
+        assert_eq!(
+            result["payloadSha256"],
+            format!("{:x}", Sha256::digest(&raw))
+        );
+        assert_eq!(
+            result["signingPreimageSha256"],
+            format!("{:x}", Sha256::digest(signed_bytes(&payload).unwrap()))
+        );
+        assert_eq!(result["readOnly"], true);
+        for field in [
+            "signatureVerified",
+            "stateStoreOpened",
+            "serviceStarted",
+            "ledgerAdmissionPerformed",
+            "resourceQualificationPerformed",
+            "installationAuthorized",
+        ] {
+            assert_eq!(result[field], false, "{field}");
+        }
+    }
+
+    #[test]
+    fn unsigned_signing_input_rejects_missing_desired_before_any_signature() {
+        let (payload, _, _) = fixture();
+        let mut raw = serde_json::to_value(payload).unwrap();
+        raw["stateSnapshot"]
+            .as_object_mut()
+            .unwrap()
+            .remove("desired");
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&raw).unwrap()).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+    }
+
+    #[test]
+    fn unsigned_signing_input_refuses_running_unknown_duplicate_or_changed_wire_shape() {
+        let (payload, _, _) = fixture();
+        let mut bad = payload.clone();
+        bad.state_snapshot.desired = "RUNNING".into();
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+        let mut bad = serde_json::to_value(&payload).unwrap();
+        bad["unexpectedAuthority"] = serde_json::json!(true);
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+        let raw = serde_json::to_vec(&payload).unwrap();
+        let duplicate = [b"{\"schemaVersion\":3,".as_slice(), &raw[1..]].concat();
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&duplicate).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+        let mut pretty = raw.clone();
+        pretty.push(b'\n');
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&pretty).unwrap_err(),
+            "WAKE_SIGNING_INPUT_NOT_CANONICAL"
+        );
+        bad = serde_json::to_value(&payload).unwrap();
+        bad["stateSnapshot"]["root"]["volumeSerial"] = serde_json::json!(-1);
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
+    }
+
+    #[test]
+    fn unsigned_signing_input_refuses_empty_oversized_and_non_selection_purposes() {
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&[]).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SIZE_INVALID"
+        );
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&vec![b'x'; MAX_ENVELOPE_BYTES + 1]).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SIZE_INVALID"
+        );
+        let (mut payload, _, _) = fixture();
+        payload.operation = "ROLLBACK_SAME_STATE_RELEASE".into();
+        assert_eq!(
+            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&payload).unwrap()).unwrap_err(),
+            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
+        );
     }
 }

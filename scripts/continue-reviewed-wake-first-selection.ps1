@@ -99,8 +99,8 @@ function Read-Json([string]$path) {
     if($script:ConsumedInputPins.ContainsKey($full)){return (Read-PinnedText $full)|ConvertFrom-Json -AsHashtable -DateKind String}
     Get-Content -LiteralPath $full -Raw | ConvertFrom-Json -AsHashtable -DateKind String
 }
-function Write-Record([string]$name,$value) {
-    $file = [IO.File]::Open((Join-Path $attempt $name),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+function Write-Record([string]$name,$value,[string]$directory=$attempt) {
+    $file = [IO.File]::Open((Join-Path $directory $name),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
     try { $file.Write([Text.Encoding]::UTF8.GetBytes(($value | ConvertTo-Json -Depth 7 -Compress))); $file.Flush($true) }
     finally { $file.Dispose() }
 }
@@ -177,6 +177,28 @@ function Invoke-Native([string[]]$argv,[int]$milliseconds,[string]$image=$hostIm
         return [ordered]@{outputModel='TRUSTED_FIXED_NATIVE_CLI';universalDescendantExitProved=$false;processId=$childId;processCreatedUtc=$childCreated;timedOut=$false;childExited=$true;exitCode=$child.ExitCode;stdout=$stdout;stderr=$stderr}
     } finally { $child.Dispose() }
 }
+function Assert-UnsignedSigningPreflight([Collections.IDictionary]$check,[string]$payloadDigest,[string]$preimageDigest) {
+    foreach($field in @('timedOut','childExited','exitCode','stdout')) {
+        Need ($check.Contains($field)) 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN'
+    }
+    $reply=$null
+    try { $reply=$check.stdout|ConvertFrom-Json -ErrorAction Stop } catch {}
+    if($check.exitCode -ne 0 -and !$check.timedOut -and $check.childExited -and $null -ne $reply) {
+        $errorField=$reply.PSObject.Properties['error']
+        if($null -ne $errorField -and $errorField.Value -is [string] -and $errorField.Value -cmatch '^[A-Z_0-9]{3,96}$') {
+            throw $errorField.Value
+        }
+    }
+    Need (!$check.timedOut -and $check.childExited -and $check.exitCode -eq 0 -and $null -ne $reply) 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN'
+    foreach($entry in @(@('schemaVersion',1),@('state','WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY'),@('payloadSchemaVersion',3),@('payloadSha256',$payloadDigest),@('signingPreimageSha256',$preimageDigest))) {
+        $field=$reply.PSObject.Properties[$entry[0]]
+        Need ($null -ne $field -and $field.Value -ceq $entry[1]) 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN'
+    }
+    foreach($name in @('readOnly','signatureVerified','stateStoreOpened','serviceStarted','ledgerAdmissionPerformed','resourceQualificationPerformed','installationAuthorized')) {
+        $field=$reply.PSObject.Properties[$name]
+        Need ($null -ne $field -and $field.Value -is [bool] -and $field.Value -eq ($name -ceq 'readOnly')) 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN'
+    }
+}
 function Assert-PrivateStage([string]$path) {
     $acl = Get-Acl -LiteralPath $path
     $raw = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(),0)
@@ -191,6 +213,8 @@ function Assert-PrivateStage([string]$path) {
 }
 
 function Assert-FreshReviewedProposal($payload,$original,$plan) {
+Need ((($payload.stateSnapshot.Keys|Sort-Object) -join '|') -ceq (($original.stateSnapshot.Keys|Sort-Object) -join '|') -and
+    $payload.stateSnapshot.Contains('desired') -and $payload.stateSnapshot.desired -ceq 'STOPPED') 'V3_STATE_SNAPSHOT_SCHEMA_INVALID'
 Need ($payload.approvalId -ceq $plan.approvalId -and $payload.expiresUtcSeconds -eq $plan.expiresUtcSeconds -and
     $payload.approvalId -cne $original.approvalId -and $payload.installGeneration -eq 1 -and
     $payload.operation -ceq 'SELECT_SAME_STATE_RELEASE' -and $payload.rollbackAuthority.mode -ceq 'REVIEWED_SOURCE_RECONSTRUCTION') 'V3_FRESH_PURPOSE_REQUIRED'
@@ -211,6 +235,14 @@ Pin $policyPath $policySha
 Pin (Join-Path $packet 'draft-payload.canonical.json') $payloadSha
 Pin (Join-Path $packet 'draft-signing-preimage.bin') $preimageSha
 Pin (Join-Path $root 'independent-wake-selection-review.private.md') $review
+. ([scriptblock]::Create((Read-PinnedText $metadata)))
+Initialize-DevLocalTargetMetadata
+$script:ConsumptionScope=[CatDesk.DevLocalTarget.ReadOnlyScope]::new()
+# Retain ancestor and file identities as well as data handles. Initialization
+# consumes metadata from the already hash-verified open file, not its pathname.
+foreach($entry in $script:ConsumedInputPins.GetEnumerator()) {
+    Need ($script:ConsumptionScope.File($entry.Key,268435456,$false).Sha256 -ceq $entry.Value.Sha256) 'V3_FROZEN_INPUT_CHANGED'
+}
 Need (!(Test-Path -LiteralPath $attempt)) 'V3_PRIOR_ATTEMPT_PRESERVE'
 Need (Test-Path -LiteralPath $fixed -PathType Container) 'V3_RETAINED_PROTECTED_INTAKE_REQUIRED'
 $policy = Read-Json $policyPath
@@ -234,6 +266,11 @@ Need ($proof.independentReportSha256 -ceq $review -and $proof.receiptHashes.Coun
 foreach ($name in $intake.receipts.Keys) {
     Need ($intake.receipts[$name] -ceq $proof.receiptHashes[$name]) 'V3_REVIEWED_RECEIPT_CHANGED'
 }
+# Validate actual native V3 schema and canonical signing bytes before any
+# elevated intake observation, local confirmation or key path is requested.
+$unsignedCheck=Invoke-Native -argv @('install-broker','preflight-signing-input','--payload-file',(Join-Path $packet 'draft-payload.canonical.json')) -milliseconds 15000 -image $readOnlyImage
+Write-Record ('unsigned-schema-check-'+[Guid]::NewGuid().ToString('N')+'.json') ([ordered]@{observedUtc=[DateTimeOffset]::UtcNow.ToString('o');purpose='UNSIGNED_SCHEMA_OBSERVATION_NOT_APPROVAL';payloadSha256=$payloadSha;native=$unsignedCheck;privateKeyReads=0;signatures=0;serviceStarts=0;submissions=0}) $packet
+Assert-UnsignedSigningPreflight $unsignedCheck $payloadSha $preimageSha
 $token = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = [Security.Principal.WindowsPrincipal]::new($token).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $correctOperator = $token.User.Value -ceq $policy.operatorSid
@@ -241,14 +278,7 @@ Need ($admin -and $correctOperator) 'V3_ELEVATED_ENROLLED_INTAKE_VIEW_REQUIRED'
 Test-ExactIntake $root
 Assert-PrivateStage $fixed
 Test-ExactIntake $fixed
-. ([scriptblock]::Create((Read-PinnedText $metadata)))
-Initialize-DevLocalTargetMetadata
-$script:ConsumptionScope=[CatDesk.DevLocalTarget.ReadOnlyScope]::new()
-# Retain ancestor and file identities as well as data handles. Initialization
-# consumes metadata from the already hash-verified open file, not its pathname.
-foreach($entry in $script:ConsumedInputPins.GetEnumerator()) {
-    Need ($script:ConsumptionScope.File($entry.Key,268435456,$false).Sha256 -ceq $entry.Value.Sha256) 'V3_FROZEN_INPUT_CHANGED'
-}
+
 Need-CurrentState
 $signerCheck = @(& $python -I -B $signer --check)
 Need ($LASTEXITCODE -eq 0 -and $signerCheck.Count -eq 1 -and

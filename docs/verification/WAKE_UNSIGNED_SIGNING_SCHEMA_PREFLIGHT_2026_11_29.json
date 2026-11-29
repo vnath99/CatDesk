@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T17:04:21.203155+00:00",
+  "state": "UNSIGNED_NATIVE_SCHEMA_REPAIR_SOURCE_QUALIFIED_NOT_OPERATOR_READY",
+  "demonstratedFailure": "Required stateSnapshot.desired omitted by refresh; signature bound malformed draft; native typed decoding refused before broker startup.",
+  "powershellRegressionBeforeRepair": "EXPECTED_REFUSAL_MISSING for desired removal from a complete snapshot baseline",
+  "powershellFocusedChecksPassed": 35,
+  "nativeUnsignedSchemaTestsPassed": 4,
+  "nativeCliParserTestsPassed": 2,
+  "strictWakeClippyAllTargets": "PASS",
+  "format": "PASS",
+  "newCommand": "install-broker preflight-signing-input --payload-file <absolute-unsigned-canonical-payload>",
+  "commandEffect": "Read only the bounded payload file; decode actual V3 type, require STOPPED snapshot and canonical bytes, measure exact existing-domain preimage and future envelope size.",
+  "noGrantFlags": [
+    "signatureVerified=false",
+    "stateStoreOpened=false",
+    "serviceStarted=false",
+    "ledgerAdmissionPerformed=false",
+    "resourceQualificationPerformed=false",
+    "installationAuthorized=false"
+  ],
+  "operatorWorkflowChanges": [
+    "Require complete snapshot field set and desired=STOPPED.",
+    "Initialize retained input/ancestor protection before the new native call.",
+    "Check native payload and preimage digests before any elevated intake/key prompt.",
+    "Retain full native pre-sign capture in an explicitly non-authoritative private observation.",
+    "Propagate closed native errors without replacing them with a generic refusal."
+  ],
+  "sourceSha256": {
+    "wake/src/install_broker_same_state_approval.rs": "37079c7ff2a790a584891c5a5c1f201e67714e2d09064b35ea165994ad833aec",
+    "wake/src/bin/CatDeskWakeHost.rs": "e52a262b1a229ca3b80297d48d5cbb2c455d144e23b654b706e04e1c7bb0f2f7",
+    "scripts/continue-reviewed-wake-first-selection.ps1": "8c8e16ff5809b23f6549c98d66066f2e83218136780e7c84765290f45f05ec33",
+    "scripts/test-reviewed-wake-first-selection.ps1": "2a11f875ae8ce9edd15764c6bbe260c39684442a9f5e5b1c8deafdf7259ad675"
+  },
+  "actualCompiledCliRoundtrip": "NEXT_EXECUTABLE_QUALIFICATION",
+  "independentDeltaReview": "OPEN",
+  "originalSignedAttemptModified": false,
+  "newSignatureRequested": false,
+  "newSignatures": 0,
+  "brokerStarts": 0,
+  "submissions": 0,
+  "installedAcceptance": false
+}

@@ -5,7 +5,7 @@ $source=Join-Path $PSScriptRoot 'continue-reviewed-wake-first-selection.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($source,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'CONTINUATION_PARSE_FAILED'}
-foreach($name in @('Need','Need-ExplicitMode','Assert-FreshReviewedProposal','Invoke-Native','Pin','Read-PinnedText')){
+foreach($name in @('Need','Need-ExplicitMode','Assert-FreshReviewedProposal','Invoke-Native','Pin','Read-PinnedText','Assert-UnsignedSigningPreflight')){
     $nodes=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
     if($nodes.Count -ne 1){throw 'CONTINUATION_HELPER_IDENTITY_INVALID'}
     . ([scriptblock]::Create($nodes[0].Extent.Text))
@@ -19,13 +19,16 @@ $original=[ordered]@{approvalId='old-approval';expiresUtcSeconds=100;issuedUtcSe
     operation='SELECT_SAME_STATE_RELEASE';policySha256=('a'*64)
     candidate=[ordered]@{sourceCommit=('b'*40);manifest=[ordered]@{packageId='candidate'};independentReview=[ordered]@{receiptSha256=('c'*64)}}
     rollbackAuthority=[ordered]@{mode='REVIEWED_SOURCE_RECONSTRUCTION';release=[ordered]@{sourceCommit=('d'*40)}}
-    stateSnapshot=[ordered]@{root=[ordered]@{volumeSerial=17;fileIdHex=('a'*32)};current=[ordered]@{sha256=('e'*64);identity='old-current'};config=[ordered]@{sha256=('f'*64)};control=[ordered]@{sha256=('0'*64)}}
+    stateSnapshot=[ordered]@{root=[ordered]@{volumeSerial=17;fileIdHex=('a'*32)};current=[ordered]@{sha256=('e'*64);identity='old-current'};config=[ordered]@{sha256=('f'*64)};control=[ordered]@{sha256=('0'*64)};desired='STOPPED'}
     plannedSelectionSha256=('1'*64)}
 $payload=Clone $original
 $payload.approvalId='fresh-approval';$payload.issuedUtcSeconds=200;$payload.expiresUtcSeconds=300
 $payload.stateSnapshot.control.sha256='2'*64;$payload.stateSnapshot.config.sha256='3'*64
 $plan=@{approvalId=$payload.approvalId;expiresUtcSeconds=$payload.expiresUtcSeconds}
 Assert-FreshReviewedProposal $payload $original $plan;$checks++
+$missingDesired=Clone $payload;$missingDesired.stateSnapshot.Remove('desired')
+Refuses {Assert-FreshReviewedProposal $missingDesired $original $plan} 'V3_STATE_SNAPSHOT_SCHEMA_INVALID';$checks++
+
 foreach($mutate in @(
     {param($v)$v.installGeneration=2},
     {param($v)$v.approvalId='old-approval'},
@@ -57,6 +60,18 @@ Need-ExplicitMode 'Select' $false $true
 Refuses {Need-ExplicitMode 'Inspect' $false $false} 'V3_EXPLICIT_TRUE_MODE_REQUIRED'
 Refuses {Need-ExplicitMode 'Inspect' $true $true} 'V3_EXPLICIT_TRUE_MODE_REQUIRED'
 $checks+=4
+$schemaReply=[ordered]@{schemaVersion=1;state='WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY';payloadSchemaVersion=3;payloadSha256=('a'*64);signingPreimageSha256=('b'*64);readOnly=$true;signatureVerified=$false;stateStoreOpened=$false;serviceStarted=$false;ledgerAdmissionPerformed=$false;resourceQualificationPerformed=$false;installationAuthorized=$false}
+$capture=[ordered]@{timedOut=$false;childExited=$true;exitCode=0;stdout=($schemaReply|ConvertTo-Json -Compress)}
+Assert-UnsignedSigningPreflight $capture ('a'*64) ('b'*64);$checks++
+$refusal=[ordered]@{timedOut=$false;childExited=$true;exitCode=1;stdout='{"error":"WAKE_SIGNING_INPUT_SCHEMA_INVALID"}'}
+Refuses {Assert-UnsignedSigningPreflight $refusal ('a'*64) ('b'*64)} 'WAKE_SIGNING_INPUT_SCHEMA_INVALID';$checks++
+foreach($field in @('signatureVerified','serviceStarted','installationAuthorized','readOnly')) {
+    $bad=Clone $schemaReply;$bad[$field]=!$bad[$field]
+    $capture.stdout=$bad|ConvertTo-Json -Compress
+    Refuses {Assert-UnsignedSigningPreflight $capture ('a'*64) ('b'*64)} 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN';$checks++
+}
+$capture.stdout=$schemaReply|ConvertTo-Json -Compress
+Refuses {Assert-UnsignedSigningPreflight $capture ('c'*64) ('b'*64)} 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN';$checks++
 $fixture=Join-Path ([IO.Path]::GetTempPath()) ('catdesk-first-selection-'+[Guid]::NewGuid().ToString('N'))
 $null=[IO.Directory]::CreateDirectory($fixture)
 try{

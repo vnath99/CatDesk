@@ -25,6 +25,7 @@ enum InstallBrokerAction {
     Submit(std::path::PathBuf),
     SubmitLocal(std::path::PathBuf),
     PreflightSignedSelection(std::path::PathBuf),
+    PreflightSigningInput(std::path::PathBuf),
     PreflightLocalIntake(std::path::PathBuf),
     PreflightLocalUpdate(std::path::PathBuf),
     UpdateLocalOnce(std::path::PathBuf),
@@ -97,13 +98,17 @@ fn parse_install_broker_action(args: &[String]) -> Result<Option<InstallBrokerAc
                         | "preflight-local-intake"
                         | "preflight-local-update"
                         | "update-local-once"
-                ) && flag == "--request-file"))
+                ) && flag == "--request-file")
+                || (action == "preflight-signing-input" && flag == "--payload-file"))
                 && !path.is_empty()
                 && !path.chars().any(char::is_control)
                 && Path::new(path).is_absolute() =>
         {
             Ok(Some(match action.as_str() {
                 "submit-local" => InstallBrokerAction::SubmitLocal(path.into()),
+                "preflight-signing-input" => {
+                    InstallBrokerAction::PreflightSigningInput(path.into())
+                }
                 "preflight-signed-selection" => {
                     InstallBrokerAction::PreflightSignedSelection(path.into())
                 }
@@ -191,6 +196,10 @@ fn install_broker_action(args: &[String]) -> Result<Option<serde_json::Value>> {
             bootstrap_fixed_broker(approval, approval_sha256, public_key_sha256)
         }
         .map(Some);
+    }
+    if let InstallBrokerAction::PreflightSigningInput(path) = &action {
+        let bytes = read_frozen_broker_request(path)?;
+        return catdesk_wake::install_broker_approval::same_state::inspect_unsigned_signing_input_v3(&bytes).map(Some);
     }
     if action == InstallBrokerAction::StartOnce {
         return catdesk_wake::install_broker_lifecycle::start_fixed_broker_once().map(Some);
@@ -630,6 +639,32 @@ mod install_broker_cli_tests {
                 parse_install_broker_action(&args(&[
                     "install-broker",
                     "update-local-once",
+                    flag,
+                    path
+                ]))
+                .is_err()
+            );
+        }
+        let unsigned = [
+            "install-broker",
+            "preflight-signing-input",
+            "--payload-file",
+            r"C:\unsigned.json",
+        ];
+        assert_eq!(
+            parse_install_broker_action(&args(&unsigned)).unwrap(),
+            Some(InstallBrokerAction::PreflightSigningInput(
+                r"C:\unsigned.json".into()
+            ))
+        );
+        for (flag, path) in [
+            ("--approval-file", r"C:\unsigned.json"),
+            ("--payload-file", "relative.json"),
+        ] {
+            assert!(
+                parse_install_broker_action(&args(&[
+                    "install-broker",
+                    "preflight-signing-input",
                     flag,
                     path
                 ]))
