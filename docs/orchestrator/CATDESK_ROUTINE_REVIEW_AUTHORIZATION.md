@@ -151,3 +151,37 @@ Genuine attributable review, contract admission and producer/release safeguards
 remain necessary. Other typed/legacy profiles are unchanged. The selected
 controller and protected installation have not been upgraded by these source
 tests. [Source verdict gate and controlled review evidence](docs/verification/INDEPENDENT_SOURCE_REVIEW_VERDICT_GATE_2026_11_28.json).
+
+
+## Standing authorization for native review initiation
+
+The November 28 user instruction explicitly asks routine, previously authorized
+reviews to proceed without another discretionary decision unless their scope
+or effects materially change. Source hash changes still require fresh native
+hash binding; they do not by themselves change a report-only review's effects.
+
+The existing direct-ChatGPT validator requires exact approval even when the
+general startApprovalRequired flag is false. Keep that guard. An eligible
+operator workflow can call the existing autonomy_contract_approve API under
+the actual standing user decision, then claim using the existing CAS and
+idempotency keys. Do not relabel standing consent as a newly received individual
+decision, reuse an old approved hash, or self-approve an independent verdict.
+
+Before using standing consent, verify the existing registered destination and
+current generation/digest, authorized source/repository, report-only isolated
+write scope, fixed Git inspection commands, no native-model delegation, no
+source-edit/publication/install/signing authority, and bounded lease/messages.
+Freeze the exact contract and payloads. Preserve the dated user decision and
+its scope with the exact contract hash and existing journal/authorization
+receipts. Use the existing grant count, expiry, revocation, material review-key,
+rollover and unknown-submission checks. Do not introduce another registry.
+
+A new destination, sensitive disclosure, broader write/command scope,
+credential action, destructive action or release effect needs its appropriate
+separate authority. Mandatory platform approvals remain mandatory. A policy
+refusal holds the affected operation; it does not invalidate unrelated work.
+
+This is an operating decision to reuse supported exact-hash approval calls,
+not a change to native validation or protected release authority. Genuine
+independent PASS, committed source/output snapshots, producer attestation,
+promotion checks and installed acceptance remain separate requirements.

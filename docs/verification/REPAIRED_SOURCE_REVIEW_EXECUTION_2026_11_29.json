@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T01:37:03.120835+00:00",
+  "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "contractHash": "fnv1a64:f60152d5993fafb7",
+  "nativeStartAuthorizedAndClaimed": true,
+  "nativeStateVersion": 4,
+  "delegatedNativeModelCalls": 0,
+  "frozenMessagesSentOnceAndClosed": 2,
+  "responseCharacters": [
+    21494,
+    26069
+  ],
+  "cumulativeVerdict": "INCONCLUSIVE",
+  "patchRepairsIndependentlyVerified": true,
+  "originalReportsPreserved": true,
+  "resubmissions": 0,
+  "nativeFinalizationOrAck": false,
+  "producerRequested": false,
+  "targetedStandingFollowups": 2,
+  "newApprovalQuestion": false,
+  "standingFollowupState": "IN_PROGRESS",
+  "installedAcceptance": false,
+  "productionChanged": false,
+  "reportSha256": [
+    "fb3303d3750efb03481dc199084025e8a0f72ad0d7c3dbe5df7a96324067c468",
+    "89480bd0cca957d10f66f619453864fe9cb4618519183fe4a38691d1f5b33e6c"
+  ],
+  "sourceBlobChecksWithOverlap": [
+    2,
+    4
+  ],
+  "secondReportPreservesExtractedOriginalJson": true,
+  "duplicateJsonFieldsRejectedBeforeAcceptance": true
+}
