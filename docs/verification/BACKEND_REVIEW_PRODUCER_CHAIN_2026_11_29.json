@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T05:54:32.808500+00:00",
+  "observedUtc": "2026-11-29T06:35:11.547845+00:00",
   "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
   "reviewReportSha256": "cc5c8331e3e233cee50284b89137711765f11ac5518c9aff79e0843dd93747a7",
   "nativeState": "COMPLETED_VERIFIED",
@@ -184,13 +184,15 @@
     "promotionConfirmed": false,
     "candidateOneHashResolver": "FROZEN_SOURCE_UNSUPPORTED_RETURNS_ATTENTION",
     "operatorActionRequiredNow": false,
-    "nextEligibleEngineering": "Complete specific independent reads using the exact bounded public source bundle, including actual older installed worker under the newer native interpreter pin. Preserve both closed partial reports; no source rebuild or old review replay.",
+    "nextEligibleEngineering": "Finish narrow renewal qualification and existing-owner handoff preparation; do not repeat completed retirement, source78 review or producer build.",
     "handoffSourceImplementedAndTargetedTestsPassed": true,
     "maintenanceControllerSourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
     "maintenanceControllerSha256": "4fcc08b7c33d13aeedc702220a71911aad61fd6348a294a2c5a14ab47af69223",
     "newControllerProtectedPreflightAttempted": true,
-    "currentDependency": "The exact old completed claim remains unretired. Plain stopped-only inspection refuses owner/trust while a steady canonical daemon serves. Qualify the explicit exact-receipt selection of the existing combined completed-handoff path; do not stop production or resubmit the preflight unchanged.",
-    "controllerReview": "PASS_FIXED_NATIVE_PATH_SOURCE_6C57555"
+    "currentDependency": "Independent post-promotion backend owner plus source-qualified renewal of the expired, never-confirmed preflight. The old completed authority is safely archived; original review and producer attestation remain valid.",
+    "controllerReview": "PASS_FIXED_NATIVE_PATH_SOURCE_52F55F8",
+    "completedPredecessorRetired": true,
+    "guardedPreflightState": "PREFLIGHT_READY"
   },
   "promotionHandoffSource": "PROMOTION_PRODUCER_WORKSPACE_HANDOFF_2026_11_29.json"
 }

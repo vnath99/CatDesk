@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T05:59:42.580650+00:00",
-  "state": "EXPLICIT_COMBINED_MODE_BUILT_AND_ACTUAL_READONLY_INSPECTION_ELIGIBLE_INDEPENDENT_DELTA_REVIEW_OPEN",
+  "observedUtc": "2026-11-29T06:35:11.547845+00:00",
+  "state": "INDEPENDENT_PASS_COMPLETED_PREDECESSOR_RETIRED_AUTHENTICATED_CANONICAL_AND_GUARDED_PREFLIGHT_READY",
   "priorControllerSourceCommit": "6c575559cdb409770c3f35f004723b41a583f38e",
   "priorControllerSha256": "46759c0e6b7e63f715ba73fafc24ad647f302c73f44731d024c76f7da15525e5",
   "independentReport": {
@@ -37,7 +37,7 @@
     "installationInputsUnchanged": true
   },
   "predecessor": {
-    "state": "PROMOTION_COMPLETED_WITH_UNRETIRED_CLAIM",
+    "state": "COMPLETED_AUTHORITY_AND_EXACT_HANDOFF_ARCHIVED_UNCHANGED",
     "plainReadOnlyInspection": "PROMOTION_RETIREMENT_OWNER_OR_TRUST_UNPROVEN",
     "originalAuthorityUnchanged": true,
     "liveCanonicalOwnerObserved": true,
@@ -80,16 +80,16 @@
     "totalPassed": 29,
     "strictClippy": true,
     "format": true,
-    "newOptionIndependentReview": "OPEN",
-    "newOptionInstalledRuntimeQualification": "ACTUAL_READONLY_ELIGIBLE_NO_RETIREMENT"
+    "newOptionIndependentReview": "PASS",
+    "newOptionInstalledRuntimeQualification": "ACTUAL_METADATA_RETIREMENT_COMPLETED_NO_BINARY_PROMOTION"
   },
   "productionChanged": false,
   "canonicalSelectionChanged": false,
   "brokerChanged": false,
   "projectBindingsChanged": false,
   "nativeCodexModelCalls": 0,
-  "nextOperation": "Obtain proportional independent review of the complete exact delta against the genuine 6c PASS and actual ELIGIBLE read-only result; only then revalidate and retire the exact completed predecessor metadata and proceed through original producer/preflight gates.",
-  "operatorActionRequiredNow": false,
+  "nextOperation": "Qualify narrowly bounded renewal of an expired never-confirmed preflight and establish the existing backend-only monitor under a qualified independent Windows owner before any release confirmation.",
+  "operatorActionRequiredNow": "Independent owner activation after renewal/controller qualification; no further review-start decision",
   "installedWebAcceptance": false,
   "sourceCommit": "52f55f8073e3b09833c67a0d12563ce09cff998c",
   "controllerArtifact": {
@@ -115,5 +115,53 @@
     "parts": 2,
     "largestRenderedLines": 168,
     "noVerdictSupplied": true
-  }
+  },
+  "deltaIndependentReport": {
+    "sourceCommit": "52f55f8073e3b09833c67a0d12563ce09cff998c",
+    "verdict": "PASS",
+    "reportSha256": "0e4c0289e93731f468682dded4e49b87d203a76330f0d8a94a8a27e09d777d15",
+    "verifiedSourceBlobs": 5,
+    "responseState": "COMPLETE",
+    "workState": "CLOSED",
+    "oneSubmission": true,
+    "readOnlyRepresentationReconciliation": true,
+    "humanMessageRelay": false
+  },
+  "actualCompletedRetirement": {
+    "observedUtc": "2026-11-29T06:08:43.963280+00:00",
+    "nativeState": "COMPLETED",
+    "transactionId": "fbae73d9b9bb42f087937c98d3b29d17",
+    "originalAuthorityFilesVerified": 5,
+    "exactOriginalReceiptArchived": true,
+    "nativeJournalCompleted": true,
+    "retirementJournalSha256": "5f403e2357f6464212e48027b55535bfa9ebc648e3db3d0e077c61bb5906a220",
+    "canonicalPairUnchanged": true,
+    "daemonStopRequested": false,
+    "newReleaseConfirmationRequested": false,
+    "newSignatures": 0
+  },
+  "actualCanonicalAuthentication": {
+    "observedUtc": "2026-11-29T06:13:52.1614864+00:00",
+    "state": "CANONICAL_EXISTING_BEARER_MCP_READY",
+    "anonymousStatus": 401,
+    "authenticatedInitializeStatus": 200,
+    "authenticatedCatalogStatus": 200,
+    "toolsListed": 102,
+    "canonicalOwnerUnchanged": true,
+    "newCredentialCreated": false,
+    "credentialSettingChanged": false,
+    "keyMaterialExported": false
+  },
+  "freshPostRetirementPreflight": {
+    "state": "PREFLIGHT_READY",
+    "controllerSourceCommit": "52f55f8073e3b09833c67a0d12563ce09cff998c",
+    "candidateSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "confirmRequested": false,
+    "boundedOwnerExited": true,
+    "listenerClosed": true,
+    "ttlSeconds": 120,
+    "expiredWithoutConfirmation": true,
+    "notExternalV5Acceptance": true
+  },
+  "protectedMetadataChanged": true
 }

@@ -570,6 +570,15 @@ pub fn prepare_reviewed_promotion_with_profile(
             return Ok(existing);
         }
         if existing.authorization.review_record_id == preflight.authorization.review_record_id {
+            #[cfg(windows)]
+            {
+                // Every review, snapshot, tool and canonical check above ran
+                // again. Only an expired, never-confirmed identical preflight
+                // may receive fresh one-shot identifiers; retain its bytes.
+                renew_unclaimed_reviewed_preflight(&workspace, &existing, &preflight)?;
+                return Ok(preflight);
+            }
+            #[cfg(not(windows))]
             return Err("reviewed promotion binding is already immutable".into());
         }
     }
@@ -581,6 +590,111 @@ pub fn prepare_reviewed_promotion_with_profile(
     }
     atomic_json_write(&reviewed_promotion_preflight_path(&workspace), &preflight)?;
     Ok(preflight)
+}
+
+/// Called with the existing promotion mutation lease held, after fresh source
+/// and producer validation. Absence is safe only before *any* confirmation
+/// evidence. Archives are exact create-once bytes, not renewed release authority.
+#[cfg(windows)]
+fn renew_unclaimed_reviewed_preflight(
+    workspace: &Path,
+    existing: &ReviewedPromotionPreflightV1,
+    fresh: &ReviewedPromotionPreflightV1,
+) -> Result<(), String> {
+    use crate::windows_protected_fs::{
+        ProtectedDirectoryGuard, read_optional_relative_regular, read_relative_regular,
+        write_new_regular_in, write_unique_regular_for_atomic_replace,
+    };
+    const LABEL: &str = "reviewed promotion unclaimed preflight renewal";
+    const REFUSED: &str = "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED";
+    let valid_id = |value: &str| {
+        value.len() == 32
+            && value
+                .bytes()
+                .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())
+    };
+    let now = now_unix();
+    if existing.schema_version != 1
+        || fresh.schema_version != 1
+        || existing.expires_at_unix >= now
+        || existing.expires_at_unix != existing.authorization.expires_at_unix
+        || fresh.expires_at_unix < now
+        || fresh.expires_at_unix != fresh.authorization.expires_at_unix
+        || existing.authorization.schema_version != 1
+        || fresh.authorization.schema_version != 1
+        || existing.authorization.generation == 0
+        || fresh.authorization.generation <= existing.authorization.generation
+        || !same_reviewed_promotion_evidence(&existing.authorization, &fresh.authorization)
+        || [
+            (&existing.confirmation_token, &fresh.confirmation_token),
+            (
+                &existing.authorization.authorization_id,
+                &fresh.authorization.authorization_id,
+            ),
+            (
+                &existing.authorization.transaction_id,
+                &fresh.authorization.transaction_id,
+            ),
+            (
+                &existing.authorization.claim_id,
+                &fresh.authorization.claim_id,
+            ),
+        ]
+        .iter()
+        .any(|(old, new)| !valid_id(old) || !valid_id(new) || old == new)
+    {
+        return Err("reviewed promotion binding is already immutable".into());
+    }
+    let mut metadata = ProtectedDirectoryGuard::acquire(workspace, LABEL)?;
+    metadata.descend_existing(".catdesk", LABEL)?;
+    let mut control = metadata.try_clone(LABEL)?;
+    control.descend_existing("promotion-control", LABEL)?;
+    let require_unclaimed = || -> Result<(), String> {
+        for name in [
+            "authorization.json",
+            "claim.json",
+            "worker-owner",
+            "result.json",
+            "reviewed-build-attestation.json",
+        ] {
+            if read_optional_relative_regular(&control, name, 65536, LABEL)?.is_some() {
+                return Err(REFUSED.into());
+            }
+        }
+        let mut recovery = metadata.try_clone(LABEL)?;
+        if recovery.descend_optional_existing("promotion-recovery", LABEL)? {
+            for name in ["promotion-transaction.json", ".promotion-transaction.tmp"] {
+                if read_optional_relative_regular(&recovery, name, 65536, LABEL)?.is_some() {
+                    return Err(REFUSED.into());
+                }
+            }
+        }
+        Ok(())
+    };
+    require_unclaimed()?;
+    let original = read_relative_regular(&control, "preflight.json", 8192, LABEL)?;
+    let recorded: ReviewedPromotionPreflightV1 =
+        serde_json::from_slice(&original).map_err(|_| REFUSED)?;
+    if &recorded != existing {
+        return Err(REFUSED.into());
+    }
+    let archive = format!("expired-preflight-{:x}.json", Sha256::digest(&original));
+    match read_optional_relative_regular(&control, &archive, 8192, LABEL)? {
+        Some(bytes) if bytes != original => return Err(REFUSED.into()),
+        Some(_) => {}
+        None => write_new_regular_in(&control, &archive, &original, LABEL)?,
+    }
+    // A crash after archive publication leaves the old expired preflight in
+    // place. A later freshly validated request can reuse only that exact archive.
+    require_unclaimed()?;
+    if read_relative_regular(&control, "preflight.json", 8192, LABEL)? != original
+        || read_relative_regular(&control, &archive, 8192, LABEL)? != original
+    {
+        return Err(REFUSED.into());
+    }
+    let encoded = serde_json::to_vec_pretty(fresh).map_err(|_| REFUSED)?;
+    write_unique_regular_for_atomic_replace(&control, &encoded, LABEL)?
+        .commit_replace("preflight.json", LABEL)
 }
 
 #[cfg(windows)]
@@ -4186,6 +4300,154 @@ mod tests {
         let resolved = fs::canonicalize(&root).unwrap();
         assert!(resolved.starts_with(fs::canonicalize(std::env::temp_dir()).unwrap()));
         fs::remove_dir_all(resolved).unwrap();
+    }
+
+    #[cfg(windows)]
+    fn renewal_fixture() -> (
+        PathBuf,
+        ReviewedPromotionPreflightV1,
+        ReviewedPromotionPreflightV1,
+    ) {
+        let root = temp_workspace("expired-unclaimed-preflight");
+        let mut old_auth = sample_reviewed_promotion_authorization();
+        old_auth.generation = 1;
+        old_auth.expires_at_unix = now_unix() - 10;
+        let old = ReviewedPromotionPreflightV1 {
+            schema_version: 1,
+            confirmation_token: "5".repeat(32),
+            expires_at_unix: old_auth.expires_at_unix,
+            authorization: old_auth,
+        };
+        let mut fresh = old.clone();
+        fresh.confirmation_token = "6".repeat(32);
+        fresh.expires_at_unix = now_unix() + 120;
+        fresh.authorization.expires_at_unix = fresh.expires_at_unix;
+        fresh.authorization.generation = now_unix();
+        fresh.authorization.authorization_id = "7".repeat(32);
+        fresh.authorization.claim_id = "8".repeat(32);
+        fresh.authorization.transaction_id = "9".repeat(32);
+        atomic_json_write(&reviewed_promotion_preflight_path(&root), &old).unwrap();
+        (root, old, fresh)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn expired_unclaimed_preflight_renews_with_original_bytes_preserved_and_old_token_invalid() {
+        let (root, old, fresh) = renewal_fixture();
+        let path = reviewed_promotion_preflight_path(&root);
+        // Formatting is evidence too; do not reconstruct the old JSON.
+        let original = serde_json::to_vec(&old).unwrap();
+        fs::write(&path, &original).unwrap();
+        let archive = path.parent().unwrap().join(format!(
+            "expired-preflight-{:x}.json",
+            Sha256::digest(&original)
+        ));
+        // Models an interruption after exact archive publication, before CAS.
+        fs::write(&archive, &original).unwrap();
+        renew_unclaimed_reviewed_preflight(&root, &old, &fresh).unwrap();
+        assert_eq!(fs::read(&archive).unwrap(), original);
+        let current: ReviewedPromotionPreflightV1 = read_bounded_json(&path, "current").unwrap();
+        assert_eq!(current, fresh);
+        assert!(
+            confirm_reviewed_promotion(
+                &root,
+                &root.join("missing-candidate"),
+                &fresh.authorization.candidate_sha256,
+                &old.confirmation_token,
+            )
+            .is_err()
+        );
+        assert!(!reviewed_promotion_claim_path(&root).exists());
+        assert!(renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err());
+        assert_eq!(fs::read(&archive).unwrap(), original);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn expired_preflight_refuses_every_confirmation_or_transaction_marker_without_mutation() {
+        for (folder, name) in [
+            ("promotion-control", "authorization.json"),
+            ("promotion-control", "claim.json"),
+            ("promotion-control", "worker-owner"),
+            ("promotion-control", "result.json"),
+            ("promotion-control", "reviewed-build-attestation.json"),
+            ("promotion-recovery", "promotion-transaction.json"),
+            ("promotion-recovery", ".promotion-transaction.tmp"),
+        ] {
+            let (root, old, fresh) = renewal_fixture();
+            let original = fs::read(reviewed_promotion_preflight_path(&root)).unwrap();
+            let marker = root.join(".catdesk").join(folder).join(name);
+            fs::create_dir_all(marker.parent().unwrap()).unwrap();
+            fs::write(&marker, b"uncertain operation - preserve").unwrap();
+            assert!(
+                renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err(),
+                "{name}"
+            );
+            assert_eq!(
+                fs::read(reviewed_promotion_preflight_path(&root)).unwrap(),
+                original
+            );
+            assert_eq!(
+                fs::read(&marker).unwrap(),
+                b"uncertain operation - preserve"
+            );
+            fs::remove_file(&marker).unwrap();
+            // A substituted directory is not absence.
+            fs::create_dir(&marker).unwrap();
+            assert!(
+                renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err(),
+                "{name}"
+            );
+            assert_eq!(
+                fs::read(reviewed_promotion_preflight_path(&root)).unwrap(),
+                original
+            );
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn expired_preflight_refuses_changed_scope_active_token_malformed_identity_and_archive_collision()
+     {
+        for case in 0..10 {
+            let (root, mut old, mut fresh) = renewal_fixture();
+            match case {
+                0 => fresh.authorization.candidate_sha256 = "e".repeat(64),
+                1 => fresh.authorization.review_record_sha256 = "d".repeat(64),
+                2 => fresh.authorization.local_backend_only = !old.authorization.local_backend_only,
+                3 => {
+                    old.expires_at_unix = now_unix() + 60;
+                    old.authorization.expires_at_unix = old.expires_at_unix;
+                }
+                4 => old.authorization.expires_at_unix += 1,
+                5 => fresh.confirmation_token = old.confirmation_token.clone(),
+                6 => old.authorization.transaction_id = "not-a-native-id".into(),
+                7 => fresh.authorization.generation = old.authorization.generation,
+                8 => fresh.authorization.snapshot_manifest_digest = "e".repeat(64),
+                _ => {}
+            }
+            atomic_json_write(&reviewed_promotion_preflight_path(&root), &old).unwrap();
+            let original = fs::read(reviewed_promotion_preflight_path(&root)).unwrap();
+            if case == 9 {
+                let archive = reviewed_promotion_control_dir(&root).join(format!(
+                    "expired-preflight-{:x}.json",
+                    Sha256::digest(&original)
+                ));
+                fs::write(archive, b"collision - retain").unwrap();
+            }
+            assert!(
+                renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err(),
+                "case {case}"
+            );
+            assert_eq!(
+                fs::read(reviewed_promotion_preflight_path(&root)).unwrap(),
+                original
+            );
+            assert!(!reviewed_promotion_claim_path(&root).exists());
+            fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[cfg(windows)]

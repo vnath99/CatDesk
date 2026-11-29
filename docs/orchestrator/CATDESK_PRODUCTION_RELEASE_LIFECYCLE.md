@@ -1602,3 +1602,12 @@ Do not run this through the frozen source-78 candidate or the currently installe
 ## Explicit combined completed-promotion inspection in development
 
 2026-11-29T05:54:32.808500+00:00. The tested source adds an optional exact --expected-receipt-sha256 to the existing operator release-pair inspect-completed-promotion --transaction-id <id> and retire-completed-promotion --transaction-id <id> --expected-evidence-sha256 <plan> commands. Add the receipt option last. It selects the same combined handoff branch used by automatic predecessor bookkeeping and binds the requested receipt before mutation and on completed readback. Default commands retain their old mode; failed-promotion and source-qualification commands refuse the option. Exact original authority, completed receipt, canonical owner and rollback checks remain mandatory. This source feature needs its narrow independent review and actual read-only qualification before use for protected retirement. No installed command upgrade or promotion is claimed. [Qualification](../verification/COMPLETED_PROMOTION_HANDOFF_ADMISSION_2026_11_29.json).
+
+
+## November 29: preflight lifetime and serving ownership
+
+A PREFLIGHT_READY result lasts 120 seconds and does not install a release. Do not confirm it after expiry, delete its record or change a timestamp. Supporting development source can renew only the identical, never-confirmed preflight after all original authority checks run again. It archives the original bytes first and refuses any confirmation, worker, result or transaction marker. A retained unknown submission always requires reconciliation.
+
+The current canonical backend is healthy, but AUTOSTART_REGISTERED_MONITOR_STOPPED means no live monitor owns its recovery. Preserve the healthy daemon until the existing backend-only monitor has an independently qualified Windows owner. Do not activate a full-stack monitor, provision the separate stable-supervisor root, or use a generic MCP command as an escape from Codex Job containment. This is a lifecycle requirement, not another source-review approval.
+
+[Windows renewal tests and release limits](../verification/EXPIRED_UNCLAIMED_PREFLIGHT_RENEWAL_2026_11_29.json).

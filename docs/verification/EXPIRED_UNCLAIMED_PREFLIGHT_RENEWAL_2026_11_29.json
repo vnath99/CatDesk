@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T06:35:11.547845+00:00",
+  "scope": "DEVELOPMENT_ONLY_EXPIRED_NEVER_CONFIRMED_PREFLIGHT_RENEWAL",
+  "baseSourceCommit": "b129a4b9148bd91582a71ac4cf02e8834fd17e1e",
+  "rootCause": "The existing preflight binding refused a new preflight for the same review after its 120-second token expired, even when confirmation never created authority or a claim.",
+  "usesExistingMutationLease": true,
+  "sameEvidenceRequired": true,
+  "freshReviewSnapshotProducerToolsAndCanonicalRevalidatedBeforeRenewal": true,
+  "archive": "Exact original bytes in immutable digest-named sibling, before handle-bound atomic replacement",
+  "refuses": [
+    "unexpired token",
+    "changed candidate/review/profile/snapshot/tool evidence",
+    "reused or malformed native identifiers",
+    "authorization",
+    "claim",
+    "worker owner",
+    "result",
+    "attestation marker",
+    "promotion transaction or partial transaction",
+    "unreadable or substituted marker",
+    "archive collision",
+    "changed original preflight"
+  ],
+  "interruption": "An exact existing archive may be reused only while the same expired unclaimed preflight still occupies its original name. Partial or conflicting archives fail closed.",
+  "qualification": {
+    "affectedReloadTestsPassed": 30,
+    "newWindowsTests": 3,
+    "strictClippy": true,
+    "format": true,
+    "originalBrowserControllerUnchanged": true
+  },
+  "independentReview": "PENDING_NARROW_DELTA_UNDER_STANDING_AUTHORIZATION",
+  "productionPreflightRenewed": false,
+  "promotionConfirmed": false,
+  "installedWebAcceptance": false,
+  "nativeCodexModelCalls": 0
+}
