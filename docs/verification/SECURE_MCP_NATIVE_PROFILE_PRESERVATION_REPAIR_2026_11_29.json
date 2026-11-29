@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T21:04:17.338954+00:00",
+  "sourceCommit": "15ca720adfa11dbb40679bea20e7ea2f6687ad34",
+  "state": "NATIVE_PROFILE_REPAIR_QUALIFIED_INDEPENDENT_REPAIR_REVIEW_OPEN",
+  "independentReviews": {
+    "internalTransaction": {
+      "originalVerdict": "FAIL",
+      "originalReportSha256": "4425a6e49723c45afa4c1fac44e31a0f9af4ab7ffe2988a6196fadb75f4270ad",
+      "verifiedSourceBlobs": 8,
+      "findings": [
+        "SAME-ALIAS-PROFILE-PRESERVATION-01",
+        "SAME-ALIAS-NATIVE-BINDING-02"
+      ],
+      "exactDeliveryAndCompleteResponseVerified": true,
+      "requestClosed": true,
+      "findingReportPreserved": true
+    },
+    "publicAdmission": {
+      "verdict": "PASS",
+      "sourceCommit": "e65274d939af06bf6df69c65b340b1cd5cc58269",
+      "reportSha256": "50cb1f8059590bc80c92604bac5cf24215e1c1b2b7cef79712755f46902208b1",
+      "verifiedSourceBlobs": 6,
+      "exactDeliveryAndCompleteResponseVerified": true,
+      "requestClosed": true,
+      "scope": "SOURCE_MECHANISM_ONLY_NOT_TRANSACTION_EXECUTOR_OR_INSTALLED_ACCEPTANCE"
+    }
+  },
+  "corrections": [
+    "Exact pinned native profile preimage before original-owner stop",
+    "Native-derived health/log paths",
+    "Empty optional-path and noncanonical-byte refusal without rewrite",
+    "Explicit admitted admin name and matching receipt/status",
+    "Non-mutating caller preview of preservation predicates",
+    "Real exported bearer proof dependency",
+    "Separate unsupported PowerShell diagnostic"
+  ],
+  "tests": {
+    "counterexample": {
+      "observedUtc": "2026-11-29T20:31:54.633367+00:00",
+      "counterexampleReproduced": true,
+      "basis": "RETAINED_ORIGINAL_TEST_ERROR_FIELDS_NO_TEST_REPLAY",
+      "expected": "SECURE_MCP_RECONNECT_PROFILE_REGENERATION_UNPROVEN",
+      "actual": "SECURE_MCP_RECONNECT_REPLACEMENT_READY",
+      "testScope": "DISPOSABLE_NATIVE_ENDPOINT_SIMULATION_REAL_OWNED_WINDOWS_PROCESSES",
+      "productionActions": 0
+    },
+    "finalTransactionMatrix": {
+      "state": "PASS",
+      "cases": 22,
+      "checks": 93,
+      "realWindowsOwnerProcesses": 32,
+      "nativeStatusAndConnectSimulated": true,
+      "realLeaseAndDurableFiles": true,
+      "realOriginalHandleStop": true,
+      "officialRuntimeStarts": 0,
+      "productionActions": 0,
+      "codexModelCalls": 0,
+      "parentEnvironmentRestored": true,
+      "ownedChildrenExited": true,
+      "fixtureRemoved": true,
+      "elapsedMilliseconds": 5830
+    },
+    "finalAuthAndRealModuleBridge": {
+      "operatorProfileReads": 0,
+      "productionAuthChanges": 0,
+      "officialRuntimeStarts": 0,
+      "state": "PASS",
+      "checks": 129,
+      "parentEnvironmentPreserved": true,
+      "actualOwnedChild": true
+    },
+    "actualPinnedNativeGenerator": {
+      "startedUtc": "2026-11-29T20:54:24.625172+00:00",
+      "finishedUtc": "2026-11-29T20:54:34.700338+00:00",
+      "sourceSha256": {
+        "setup-secure-mcp.ps1": "9ae1554f6b3d8b89bcfd311c7c7664e667e1c969672f11814f0055018fe8c70e",
+        "test_secure_mcp_native_profile_contract.py": "bba315a4964b58e678df29271abc9bee05c247dfb41bc5c3d02d8a4bb1436aa3"
+      },
+      "powershellHostSha256": "2a6769a3330dc1084d0154bfde7d164ab750ca7f700f313f9d417c1be78b2233",
+      "state": "PASS",
+      "nativeConnectCalls": 4,
+      "cases": [
+        {
+          "case": 1,
+          "optionalPath": false,
+          "exactNativePreimageVerified": true,
+          "adminReadPinPreserved": true,
+          "ownedSleepReusedWithoutNativeLaunch": true
+        },
+        {
+          "case": 2,
+          "optionalPath": true,
+          "exactNativePreimageVerified": true,
+          "adminReadPinPreserved": true,
+          "ownedSleepReusedWithoutNativeLaunch": true
+        }
+      ],
+      "clientSha256": "fcc85a69ec0ad82518e4f8964f60c45e31787957782a0fc9c1b0c44e82d61b9b",
+      "registeredProductionAliasUsed": false,
+      "realRuntimeLaunches": 0,
+      "realOwnedSleepChildren": 2,
+      "nativeProcessMetadataSynthetic": true,
+      "ownedChildrenExited": true,
+      "productionActions": 0,
+      "codexModelCalls": 0,
+      "temporaryFixturesRemoved": true,
+      "parentEnvironmentPreserved": true,
+      "qualification": "PINNED_NATIVE_GENERATOR_NOT_MCP_SERVING"
+    },
+    "interruptedFixturePreparation": {
+      "observedUtc": "2026-11-29T20:46:28.957196+00:00",
+      "state": "PASS",
+      "fault": "PREPARATION_WRITE_FAILURE_AFTER_OWNED_CHILD_START",
+      "actualOwnedChildren": 1,
+      "ownedChildrenExited": true,
+      "nativeClientCommands": 0,
+      "temporaryFixturesRemoved": true,
+      "parentEnvironmentPreserved": true,
+      "productionActions": 0,
+      "fixtureSha256": "1f5a6f7cf966c5a29bae02ef6f75c445ddf187e303524ad0eb7179f90023f4eb"
+    },
+    "actualUnsupportedLegacyShellRefusal": {
+      "state": "PASS",
+      "powerShellVersion": "5.1.26100.9818",
+      "checks": 1,
+      "gate": "SECURE_MCP_RECONNECT_POWERSHELL_75_REQUIRED",
+      "fileWrites": 0,
+      "nativeStarts": 0,
+      "productionActions": 0
+    }
+  },
+  "actualExistingProfileReadOnly": {
+    "observedUtc": "2026-11-29T20:47:56.8517895+00:00",
+    "scope": "CHANGED_CONTROLLER_READONLY_ADMISSION_ACTUAL_EXISTING_PROFILE",
+    "state": "SECURE_MCP_RECONNECT_MCP_AUTH_REQUIRED_NO_RETRY",
+    "failedLayer": "RUNTIME_TO_LOCAL_MCP_AUTH",
+    "profileAdminAndConfigBytesUnchanged": true,
+    "sourceSha256": "7b2699eb11537497c2d7f3e6a7379af3809f008c0090878fb538c03940dd8ce3",
+    "nativeNamespaceCreated": false,
+    "stopInvoked": false,
+    "connectInvoked": false,
+    "remoteWebCalls": 0,
+    "browserStarts": 0,
+    "qualifiedLevel": "SOURCE_PREFLIGHT_AGAINST_REAL_INSTALLED_STATE_NOT_INSTALLED_ACCEPTANCE"
+  },
+  "testPreparationHistory": {
+    "overlongReviewDraft": "REVOKED_ZERO_RESERVED_MESSAGES_BEFORE_BROWSER_USE",
+    "initialUnchangedMatrixAfterFailedEdit": "EXCLUDED_FROM_REPAIR_QUALIFICATION",
+    "nativeInvalidFlagAndEarlyOverrideRefusals": "RETAINED_PRE_GENERATION_FAILURES_NOT_CREDITED_AS_SUCCESS",
+    "fixtureCleanupBroadening": "ACTUAL_CHILD_AND_INJECTED_PREPARATION_FAILURE_QUALIFIED"
+  },
+  "preserved": {
+    "installedBackendAndRollback": true,
+    "originalTunnelAndAlias": true,
+    "realProfileAdminAndConfigBytes": true,
+    "originalProjectAssignmentsBindingsAndUnknownDeliveries": true,
+    "protectedWakeSelectionAndSigningPacket": true,
+    "protectedInstallationActions": 0,
+    "nativeCodexTaskExecution": 0
+  },
+  "remaining": [
+    "Independent exact-source repair review",
+    "Actual independent persistent Windows executor without weakening Job guard",
+    "Same-alias authenticated reconnect and fresh v5 Web call",
+    "Separate pending corrected signed Wake selection",
+    "Installed Web edit, verification, checkpoint, self-Wake and next turn"
+  ],
+  "productionReconnectExecuted": false,
+  "installedWebAcceptance": false
+}
