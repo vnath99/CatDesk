@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T18:19:45.864196+00:00",
+  "state": "RETAINED_ORIGINAL_OWNER_MECHANISM_WINDOWS_QUALIFIED_NOT_WIRED_OR_OPERATOR_READY",
+  "scope": "Existing Secure MCP helper only; no competing owner, broker, service, tunnel, plugin or release authority.",
+  "mechanism": {
+    "nativeObject": "Retained SafeProcessHandle",
+    "validatedOnSameHandle": [
+      "PID",
+      "exact UTC creation ticks",
+      "full image path"
+    ],
+    "signal": "TerminateProcess on retained handle, no PID lookup or alias re-resolution",
+    "waitBoundMilliseconds": 5000,
+    "disposalSerializedWithSignalAndWait": true,
+    "stopAttemptFencedInMemory": true,
+    "persistentJournalStillRequired": true,
+    "callerDisposalDoesNotCloseRetainedHandle": true,
+    "exitedOwnerReadback": "Explicit VerifyExit method; property exception ambiguity removed"
+  },
+  "actualWindowsFixture": {
+    "state": "PASS",
+    "checks": 16,
+    "selectedOwnerStopped": true,
+    "callerProcessObjectDisposedBeforeStop": true,
+    "unrelatedOwnerPreserved": true,
+    "naturalExitHandledWithoutSignal": true,
+    "repeatSignalRefused": true,
+    "productionDispatchUnchanged": true,
+    "runtimeConnectCalls": 0,
+    "runtimeStopCalls": 0,
+    "productionProcessActions": 0,
+    "credentialReads": 0,
+    "protectedWrites": 0,
+    "ownedChildrenExited": true,
+    "fixtureRemoved": true,
+    "elapsedMilliseconds": 1214
+  },
+  "firstTestFinding": {
+    "case": "disposed pin readback via PowerShell property",
+    "result": "Property access did not expose the closed-pin exception; test refused EXPECTED_REFUSAL_MISSING.",
+    "repair": "Use an explicit VerifyExit method; closed-pin method error now observed in the passing test.",
+    "fixtureCleanupCompleted": true,
+    "productionActions": 0
+  },
+  "existingAffectedRegression": {
+    "checks": 80,
+    "state": "PASS",
+    "actualIsolatedAuthChild": true,
+    "parentEnvironmentPreserved": true,
+    "productionAuthChanges": 0
+  },
+  "existingOwnerQualification": {
+    "threeOriginalOwnersCreationMatched": true,
+    "threeMembershipQueriesSucceeded": true,
+    "allThreeInSomeWindowsJob": true,
+    "notProofOfCodexContainmentOrKillOnClose": true,
+    "canonicalShellPolicy": "ALLOWLIST",
+    "scriptInterpreterAllowed": false,
+    "shellPolicyChanged": false,
+    "installed78PolicyFunctionsByteEqual": [
+      "configured_shell_mode",
+      "validate_shell_mode",
+      "validate_allowlisted_shell"
+    ],
+    "genericMcpShellNotUsedAsWorkaround": true
+  },
+  "sourceSha256": {
+    "scripts\\setup-secure-mcp.ps1": "eb80e4524c7b723f0a8fac517659e9e04bfb95d8a4831914699c4740c593ed62",
+    "scripts\\test-secure-mcp-retained-owner.ps1": "04ed90148abec0ae3ad097644d03b754e96aa8398728a95b07abd3dce5f31e86"
+  },
+  "independentMechanismReview": "NEXT",
+  "remainingIntegration": [
+    "original-owner stop intent and no-replay records",
+    "same-alias binding and profile preservation across reconnect",
+    "existing legitimate persistent launcher under actual Windows Job policy",
+    "child-only bearer forwarding and exact native launch receipt",
+    "post-connect authenticated MCP and actual v5 Web call"
+  ],
+  "publicReconnectMutationEnabled": false,
+  "liveOwnerStopped": false,
+  "wakeSigningPacketChanged": false,
+  "operatorActionReady": false,
+  "installedWebAcceptance": false
+}

@@ -525,6 +525,105 @@ function Get-ReconnectRuntimeOwner {
     return $owner
 }
 
+function Initialize-SecureMcpRetainedOwnerType {
+    if ('CatDesk.SecureMcp.RetainedOwnerV1' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+namespace CatDesk.SecureMcp {
+    // Mechanism only. The existing controller must separately prove the fixed
+    // client, alias, profile, backend, executor and one-shot journal authority.
+    public sealed class RetainedOwnerV1 : IDisposable {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FileTime { public uint Low; public uint High; }
+        [DllImport("kernel32.dll", SetLastError=true)]
+        private static extern uint GetProcessId(IntPtr process);
+        [DllImport("kernel32.dll", SetLastError=true)]
+        private static extern bool GetProcessTimes(IntPtr process, out FileTime created, out FileTime exited, out FileTime kernel, out FileTime user);
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder image, ref uint length);
+        [DllImport("kernel32.dll", SetLastError=true)]
+        private static extern bool TerminateProcess(IntPtr process, uint exitCode);
+        [DllImport("kernel32.dll", SetLastError=true)]
+        private static extern uint WaitForSingleObject(IntPtr process, uint milliseconds);
+        private readonly object gate=new object();
+        private bool stopAttempted;
+        private SafeProcessHandle retained;
+        private bool referenced;
+        private IntPtr handle;
+        private readonly int expectedId;
+        private readonly long expectedCreatedTicks;
+        private readonly string expectedImage;
+        private RetainedOwnerV1(Process original, int id, long createdUtcTicks, string image) {
+            if (original == null || id <= 0 || id == Process.GetCurrentProcess().Id || createdUtcTicks <= 0 ||
+                String.IsNullOrWhiteSpace(image) || !Path.IsPathRooted(image))
+                throw new InvalidOperationException("SECURE_MCP_OWNER_EXPECTATION_INVALID");
+            expectedId=id; expectedCreatedTicks=createdUtcTicks; expectedImage=Path.GetFullPath(image);
+            try {
+                retained=original.SafeHandle;
+                retained.DangerousAddRef(ref referenced);
+                handle=retained.DangerousGetHandle();
+                if (handle==IntPtr.Zero || handle==new IntPtr(-1) || State()!=258)
+                    throw new InvalidOperationException("SECURE_MCP_OWNER_NOT_LIVE");
+                VerifyIdentity();
+            } catch { Dispose(); throw; }
+        }
+        public static RetainedOwnerV1 Pin(Process original, int id, long createdUtcTicks, string image) {
+            return new RetainedOwnerV1(original,id,createdUtcTicks,image);
+        }
+        private uint State() {
+            if (!referenced) throw new InvalidOperationException("SECURE_MCP_OWNER_PIN_CLOSED");
+            uint state=WaitForSingleObject(handle,0);
+            if (state!=0 && state!=258) throw new InvalidOperationException("SECURE_MCP_OWNER_STATE_UNPROVEN");
+            return state;
+        }
+        private void VerifyIdentity() {
+            FileTime created,exited,kernel,user;
+            if (GetProcessId(handle)!=(uint)expectedId ||
+                !GetProcessTimes(handle,out created,out exited,out kernel,out user))
+                throw new InvalidOperationException("SECURE_MCP_OWNER_IDENTITY_CHANGED");
+            long fileTime=checked((long)(((ulong)created.High<<32)|created.Low));
+            if (DateTime.FromFileTimeUtc(fileTime).Ticks!=expectedCreatedTicks)
+                throw new InvalidOperationException("SECURE_MCP_OWNER_IDENTITY_CHANGED");
+            var image=new StringBuilder(32768); uint size=(uint)image.Capacity;
+            if (!QueryFullProcessImageName(handle,0,image,ref size) || size==0 ||
+                !String.Equals(Path.GetFullPath(image.ToString()),expectedImage,StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("SECURE_MCP_OWNER_IDENTITY_CHANGED");
+        }
+        public bool VerifyExit() { lock(gate) { return State()==0; } }
+        public string StopOnce() {
+            lock(gate) {
+                if (stopAttempted) throw new InvalidOperationException("SECURE_MCP_OWNER_STOP_ALREADY_ATTEMPTED_NO_RETRY");
+                uint state=State();
+                if (state==0) { stopAttempted=true; return "ORIGINAL_OWNER_ALREADY_EXITED"; }
+                VerifyIdentity();
+                stopAttempted=true;
+                // The lock retains this same kernel handle through the signal
+                // and wait, even if another thread disposes the pin.
+                if (!TerminateProcess(handle,1)) {
+                    if (State()==0) return "ORIGINAL_OWNER_EXITED_DURING_STOP";
+                    throw new InvalidOperationException("SECURE_MCP_OWNER_STOP_UNPROVEN_NO_RETRY");
+                }
+                if (WaitForSingleObject(handle,5000)!=0)
+                    throw new InvalidOperationException("SECURE_MCP_OWNER_EXIT_UNPROVEN_NO_RETRY");
+                return "ORIGINAL_OWNER_EXIT_VERIFIED";
+            }
+        }
+        public void Dispose() {
+            lock(gate) {
+                handle=IntPtr.Zero;
+                if (referenced) { referenced=false; retained.DangerousRelease(); }
+            }
+        }
+    }
+}
+'@
+}
+
 function Test-ReconnectBackendOwner {
     param($Local, $Canonical, $Expected, [ValidateSet('BACKEND_ONLY','FULL_STACK')][string]$OwnerMode = 'BACKEND_ONLY')
     $Current = Get-LoopbackCatDeskListener -Port $Local.Port -Canonical $Canonical
