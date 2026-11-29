@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T15:17:24.717232+00:00",
+  "state": "ORIGINAL_REVIEWED_BACKEND_PROMOTED_INSTALLED_AUTHENTICATED_AND_RESTORED_BY_EXISTING_MONITOR",
+  "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "maintenanceControllerCommit": "205bec679a6c7c8994cadc9d716ba48a1b33d597",
+  "candidateAndInstalledSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+  "candidateLength": 40465920,
+  "producerAttempt": "d439d1e47aba42be8e8f9a0fc4dceafa",
+  "producerAttestationDigest": "97a525c8b107dcda4b9f381a943f5ab67cfe8a6ee4179f809dfc4ad7053f391e",
+  "genuineSourceReviewSha256": "f826b873a5b4543228e98b3f1321333e974054231b65da7745fcfe092a20d862",
+  "transactionId": "e841c8492adf485993a5a08c71e6b8e1",
+  "confirmationRequests": 1,
+  "nativeResult": "PROMOTION_COMPLETED",
+  "boundedWorkerServingState": "STOPPED_AFTER_BOUNDED_OWNER",
+  "actualRestoration": {
+    "existingIndependentMonitorPid": 53072,
+    "monitorCreatedUtc": "2026-11-29T15:05:12.4033039Z",
+    "monitorUserStartedUtc": "2026-11-29T15:05:30.6741740Z",
+    "monitorRegistrationChanged": false,
+    "nativeTransientHandbackPid": 33656,
+    "nativeTransientHandbackCompletedUtc": "2026-11-29T15:07:27.5122978Z",
+    "persistentCanonicalPid": 35940,
+    "persistentCanonicalCreatedUtc": "2026-11-29T15:08:09.4810683Z",
+    "canonicalBackendOnly": true,
+    "port": 3200,
+    "listenAddress": "127.0.0.1",
+    "publicDiagnose": "HEALTHY",
+    "survivedBoundedControllerExit": true,
+    "automaticLogonQualification": false,
+    "separateWindowRequiredForRoutineFuturePromotion": false,
+    "routineOwnerRequirement": "Use existing reviewed lifecycle/logon supervision; one-time foreground recovery owner is not the final unattended operating model."
+  },
+  "authenticatedInstalledMcp": {
+    "anonymousStatus": 401,
+    "initializeStatus": 200,
+    "catalogStatus": 200,
+    "toolsListed": 102,
+    "authMode": "BEARER_REQUIRED",
+    "namedCentralTaskToolPublished": true,
+    "cachedV5Route": "run_command with CATDESK_WEB_TASK= using same scoped arguments and journal",
+    "newPluginOrTunnelRequired": false,
+    "productionCredentialsChanged": false
+  },
+  "rollbackReadOnlyVerification": {
+    "currentSlot": "slot-a",
+    "currentGeneration": 5,
+    "currentSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "previousSlot": "slot-b",
+    "previousGeneration": 4,
+    "previousSha256": "0c19770e1a73101a260778a19b8d4c8d94f7c44bfa24eb04b9b1207787b5e901",
+    "bothSlotsVerifiedByExistingHelper": true,
+    "actualRollbackExecuted": false
+  },
+  "externalConnector": {
+    "freshReadOnlyCalls": 1,
+    "caller": "CODEX_CONNECTED_V5",
+    "result": "TRANSPORT_SEND_FAILED_BEFORE_CATDESK_RESPONSE",
+    "exactReportedError": "Client error: HTTP request failed: http/request failed: error sending request for url (https://chatgpt.com/backend-api/ps/mcp)",
+    "targetHttpStatusEstablished": false,
+    "new429Or401Claimed": false,
+    "actualWebConversationCall": "NOT_YET_VERIFIED",
+    "unchangedRetryPerformed": false
+  },
+  "remainingAcceptance": [
+    "Fresh actual ChatGPT Web v5 response",
+    "Fresh registered recovered-project target/task admission preserving historical pending work",
+    "Web file edit, independent verification, scoped Git checkpoint, self-Wake and continuation",
+    "Two-project independence",
+    "Routine automatic existing lifecycle/logon owner qualification",
+    "Controlled rollback execution if required beyond verified retained slots"
+  ],
+  "processCleanup": {
+    "boundedControllerExited": true,
+    "boundedListenerClosed": true,
+    "testBrowserStarted": false,
+    "tunnelRestarted": false,
+    "existingIndependentMonitorIntentionallyRemaining": true
+  },
+  "diagnosticCorrections": {
+    "privateStrictModeOptionalIsError": "Original read-only diagnostic retained; missing optional success field handled before completing registry readback. No source defect or task resend.",
+    "sandboxedProcessVisibility": "One non-escalated lookup did not see the daemon; the authorized normal context confirmed the same PID, listener and healthy state. No actual exit was inferred or restart issued."
+  },
+  "nativeCodexModelCalls": 0,
+  "installedWebLifecycleAccepted": false,
+  "oldWakeV3Replayed": false,
+  "projectBindingsChangedDuringPromotion": false,
+  "historicalDirectoriesRecreated": false
+}

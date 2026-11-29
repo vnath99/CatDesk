@@ -1616,3 +1616,12 @@ The current canonical backend is healthy, but AUTOSTART_REGISTERED_MONITOR_STOPP
 ## November 29: authentication across the bounded controller
 
 An ephemeral maintenance MCP token must not replace the production bearer inherited by a promotion worker. The existing headless --auth-token option authenticates only that controller while its environment remains available unchanged to child processes. The disposable real-Windows canary confirms this distinction; it never resolves or exports a production credential. For actual confirmation use only the existing scoped production credential resolver, preserve that credential in the child environment, and use a distinct temporary controller token. Earlier PREFLIGHT-only harnesses with a random environment token are not suitable for CONFIRM. Do not change stored authentication settings. [Actual canary and limits](../verification/PROMOTION_CONTROLLER_AUTH_INHERITANCE_2026_11_29.json).
+
+
+## November 29 installed release outcome
+
+Reviewed source78 and its original producer-attested executable are now installed. Native promotion completed once, existing trusted slots preserve current generation5 and predecessor generation4, and the independently started existing backend-only monitor restored healthy canonical serving after the bounded worker exited. The maintenance owner and temporary MCP listener then exited cleanly. This proves installed backend promotion and restoration; it does not prove a completed ChatGPT Web coding cycle, reboot/logon supervision or an executed rollback.
+
+Do not rerun the consumed one-time confirmation runner. Use normal public diagnose/status for readback and retain the completed native authority and rollback evidence. Source78 predates the later one-hash resolver, so do not document development one-hash selection as an installed supported promotion command. The foreground PowerShell owner was a one-time recovery step. Future routine promotion must use the existing Windows logon/lifecycle mechanism with verified owner health, not depend on a separate terminal. The unchanged installed facade and its existing registration need proportional qualification before changing startup scope; do not copy development scripts into production or introduce a new supervisor.
+
+[Exact installed evidence and remaining acceptance](../verification/INSTALLED_REVIEWED_BACKEND_78_PROMOTION_2026_11_29.json).
