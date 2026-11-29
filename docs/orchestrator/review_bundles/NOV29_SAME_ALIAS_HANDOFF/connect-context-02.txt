@@ -1,0 +1,37 @@
+Source: scripts/setup-secure-mcp.ps1; complete function: Get-ReconnectMcpProbeState
+function Get-ReconnectMcpProbeState {
+    param($Status)
+    # The registered alias's direct probe avoids the client's fallback to
+    # another runtime. Top-level readiness also accepts auth challenges.
+    $probe = $Status
+    foreach ($name in @('local', 'health', 'readyz')) {
+        if ($null -eq $probe) { break }
+        $property = $probe.PSObject.Properties[$name]
+        if ($null -eq $property) { $probe = $null; break }
+        $probe = $property.Value
+    }
+    if ($null -eq $probe -or @($probe.PSObject.Properties.Name) -notcontains 'body' -or
+        @($probe.PSObject.Properties.Name) -notcontains 'ok' -or @($probe.PSObject.Properties.Name) -notcontains 'status' -or
+        $probe.ok -isnot [bool] -or -not $probe.ok -or $probe.status -ne 200 -or
+        $probe.body -isnot [string] -or $probe.body.Length -gt 1024) {
+        return 'SECURE_MCP_RECONNECT_MCP_PROBE_UNVERIFIED_NO_RETRY'
+    }
+    switch -CaseSensitive (Get-CatDeskRuntimeMcpReadyBodyGate -Body $probe.body) {
+        'READY' { return 'SECURE_MCP_RECONNECT_RUNTIME_READY' }
+        'MCP_AUTH_REQUIRED' { return 'SECURE_MCP_RECONNECT_MCP_AUTH_REQUIRED_NO_RETRY' }
+        'MCP_PROBE_TIMED_OUT' { return 'SECURE_MCP_RECONNECT_MCP_PROBE_TIMED_OUT_NO_RETRY' }
+        default { return 'SECURE_MCP_RECONNECT_MCP_PROBE_UNVERIFIED_NO_RETRY' }
+    }
+}
+
+Source: scripts/setup-secure-mcp.ps1; complete function: Get-ReconnectRuntimeOwner
+function Get-ReconnectRuntimeOwner {
+    param($Status, [string]$ClientPath)
+    $ownerPid = [int]$Status.process.pid
+    if (-not $Status.process_running -or $ownerPid -le 0) { throw 'SECURE_MCP_RECONNECT_OWNER_CHANGED' }
+    $owner = Get-Process -Id $ownerPid -ErrorAction Stop
+    $null = $owner.Handle
+    if ($owner.HasExited -or $owner.Path -ine $ClientPath) { throw 'SECURE_MCP_RECONNECT_OWNER_CHANGED' }
+    return $owner
+}
+

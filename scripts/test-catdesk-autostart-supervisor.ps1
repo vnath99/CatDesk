@@ -167,6 +167,16 @@ $detail = if ($parts.Count -eq 2) { $parts[1] } else { 'redacted' }
     $expectedWorkspace = (Resolve-Path -LiteralPath $workspace).Path
     Require (($publicCalls -join ',') -eq "status|$expectedWorkspace,recover|$expectedWorkspace,status|$expectedWorkspace") 'default public facade receives only status/recover and the resolved workspace identity'
     Require (([string]::Join(',', $delays)) -eq '15') 'default public facade transport pending uses ordinary health polling'
+    foreach ($runtimeGate in @('RUNTIME_MCP_AUTH_REQUIRED','RUNTIME_MCP_PROBE_TIMED_OUT','RUNTIME_MCP_PROBE_UNVERIFIED')) {
+        $delays.Clear()
+        [IO.File]::WriteAllText((Join-Path $workspace 'calls.log'), '')
+        [IO.File]::WriteAllLines((Join-Path $workspace 'states.txt'), [string[]]@('LOCAL_READY_EXTERNAL_RUNTIME_PENDING', ('TRANSPORT_VERIFICATION_FAILED|gate=' + $runtimeGate), 'READY'), [Text.UTF8Encoding]::new($false))
+        $authPending = States (Invoke-CatDeskAutostartSupervisor -InitialDelaySeconds 0 -MaximumAttempts 3 -InitialBackoffSeconds 2 -MaximumBackoffSeconds 3 -HealthPollSeconds 15 -FailureCooldownSeconds 30 -MaximumMonitorCycles 2)
+        Require (($authPending -join ',') -ceq 'EXTERNAL_RUNTIME_PENDING,READY,MONITORING_COMPLETE') 'MCP auth/probe failure must wait on the external layer'
+        $authCalls=@([IO.File]::ReadAllLines((Join-Path $workspace 'calls.log')))
+        Require (($authCalls -join ',') -ceq "status|$expectedWorkspace,recover|$expectedWorkspace,status|$expectedWorkspace") 'MCP failure must end the recovery burst rather than cycle the backend'
+        Require (([string]::Join(',', $delays)) -ceq '15') 'MCP pending uses normal health polling'
+    }
 
     $delays.Clear()
     [IO.File]::WriteAllText((Join-Path $workspace 'calls.log'), '')

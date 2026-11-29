@@ -1044,9 +1044,25 @@ function New-OfficialRuntimeVerificationResult {
         'RUNTIME_STATUS_NOT_READY', 'RUNTIME_STATUS_TRANSIENT',
         'RUNTIME_HEALTH_REFERENCE_INVALID', 'RUNTIME_HEALTHZ_UNAVAILABLE',
         'RUNTIME_HEALTHZ_FAILED', 'RUNTIME_READYZ_UNAVAILABLE',
-        'RUNTIME_READYZ_FAILED', 'LOCAL_MCP_PENDING'
+        'RUNTIME_READYZ_FAILED', 'RUNTIME_MCP_AUTH_REQUIRED',
+        'RUNTIME_MCP_PROBE_TIMED_OUT', 'RUNTIME_MCP_PROBE_UNVERIFIED', 'LOCAL_MCP_PENDING'
     )) { throw 'runtime verification gate is invalid' }
     return [pscustomobject]@{ Verified = $Verified; Gate = $Gate }
+}
+
+function Get-CatDeskRuntimeMcpReadyBodyGate {
+    param($Body)
+    if ($Body -is [byte[]]) {
+        if ($Body.Length -gt 1024) { return 'MCP_PROBE_UNVERIFIED' }
+        try { $Body = [Text.UTF8Encoding]::new($false,$true).GetString($Body) }
+        catch { return 'MCP_PROBE_UNVERIFIED' }
+    }
+    if ($Body -isnot [string] -or $Body.Length -gt 1024) { return 'MCP_PROBE_UNVERIFIED' }
+    $text = $Body.Trim()
+    if ($text -ceq 'ready') { return 'READY' }
+    if ($text.StartsWith('ready (mcp initialize requires auth:',[StringComparison]::Ordinal)) { return 'MCP_AUTH_REQUIRED' }
+    if ($text.StartsWith('ready (mcp startup probe timed out:',[StringComparison]::Ordinal)) { return 'MCP_PROBE_TIMED_OUT' }
+    return 'MCP_PROBE_UNVERIFIED'
 }
 
 function Get-OfficialRuntimeVerification {
@@ -1080,6 +1096,15 @@ function Get-OfficialRuntimeVerification {
             if($response.StatusCode -lt 200 -or $response.StatusCode -ge 300){
                 $failedGate = if($path -eq 'healthz'){'RUNTIME_HEALTHZ_FAILED'}else{'RUNTIME_READYZ_FAILED'}
                 return New-OfficialRuntimeVerificationResult -Verified $false -Gate $failedGate
+            }
+            if ($path -ceq 'readyz') {
+                # Native runtimes can return HTTP200 and top-level ready=true
+                # for an MCP authentication challenge or startup-probe timeout.
+                $content = $response.PSObject.Properties['Content']
+                $bodyGate = if ($null -eq $content) { 'MCP_PROBE_UNVERIFIED' } else { Get-CatDeskRuntimeMcpReadyBodyGate -Body $content.Value }
+                if ($bodyGate -cne 'READY') {
+                    return New-OfficialRuntimeVerificationResult -Verified $false -Gate ('RUNTIME_' + $bodyGate)
+                }
             }
         }
         return New-OfficialRuntimeVerificationResult -Verified $true -Gate 'READY'

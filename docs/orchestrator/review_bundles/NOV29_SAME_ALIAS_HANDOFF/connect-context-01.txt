@@ -1,0 +1,236 @@
+Source: scripts/setup-secure-mcp.ps1; complete function: ConvertTo-NativeCommandLineArgument
+function ConvertTo-NativeCommandLineArgument {
+    param([string]$Value)
+    if ($null -eq $Value -or $Value.Length -eq 0) { return '""' }
+    if ($Value -notmatch '[\s"]') { return $Value }
+    $escaped = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
+    $escaped = [regex]::Replace($escaped, '(\\+)$', '$1$1')
+    return '"' + $escaped + '"'
+}
+
+Source: scripts/setup-secure-mcp.ps1; complete function: Initialize-BoundedNativeProcessType
+function Initialize-BoundedNativeProcessType {
+    # Lifecycle also loads a bounded runner, with a different overload set.
+    # Scope this existing runner to Secure MCP so load order cannot discard
+    # child-only authentication forwarding or change lifecycle behavior.
+    if ("CatDesk.SecureMcp.BoundedNativeProcess" -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+namespace CatDesk.SecureMcp {
+    public sealed class BoundedNativeResult { public string Stdout; public string Stderr; public bool Overflow; public bool TimedOut; public bool TerminationFailed; public bool OutputDrainTimedOut; public int ExitCode; }
+    internal sealed class BoundedCapture { internal string Text; internal bool Overflow; }
+    public static class BoundedNativeProcess {
+        private static BoundedCapture Read(StreamReader reader, int maximum) {
+            var text = new StringBuilder(); var buffer = new char[4096]; var total = 0; var overflow = false; int read;
+            while ((read = reader.Read(buffer, 0, buffer.Length)) > 0) {
+                total += Encoding.UTF8.GetByteCount(buffer, 0, read);
+                if (total > maximum) { overflow = true; continue; }
+                text.Append(buffer, 0, read);
+            }
+            return new BoundedCapture { Text = text.ToString(), Overflow = overflow };
+        }
+        public static BoundedNativeResult Run(string fileName, string arguments, int timeoutMilliseconds, int maximumOutputBytes) {
+            return Run(fileName, arguments, timeoutMilliseconds, maximumOutputBytes, null);
+        }
+        public static BoundedNativeResult Run(string fileName, string arguments, int timeoutMilliseconds, int maximumOutputBytes, string mcpAuthorization) {
+            var start = new ProcessStartInfo(fileName, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            if (mcpAuthorization != null) {
+                start.EnvironmentVariables["CATDESK_TUNNEL_MCP_AUTHORIZATION"] = mcpAuthorization;
+                start.EnvironmentVariables["MCP_EXTRA_HEADERS"] = "Authorization: env:CATDESK_TUNNEL_MCP_AUTHORIZATION";
+                start.EnvironmentVariables["MCP_DISCOVERY_EXTRA_HEADERS"] = "Authorization: env:CATDESK_TUNNEL_MCP_AUTHORIZATION";
+            }
+            using (var process = Process.Start(start)) {
+                if (process == null) throw new InvalidOperationException("tunnel-client command did not start");
+                process.StandardInput.Close();
+                var stdout = Task.Factory.StartNew(() => Read(process.StandardOutput, maximumOutputBytes));
+                var stderr = Task.Factory.StartNew(() => Read(process.StandardError, maximumOutputBytes));
+                var timedOut = !process.WaitForExit(timeoutMilliseconds);
+                if (timedOut) {
+                    try { process.Kill(); } catch (InvalidOperationException) {}
+                    if (!process.WaitForExit(2000)) {
+                        return new BoundedNativeResult { TimedOut = true, TerminationFailed = true, ExitCode = -1, Stdout = "", Stderr = "" };
+                    }
+                    // A wrapper can exit while a descendant still owns the
+                    // redirected pipe handles. Never turn the bounded timeout
+                    // into an unbounded stdout/stderr drain after termination.
+                    return new BoundedNativeResult { TimedOut = true, TerminationFailed = false, ExitCode = process.ExitCode, Stdout = "", Stderr = "" };
+                }
+                // A descendant can retain inherited redirected handles after an
+                // on-time wrapper exit. Keep that capture drain bounded too and
+                // fail closed rather than accepting incomplete command output.
+                if (!Task.WaitAll(new Task[] { stdout, stderr }, 2000)) {
+                    return new BoundedNativeResult { TimedOut = false, TerminationFailed = false, OutputDrainTimedOut = true, ExitCode = process.ExitCode, Stdout = "", Stderr = "" };
+                }
+                return new BoundedNativeResult { Stdout = stdout.Result.Text, Stderr = stderr.Result.Text, Overflow = stdout.Result.Overflow || stderr.Result.Overflow, TimedOut = false, TerminationFailed = false, OutputDrainTimedOut = false, ExitCode = process.ExitCode };
+            }
+        }
+    }
+}
+'@
+}
+
+Source: scripts/setup-secure-mcp.ps1; complete function: Invoke-BoundedTunnelClient
+function Invoke-BoundedTunnelClient {
+    param([string]$Path, [string[]]$CommandArgs, [int]$TimeoutSeconds, [int]$MaxOutputBytes = 65536, [string]$McpAuthorization = '', [switch]$ReturnNativeReceipt)
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "tunnel-client is not installed" }
+    if ($TimeoutSeconds -lt 1 -or $TimeoutSeconds -gt 30 -or $MaxOutputBytes -lt 1 -or $MaxOutputBytes -gt 1048576) {
+        throw "bounded tunnel-client invocation is invalid"
+    }
+    Initialize-BoundedNativeProcessType
+    $commandLine = [string]::Join(" ", @($CommandArgs | ForEach-Object { ConvertTo-NativeCommandLineArgument -Value $_ }))
+    $result = if ([string]::IsNullOrEmpty($McpAuthorization)) {
+        [CatDesk.SecureMcp.BoundedNativeProcess]::Run($Path, $commandLine, $TimeoutSeconds * 1000, $MaxOutputBytes)
+    } else {
+        [CatDesk.SecureMcp.BoundedNativeProcess]::Run($Path, $commandLine, $TimeoutSeconds * 1000, $MaxOutputBytes, $McpAuthorization)
+    }
+    if ($ReturnNativeReceipt) {
+        # Internal reconnect caller retains bounded evidence before deciding
+        # whether an outcome is known. Never throw away native exit facts.
+        return [pscustomobject]@{
+            ExitCode=[int]$result.ExitCode; TimedOut=[bool]$result.TimedOut
+            TerminationFailed=[bool]$result.TerminationFailed; OutputDrainTimedOut=[bool]$result.OutputDrainTimedOut
+            Overflow=[bool]$result.Overflow; Stdout=[string]$result.Stdout; Stderr=[string]$result.Stderr
+        }
+    }
+    if ($result.TimedOut) {
+        if ($result.TerminationFailed) { throw "tunnel-client command exceeded bounded timeout and did not terminate" }
+        throw "tunnel-client command exceeded bounded timeout and was killed"
+    }
+    if ($result.OutputDrainTimedOut) { throw "tunnel-client command output drain exceeded bounded timeout" }
+    if ($result.Overflow) { throw "tunnel-client command output exceeded bounded capture" }
+    if ($result.ExitCode -ne 0) { throw "tunnel-client command failed" }
+    return [pscustomobject]@{ Stdout = $result.Stdout; Stderr = $result.Stderr }
+}
+
+Source: scripts/setup-secure-mcp.ps1; complete function: Get-LocalMcpRuntimeAuthorization
+function Get-LocalMcpRuntimeAuthorization {
+    param([bool]$ForwardBearer)
+    if (-not $ForwardBearer) { return '' }
+    $token = [Environment]::GetEnvironmentVariable('CATDESK_MCP_AUTH_TOKEN', 'Process')
+    if ($null -eq $token -or $token -cnotmatch '\A[\x21-\x7E]{24,}\z') {
+        throw 'LOCAL_MCP_AUTH_TOKEN_INVALID'
+    }
+    $reference = 'Authorization: env:CATDESK_TUNNEL_MCP_AUTHORIZATION'
+    foreach ($name in @('MCP_EXTRA_HEADERS', 'MCP_DISCOVERY_EXTRA_HEADERS')) {
+        $existing = [Environment]::GetEnvironmentVariable($name, 'Process')
+        if (-not [string]::IsNullOrEmpty($existing) -and $existing -cne $reference) {
+            throw 'LOCAL_MCP_AUTH_HEADER_CONFLICT'
+        }
+    }
+    # Only the owned native command receives this value. CatDesk does not write
+    # it to a profile, command argument, parent environment or presentation.
+    # The external managed-runtime handoff still needs its own qualification.
+    return 'Bearer ' + $token
+}
+
+Source: scripts/setup-secure-mcp.ps1; complete function: Open-LocalMcpBearerFile
+function Open-LocalMcpBearerFile {
+    param([string]$Path, [string]$RequiredPath)
+    if ([IO.Path]::GetFullPath($Path) -ine [IO.Path]::GetFullPath($RequiredPath)) { throw 'LOCAL_MCP_AUTH_SCOPE_INVALID' }
+    $item = Get-Item -LiteralPath $RequiredPath -Force -ErrorAction Stop
+    if ($item -isnot [IO.FileInfo] -or
+        -not $item.FullName.Equals([IO.Path]::GetFullPath($RequiredPath), [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'LOCAL_MCP_AUTH_SCOPE_INVALID'
+    }
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'LOCAL_MCP_AUTH_SCOPE_INVALID' }
+    for ($directory = $item.Directory; $null -ne $directory; $directory = $directory.Parent) {
+        if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'LOCAL_MCP_AUTH_SCOPE_INVALID' }
+    }
+    return [IO.File]::Open($item.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+}
+
+Source: scripts/setup-secure-mcp.ps1; complete function: Open-LocalMcpBearerClient
+function Open-LocalMcpBearerClient {
+    param([string]$Path)
+    $pin = $null
+    try {
+        $fixedClient = Join-Path $UserProfile '.catdesk\tools\tunnel-client\current\tunnel-client.exe'
+        $pin = Open-LocalMcpBearerFile $Path $fixedClient
+        # The reviewed Windows v0.0.14 client used for bearer qualification.
+        $digest = (Get-FileHash -Algorithm SHA256 -InputStream $pin).Hash
+        if ($digest -ine 'fcc85a69ec0ad82518e4f8964f60c45e31787957782a0fc9c1b0c44e82d61b9b') {
+            throw 'LOCAL_MCP_AUTH_SCOPE_INVALID'
+        }
+        return $pin
+    } catch {
+        if ($null -ne $pin) { $pin.Dispose() }
+        throw 'LOCAL_MCP_AUTH_SCOPE_INVALID'
+    }
+}
+
+Source: scripts/setup-secure-mcp.ps1; complete function: Open-LocalMcpBearerConfig
+function Open-LocalMcpBearerConfig {
+    param([string]$Path, [switch]$RequireCanonicalListener)
+    $pin = $null
+    try {
+        $fixedConfig = Join-Path $UserProfile '.catdesk\config.toml'
+        $pin = Open-LocalMcpBearerFile $Path $fixedConfig
+        $endpoint = & {
+            . $lifecycleEngine -ConfigPath $fixedConfig
+            $local = Get-ConfiguredLocalMcp -Path $fixedConfig -PinnedFile $pin
+            if ($RequireCanonicalListener) {
+                $canonical = Get-CanonicalCatDeskIdentity -Root $Workspace -FingerprintPath $BuildFingerprintPath
+                $listener = Get-LoopbackCatDeskListener -Port $local.Port -Canonical $canonical
+                if ($null -eq $listener -or -not $listener.MatchesCanonical -or
+                    $listener.OwnerMode -cnotin @('BACKEND_ONLY','FULL_STACK') -or
+                    $listener.ListenAddresses -cnotcontains '127.0.0.1') {
+                    throw 'LOCAL_MCP_AUTH_SCOPE_INVALID'
+                }
+            }
+            $local
+        }
+        return [pscustomobject]@{ File = $pin; Endpoint = $endpoint }
+    } catch {
+        if ($null -ne $pin) { $pin.Dispose() }
+        throw 'LOCAL_MCP_AUTH_SCOPE_INVALID'
+    }
+}
+
+Source: scripts/setup-secure-mcp.ps1; complete function: Connect-Runtime
+function Connect-Runtime {
+    param([string]$ClientPath, $McpConfig, [string]$ExistingProfileDirectory = '', [switch]$ReturnNativeReceipt)
+    $pinned = $null
+    $clientPin = $null
+    try {
+        if ($ForwardLocalMcpBearer) {
+            $clientPin = Open-LocalMcpBearerClient -Path $ClientPath
+            $pinned = Open-LocalMcpBearerConfig -Path $ConfigPath -RequireCanonicalListener
+            $localMcpUrl = $pinned.Endpoint.Uri
+        } else {
+            $localMcpUrl = Get-LocalMcpRuntimeUrl -McpConfig $McpConfig
+        }
+        $mcpAuthorization = Get-LocalMcpRuntimeAuthorization -ForwardBearer ([bool]$ForwardLocalMcpBearer)
+        if (-not $TunnelId) { throw "TunnelId is required for runtime connect" }
+        if (-not [Environment]::GetEnvironmentVariable("CONTROL_PLANE_API_KEY")) {
+            throw "CONTROL_PLANE_API_KEY must be present in the process environment for runtime connect"
+        }
+        $arguments = @("runtimes", "connect", "--alias", $RuntimeAlias, "--tunnel-id", $TunnelId, "--runtime-api-key", "env:CONTROL_PLANE_API_KEY", "--mcp-server-url", $localMcpUrl)
+        if ($ExistingProfileDirectory) { $arguments += @('--profile', $ProfileName, '--profile-dir', $ExistingProfileDirectory) }
+        if ($ReturnNativeReceipt) {
+            $arguments += '--json'
+            return Invoke-BoundedTunnelClient -Path $ClientPath -CommandArgs $arguments -TimeoutSeconds $RuntimeCommandTimeoutSeconds -McpAuthorization $mcpAuthorization -MaxOutputBytes 1048576 -ReturnNativeReceipt
+        }
+        Invoke-BoundedTunnelClient -Path $ClientPath -CommandArgs $arguments -TimeoutSeconds $RuntimeCommandTimeoutSeconds -McpAuthorization $mcpAuthorization | Out-Null
+        return "connect invoked"
+    } finally {
+        if ($null -ne $pinned) { $pinned.File.Dispose() }
+        if ($null -ne $clientPin) { $clientPin.Dispose() }
+    }
+}
+
+Source: scripts/setup-secure-mcp.ps1; complete function: Test-ReconnectBackendOwner
+function Test-ReconnectBackendOwner {
+    param($Local, $Canonical, $Expected, [ValidateSet('BACKEND_ONLY','FULL_STACK')][string]$OwnerMode = 'BACKEND_ONLY')
+    $Current = Get-LoopbackCatDeskListener -Port $Local.Port -Canonical $Canonical
+    if ($null -eq $Current -or $null -eq $Expected -or -not $Current.MatchesCanonical -or $Current.OwnerMode -cne $OwnerMode -or
+        $Current.Pid -ne $Expected.Pid -or $Current.CreationTimeUtc -cne $Expected.CreationTimeUtc) { return $false }
+    $daemons = @(Get-CatDeskDaemonProcessCandidates -Canonical $Canonical)
+    return ($daemons.Count -eq 1 -and $daemons[0].MatchesCanonical -and
+        $daemons[0].Pid -eq $Current.Pid -and $daemons[0].CreationTimeUtc -ceq $Current.CreationTimeUtc -and
+        (Get-LocalMcpReadiness -LocalMcp $Local -Canonical $Canonical -RequireBearer).Ready)
+}
+

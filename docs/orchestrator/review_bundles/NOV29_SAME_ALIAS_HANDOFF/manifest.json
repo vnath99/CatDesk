@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "8258ea37e6b6963a8aae5facc21e6a750797be92",
+  "scope": "SOURCE_DELTA_REVIEW_NOT_RELEASE_OR_LIVE_HANDOFF_AUTHORITY",
+  "parts": [
+    {
+      "file": "readiness-01.txt",
+      "characters": 14219,
+      "sha256": "cf4a61e985baef26b6a78ba29fdbc04c2b841a94fbb6c9c56f013227d36bb972"
+    },
+    {
+      "file": "handoff-core-01.txt",
+      "characters": 10148,
+      "sha256": "855182d8498c94a75286b06a84b0411cecdcfe21aea4feeebb2cee9e01195f17"
+    },
+    {
+      "file": "handoff-core-02.txt",
+      "characters": 11790,
+      "sha256": "9d52f17260396bd4838f0c47481b20f61ab77ae7c52a111b24ea9521361c1785"
+    },
+    {
+      "file": "connect-context-01.txt",
+      "characters": 14267,
+      "sha256": "a51dd71ec218fa57cdf545a1a01bcc7478a719a7ea7ba4f1592c890cd4149cd9"
+    },
+    {
+      "file": "connect-context-02.txt",
+      "characters": 1931,
+      "sha256": "b67ee53a312f1320e3b453a5c942169d11b31f563bf6cd5e05c5268f33d3c57d"
+    },
+    {
+      "file": "public-admission-01.txt",
+      "characters": 10340,
+      "sha256": "2ff133ba99e05fbdc76d1d1c5afa0d1a5d5c7978c24569559d8f5261d80521c9"
+    }
+  ],
+  "sourceSha256": {
+    "catdesk.ps1": "4957833976189b57b439b9eaf8539ef49121963bee5eeb840c794a95db4b837e",
+    "scripts/catdesk-autostart-supervisor.ps1": "1aab713077a8de34cf727552f080a00bf4d0d47db04453294fdfc2800d688db3",
+    "scripts/setup-secure-mcp.ps1": "664be2fa0aff69f248f1709e8a9e858f7b412311d00fbace009d97109ae5bed2",
+    "scripts/start-catdesk-stack.ps1": "c936657ed5ee5b531c998e6678d7c8b899737172f7226f9fc4601fc6992a9762",
+    "scripts/test-catdesk-autostart-supervisor.ps1": "696846acd754b4787d981626e0de1b44f947dabeb1f884bb3d79de5ea3b5b1a1",
+    "scripts/test-catdesk-lifecycle.ps1": "6d876c46df37cc54f626c34a68d6d5f7b0f5bf5051bc5fb9e7a9508f7262353c",
+    "scripts/test-secure-mcp-bearer-forwarding.ps1": "1d2b5781dc9b0fc8aece775be65482520dda32f142560eb93cbe72076b90b5f3",
+    "scripts/test-start-catdesk-stack.ps1": "88e88e36abd6026515567293a9df78514211970cdc4ebce88bb12c8be1d71d84",
+    "scripts/test-official-runtime-auth-readiness.ps1": "6f0f220d5e1068433424e83516c429b1e659081283de2ed53de1c4cc0511512a",
+    "scripts/test-secure-mcp-existing-state.ps1": "44ad657990048d8cb5dca52204f0b04840a009d1b85dfb5ab6a4ee233728cbab",
+    "scripts/test-secure-mcp-same-alias-handoff.ps1": "8a615549944f6f76d16ae66dd9d0e77c714091e3ad398fc4e6ff0479664bd4cc"
+  },
+  "priorReviewedBodiesUnchanged": [
+    "Initialize-SecureMcpRetainedOwnerType",
+    "Invoke-SecureMcpRetainedOwnerStop"
+  ],
+  "nativeContractRef": {
+    "repository": "openai/tunnel-client",
+    "commit": "0f870e50a973fa820d4c409000059e181e8d242b",
+    "paths": [
+      "cmd/client/runtimes_command.go",
+      "pkg/codexplugin/manager.go",
+      "pkg/codexplugin/session/session.go",
+      "pkg/codexplugin/state/state.go"
+    ]
+  },
+  "publicReconnectMutationEnabled": false,
+  "persistentExecutorQualified": false,
+  "reviewStatus": "NEXT"
+}

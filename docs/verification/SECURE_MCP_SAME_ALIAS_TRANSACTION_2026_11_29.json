@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T19:44:16.547018+00:00",
+  "state": "SOURCE_TRANSACTION_QUALIFIED_PUBLIC_EXECUTOR_ADMISSION_AND_INSTALLED_ACCEPTANCE_OPEN",
+  "implementation": [
+    "Existing Secure MCP helper, lease and durable writer only",
+    "Exact original-owner stop reused without modification",
+    "One connect intent and bounded native JSON receipt",
+    "Private profile preimage; no unknown profile overwrite",
+    "Native existing-state resolution and admin metadata pin",
+    "Exact new owner and MCP-ready-body verification",
+    "Independent local-backend preservation; no project or browser dispatch"
+  ],
+  "demonstratedDefects": {
+    "http200AuthChallengePreviouslyVerifiedReady": true,
+    "structuredNegativeStatusPreviouslyTruthy": true,
+    "nativeFailureFactsPreviouslyDiscarded": true,
+    "authenticatedCatalogCanExceedLegacy64KiBCapture": true
+  },
+  "tests": {
+    "sameAliasProtocol": {
+      "state": "PASS",
+      "cases": 16,
+      "checks": 69,
+      "realWindowsOwnerProcesses": 24,
+      "nativeStatusAndConnectSimulated": true,
+      "realLeaseAndDurableFiles": true,
+      "realOriginalHandleStop": true,
+      "officialRuntimeStarts": 0,
+      "productionActions": 0,
+      "codexModelCalls": 0,
+      "parentEnvironmentRestored": true,
+      "ownedChildrenExited": true,
+      "fixtureRemoved": true,
+      "elapsedMilliseconds": 2094
+    },
+    "authNativeReceiptsAndHistoricalFences": {
+      "officialRuntimeStarts": 0,
+      "productionAuthChanges": 0,
+      "operatorProfileReads": 0,
+      "checks": 114,
+      "parentEnvironmentPreserved": true,
+      "state": "PASS",
+      "actualOwnedChild": true
+    },
+    "runtimeReadiness": {
+      "coreChecks": 10,
+      "windowsPowerShellChecks": 10,
+      "state": "PASS"
+    },
+    "nativeExistingStateResolver": {
+      "coreChecks": 10,
+      "windowsPowerShellChecks": 10,
+      "state": "PASS",
+      "operatorStateRead": false
+    },
+    "existingSuites": {
+      "bootstrapCore": "PASS",
+      "bootstrapWindowsPowerShell": "PASS",
+      "supervisorCore": "PASS",
+      "supervisorWindowsPowerShell": "PASS",
+      "doctorLifecycleCore": "PASS",
+      "doctorLifecycleWindowsPowerShell": "PASS",
+      "routeValidationCore": "PASS"
+    }
+  },
+  "actualReadOnlyQualification": {
+    "observedUtc": "2026-11-29T19:33:10.4276824+00:00",
+    "scope": "CHANGED_PINNED_NATIVE_STATE_READER_ONE_READ_ONLY_QUALIFICATION",
+    "state": "SECURE_MCP_RECONNECT_MCP_AUTH_REQUIRED_NO_RETRY",
+    "failedLayer": "RUNTIME_TO_LOCAL_MCP_AUTH",
+    "adminMetadataHashUnchanged": true,
+    "nativeNamespaceSelectedFromExistingState": true,
+    "stops": 0,
+    "connects": 0,
+    "remoteWebCalls": 0,
+    "qualificationLevel": "CHANGED_SOURCE_READER_AGAINST_EXISTING_NATIVE_OWNER_NOT_INSTALLED_RELEASE_ACCEPTANCE"
+  },
+  "sourceState": {
+    "publicReconnectRemainsInspectionOnly": true,
+    "fullTransactionHasNoPublicCallsite": true,
+    "priorReviewedStopBodiesUnchanged": true,
+    "sourceSha256": {
+      "catdesk.ps1": "4957833976189b57b439b9eaf8539ef49121963bee5eeb840c794a95db4b837e",
+      "scripts/catdesk-autostart-supervisor.ps1": "1aab713077a8de34cf727552f080a00bf4d0d47db04453294fdfc2800d688db3",
+      "scripts/setup-secure-mcp.ps1": "664be2fa0aff69f248f1709e8a9e858f7b412311d00fbace009d97109ae5bed2",
+      "scripts/start-catdesk-stack.ps1": "c936657ed5ee5b531c998e6678d7c8b899737172f7226f9fc4601fc6992a9762",
+      "scripts/test-catdesk-autostart-supervisor.ps1": "696846acd754b4787d981626e0de1b44f947dabeb1f884bb3d79de5ea3b5b1a1",
+      "scripts/test-catdesk-lifecycle.ps1": "6d876c46df37cc54f626c34a68d6d5f7b0f5bf5051bc5fb9e7a9508f7262353c",
+      "scripts/test-secure-mcp-bearer-forwarding.ps1": "1d2b5781dc9b0fc8aece775be65482520dda32f142560eb93cbe72076b90b5f3",
+      "scripts/test-start-catdesk-stack.ps1": "88e88e36abd6026515567293a9df78514211970cdc4ebce88bb12c8be1d71d84",
+      "scripts/test-official-runtime-auth-readiness.ps1": "6f0f220d5e1068433424e83516c429b1e659081283de2ed53de1c4cc0511512a",
+      "scripts/test-secure-mcp-existing-state.ps1": "44ad657990048d8cb5dca52204f0b04840a009d1b85dfb5ab6a4ee233728cbab",
+      "scripts/test-secure-mcp-same-alias-handoff.ps1": "8a615549944f6f76d16ae66dd9d0e77c714091e3ad398fc4e6ff0479664bd4cc"
+    }
+  },
+  "preserved": {
+    "canonicalBackendAndRollbackNotChanged": true,
+    "existingTunnelAndAliasNotChanged": true,
+    "protectedWakeAndSigningPacketNotChanged": true,
+    "projectBindingsAndUncertainDeliveriesNotChanged": true,
+    "nativeCodexModelCalls": 0
+  },
+  "remaining": [
+    "Genuine independent delta review",
+    "Qualified public caller and persistent existing lifecycle executor",
+    "Actual same-alias authenticated reconnect and one fresh v5 Web call",
+    "Separate pending corrected Wake selection",
+    "Installed Web edit, verification, scoped checkpoint, self-Wake and continuation"
+  ],
+  "operatorActionReadyForReconnect": false,
+  "installedAcceptance": false
+}

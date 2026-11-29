@@ -1,0 +1,225 @@
+Source: scripts/start-catdesk-stack.ps1; complete function: New-OfficialRuntimeVerificationResult
+function New-OfficialRuntimeVerificationResult {
+    param([bool]$Verified, [string]$Gate)
+    if ($Gate -notin @(
+        'READY', 'RUNTIME_CLIENT_UNAVAILABLE', 'RUNTIME_STATUS_TIMEOUT',
+        'RUNTIME_STATUS_OVERSIZED', 'RUNTIME_STATUS_COMMAND_FAILED',
+        'RUNTIME_STATUS_INVALID', 'RUNTIME_STATUS_UNAVAILABLE',
+        'RUNTIME_STATUS_NOT_READY', 'RUNTIME_STATUS_TRANSIENT',
+        'RUNTIME_HEALTH_REFERENCE_INVALID', 'RUNTIME_HEALTHZ_UNAVAILABLE',
+        'RUNTIME_HEALTHZ_FAILED', 'RUNTIME_READYZ_UNAVAILABLE',
+        'RUNTIME_READYZ_FAILED', 'RUNTIME_MCP_AUTH_REQUIRED',
+        'RUNTIME_MCP_PROBE_TIMED_OUT', 'RUNTIME_MCP_PROBE_UNVERIFIED', 'LOCAL_MCP_PENDING'
+    )) { throw 'runtime verification gate is invalid' }
+    return [pscustomobject]@{ Verified = $Verified; Gate = $Gate }
+}
+
+Source: scripts/start-catdesk-stack.ps1; complete function: Get-CatDeskRuntimeMcpReadyBodyGate
+function Get-CatDeskRuntimeMcpReadyBodyGate {
+    param($Body)
+    if ($Body -is [byte[]]) {
+        if ($Body.Length -gt 1024) { return 'MCP_PROBE_UNVERIFIED' }
+        try { $Body = [Text.UTF8Encoding]::new($false,$true).GetString($Body) }
+        catch { return 'MCP_PROBE_UNVERIFIED' }
+    }
+    if ($Body -isnot [string] -or $Body.Length -gt 1024) { return 'MCP_PROBE_UNVERIFIED' }
+    $text = $Body.Trim()
+    if ($text -ceq 'ready') { return 'READY' }
+    if ($text.StartsWith('ready (mcp initialize requires auth:',[StringComparison]::Ordinal)) { return 'MCP_AUTH_REQUIRED' }
+    if ($text.StartsWith('ready (mcp startup probe timed out:',[StringComparison]::Ordinal)) { return 'MCP_PROBE_TIMED_OUT' }
+    return 'MCP_PROBE_UNVERIFIED'
+}
+
+Source: scripts/start-catdesk-stack.ps1; complete function: Get-OfficialRuntimeVerification
+function Get-OfficialRuntimeVerification {
+    param([string]$Root,[int]$TimeoutSeconds,[string]$Alias,[string]$ClientPath,[datetime]$Deadline = [datetime]::MaxValue)
+    $gate = 'RUNTIME_STATUS_TRANSIENT'
+    try {
+        if($script:BootstrapSeams.ContainsKey("Runtime")){
+            $verified = [bool](& $script:BootstrapSeams["Runtime"] $Root $TimeoutSeconds)
+            return New-OfficialRuntimeVerificationResult -Verified $verified -Gate $(if($verified){'READY'}else{'RUNTIME_STATUS_NOT_READY'})
+        }
+        $gate = 'RUNTIME_STATUS_TRANSIENT'
+        $status=Invoke-BootstrapSeam -Name "RuntimeStatus" -Arguments @($Root,$TimeoutSeconds,$Alias,$ClientPath,$Deadline) -Default {param($workspace,$timeout,$runtimeAlias,$clientPath,$commandDeadline)if(-not $clientPath){throw "official runtime client unavailable"};$timeoutMilliseconds=Get-RemainingReadinessMilliseconds -Deadline $commandDeadline -RequestedMilliseconds ([Math]::Min($timeout * 1000,$script:MaxTunnelClientCommandMilliseconds));$result=Invoke-BoundedTunnelClient -ClientPath $clientPath -Arguments @("runtimes","status",$runtimeAlias,"--json") -TimeoutMilliseconds $timeoutMilliseconds;$json=$result.Stdout;if($json.Length -gt $script:MaxTunnelClientOutputBytes){throw "runtime status unavailable"};$json|ConvertFrom-Json -ErrorAction Stop}
+        if($null -eq $status){return New-OfficialRuntimeVerificationResult -Verified $false -Gate 'RUNTIME_STATUS_UNAVAILABLE'}
+        # Runtime versions publish different optional aliases. Read only
+        # present properties so a strict-mode caller does not turn a healthy
+        # process_running/healthy/ready response into RUNTIME_STATUS_TRANSIENT.
+        $fields=@{}
+        foreach($name in @('status','state','running','process_running','processRunning','healthy','health_ok','healthOk','ready','isReady')){
+            $property=$status.PSObject.Properties[$name]
+            if($null -ne $property){$fields[$name]=$property.Value}
+        }
+        $state=if($fields['status']){[string]$fields['status']}elseif($fields['state']){[string]$fields['state']}else{""}
+        $running=[bool]($fields['running'] -or $fields['process_running'] -or $fields['processRunning'] -or $state -in @("running","ready","connected"));$healthy=[bool]($fields['healthy'] -or $fields['health_ok'] -or $fields['healthOk'] -or $state -in @("healthy","ready","connected"));$ready=[bool]($fields['ready'] -or $fields['isReady'] -or $state -in @("ready","connected"))
+        if(-not($running -and $healthy -and $ready)){return New-OfficialRuntimeVerificationResult -Verified $false -Gate 'RUNTIME_STATUS_NOT_READY'}
+        $gate = 'RUNTIME_HEALTH_REFERENCE_INVALID'
+        $base=Get-AuthoritativeRuntimeBase -Status $status -Alias $Alias
+        foreach($path in @("healthz","readyz")){
+            $gate = if($path -eq 'healthz'){'RUNTIME_HEALTHZ_UNAVAILABLE'}else{'RUNTIME_READYZ_UNAVAILABLE'}
+            $response=Invoke-BootstrapSeam -Name "RuntimeHttp" -Arguments @("$base/$path") -Default {param($uri) Invoke-SilentLoopbackHttp -Uri $uri -TimeoutSeconds 5}
+            if($null -eq $response){return New-OfficialRuntimeVerificationResult -Verified $false -Gate $gate}
+            if($response.StatusCode -lt 200 -or $response.StatusCode -ge 300){
+                $failedGate = if($path -eq 'healthz'){'RUNTIME_HEALTHZ_FAILED'}else{'RUNTIME_READYZ_FAILED'}
+                return New-OfficialRuntimeVerificationResult -Verified $false -Gate $failedGate
+            }
+            if ($path -ceq 'readyz') {
+                # Native runtimes can return HTTP200 and top-level ready=true
+                # for an MCP authentication challenge or startup-probe timeout.
+                $content = $response.PSObject.Properties['Content']
+                $bodyGate = if ($null -eq $content) { 'MCP_PROBE_UNVERIFIED' } else { Get-CatDeskRuntimeMcpReadyBodyGate -Body $content.Value }
+                if ($bodyGate -cne 'READY') {
+                    return New-OfficialRuntimeVerificationResult -Verified $false -Gate ('RUNTIME_' + $bodyGate)
+                }
+            }
+        }
+        return New-OfficialRuntimeVerificationResult -Verified $true -Gate 'READY'
+    } catch {
+        $message = [string]$_.Exception.Message
+        $mapped = if($message -eq 'official runtime client unavailable'){'RUNTIME_CLIENT_UNAVAILABLE'}
+            elseif($message -match 'bounded timeout|deadline elapsed'){'RUNTIME_STATUS_TIMEOUT'}
+            elseif($message -match 'bounded capture|output exceeded'){'RUNTIME_STATUS_OVERSIZED'}
+            elseif($message -match 'command failed|did not start'){'RUNTIME_STATUS_COMMAND_FAILED'}
+            elseif($message -match 'ConvertFrom-Json|JSON|runtime status unavailable'){'RUNTIME_STATUS_INVALID'}
+            else{$gate}
+        return New-OfficialRuntimeVerificationResult -Verified $false -Gate $mapped
+    }
+}
+
+Source: catdesk.ps1; complete function: Get-LifecycleOfficialRuntimeVerificationResult
+function Get-LifecycleOfficialRuntimeVerificationResult {
+    if ($script:LifecycleSeams.ContainsKey('RuntimeStatus')) {
+        $observed = & $script:LifecycleSeams['RuntimeStatus'] $Workspace $ConfigPath
+        if ($observed -is [bool]) {
+            return [pscustomobject]@{
+                Verified = [bool]$observed
+                Gate = if ($observed) { 'READY' } else { 'RUNTIME_STATUS_NOT_READY' }
+            }
+        }
+        if ($null -eq $observed -or $null -eq $observed.PSObject.Properties['Verified'] -or
+            $null -eq $observed.PSObject.Properties['Gate'] -or $observed.Verified -isnot [bool]) {
+            throw 'runtime verification result is invalid'
+        }
+        $gate = [string]$observed.Gate
+        if ($gate -notin @(
+            'READY', 'RUNTIME_CLIENT_UNAVAILABLE', 'RUNTIME_STATUS_TIMEOUT',
+            'RUNTIME_STATUS_OVERSIZED', 'RUNTIME_STATUS_COMMAND_FAILED',
+            'RUNTIME_STATUS_INVALID', 'RUNTIME_STATUS_UNAVAILABLE',
+            'RUNTIME_STATUS_NOT_READY', 'RUNTIME_STATUS_TRANSIENT',
+            'RUNTIME_HEALTH_REFERENCE_INVALID', 'RUNTIME_HEALTHZ_UNAVAILABLE',
+            'RUNTIME_HEALTHZ_FAILED', 'RUNTIME_READYZ_UNAVAILABLE',
+            'RUNTIME_READYZ_FAILED', 'RUNTIME_MCP_AUTH_REQUIRED',
+            'RUNTIME_MCP_PROBE_TIMED_OUT', 'RUNTIME_MCP_PROBE_UNVERIFIED', 'LOCAL_MCP_PENDING'
+        )) { throw 'runtime verification gate is invalid' }
+        return [pscustomobject]@{ Verified = [bool]$observed.Verified; Gate = $gate }
+    }
+    $alias = Get-ConfiguredRuntimeAlias -Path $ConfigPath
+    $client = Find-TunnelClient -ExplicitPath ''
+    if (-not $client) {
+        return [pscustomobject]@{ Verified = $false; Gate = 'RUNTIME_CLIENT_UNAVAILABLE' }
+    }
+    return Get-OfficialRuntimeVerification -Root $Workspace -TimeoutSeconds 5 -Alias $alias -ClientPath $client
+}
+
+Source: catdesk.ps1; complete function: Get-NonMutatingStatus
+function Get-NonMutatingStatus {
+    # Preserve a fixed, non-secret stage code so a consumer can distinguish
+    # which bounded status gate threw without projecting exception text,
+    # configured endpoints, tunnel identity, credentials, or filesystem paths.
+    $statusStage = 'RECOVERY_AUTHORITY'
+    try {
+        $startupGate = Get-CatDeskReleaseStartupGate -Root $Workspace
+        if ($startupGate -cne 'READY') {
+            Write-LifecycleReleaseFenceStatus $startupGate
+            return
+        }
+        $statusStage = 'CANONICAL_IDENTITY'
+        $canonical = Get-LifecycleCanonicalIdentity
+        $statusStage = 'LOCAL_MCP_CONFIG'
+        $local = Get-LifecycleLocalMcp
+        $statusStage = 'LOCAL_MCP_READINESS'
+        $localReady = [bool](Test-LifecycleLocalMcpReadiness -LocalMcp $local -Canonical $canonical)
+        $statusStage = 'OFFICIAL_RUNTIME'
+        $runtimeResult = Get-LifecycleOfficialRuntimeVerificationResult
+        $runtimeReady = [bool]$runtimeResult.Verified
+        $wakeReady = $false
+        if ($localReady -and $runtimeReady) {
+            try {
+                $wakeReady = [bool](Invoke-LifecycleSeam -Name 'WakeRuntime' -Arguments @($Workspace) -Default {
+                    param($root) Test-WakeBridgeRuntime -Root $root
+                })
+            } catch {}
+        }
+        # A promotion may acquire ownership and publish its journal while the probes run.
+        $statusStage = 'RECOVERY_AUTHORITY'
+        $startupGate = Get-CatDeskReleaseStartupGate -Root $Workspace
+        if ($startupGate -cne 'READY') {
+            Write-LifecycleReleaseFenceStatus $startupGate
+            return
+        }
+        if ($localReady -and $runtimeReady) {
+            if ($wakeReady) { Write-LifecycleStatus 'READY' 'local daemon and external runtime verified; Wake runtime available' }
+            else { Write-LifecycleStatus 'CORE_CONNECTED_WAKE_PENDING' 'gate=WAKE_RUNTIME_NOT_READY' }
+            return
+        }
+        if ($localReady) { Write-LifecycleStatus 'LOCAL_READY_EXTERNAL_RUNTIME_PENDING'; return }
+        Write-LifecycleStatus 'LOCAL_DAEMON_PENDING'
+    } catch {
+        $detailStage = $statusStage
+        if ($statusStage -eq 'CANONICAL_IDENTITY') {
+            $assessment = Get-LifecycleRecoveryAssessment
+            if ($null -ne $assessment) {
+                switch ($assessment.State) {
+                    'RECOVERY_READY' {
+                        $detail = if ($assessment.RecoverySource) { "source=$($assessment.RecoverySource)" } else { 'redacted' }
+                        Write-LifecycleStatus 'RECOVERY_AVAILABLE' $detail
+                        return
+                    }
+                    'RELEASE_LIFECYCLE_BUSY' { Write-LifecycleReleaseFenceStatus $assessment.State; return }
+                    'LKG_AUTHORITY_MISSING' { Write-LifecycleStatus 'LKG_AUTHORITY_MISSING'; return }
+                    'LKG_AUTHORITY_AMBIGUOUS_OR_DAMAGED' { Write-LifecycleStatus 'LKG_AUTHORITY_AMBIGUOUS_OR_DAMAGED'; return }
+                    'RECOVERY_RELEASE_AUTHORITY_REQUIRED' { Write-LifecycleStatus 'RECOVERY_AUTHORITY_REQUIRED'; return }
+                }
+            }
+            $detailStage = switch ([string]$_.Exception.Message) {
+                'CATDESK_CANONICAL_WORKSPACE_RESOLVE' { 'CANONICAL_WORKSPACE_RESOLVE' }
+                'CATDESK_CANONICAL_BINARY_MISSING' { 'CANONICAL_BINARY_MISSING' }
+                'CATDESK_CANONICAL_FINGERPRINT_MISSING' { 'CANONICAL_FINGERPRINT_MISSING' }
+                'CATDESK_CANONICAL_FINGERPRINT_INVALID' { 'CANONICAL_FINGERPRINT_INVALID' }
+                'CATDESK_CANONICAL_HASH_MISMATCH' { 'CANONICAL_HASH_MISMATCH' }
+                'CATDESK_CANONICAL_IDENTITY_INTERNAL' { 'CANONICAL_IDENTITY_INTERNAL' }
+                default { 'CANONICAL_IDENTITY' }
+            }
+        }
+        Write-LifecycleStatus 'STATUS_UNAVAILABLE' "stage=$detailStage"
+    }
+}
+
+Source: scripts/catdesk-autostart-supervisor.ps1; complete function: Get-SupervisorRecoveryGateClass
+function Get-SupervisorRecoveryGateClass {
+    param([string]$Detail)
+    # The public facade emits only fixed, redacted gate codes. Match the whole
+    # field so an absent, malformed, or future gate cannot be mistaken for an
+    # externally owned runtime failure.
+    $runtimeGates = @(
+        'gate=RUNTIME_CLIENT_UNAVAILABLE', 'gate=RUNTIME_STATUS_TIMEOUT',
+        'gate=RUNTIME_STATUS_OVERSIZED', 'gate=RUNTIME_STATUS_COMMAND_FAILED',
+        'gate=RUNTIME_STATUS_INVALID', 'gate=RUNTIME_STATUS_UNAVAILABLE',
+        'gate=RUNTIME_STATUS_NOT_READY', 'gate=RUNTIME_STATUS_TRANSIENT',
+        'gate=RUNTIME_HEALTH_REFERENCE_INVALID', 'gate=RUNTIME_HEALTHZ_UNAVAILABLE',
+        'gate=RUNTIME_HEALTHZ_FAILED', 'gate=RUNTIME_READYZ_UNAVAILABLE',
+        'gate=RUNTIME_READYZ_FAILED', 'gate=RUNTIME_MCP_AUTH_REQUIRED',
+        'gate=RUNTIME_MCP_PROBE_TIMED_OUT', 'gate=RUNTIME_MCP_PROBE_UNVERIFIED'
+    )
+    $localGates = @(
+        'gate=LOCAL_MCP_PENDING', 'gate=LOCAL_MCP_LISTENER_MISSING',
+        'gate=LOCAL_MCP_LISTENER_IDENTITY_MISMATCH',
+        'gate=LOCAL_MCP_LAUNCHED_PROCESS_MISMATCH', 'gate=LOCAL_MCP_LAUNCHED_PROCESS_EXITED',
+        'gate=LOCAL_MCP_RESPONSE_TIMEOUT', 'gate=LOCAL_MCP_RESPONSE_UNAVAILABLE',
+        'gate=LOCAL_MCP_RESPONSE_INVALID', 'gate=LOCAL_MCP_PROTOCOL_UNREADY'
+    )
+    if ($runtimeGates -ccontains $Detail) { return 'EXTERNAL_RUNTIME_VERIFICATION_FAILED' }
+    if ($localGates -ccontains $Detail) { return 'LOCAL_MCP_VERIFICATION_FAILED' }
+    return 'ACTION_REQUIRED'
+}
+

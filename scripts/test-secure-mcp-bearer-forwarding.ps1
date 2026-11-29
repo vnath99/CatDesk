@@ -12,6 +12,9 @@ $bootstrapDefinitions=@($bootstrapAst.FindAll({param($n)$n -is [Management.Autom
 if($bootstrapDefinitions.Count -ne 1){throw 'BOOTSTRAP_HELPER_IDENTITY_INVALID'}
 . ([scriptblock]::Create($bootstrapDefinitions[0].Extent.Text))
 Initialize-BoundedNativeProcessType
+$readyDefinition=@($bootstrapAst.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Get-CatDeskRuntimeMcpReadyBodyGate'},$true))
+if($readyDefinition.Count -ne 1){throw 'RUNTIME_READY_CLASSIFIER_UNPROVEN'}
+. ([scriptblock]::Create($readyDefinition[0].Extent.Text))
 # Extract helpers only. Never enter a setup mode or touch a real profile/runtime.
 $setup=Join-Path $PSScriptRoot 'setup-secure-mcp.ps1'
 $tokens=$null;$errors=$null
@@ -67,11 +70,21 @@ if(!$valid){exit 1}
     foreach($name in @('CATDESK_TUNNEL_MCP_AUTHORIZATION','MCP_EXTRA_HEADERS','MCP_DISCOVERY_EXTRA_HEADERS')){
         Need ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($name,'Process'))) 'PARENT_ENVIRONMENT_CHANGED';$checks++
     }
+    [IO.File]::WriteAllText($child, '[Console]::Out.WriteLine("synthetic stdout");[Console]::Error.WriteLine("synthetic stderr");exit 7',[Text.UTF8Encoding]::new($false))
+    $failedNative=Invoke-BoundedTunnelClient -Path $hostImage -CommandArgs @('-NoProfile','-File',$child) -TimeoutSeconds 10 -ReturnNativeReceipt
+    Need ($failedNative.ExitCode -eq 7 -and !$failedNative.TimedOut -and !$failedNative.TerminationFailed -and !$failedNative.OutputDrainTimedOut -and !$failedNative.Overflow) 'NATIVE_FAILURE_FACTS_LOST';$checks++
+    Need ($failedNative.Stdout.Trim() -ceq 'synthetic stdout' -and $failedNative.Stderr.Trim() -ceq 'synthetic stderr') 'BOUNDED_NATIVE_FAILURE_EVIDENCE_LOST';$checks++
+    [IO.File]::WriteAllText($child, '[Console]::Out.Write((''x'' * 70000))',[Text.UTF8Encoding]::new($false))
+    $largeReceipt=Invoke-BoundedTunnelClient -Path $hostImage -CommandArgs @('-NoProfile','-File',$child) -TimeoutSeconds 10 -MaxOutputBytes 1048576 -ReturnNativeReceipt
+    Need ($largeReceipt.ExitCode -eq 0 -and !$largeReceipt.Overflow -and $largeReceipt.Stdout.Length -eq 70000) 'KNOWN_CATALOG_RECEIPT_TRUNCATED';$checks++
+    [IO.File]::WriteAllText($child, '[Console]::Out.Write((''x'' * 1048577))',[Text.UTF8Encoding]::new($false))
+    $oversizedReceipt=Invoke-BoundedTunnelClient -Path $hostImage -CommandArgs @('-NoProfile','-File',$child) -TimeoutSeconds 10 -MaxOutputBytes 1048576 -ReturnNativeReceipt
+    Need ($oversizedReceipt.ExitCode -eq 0 -and $oversizedReceipt.Overflow -and $oversizedReceipt.Stdout.Length -le 1048576) 'NATIVE_RECEIPT_CAPTURE_UNBOUNDED';$checks++
     # Exercise Connect-Runtime's real validation and closed command shape, but
     # replace only the native connect leaf so this test cannot start a runtime.
     $script:connectCalls=0;$script:expectedAuthorization=''
     function Invoke-BoundedTunnelClient {
-        param($Path,$CommandArgs,$TimeoutSeconds,$McpAuthorization)
+        param($Path,$CommandArgs,$TimeoutSeconds,$McpAuthorization,[switch]$ReturnNativeReceipt,[int]$MaxOutputBytes=65536)
         Need ($McpAuthorization -ceq $script:expectedAuthorization) 'CONNECT_AUTH_SCOPE_WRONG'
         Need (($CommandArgs -join ' ') -notmatch [regex]::Escape($token)) 'SECRET_IN_ARGUMENTS'
         Need ($CommandArgs[0] -ceq 'runtimes' -and $CommandArgs[1] -ceq 'connect') 'UNEXPECTED_COMMAND'
@@ -86,8 +99,15 @@ if(!$valid){exit 1}
             Need $denied 'CONFIG_UNPINNED_DURING_CONNECT'
         }
         $script:connectCalls++
+        if($ReturnNativeReceipt){
+            Need ($CommandArgs -ccontains '--json' -and $MaxOutputBytes -eq 1048576) 'NATIVE_JSON_RECEIPT_NOT_REQUESTED'
+            $profileIndex=[array]::IndexOf($CommandArgs,'--profile')
+            $directoryIndex=[array]::IndexOf($CommandArgs,'--profile-dir')
+            Need ($profileIndex -ge 0 -and $CommandArgs[$profileIndex+1] -ceq $ProfileName -and $directoryIndex -ge 0 -and $CommandArgs[$directoryIndex+1] -ceq $root) 'EXISTING_PROFILE_ARGUMENTS_CHANGED'
+            return [pscustomobject]@{ExitCode=0;TimedOut=$false;TerminationFailed=$false;OutputDrainTimedOut=$false;Overflow=$false;Stdout='{"syntheticReceipt":true}';Stderr=''}
+        }
     }
-    $TunnelId='tunnel_synthetic_existing';$RuntimeAlias='synthetic-existing';$RuntimeCommandTimeoutSeconds=10
+    $TunnelId='tunnel_synthetic_existing';$RuntimeAlias=$ProfileName='synthetic-existing';$RuntimeCommandTimeoutSeconds=10
     [Environment]::SetEnvironmentVariable('CONTROL_PLANE_API_KEY','synthetic-existing-runtime-key','Process')
     $config=[pscustomobject]@{Found=$true;BindHost='127.0.0.1';Port=3200;Route='abcdefghijklmnopqrstuvwxyz012345'}
     $ForwardLocalMcpBearer=$false;$null=Connect-Runtime -ClientPath $hostImage -McpConfig $config;$checks++
@@ -150,9 +170,11 @@ $script:BootstrapSeams.Listener = {
     $null = Connect-Runtime -ClientPath $fixtureClient
     $checks++
     Need ($script:connectCalls -eq 2) 'CONNECT_COUNT_WRONG'
+    $nativeReceipt=Connect-Runtime -ClientPath $fixtureClient -ExistingProfileDirectory $root -ReturnNativeReceipt
+    Need ($nativeReceipt.ExitCode -eq 0 -and ($nativeReceipt.Stdout|ConvertFrom-Json).syntheticReceipt -and $script:connectCalls -eq 3) 'CONNECT_NATIVE_RECEIPT_DISCARDED';$checks++
     [Environment]::SetEnvironmentVariable('CATDESK_MCP_AUTH_TOKEN','invalid','Process')
     Refuses {Connect-Runtime -ClientPath $fixtureClient -McpConfig $config} 'LOCAL_MCP_AUTH_TOKEN_INVALID'
-    Need ($script:connectCalls -eq 2) 'INVALID_AUTH_STARTED_RUNTIME';$checks++
+    Need ($script:connectCalls -eq 3) 'INVALID_AUTH_STARTED_RUNTIME';$checks++
     [Environment]::SetEnvironmentVariable('CATDESK_MCP_AUTH_TOKEN',$token,'Process')
     Refuses { Connect-Runtime -ClientPath $hostImage } 'LOCAL_MCP_AUTH_SCOPE_INVALID'
     [IO.File]::WriteAllText($alternateConfig,$validConfig)
@@ -203,7 +225,7 @@ $script:BootstrapSeams.Listener = {
     }
     [IO.File]::Delete($ConfigPath)
     Refuses { Connect-Runtime -ClientPath $fixtureClient -McpConfig $config } 'LOCAL_MCP_AUTH_SCOPE_INVALID'
-    Need ($script:connectCalls -eq 2) 'INVALID_TARGET_STARTED_RUNTIME'
+    Need ($script:connectCalls -eq 3) 'INVALID_TARGET_STARTED_RUNTIME'
     $checks += 2
     } finally {
         foreach ($path in $fixtureFiles) { [IO.File]::Delete($path) }
@@ -234,7 +256,8 @@ $script:BootstrapSeams.Listener = {
         $hash = [Security.Cryptography.SHA256]::Create()
         try { $key = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($id))).Replace('-','').ToLowerInvariant() }
         finally { $hash.Dispose() }
-        foreach ($suffix in @('.json','.result.json')) {
+        $retainedSuffixes=@('.json','.result.json','.owner-exit.json','.connect.json','.native.stdout','.native.stderr','.profile.original')
+        foreach ($suffix in $retainedSuffixes) {
             $path = Join-Path $dir.FullName ("secure-mcp-reconnect-" + $key + $suffix)
             [IO.File]::WriteAllText($path,'original fixture evidence')
             try {
@@ -242,15 +265,18 @@ $script:BootstrapSeams.Listener = {
                 Need ([IO.File]::ReadAllText($path) -ceq 'original fixture evidence') 'PUBLIC_PATH_CHANGED_ORIGINAL_JOURNAL'
             } finally { [IO.File]::Delete($path) }
         }
-        4
+        2 * $retainedSuffixes.Count
     }
     foreach($case in @(
         @('EXISTING_RUNTIME_READY','NONE','VERIFY_FRESH_WEB_CALL'),
-        @('MCP_AUTH_REQUIRED_NO_RETRY','RUNTIME_TO_LOCAL_MCP_AUTH','QUALIFY_INSTANCE_BOUND_OWNER_HANDOFF'),
-        @('CONDITIONAL_STOP_UNAVAILABLE','RUNTIME_OWNER_HANDOFF','QUALIFY_INSTANCE_BOUND_OWNER_HANDOFF'),
+        @('MCP_AUTH_REQUIRED_NO_RETRY','RUNTIME_TO_LOCAL_MCP_AUTH','QUALIFY_PERSISTENT_EXECUTOR_AND_PUBLIC_HANDOFF_ADMISSION'),
+        @('CONDITIONAL_STOP_UNAVAILABLE','RUNTIME_OWNER_HANDOFF','QUALIFY_PERSISTENT_EXECUTOR_AND_PUBLIC_HANDOFF_ADMISSION'),
         @('MCP_PROBE_TIMED_OUT_NO_RETRY','RUNTIME_MCP_PROBE','INSPECT_RETAINED_PROBE_FAILURE'),
         @('BACKEND_OWNER_UNPROVEN','LOCAL_BACKEND_OWNERSHIP','QUALIFY_LOCAL_BACKEND_OWNER'),
         @('ATTEMPT_EXISTS_NO_RETRY','RETAINED_RECONNECT_TRANSACTION','RECONCILE_ORIGINAL_ATTEMPT_NO_REPLAY'),
+        @('NATIVE_STATE_UNAVAILABLE','RUNTIME_LOCAL_STATE','VERIFY_EXISTING_NATIVE_STATE_ROOT'),
+        @('NATIVE_STATE_CHANGED','RUNTIME_BINDING','RECONCILE_EXISTING_NATIVE_BINDING'),
+        @('ADMIN_PROFILE_UNSUPPORTED','RUNTIME_BINDING','RECONCILE_EXISTING_NATIVE_BINDING'),
         @('OWNER_CHANGED','CONFIGURATION_OR_OWNERSHIP_UNPROVEN','RECONCILE_RECORDED_STATE')
     )) {
         $state='SECURE_MCP_RECONNECT_'+$case[0]
@@ -260,7 +286,8 @@ $script:BootstrapSeams.Listener = {
         foreach($name in @('ownerConditionalStopSupported','lifecycleMutationImplemented','sameAliasConnectReloadsRunningOwner','clientUpgradeAloneReconcilesLegacyOwner','stopInvoked','connectInvoked','operatorActionReady','webDiscoveryVerified')) {
             Need ($readback[$name] -is [bool] -and !$readback[$name]) 'RECONNECT_DIAGNOSTIC_CREATED_AUTHORITY'
         }
-        $checks+=3
+        Need ($readback.internalHandoffCodePresent -and !$readback.publicHandoffAdmissionQualified -and !$readback.persistentExecutorQualified) 'INTERNAL_SOURCE_CONFUSED_WITH_PUBLIC_EXECUTION_AUTHORITY'
+        $checks+=4
     }
     $intent = Join-Path $root 'existing-intent.json'
     $receipt = Join-Path $root 'existing-result.json'

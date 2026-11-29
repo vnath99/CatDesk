@@ -778,6 +778,15 @@ static class PromotionRefusal {
     Require ((@($diagnose.layers) | Where-Object { $_.layer -eq 'OFFICIAL_RUNTIME' }).gate -eq 'RUNTIME_STATUS_NOT_READY') 'diagnose independently reports downstream external-runtime state'
     Require ($actions.Count -eq 0) 'diagnose is non-mutating'
     Require (($diagnose | ConvertTo-Json -Compress -Depth 5) -notmatch '(?i)secret|token|route_|https?://') 'diagnose output is redacted'
+    foreach($runtimeGate in @('RUNTIME_MCP_AUTH_REQUIRED','RUNTIME_MCP_PROBE_TIMED_OUT','RUNTIME_MCP_PROBE_UNVERIFIED')) {
+        $runtimeFailure=$coreReadyWakePending.Clone()
+        $runtimeFailure.RuntimeStatus={param($root,$config)[pscustomobject]@{Verified=$false;Gate=$runtimeGate}}.GetNewClosure()
+        $runtimeDoctor=Invoke-FixtureFacade -Command 'diagnose' -Seams $runtimeFailure | ConvertFrom-Json
+        Require ((@($runtimeDoctor.layers) | Where-Object {$_.layer -ceq 'OFFICIAL_RUNTIME'}).gate -ceq $runtimeGate) 'doctor preserves the exact MCP readiness failure'
+        $runtimeStatus=Invoke-FixtureFacade -Command 'status' -Seams $runtimeFailure | ConvertFrom-Json
+        Require ($runtimeStatus.state -ceq 'LOCAL_READY_EXTERNAL_RUNTIME_PENDING') 'healthy local backend remains independent of the MCP failure'
+        Require ($actions.Count -eq 0) 'MCP diagnosis and status must remain non-mutating'
+    }
 
     [void](Invoke-FixtureFacade -Command 'start' -Seams $base)
     [void](Invoke-FixtureFacade -Command 'recover' -Seams $base)

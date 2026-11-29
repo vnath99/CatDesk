@@ -181,7 +181,7 @@ function Get-LifecycleOfficialRuntimeVerificationResult {
             }
         }
         if ($null -eq $observed -or $null -eq $observed.PSObject.Properties['Verified'] -or
-            $null -eq $observed.PSObject.Properties['Gate']) {
+            $null -eq $observed.PSObject.Properties['Gate'] -or $observed.Verified -isnot [bool]) {
             throw 'runtime verification result is invalid'
         }
         $gate = [string]$observed.Gate
@@ -192,7 +192,8 @@ function Get-LifecycleOfficialRuntimeVerificationResult {
             'RUNTIME_STATUS_NOT_READY', 'RUNTIME_STATUS_TRANSIENT',
             'RUNTIME_HEALTH_REFERENCE_INVALID', 'RUNTIME_HEALTHZ_UNAVAILABLE',
             'RUNTIME_HEALTHZ_FAILED', 'RUNTIME_READYZ_UNAVAILABLE',
-            'RUNTIME_READYZ_FAILED', 'LOCAL_MCP_PENDING'
+            'RUNTIME_READYZ_FAILED', 'RUNTIME_MCP_AUTH_REQUIRED',
+            'RUNTIME_MCP_PROBE_TIMED_OUT', 'RUNTIME_MCP_PROBE_UNVERIFIED', 'LOCAL_MCP_PENDING'
         )) { throw 'runtime verification gate is invalid' }
         return [pscustomobject]@{ Verified = [bool]$observed.Verified; Gate = $gate }
     }
@@ -816,7 +817,8 @@ function Get-LifecycleRecoveryResult {
             'RUNTIME_STATUS_NOT_READY', 'RUNTIME_STATUS_TRANSIENT',
             'RUNTIME_HEALTH_REFERENCE_INVALID', 'RUNTIME_HEALTHZ_UNAVAILABLE',
             'RUNTIME_HEALTHZ_FAILED', 'RUNTIME_READYZ_UNAVAILABLE',
-            'RUNTIME_READYZ_FAILED', 'LOCAL_MCP_PENDING',
+            'RUNTIME_READYZ_FAILED', 'RUNTIME_MCP_AUTH_REQUIRED',
+            'RUNTIME_MCP_PROBE_TIMED_OUT', 'RUNTIME_MCP_PROBE_UNVERIFIED', 'LOCAL_MCP_PENDING',
             'LOCAL_MCP_LISTENER_MISSING', 'LOCAL_MCP_LISTENER_IDENTITY_MISMATCH',
             'LOCAL_MCP_LAUNCHED_PROCESS_MISMATCH', 'LOCAL_MCP_RESPONSE_TIMEOUT',
             'LOCAL_MCP_LAUNCHED_PROCESS_EXITED',
@@ -901,13 +903,8 @@ function Get-NonMutatingStatus {
         $statusStage = 'LOCAL_MCP_READINESS'
         $localReady = [bool](Test-LifecycleLocalMcpReadiness -LocalMcp $local -Canonical $canonical)
         $statusStage = 'OFFICIAL_RUNTIME'
-        $runtimeReady = Invoke-LifecycleSeam -Name 'RuntimeStatus' -Arguments @($Workspace, $ConfigPath) -Default {
-            param($root, $config)
-            $alias = Get-ConfiguredRuntimeAlias -Path $config
-            $client = Find-TunnelClient -ExplicitPath ''
-            if (-not $client) { return $false }
-            Test-OfficialRuntimeVerified -Root $root -TimeoutSeconds 5 -Alias $alias -ClientPath $client
-        }
+        $runtimeResult = Get-LifecycleOfficialRuntimeVerificationResult
+        $runtimeReady = [bool]$runtimeResult.Verified
         $wakeReady = $false
         if ($localReady -and $runtimeReady) {
             try {
