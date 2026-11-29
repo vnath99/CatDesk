@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "scope": "REPAIR_OF_TWO_CONCRETE_PRE_MUTATION_FINDINGS_AND_CALLER_PREVIEW",
+  "baseCommit": "e65274d939af06bf6df69c65b340b1cd5cc58269",
+  "priorFailureReportSha256": "4425a6e49723c45afa4c1fac44e31a0f9af4ab7ffe2988a6196fadb75f4270ad",
+  "priorPublicAdmissionPassSha256": "50cb1f8059590bc80c92604bac5cf24215e1c1b2b7cef79712755f46902208b1",
+  "findings": [
+    "SAME-ALIAS-PROFILE-PRESERVATION-01",
+    "SAME-ALIAS-NATIVE-BINDING-02"
+  ],
+  "parts": [
+    {
+      "path": "repair-profile-01.txt",
+      "bytes": 8219,
+      "sha256": "3e96b980dd8d6549099069f7369edac1fb3e336c8106232cdd90e47465cb09f7"
+    },
+    {
+      "path": "repair-transaction-02.txt",
+      "bytes": 14259,
+      "sha256": "14ff4af27ac4e62c6a73b3402e33492836ac6aa295b42ff03a89aadefce59b5d"
+    },
+    {
+      "path": "repair-caller-03.txt",
+      "bytes": 11088,
+      "sha256": "e26a0113abc90f54132c240ab39362c81b967118cc7a3cf573550bcc198e6a2c"
+    },
+    {
+      "path": "repair-test-delta.txt",
+      "bytes": 13045,
+      "sha256": "bb7ff1fa53ff505ead8b06efeae55f47be77145ec749191d5201cdee25b20051"
+    }
+  ],
+  "source": {
+    "scripts/setup-secure-mcp.ps1": {
+      "windowsWorkingBytesSha256": "9ae1554f6b3d8b89bcfd311c7c7664e667e1c969672f11814f0055018fe8c70e",
+      "expectedNormalizedGitBlob": "8b1201a8b264a304f4aa9fc758a3428ae42ccca3"
+    },
+    "scripts/test-secure-mcp-same-alias-handoff.ps1": {
+      "windowsWorkingBytesSha256": "edcef0b4e154c0eede8a23384d991c26dbeb95b123924a5930badafdbf98683e",
+      "expectedNormalizedGitBlob": "1f21d61873c0b29e0564169679d0fcb998ed4af0"
+    },
+    "scripts/test-secure-mcp-bearer-forwarding.ps1": {
+      "windowsWorkingBytesSha256": "31a346328c454d62982215b6173a4b0a7e963db7225a078662de02e0d3e5d4fa",
+      "expectedNormalizedGitBlob": "77d131fdac085fe2b1916ccbd8544cbdf41c580f"
+    },
+    "scripts/test_secure_mcp_native_profile_contract.py": {
+      "windowsWorkingBytesSha256": "bba315a4964b58e678df29271abc9bee05c247dfb41bc5c3d02d8a4bb1436aa3",
+      "expectedNormalizedGitBlob": "b411ad3ea76867a5ac7563eabef7089abe033c09"
+    }
+  },
+  "completeNewFixture": "scripts/test_secure_mcp_native_profile_contract.py",
+  "nativeQualification": {
+    "startedUtc": "2026-11-29T20:54:24.625172+00:00",
+    "finishedUtc": "2026-11-29T20:54:34.700338+00:00",
+    "sourceSha256": {
+      "setup-secure-mcp.ps1": "9ae1554f6b3d8b89bcfd311c7c7664e667e1c969672f11814f0055018fe8c70e",
+      "test_secure_mcp_native_profile_contract.py": "bba315a4964b58e678df29271abc9bee05c247dfb41bc5c3d02d8a4bb1436aa3"
+    },
+    "powershellHostSha256": "2a6769a3330dc1084d0154bfde7d164ab750ca7f700f313f9d417c1be78b2233",
+    "state": "PASS",
+    "nativeConnectCalls": 4,
+    "cases": [
+      {
+        "case": 1,
+        "optionalPath": false,
+        "exactNativePreimageVerified": true,
+        "adminReadPinPreserved": true,
+        "ownedSleepReusedWithoutNativeLaunch": true
+      },
+      {
+        "case": 2,
+        "optionalPath": true,
+        "exactNativePreimageVerified": true,
+        "adminReadPinPreserved": true,
+        "ownedSleepReusedWithoutNativeLaunch": true
+      }
+    ],
+    "clientSha256": "fcc85a69ec0ad82518e4f8964f60c45e31787957782a0fc9c1b0c44e82d61b9b",
+    "registeredProductionAliasUsed": false,
+    "realRuntimeLaunches": 0,
+    "realOwnedSleepChildren": 2,
+    "nativeProcessMetadataSynthetic": true,
+    "ownedChildrenExited": true,
+    "productionActions": 0,
+    "codexModelCalls": 0,
+    "temporaryFixturesRemoved": true,
+    "parentEnvironmentPreserved": true,
+    "qualification": "PINNED_NATIVE_GENERATOR_NOT_MCP_SERVING"
+  },
+  "limits": [
+    "Source/test evidence, not installed serving acceptance",
+    "Native process records in fixture are synthetic and bind only real owned sleep children",
+    "Positive independent persistent executor still required",
+    "Protected Wake selection remains a separate pending operator step"
+  ]
+}

@@ -104,6 +104,8 @@ if(!$valid){exit 1}
             $profileIndex=[array]::IndexOf($CommandArgs,'--profile')
             $directoryIndex=[array]::IndexOf($CommandArgs,'--profile-dir')
             Need ($profileIndex -ge 0 -and $CommandArgs[$profileIndex+1] -ceq $ProfileName -and $directoryIndex -ge 0 -and $CommandArgs[$directoryIndex+1] -ceq $root) 'EXISTING_PROFILE_ARGUMENTS_CHANGED'
+            $adminIndex=[array]::IndexOf($CommandArgs,'--admin-profile')
+            Need ($adminIndex -ge 0 -and $CommandArgs[$adminIndex+1] -ceq 'fixture-admin') 'ADMITTED_ADMIN_PROFILE_NOT_EXPLICIT'
             return [pscustomobject]@{ExitCode=0;TimedOut=$false;TerminationFailed=$false;OutputDrainTimedOut=$false;Overflow=$false;Stdout='{"syntheticReceipt":true}';Stderr=''}
         }
     }
@@ -170,8 +172,25 @@ $script:BootstrapSeams.Listener = {
     $null = Connect-Runtime -ClientPath $fixtureClient
     $checks++
     Need ($script:connectCalls -eq 2) 'CONNECT_COUNT_WRONG'
-    $nativeReceipt=Connect-Runtime -ClientPath $fixtureClient -ExistingProfileDirectory $root -ReturnNativeReceipt
-    Need ($nativeReceipt.ExitCode -eq 0 -and ($nativeReceipt.Stdout|ConvertFrom-Json).syntheticReceipt -and $script:connectCalls -eq 3) 'CONNECT_NATIVE_RECEIPT_DISCARDED';$checks++
+    $nativeReceipt=Connect-Runtime -ClientPath $fixtureClient -ExistingProfileDirectory $root -ExistingAdminProfile 'fixture-admin' -ReturnNativeReceipt
+    Need ($nativeReceipt.ExitCode -eq 0 -and ($nativeReceipt.Stdout|ConvertFrom-Json).syntheticReceipt -and $script:connectCalls -eq 3) 'CONNECT_NATIVE_RECEIPT_DISCARDED';$checks+=2
+    # Exercise the actual production module export list, rather than making the
+    # helper globally available in a fixture when the real caller cannot see it.
+    $callerNode=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Invoke-ExistingRuntimeReconnect'},$true)
+    $exportNodes=@($callerNode.FindAll({param($n)$n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -ceq 'Export-ModuleMember'},$true))
+    Need ($exportNodes.Count -eq 1) 'PROOF_EXPORT_LIST_AMBIGUOUS'
+    $proofNames=$exportNodes[0].CommandElements[2].SafeGetValue()
+    $proofModule=New-Module -ArgumentList @($bootstrap,$root,$ConfigPath,$proofNames) -ScriptBlock {
+        param($engine,$fixtureRoot,$configFile,$names)
+        . $engine -Workspace $fixtureRoot -ConfigPath $configFile
+        Export-ModuleMember -Function $names
+    }
+    $headerFunction=$proofModule.ExportedCommands['Get-LocalMcpProbeHeaders']
+    Need ($null -ne $headerFunction) 'LIVE_CALLER_BEARER_PROOF_HELPER_NOT_EXPORTED'
+    $realHeaders=& $headerFunction -LocalMcp ([pscustomobject]@{Uri=$expectedTarget;Port=43123})
+    Need ($realHeaders.Authorization -ceq $authorization) 'EXPORTED_BEARER_PROOF_CHANGED'
+    $checks+=2
+
     [Environment]::SetEnvironmentVariable('CATDESK_MCP_AUTH_TOKEN','invalid','Process')
     Refuses {Connect-Runtime -ClientPath $fixtureClient -McpConfig $config} 'LOCAL_MCP_AUTH_TOKEN_INVALID'
     Need ($script:connectCalls -eq 3) 'INVALID_AUTH_STARTED_RUNTIME';$checks++
@@ -277,6 +296,9 @@ $script:BootstrapSeams.Listener = {
         @('NATIVE_STATE_UNAVAILABLE','RUNTIME_LOCAL_STATE','VERIFY_EXISTING_NATIVE_STATE_ROOT'),
         @('NATIVE_STATE_CHANGED','RUNTIME_BINDING','RECONCILE_EXISTING_NATIVE_BINDING'),
         @('ADMIN_PROFILE_UNSUPPORTED','RUNTIME_BINDING','RECONCILE_EXISTING_NATIVE_BINDING'),
+        @('PROFILE_REGENERATION_UNPROVEN','RUNTIME_PROFILE_COMPATIBILITY','RECONCILE_EXISTING_PROFILE_WITHOUT_STOP_OR_REWRITE'),
+        @('POWERSHELL_75_REQUIRED','EXECUTION_HOST','USE_QUALIFIED_POWERSHELL_75_OR_NEWER'),
+        @('NATIVE_PROFILE_BINDING_UNPROVEN','RUNTIME_PROFILE_BINDING','RECONCILE_EXISTING_NATIVE_BINDING'),
         @('OWNER_CHANGED','CONFIGURATION_OR_OWNERSHIP_UNPROVEN','RECONCILE_RECORDED_STATE')
     )) {
         $state='SECURE_MCP_RECONNECT_'+$case[0]

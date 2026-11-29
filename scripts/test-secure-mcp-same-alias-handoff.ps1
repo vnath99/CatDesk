@@ -1,10 +1,11 @@
 #Requires -Version 7.5
+param([string]$OnlyCase='')
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $astTokens=$null;$astErrors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'setup-secure-mcp.ps1'),[ref]$astTokens,[ref]$astErrors)
 if($astErrors.Count){throw 'SETUP_PARSE_FAILED'}
-foreach($name in @('Initialize-SecureMcpRetainedOwnerType','Invoke-SecureMcpRetainedOwnerStop','Get-SecureMcpReconnectIdentityDigest','Assert-SecureMcpExistingRuntimeProfile','Assert-SecureMcpAdminProfileBinding','Invoke-SecureMcpSameAliasHandoff','Read-ReconnectRuntimeStatus','Get-ReconnectRuntimeOwner','Get-ReconnectMcpProbeState','Get-LocalMcpRuntimeAuthorization','Open-LocalMcpBearerFile')){
+foreach($name in @('Initialize-SecureMcpRetainedOwnerType','Invoke-SecureMcpRetainedOwnerStop','Get-SecureMcpReconnectIdentityDigest','Get-SecureMcpNativeProfilePreimage','Assert-SecureMcpExistingRuntimeProfile','Assert-SecureMcpAdminProfileBinding','Invoke-SecureMcpSameAliasHandoff','Read-ReconnectRuntimeStatus','Get-ReconnectRuntimeOwner','Get-ReconnectMcpProbeState','Get-LocalMcpRuntimeAuthorization','Open-LocalMcpBearerFile')){
     $nodes=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true))
     if($nodes.Count -ne 1){throw 'TRANSACTION_HELPER_UNPROVEN'}
     . ([scriptblock]::Create($nodes[0].Extent.Text))
@@ -74,19 +75,21 @@ function Invoke-BoundedTunnelClient {
         process_running=$live;healthy=$true;ready=$true
         process=@{pid=$selected.Id;alias=$RuntimeAlias;tunnel_id=$TunnelId;mode='process';target_kind='server_url';target_value=$target;log_path=$script:logFile}
         local=@{health=@{readyz=@{ok=$true;status=200;body=$body}}}}
+    if(($script:caseName -ceq 'admin-after-stop-changed' -and $script:statusReads -ge 2) -or ($script:caseName -ceq 'admin-after-connect-changed' -and $script:statusReads -ge 3)){$status.admin_profile='other-admin'}
     $script:lastStatus=$status
     return [pscustomobject]@{Stdout=($status|ConvertTo-Json -Depth 8 -Compress);Stderr=''}
 }
 function Connect-Runtime {
-    param($ClientPath,$McpConfig,$ExistingProfileDirectory,[switch]$ReturnNativeReceipt)
-    Need ($ReturnNativeReceipt -and $ClientPath -ceq $hostExe -and $ExistingProfileDirectory -ceq $script:profileDir) 'CONNECT_DESTINATION_CHANGED'
+    param($ClientPath,$McpConfig,$ExistingProfileDirectory,$ExistingAdminProfile,[switch]$ReturnNativeReceipt)
+    Need ($ReturnNativeReceipt -and $ClientPath -ceq $hostExe -and $ExistingProfileDirectory -ceq $script:profileDir -and $ExistingAdminProfile -ceq 'fixture-admin') 'CONNECT_DESTINATION_CHANGED'
     Need ($script:original.HasExited) 'CONNECT_BEFORE_ORIGINAL_EXIT'
     $script:connectCalls++
     $writeProbe=[IO.File]::Open($script:profilePath,[IO.FileMode]::Open,[IO.FileAccess]::Write,[IO.FileShare]::Read);$writeProbe.Dispose()
     $script:newOwner=Start-OwnedChild
     $tunnel=if($script:caseName -ceq 'wrong-connect-receipt'){'tunnel_'+('f'*32)}else{$TunnelId}
-    $receipt=@{alias=$RuntimeAlias;tunnel=@{id=$tunnel};profile_name=$ProfileName;profile_path=$script:profilePath;profile_dir=$script:profileDir;mode='process'
+    $receipt=@{alias=$RuntimeAlias;tunnel=@{id=$tunnel};admin_profile='fixture-admin';admin_profile_path=$script:adminPath;profile_name=$ProfileName;profile_path=$script:profilePath;profile_dir=$script:profileDir;mode='process'
         launched=$true;started=$true;already_running=$false;pid=$script:newOwner.Id;process=@{pid=$script:newOwner.Id}}
+    if($script:caseName -ceq 'admin-receipt-changed'){$receipt.admin_profile='other-admin'}
     if($script:caseName -ceq 'reused-owner'){$receipt.launched=$false;$receipt.already_running=$true}
     if($script:caseName -ceq 'profile-changed'){[IO.File]::AppendAllText($script:profilePath,[Environment]::NewLine)}
     return [pscustomobject]@{ExitCode=if($script:caseName -ceq 'native-failure'){7}else{0};TimedOut=($script:caseName -ceq 'ambiguous-connect')
@@ -94,6 +97,12 @@ function Connect-Runtime {
 }
 $cases=@(
  @('complete','SECURE_MCP_RECONNECT_REPLACEMENT_READY',1,$true),
+ @('compact-profile','SECURE_MCP_RECONNECT_PROFILE_REGENERATION_UNPROVEN',0,$false),
+ @('empty-url-path','SECURE_MCP_RECONNECT_PROFILE_REGENERATION_UNPROVEN',0,$false),
+ @('non-native-log','SECURE_MCP_RECONNECT_NATIVE_PROFILE_BINDING_UNPROVEN',0,$false),
+ @('admin-receipt-changed','SECURE_MCP_RECONNECT_NATIVE_RECEIPT_UNPROVEN_NO_RETRY',1,$true),
+ @('admin-after-stop-changed','SECURE_MCP_RECONNECT_REPLACEMENT_APPEARED_NO_RETRY',0,$true),
+ @('admin-after-connect-changed','SECURE_MCP_RECONNECT_NEW_OWNER_CHANGED_NO_RETRY',1,$true),
  @('already-ready','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY',0,$false),
  @('wrong-profile','SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED',0,$false),
  @('malformed-profile','SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED',0,$false),
@@ -114,19 +123,22 @@ $checks=0;$clock=[Diagnostics.Stopwatch]::StartNew()
 try {
     $ForwardLocalMcpBearer=$true;$RuntimeAlias=$ProfileName='synthetic-canonical';$TunnelId='tunnel_'+('0'*32);$RuntimeCommandTimeoutSeconds=1
     $ExpectedBackendSha256='c'*64;$ExpectedTunnelClientSha256=$hostHash
+    if($OnlyCase){$selected=@();foreach($entry in $cases){if($entry[0] -ceq $OnlyCase){$selected+=,$entry}};$cases=$selected;Need ($cases.Count -eq 1) 'FIXTURE_CASE_UNAVAILABLE'}
     foreach($case in $cases){
         $script:caseName=$case[0];$caseRoot=Join-Path $fixture $script:caseName;$script:caseRoot=$caseRoot;[void][IO.Directory]::CreateDirectory($caseRoot)
         $lease=Enter-CatDeskStoppedLifecycleLease $caseRoot;$allLeases.Add($lease)
         $script:profileDir=Join-Path $caseRoot 'native-profile';[void][IO.Directory]::CreateDirectory($script:profileDir)
         $script:profilePath=Join-Path $script:profileDir ($ProfileName+'.yaml');$script:healthFile=Join-Path $caseRoot ('health\'+$RuntimeAlias+'.url');$script:logFile=Join-Path $caseRoot ('logs\'+$RuntimeAlias+'.log')
         $script:local=[pscustomobject]@{Port=3200;Uri='http://127.0.0.1:3200/abcdefghijklmnopqrstuvwxyz012345/mcp'}
-        $profilePayload=@{config_version=1;control_plane=@{base_url='https://synthetic.example.invalid';tunnel_id=$TunnelId;api_key='env:CONTROL_PLANE_API_KEY'}
-            health=@{listen_addr='127.0.0.1:0';url_file=$script:healthFile};admin_ui=@{open_browser=$false};log=@{level='info';format='json';file=$script:logFile}
-            mcp=@{server_urls=@(@{channel='main';url=$script:local.Uri})}}
+        $profilePayload=[ordered]@{admin_ui=[ordered]@{open_browser=$false};config_version=1;control_plane=[ordered]@{api_key='env:CONTROL_PLANE_API_KEY';base_url='https://synthetic.example.invalid';tunnel_id=$TunnelId};health=[ordered]@{listen_addr='127.0.0.1:0';url_file=$script:healthFile};log=[ordered]@{file=$script:logFile;format='json';level='info'};mcp=[ordered]@{server_urls=@([ordered]@{channel='main';url=$script:local.Uri})}}
+        if($script:caseName -ceq 'empty-url-path'){$profilePayload.control_plane['url_path']=''}
+        if($script:caseName -ceq 'non-native-log'){$script:logFile=Join-Path $caseRoot 'other-retained.log';$profilePayload.log.file=$script:logFile}
         if($script:caseName -ceq 'wrong-profile'){$profilePayload['unknown_user_option']=$true}
         if($script:caseName -ceq 'malformed-profile'){$profilePayload.control_plane=$null}
         Need ([IO.Path]::IsPathRooted($script:profilePath) -and [IO.Path]::GetFullPath($script:profilePath).StartsWith([IO.Path]::GetFullPath($fixture)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) 'FIXTURE_PROFILE_WRITE_SCOPE_UNPROVEN'
-        [IO.File]::WriteAllText($script:profilePath,($profilePayload|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
+        $profileText=($profilePayload|ConvertTo-Json -Depth 8).Replace("`r`n","`n")+"`n"
+        if($script:caseName -ceq 'compact-profile'){$profileText=($profilePayload|ConvertTo-Json -Depth 8 -Compress)+"`n"}
+        [IO.File]::WriteAllText($script:profilePath,$profileText,[Text.UTF8Encoding]::new($false))
         $script:adminPath=Join-Path $caseRoot 'admin_profiles.yaml'
         $adminBase=if($script:caseName -ceq 'admin-profile-mismatch'){'https://other-synthetic.example.invalid'}else{'https://synthetic.example.invalid'}
         $admin=@{active_profile='fixture-admin';profiles=@{'fixture-admin'=@{name='fixture-admin';control_plane_base_url=$adminBase;admin_key='env:CONTROL_PLANE_ADMIN_KEY'}}}

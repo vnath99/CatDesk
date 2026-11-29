@@ -1,0 +1,113 @@
+# Complete current function: Get-SecureMcpNativeProfilePreimage
+function Get-SecureMcpNativeProfilePreimage {
+    # Pinned v0.0.14 WriteRuntimeProfile: sorted map keys, two-space JSON,
+    # Go's HTML/line-separator escapes, empty-path omission and one final LF.
+    # This returns bytes for comparison; it never writes the profile.
+    param([string]$NativeRoot,[string]$BaseUrl,[string]$UrlPath,[string]$Target)
+    if ($PSVersionTable.PSEdition -cne 'Core' -or $PSVersionTable.PSVersion -lt [version]'7.5') {
+        throw 'SECURE_MCP_RECONNECT_POWERSHELL_75_REQUIRED'
+    }
+    if ($RuntimeAlias -cnotmatch '\A[a-z0-9]+(?:-[a-z0-9]+)*\z') {
+        throw 'SECURE_MCP_RECONNECT_NATIVE_PROFILE_BINDING_UNPROVEN'
+    }
+    $control=[ordered]@{api_key='env:CONTROL_PLANE_API_KEY';base_url=$BaseUrl;tunnel_id=$TunnelId}
+    if(![string]::IsNullOrWhiteSpace($UrlPath)){$control['url_path']=$UrlPath.Trim()}
+    $payload=[ordered]@{
+        admin_ui=[ordered]@{open_browser=$false}
+        config_version=1
+        control_plane=$control
+        health=[ordered]@{listen_addr='127.0.0.1:0';url_file=(Join-Path $NativeRoot ('health\'+$RuntimeAlias+'.url'))}
+        log=[ordered]@{file=(Join-Path $NativeRoot ('logs\'+$RuntimeAlias+'.log'));format='json';level='info'}
+        mcp=[ordered]@{server_urls=@([ordered]@{channel='main';url=$Target})}
+    }
+    $lf=[string][char]10;$crlf=([string][char]13)+$lf
+    $json=ConvertTo-Json -InputObject $payload -Depth 8 -EscapeHandling Default
+    $json=$json.Replace($crlf,$lf).Replace('&','\u0026').Replace('<','\u003c').Replace('>','\u003e')
+    $json=$json.Replace([string][char]0x2028,'\u2028').Replace([string][char]0x2029,'\u2029')
+    return ,([Text.UTF8Encoding]::new($false,$true).GetBytes($json+$lf))
+}
+
+# Complete current function: Assert-SecureMcpExistingRuntimeProfile
+function Assert-SecureMcpExistingRuntimeProfile {
+    param([IO.FileStream]$File,$Status,[string]$Target)
+    function Keys($Object,[string[]]$Expected) {
+        if ($Object -isnot [pscustomobject]) { throw 'SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED' }
+        $names=@($Object.PSObject.Properties.Name)
+        if ($names.Count -ne $Expected.Count) { throw 'SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED' }
+        foreach($name in $names) { if ($Expected -cnotcontains $name) { throw 'SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED' } }
+    }
+    if ($File.Length -lt 2 -or $File.Length -gt 16384) { throw 'SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED' }
+    $reader=[IO.StreamReader]::new($File,[Text.UTF8Encoding]::new($false,$true),$false,4096,$true)
+    try { $p=$reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop }
+    catch { throw 'SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED' }
+    finally { $reader.Dispose(); $File.Position=0 }
+    Keys $p @('config_version','control_plane','health','admin_ui','log','mcp')
+    if($p.control_plane -isnot [pscustomobject]){throw 'SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED'}
+    $controlKeys=@('base_url','tunnel_id','api_key')
+    if ($null -ne $p.control_plane.PSObject.Properties['url_path']) { $controlKeys+='url_path' }
+    Keys $p.control_plane $controlKeys
+    Keys $p.health @('listen_addr','url_file')
+    Keys $p.admin_ui @('open_browser')
+    Keys $p.log @('level','format','file')
+    Keys $p.mcp @('server_urls')
+    if ($p.mcp.server_urls -isnot [array] -or $p.mcp.server_urls.Count -ne 1) { throw 'SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED' }
+    Keys $p.mcp.server_urls[0] @('channel','url')
+    if (($p.config_version -isnot [int] -and $p.config_version -isnot [long]) -or $p.config_version -ne 1 -or
+        $p.control_plane.tunnel_id -cne $TunnelId -or $p.control_plane.api_key -cne 'env:CONTROL_PLANE_API_KEY' -or
+        $p.control_plane.base_url -isnot [string] -or [string]::IsNullOrWhiteSpace($p.control_plane.base_url) -or
+        ($controlKeys -ccontains 'url_path' -and $p.control_plane.url_path -isnot [string]) -or
+        $p.health.listen_addr -cne '127.0.0.1:0' -or $p.health.url_file -cne $Status.health_url_file -or
+        $p.admin_ui.open_browser -isnot [bool] -or $p.admin_ui.open_browser -or
+        $p.log.level -cne 'info' -or $p.log.format -cne 'json' -or $p.log.file -cne $Status.process.log_path -or
+        $p.mcp.server_urls[0].channel -cne 'main' -or $p.mcp.server_urls[0].url -cne $Target) {
+        throw 'SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED'
+    }
+    $urlPath=if($controlKeys -ccontains 'url_path'){[string]$p.control_plane.url_path}else{''}
+    $baseUri=$null
+    if(-not [Uri]::TryCreate($p.control_plane.base_url,[UriKind]::Absolute,[ref]$baseUri) -or
+        $baseUri.Scheme -cne 'https' -or $baseUri.UserInfo -or $baseUri.Query -or $baseUri.Fragment -or
+        $urlPath -cne $urlPath.Trim()) { throw 'SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED' }
+    $nativeRoot=Get-ExistingSecureMcpStateDirectory
+    $nativeHealth=Join-Path $nativeRoot ('health\'+$RuntimeAlias+'.url')
+    $nativeLog=Join-Path $nativeRoot ('logs\'+$RuntimeAlias+'.log')
+    if ($Status.health_url_file -cne $nativeHealth -or $Status.process.log_path -cne $nativeLog) {
+        throw 'SECURE_MCP_RECONNECT_NATIVE_PROFILE_BINDING_UNPROVEN'
+    }
+    [byte[]]$preimage=Get-SecureMcpNativeProfilePreimage -NativeRoot $nativeRoot -BaseUrl $p.control_plane.base_url -UrlPath $urlPath -Target $Target
+    if ($File.Length -ne $preimage.Length) { throw 'SECURE_MCP_RECONNECT_PROFILE_REGENERATION_UNPROVEN' }
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try {
+        $expected=[BitConverter]::ToString($sha.ComputeHash($preimage)).Replace('-','').ToLowerInvariant()
+        $observed=[BitConverter]::ToString($sha.ComputeHash($File)).Replace('-','').ToLowerInvariant()
+        if ($observed -cne $expected) { throw 'SECURE_MCP_RECONNECT_PROFILE_REGENERATION_UNPROVEN' }
+    } finally { $sha.Dispose();$File.Position=0 }
+    return [pscustomobject]@{BaseUrl=$p.control_plane.base_url;UrlPath=$urlPath;NativeProfileSha256=$expected}
+}
+
+# Complete current function: Assert-SecureMcpAdminProfileBinding
+function Assert-SecureMcpAdminProfileBinding {
+    param([IO.FileStream]$File,$Status,$ProfileBinding)
+    if ($File.Length -lt 2 -or $File.Length -gt 65536) { throw 'SECURE_MCP_RECONNECT_ADMIN_PROFILE_UNSUPPORTED' }
+    $reader=[IO.StreamReader]::new($File,[Text.UTF8Encoding]::new($false,$true),$false,4096,$true)
+    try { $doc=ConvertFrom-CatDeskLiteralJson $reader.ReadToEnd() }
+    catch { throw 'SECURE_MCP_RECONNECT_ADMIN_PROFILE_UNSUPPORTED' }
+    finally { $reader.Dispose();$File.Position=0 }
+    if ($doc -isnot [pscustomobject] -or $Status.admin_profile -isnot [string] -or
+        $Status.admin_profile -cnotmatch '\A[A-Za-z0-9_.-]{1,64}\z') { throw 'SECURE_MCP_RECONNECT_ADMIN_PROFILE_UNSUPPORTED' }
+    # Both retained v0.0.14 layouts are supported; this is read-only.
+    $map=$doc
+    if($null -ne $doc.PSObject.Properties['profiles']){$map=$doc.profiles}
+    if($map -isnot [pscustomobject]){throw 'SECURE_MCP_RECONNECT_ADMIN_PROFILE_UNSUPPORTED'}
+    $chosen=$map.PSObject.Properties[$Status.admin_profile]
+    if($null -eq $chosen -or $chosen.Name -cne $Status.admin_profile){throw 'SECURE_MCP_RECONNECT_ADMIN_PROFILE_UNSUPPORTED'}
+    $p=$chosen.Value
+    if($p -isnot [pscustomobject] -or $null -eq $p.PSObject.Properties['name'] -or $null -eq $p.PSObject.Properties['control_plane_base_url'] -or $null -eq $p.PSObject.Properties['admin_key']){throw 'SECURE_MCP_RECONNECT_ADMIN_PROFILE_UNSUPPORTED'}
+    if($null -ne $p.PSObject.Properties['control_plane_url_path'] -and $p.control_plane_url_path -isnot [string]){throw 'SECURE_MCP_RECONNECT_ADMIN_PROFILE_UNSUPPORTED'}
+    $urlPath=if($null -eq $p.PSObject.Properties['control_plane_url_path']){''}else{[string]$p.control_plane_url_path}
+    if($p.name -cne $Status.admin_profile -or $p.control_plane_base_url -cne $ProfileBinding.BaseUrl -or
+        $urlPath -cne $ProfileBinding.UrlPath -or $p.admin_key -isnot [string] -or
+        $p.admin_key -cnotmatch '\A(?:env:[A-Za-z_][A-Za-z0-9_]{0,127}|file:[^\x00-\x1f]{1,4096})\z' -or
+        ([string]::IsNullOrWhiteSpace($urlPath) -and ![string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('CONTROL_PLANE_URL_PATH','Process')))) {
+        throw 'SECURE_MCP_RECONNECT_ADMIN_PROFILE_UNSUPPORTED'
+    }
+}
