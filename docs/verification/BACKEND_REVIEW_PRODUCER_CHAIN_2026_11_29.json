@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T05:24:39.061975+00:00",
+  "observedUtc": "2026-11-29T05:54:32.808500+00:00",
   "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
   "reviewReportSha256": "cc5c8331e3e233cee50284b89137711765f11ac5518c9aff79e0843dd93747a7",
   "nativeState": "COMPLETED_VERIFIED",
@@ -51,7 +51,7 @@
   "productionChanged": false,
   "protectedPromotionPerformed": false,
   "installedWebAcceptance": false,
-  "nextOperation": "Qualify the narrow controller recovery correction independently under existing standing review permission, then guarded protected preflight and lifecycle-owner checks.",
+  "nextOperation": "Publish the source-qualified explicit option, build through the existing isolated lane while retaining the previous controller, independently qualify the narrow delta, and inspect the exact completed handoff read-only. Retire only after genuine eligibility and exact evidence are established.",
   "callerCapture": {
     "state": "CONFIRM_CAPTURE_TIMEOUT_WITH_NATIVE_TERMINAL_RECONCILED",
     "confirmationRepeated": false,
@@ -188,8 +188,9 @@
     "handoffSourceImplementedAndTargetedTestsPassed": true,
     "maintenanceControllerSourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
     "maintenanceControllerSha256": "4fcc08b7c33d13aeedc702220a71911aad61fd6348a294a2c5a14ab47af69223",
-    "newControllerProtectedPreflightAttempted": false,
-    "currentDependency": "Controller review found a concrete retirement snapshot-root omission. Its minimal correction passed 28 affected tests, Clippy and formatting; independent correction and actual-worker compatibility qualification are next. Source78 review/attestation remains accepted."
+    "newControllerProtectedPreflightAttempted": true,
+    "currentDependency": "The exact old completed claim remains unretired. Plain stopped-only inspection refuses owner/trust while a steady canonical daemon serves. Qualify the explicit exact-receipt selection of the existing combined completed-handoff path; do not stop production or resubmit the preflight unchanged.",
+    "controllerReview": "PASS_FIXED_NATIVE_PATH_SOURCE_6C57555"
   },
   "promotionHandoffSource": "PROMOTION_PRODUCER_WORKSPACE_HANDOFF_2026_11_29.json"
 }

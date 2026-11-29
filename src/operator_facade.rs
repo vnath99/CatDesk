@@ -256,6 +256,7 @@ pub(crate) enum ReleasePairOperatorAction {
     },
     InspectCompletedPromotion {
         transaction_id: String,
+        receipt_sha256: Option<String>,
     },
     RetireFailedPromotion {
         transaction_id: String,
@@ -264,6 +265,7 @@ pub(crate) enum ReleasePairOperatorAction {
     RetireCompletedPromotion {
         transaction_id: String,
         evidence_sha256: String,
+        receipt_sha256: Option<String>,
     },
     InspectCompletedHandoff {
         transaction_id: String,
@@ -910,7 +912,14 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>, 
             }
         }
         Some(command @ ("inspect-failed-promotion" | "inspect-completed-promotion"))
-            if args.len() == 5
+            if (args.len() == 5
+                || (command == "inspect-completed-promotion"
+                    && args.len() == 7
+                    && args[5] == "--expected-receipt-sha256"
+                    && args[6].len() == 64
+                    && args[6]
+                        .bytes()
+                        .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())))
                 && args[3] == "--transaction-id"
                 && args[4].len() == 32
                 && args[4]
@@ -920,6 +929,7 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>, 
             if command == "inspect-completed-promotion" {
                 ReleasePairOperatorAction::InspectCompletedPromotion {
                     transaction_id: args[4].clone(),
+                    receipt_sha256: args.get(6).cloned(),
                 }
             } else {
                 ReleasePairOperatorAction::InspectFailedPromotion {
@@ -931,7 +941,14 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>, 
             command @ ("retire-failed-promotion"
             | "retire-completed-promotion"
             | "qualify-promotion-source"),
-        ) if args.len() == 7
+        ) if (args.len() == 7
+            || (command == "retire-completed-promotion"
+                && args.len() == 9
+                && args[7] == "--expected-receipt-sha256"
+                && args[8].len() == 64
+                && args[8]
+                    .bytes()
+                    .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())))
             && args[3] == "--transaction-id"
             && args[5] == "--expected-evidence-sha256"
             && args[4].len() == 32
@@ -952,6 +969,7 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>, 
                 ReleasePairOperatorAction::RetireCompletedPromotion {
                     transaction_id: args[4].clone(),
                     evidence_sha256: args[6].clone(),
+                    receipt_sha256: args.get(8).cloned(),
                 }
             } else {
                 ReleasePairOperatorAction::RetireFailedPromotion {
@@ -1578,25 +1596,30 @@ pub(crate) async fn execute_operator_action(
                         Err("promotion retirement requires Windows".into())
                     }
                 }
-                ReleasePairOperatorAction::InspectCompletedPromotion { transaction_id } => {
+                ReleasePairOperatorAction::InspectCompletedPromotion {
+                    transaction_id,
+                    receipt_sha256,
+                } => {
                     #[cfg(windows)]
                     return tokio::task::spawn_blocking(move || {
                         crate::daemon_reload::retirement::inspect_completed(
                             &workspace,
                             &transaction_id,
+                            receipt_sha256.as_deref(),
                         )
                     })
                     .await
                     .map_err(|_| "completed promotion inspection failed")?;
                     #[cfg(not(windows))]
                     {
-                        let _ = transaction_id;
+                        let _ = (transaction_id, receipt_sha256);
                         Err("completed promotion retirement requires Windows".into())
                     }
                 }
                 ReleasePairOperatorAction::RetireCompletedPromotion {
                     transaction_id,
                     evidence_sha256,
+                    receipt_sha256,
                 } => {
                     #[cfg(windows)]
                     return tokio::task::spawn_blocking(move || {
@@ -1604,13 +1627,14 @@ pub(crate) async fn execute_operator_action(
                             &workspace,
                             &transaction_id,
                             &evidence_sha256,
+                            receipt_sha256.as_deref(),
                         )
                     })
                     .await
                     .map_err(|_| "completed promotion retirement requires recovery")?;
                     #[cfg(not(windows))]
                     {
-                        let _ = (transaction_id, evidence_sha256);
+                        let _ = (transaction_id, evidence_sha256, receipt_sha256);
                         Err("completed promotion retirement requires Windows".into())
                     }
                 }
@@ -2479,6 +2503,64 @@ mod tests {
                 ]))
                 .is_err()
             );
+        }
+    }
+
+    #[test]
+    fn completed_promotion_receipt_option_is_explicit_exact_and_completed_only() {
+        let tx = "a".repeat(32);
+        let evidence = "b".repeat(64);
+        let receipt = "c".repeat(64);
+        let inspect = vec![
+            "operator",
+            "release-pair",
+            "inspect-completed-promotion",
+            "--transaction-id",
+            &tx,
+            "--expected-receipt-sha256",
+            &receipt,
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+        let retire = vec![
+            "operator",
+            "release-pair",
+            "retire-completed-promotion",
+            "--transaction-id",
+            &tx,
+            "--expected-evidence-sha256",
+            &evidence,
+            "--expected-receipt-sha256",
+            &receipt,
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+        assert!(matches!(
+            parse_operator_action(inspect.clone()).unwrap(),
+            Some(OperatorAction::ReleasePair(ReleasePairOperatorAction::InspectCompletedPromotion {
+                transaction_id, receipt_sha256: Some(bound)
+            })) if transaction_id == tx && bound == receipt
+        ));
+        assert!(matches!(
+            parse_operator_action(retire.clone()).unwrap(),
+            Some(OperatorAction::ReleasePair(ReleasePairOperatorAction::RetireCompletedPromotion {
+                transaction_id, evidence_sha256, receipt_sha256: Some(bound)
+            })) if transaction_id == tx && evidence_sha256 == evidence && bound == receipt
+        ));
+        for original in [inspect, retire] {
+            for invalid in ["", "../receipt", &"F".repeat(64)] {
+                let mut wrong = original.clone();
+                *wrong.last_mut().unwrap() = invalid.into();
+                assert!(parse_operator_action(wrong).is_err());
+            }
+            let mut duplicate = original.clone();
+            duplicate.extend(["--expected-receipt-sha256".into(), receipt.clone()]);
+            assert!(parse_operator_action(duplicate).is_err());
+            let mut foreign_mode = original;
+            foreign_mode[2] = foreign_mode[2].replace("completed", "failed");
+            assert!(parse_operator_action(foreign_mode).is_err());
         }
     }
 

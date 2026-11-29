@@ -1210,15 +1210,16 @@ fn inspect_locked(
 
 #[cfg(windows)]
 pub(crate) fn inspect(workspace: &Path, transaction: &str) -> Result<serde_json::Value, String> {
-    inspect_for_kind(workspace, transaction, false)
+    inspect_for_kind(workspace, transaction, false, None)
 }
 
 #[cfg(windows)]
 pub(crate) fn inspect_completed(
     workspace: &Path,
     transaction: &str,
+    receipt_sha256: Option<&str>,
 ) -> Result<serde_json::Value, String> {
-    inspect_for_kind(workspace, transaction, true)
+    inspect_for_kind(workspace, transaction, true, receipt_sha256)
 }
 
 #[cfg(windows)]
@@ -1226,6 +1227,7 @@ fn inspect_for_kind(
     workspace: &Path,
     transaction: &str,
     completed: bool,
+    receipt_sha256: Option<&str>,
 ) -> Result<serde_json::Value, String> {
     let parent = metadata(workspace)?;
     let _lock = create_delete_on_close_regular_lock(&parent, "promotion-operation.lock", LABEL)?;
@@ -1235,6 +1237,7 @@ fn inspect_for_kind(
             if value.plan.completed_promotion != completed {
                 return Err(format!("{LABEL} terminal mode differs"));
             }
+            require_requested_completed_handoff(&value.plan, receipt_sha256)?;
             verify_archive(&parent, value)?;
             return Ok(summary(value));
         }
@@ -1245,8 +1248,9 @@ fn inspect_for_kind(
         transaction,
         previous.as_ref(),
         completed,
-        combined_completed_retirement(previous.as_ref(), transaction),
+        receipt_sha256.is_some() || combined_completed_retirement(previous.as_ref(), transaction),
     )?;
+    require_requested_completed_handoff(&plan, receipt_sha256)?;
     Ok(summary(&Journal {
         schema_version: 1,
         phase: "ELIGIBLE".into(),
@@ -1316,7 +1320,7 @@ pub(crate) fn retire(
     transaction: &str,
     expected: &str,
 ) -> Result<serde_json::Value, String> {
-    retire_for_kind(workspace, transaction, expected, false)
+    retire_for_kind(workspace, transaction, expected, false, None)
 }
 
 #[cfg(windows)]
@@ -1324,8 +1328,9 @@ pub(crate) fn retire_completed(
     workspace: &Path,
     transaction: &str,
     expected: &str,
+    receipt_sha256: Option<&str>,
 ) -> Result<serde_json::Value, String> {
-    retire_for_kind(workspace, transaction, expected, true)
+    retire_for_kind(workspace, transaction, expected, true, receipt_sha256)
 }
 
 #[cfg(windows)]
@@ -1334,6 +1339,7 @@ fn retire_for_kind(
     transaction: &str,
     expected: &str,
     completed: bool,
+    receipt_sha256: Option<&str>,
 ) -> Result<serde_json::Value, String> {
     if !valid_digest(expected) {
         return Err(format!("{LABEL} evidence digest invalid"));
@@ -1349,6 +1355,7 @@ fn retire_for_kind(
             if value.evidence_sha256 != expected {
                 return Err(format!("{LABEL} evidence differs"));
             }
+            require_requested_completed_handoff(&value.plan, receipt_sha256)?;
             verify_archive(&parent, value)?;
             return Ok(summary(value));
         }
@@ -1367,13 +1374,30 @@ fn retire_for_kind(
         transaction,
         previous.as_ref(),
         completed,
-        combined_completed_retirement(previous.as_ref(), transaction),
+        receipt_sha256.is_some() || combined_completed_retirement(previous.as_ref(), transaction),
     )?;
+    require_requested_completed_handoff(&plan, receipt_sha256)?;
     let evidence = digest(&bytes(&plan)?);
     if evidence != expected {
         return Err(format!("{LABEL} material evidence changed"));
     }
     publish_retirement(workspace, &parent, previous, plan)
+}
+
+/// An explicit receipt adds the existing combined handoff proof; it never
+/// relaxes the terminal binding, live canonical owner or rollback predicates.
+fn require_requested_completed_handoff(
+    plan: &Plan,
+    receipt_sha256: Option<&str>,
+) -> Result<(), String> {
+    if let Some(expected) = receipt_sha256
+        && (!valid_digest(expected)
+            || !plan.completed_promotion
+            || plan.historical_handoff_sha256.as_deref() != Some(expected))
+    {
+        return Err("completed handoff receipt changed".into());
+    }
+    Ok(())
 }
 
 fn combined_completed_retirement(previous: Option<&Journal>, transaction: &str) -> bool {
@@ -1850,6 +1874,34 @@ mod tests {
             serving_state: None,
         };
         (auth, preflight, claim, result)
+    }
+
+    #[test]
+    fn explicit_completed_receipt_refuses_drift_without_touching_original_records() {
+        let (root, mut value) = fixture();
+        let parent = metadata(&root).unwrap();
+        let control = child(&parent, "promotion-control").unwrap();
+        let before = record_hashes(&control).unwrap();
+        let journal_before = fs::read(root.join(".catdesk/promotion-retirement.json")).unwrap();
+        let receipt = value.plan.historical_handoff_sha256.clone().unwrap();
+        assert!(require_requested_completed_handoff(&value.plan, None).is_ok());
+        assert!(require_requested_completed_handoff(&value.plan, Some(&receipt)).is_err());
+        value.plan.completed_promotion = true;
+        require_requested_completed_handoff(&value.plan, Some(&receipt)).unwrap();
+        for wrong in ["", "../receipt", &"f".repeat(64)] {
+            assert!(require_requested_completed_handoff(&value.plan, Some(wrong)).is_err());
+        }
+        value.plan.historical_handoff_sha256 = None;
+        assert!(require_requested_completed_handoff(&value.plan, Some(&receipt)).is_err());
+        assert_eq!(record_hashes(&control).unwrap(), before);
+        assert!(root.join(".catdesk/restart-handoff/latest.json").is_file());
+        assert_eq!(
+            fs::read(root.join(".catdesk/promotion-retirement.json")).unwrap(),
+            journal_before
+        );
+        drop(control);
+        drop(parent);
+        cleanup_fixture(root);
     }
 
     #[test]

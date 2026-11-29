@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T05:54:32.808500+00:00",
+  "state": "PRIOR_CONTROLLER_INDEPENDENT_PASS_AND_LOCAL_MCP_QUALIFIED_EXPLICIT_COMBINED_ADMISSION_SOURCE_TESTED",
+  "priorControllerSourceCommit": "6c575559cdb409770c3f35f004723b41a583f38e",
+  "priorControllerSha256": "46759c0e6b7e63f715ba73fafc24ad647f302c73f44731d024c76f7da15525e5",
+  "independentReport": {
+    "verdict": "PASS",
+    "reportSha256": "6724d0db5fcabd5ef2ba82c4ee5215dbe4b92875da4c7d1be83aa4afc862d295",
+    "fixedNativeWorkerCompatibilityAccepted": true,
+    "sourceBlobChecks": 9,
+    "workState": "CLOSED",
+    "responseState": "COMPLETE",
+    "releaseAuthoritySupplied": false
+  },
+  "automaticResponseRecovery": {
+    "originalRunError": "RESPONSE_USER_REPRESENTATION_MISMATCH",
+    "readOnlyReconcile": "EXACT_USER_MESSAGE_APPENDED",
+    "submissions": 1,
+    "resubmissions": 0,
+    "humanRelayRequired": false
+  },
+  "actualLocalMcp": {
+    "authenticatedInitialize": true,
+    "toolsListed": 79,
+    "unauthorizedStatus": 401,
+    "ownerExited": true,
+    "listenerClosed": true,
+    "productionServingPath": false
+  },
+  "protectedPreflight": {
+    "executions": 1,
+    "toolIsError": true,
+    "error": "Autonomy MCP error: reviewed promotion preflight was rejected",
+    "innerCauseRetained": false,
+    "confirmRequested": false,
+    "installationInputsUnchanged": true
+  },
+  "predecessor": {
+    "state": "PROMOTION_COMPLETED_WITH_UNRETIRED_CLAIM",
+    "plainReadOnlyInspection": "PROMOTION_RETIREMENT_OWNER_OR_TRUST_UNPROVEN",
+    "originalAuthorityUnchanged": true,
+    "liveCanonicalOwnerObserved": true,
+    "liveCanonicalProfile": "FULL_STACK",
+    "canonicalSha256": "0c19770e1a73101a260778a19b8d4c8d94f7c44bfa24eb04b9b1207787b5e901",
+    "completedHandoffRootAndBuildMatchCanonical": true,
+    "completedHandoffAuthenticated": true,
+    "specificMissingCapability": "The existing internal combined path accepts an exact verified completed handoff and steady canonical owner; the public completed-promotion commands cannot select it before retirement.",
+    "noSingleInnerCauseInvented": true
+  },
+  "sourceChange": {
+    "existingCliActions": [
+      "inspect-completed-promotion",
+      "retire-completed-promotion"
+    ],
+    "optionalExactField": "--expected-receipt-sha256",
+    "defaultBehaviorUnchanged": true,
+    "failedPromotionModeRefused": true,
+    "usesExistingInspectLockedAndPublishRetirement": true,
+    "exactReceiptCheckedBeforeMutationAndOnIdempotentObservation": true,
+    "evidenceHashStillRequiredForMutation": true,
+    "canonicalOwnerReceiptAuthorityRollbackPredicatesUnchanged": true,
+    "newMcpSchema": false,
+    "newFrameworkOrTunnel": false,
+    "files": [
+      {
+        "path": "src/operator_facade.rs",
+        "workingBytesSha256": "1fdb18fa2b872a59eaa3aa4468ce570e70679b0de763e8264378694aa06caaa6"
+      },
+      {
+        "path": "src/promotion_retirement.rs",
+        "workingBytesSha256": "c30a262f5e3ad5969e202ede9d153446692d3e81181339a3bfd868917a64b1f2"
+      }
+    ]
+  },
+  "qualification": {
+    "newExplicitReceiptCli": 1,
+    "legacyCli": 1,
+    "affectedRetirement": 27,
+    "totalPassed": 29,
+    "strictClippy": true,
+    "format": true,
+    "newOptionIndependentReview": "OPEN",
+    "newOptionInstalledRuntimeQualification": "NOT_ATTEMPTED"
+  },
+  "productionChanged": false,
+  "canonicalSelectionChanged": false,
+  "brokerChanged": false,
+  "projectBindingsChanged": false,
+  "nativeCodexModelCalls": 0,
+  "nextOperation": "Publish the source-qualified explicit option, build through the existing isolated lane while retaining the previous controller, independently qualify the narrow delta, and inspect the exact completed handoff read-only. Retire only after genuine eligibility and exact evidence are established.",
+  "operatorActionRequiredNow": false,
+  "installedWebAcceptance": false
+}

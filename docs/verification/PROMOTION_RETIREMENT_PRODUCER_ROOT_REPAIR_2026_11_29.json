@@ -92,5 +92,14 @@
     "parts": 4,
     "sourceBytes": 33410,
     "advisoryNotIndependentVerdict": true
-  }
+  },
+  "independentCorrectionReview": {
+    "verdict": "PASS",
+    "reportSha256": "6724d0db5fcabd5ef2ba82c4ee5215dbe4b92875da4c7d1be83aa4afc862d295",
+    "sourceCommit": "6c575559cdb409770c3f35f004723b41a583f38e",
+    "priorFailPreserved": true,
+    "fixedNativeCompatibilityOnly": true,
+    "installedAcceptance": false
+  },
+  "actualQualificationAndNextAdmission": "COMPLETED_PROMOTION_HANDOFF_ADMISSION_2026_11_29.json"
 }
