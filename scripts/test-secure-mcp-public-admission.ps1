@@ -11,7 +11,17 @@ function Need([bool]$Value,[string]$Code){if(!$Value){throw $Code}}
 $fixture=Join-Path ([IO.Path]::GetTempPath()) ('catdesk-public-admission-'+[Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($fixture)
 $script:leases=[Collections.Generic.List[IO.FileStream]]::new()
-function Test-IndependentBackendHandoffHost { $script:case -cne 'contained-host' }
+$Mode='reconnect';$RuntimeAlias='fixture';$ProfileName='fixture';$TunnelId='fixture-id';$TunnelClientPath='fixture-client'
+$ExpectedTunnelClientSha256='a'*64;$ExpectedBackendSha256='b'*64;$ExpectedRuntimeOwnerPid=123;$ExpectedRuntimeOwnerCreatedUtc='2026-11-29T20:00:00.1234567Z'
+$ReconnectWorkspace='fixture-root';$ConfigPath='fixture-config';$ForwardLocalMcpBearer=$true;$ExecuteReconnect=$true;$RuntimeCommandTimeoutSeconds=15;$LegacyDirectManaged=$false
+function Test-IndependentBackendHandoffHost { $script:case -cnotin @('contained-host','qualification-proof','truthy-proof','rejected-task-proof','valid-task-proof') }
+function Test-SecureMcpQualifiedScheduledHost {
+ param($PacketPath,$PacketSha256,$ControllerPath,$RequiredPurpose,$ActualInvocation)
+ Need ($RequiredPurpose -ceq 'Reconnect' -and $ActualInvocation.Mode -ceq 'reconnect' -and $ActualInvocation.ExecuteReconnect -is [bool] -and $ActualInvocation.ExecuteReconnect) 'MUTATION_PROOF_PURPOSE_OR_INVOCATION_NOT_BOUND'
+ if($script:case -ceq 'rejected-task-proof'){return [pscustomobject]@{Verified=$false;ReconnectEligible=$false;state='SECURE_MCP_RECONNECT_TASK_PROOF_UNPROVEN'}}
+ $eligible=if($script:case -ceq 'truthy-proof'){'true'}elseif($script:case -ceq 'qualification-proof'){$false}else{$true}
+ [pscustomobject]@{Verified=$true;ReconnectEligible=$eligible;state='SECURE_MCP_RECONNECT_QUALIFIED_SCHEDULED_HOST'}
+}
 function Enter-CatDeskStoppedLifecycleLease([string]$Root){
     $script:leaseCalls++
     if($script:case -ceq 'busy-lease'){throw 'synthetic busy'}
@@ -38,6 +48,10 @@ function Invoke-SecureMcpSameAliasHandoff {
 }
 $checks=0;$cases=@(
  @('contained-host','INDEPENDENT_HOST_REQUIRED',0,0,$false,$false),
+ @('qualification-proof','TASK_PURPOSE_NOT_AUTHORIZED',0,0,$false,$false),
+ @('truthy-proof','TASK_PURPOSE_NOT_AUTHORIZED',0,0,$false,$false),
+ @('rejected-task-proof','TASK_PROOF_UNPROVEN',0,0,$false,$false),
+ @('valid-task-proof','REPLACEMENT_READY',1,1,$true,$true),
  @('full-stack-backend','BACKEND_ONLY_REQUIRED',0,0,$false,$false),
  @('busy-lease','LIFECYCLE_BUSY',1,0,$false,$false),
  @('release-changed','RELEASE_UNAVAILABLE',1,0,$false,$false),
@@ -53,6 +67,8 @@ $checks=0;$cases=@(
 try{
  foreach($entry in $cases){
   $script:case=$entry[0];$script:leaseCalls=0;$script:transactionCalls=0
+  $ScheduledOwnerPacketPath=if($script:case -cin @('qualification-proof','truthy-proof','rejected-task-proof','valid-task-proof')){'fixture-packet'}else{''}
+  $ScheduledOwnerPacketSha256=if($ScheduledOwnerPacketPath){'c'*64}else{''}
   $backend=[pscustomobject]@{OwnerMode=if($script:case -ceq 'full-stack-backend'){'FULL_STACK'}else{'BACKEND_ONLY'}}
   $r=Invoke-SecureMcpGuardedExecution -Root $fixture -Original $null -Canonical $null -Local $null -Backend $backend -ClientPath 'synthetic-client'
   Need ($r.state -ceq ('SECURE_MCP_RECONNECT_'+$entry[1])) ('WRONG_STATE '+$entry[0]);$checks++

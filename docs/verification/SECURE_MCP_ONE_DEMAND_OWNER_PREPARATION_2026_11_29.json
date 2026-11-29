@@ -2,20 +2,20 @@
   "schemaVersion": 1,
   "recordedUtc": "2026-11-29T21:40:03.218079+00:00",
   "baseCommit": "4a7b125eb95eb5dcc2ab548bea98f57f81294b1a",
-  "state": "BASE_ADAPTER_INDEPENDENT_PASS_ACTUAL_LIFETIME_PROVED_NARROW_TASK_HOST_DELTA_PENDING_REVIEW",
+  "state": "SCHEDULED_HOST_CONTROLLER_BOUNDARY_FINDINGS_REPAIRED_REVIEW_PENDING",
   "scope": "EXISTING_SAME_ALIAS_CONTROLLER_LIMITED_CURRENT_USER_DEMAND_ONLY_ADAPTER",
   "sourceFiles": {
     "scripts/setup-secure-mcp.ps1": {
-      "normalizedSha256": "87f6fec050b84428446ea4ab165f499e9c58e43f2f59b341d77c037b0d609ddf"
+      "normalizedSha256": "81454f4011bde8de7f167785d266a54e0a055f82df255763d4d6b2bf4b842409"
     },
     "scripts/invoke-reviewed-secure-mcp-owner-once.ps1": {
-      "normalizedSha256": "4846f9fb4443f4d57584be1c0c2d52f95125093befe1e1b51b5f30dfbf8ae45e"
+      "normalizedSha256": "dd1bd7aeeb3dbaf9822cf9f79f1556c0afb4c01255924aaf509586648e60f4ca"
     },
     "scripts/test-reviewed-secure-mcp-owner-once.ps1": {
       "normalizedSha256": "24b5d3982e4e1ca850f407d7ee904579e0eb9d593774ffb2e87009fb5737af68"
     },
     "scripts/test-secure-mcp-qualified-scheduled-host.ps1": {
-      "normalizedSha256": "a6382a56883f90c05e6daeb727fc49542906c5c91d625774acea54cd2514c950"
+      "normalizedSha256": "1862a64b92f740d96cb234f72982ad84075dd8f4ea68bf4ff6da59ba426c6c5f"
     },
     "scripts/test-secure-mcp-scheduled-child-lifetime.ps1": {
       "normalizedSha256": "9e191aa4c2888ca42d61665b4115b3fdd5e05d33001970174e15edbc839d2f37"
@@ -45,7 +45,7 @@
     "pendingCorrectedWakePacketUnchanged": true
   },
   "remaining": [
-    "Positive inert qualification of exact narrow OS-task host route",
+    "Independent review of exact two-finding controller-boundary repair",
     "Independent source review of exact task-host delta",
     "One guarded same-alias authenticated reconnect and fresh v5 Web check",
     "Separate pending corrected signed Wake selection",
@@ -53,7 +53,7 @@
   ],
   "installedWebAcceptance": false,
   "persistentExecutorQualified": false,
-  "updatedUtc": "2026-11-29T22:40:20.022318+00:00",
+  "updatedUtc": "2026-11-29T23:06:13.023703+00:00",
   "originalQualification": {
     "state": "PASS",
     "checks": 47,
@@ -202,17 +202,20 @@
     "ownerChecks": 118,
     "ownedChildren": 8,
     "negativeScheduledHostCases": 10,
-    "negativeScheduledHostChecks": 21,
+    "negativeScheduledHostChecks": 53,
     "validFilesDoNotAdmitDirectCaller": true,
-    "publicAdmissionCases": 12,
-    "publicAdmissionChecks": 61,
+    "publicAdmissionCases": 16,
+    "publicAdmissionChecks": 81,
     "transactionCases": 22,
     "transactionChecks": 93,
     "transactionRealOwnedProcesses": 32,
     "authAndRealModuleChecks": 129,
     "officialRuntimeStarts": 0,
     "productionActions": 0,
-    "ownedChildrenExited": true
+    "ownedChildrenExited": true,
+    "frozenInvocationAndOwnerEntryMutationMatrix": true,
+    "qualificationAtMutationBoundaryRefused": true,
+    "positiveAndTruthyQualificationProofsDoNotReachLease": true
   },
   "proposedNarrowHostRoute": {
     "genericNoJobGuardUnchanged": true,
@@ -220,9 +223,40 @@
     "reprovesCurrentTaskPrincipalActionInstanceEngineAndZeroJobLimits": true,
     "noCredentialsOrControllerInQualificationPurpose": true,
     "qualificationPackageCannotAuthorizeReconnect": true,
-    "sourceReview": "PENDING",
-    "positiveInertQualifiedRoute": "PENDING",
+    "sourceReview": "TWO_FINDINGS_REPAIRED_PENDING_INDEPENDENT_REVIEW",
+    "positiveInertQualifiedRoute": "PASSED_D171_INERT_ONLY",
     "productionReconnectExecuted": false
   },
-  "productionReconnectExecuted": false
+  "productionReconnectExecuted": false,
+  "scheduledHostIndependentReview": {
+    "verdict": "FAIL",
+    "sourceCommit": "d171701cbc4aefc8f7a8b39e19b7afdacaa63fcd",
+    "reportSha256": "4cc1dd8d159bf80c323416f263d2a7903ec08539072fe0fab0ed3506064ac19b",
+    "verifiedSourceBlobs": 10,
+    "findings": [
+      "SCHEDULED-HOST-PURPOSE-01",
+      "SCHEDULED-HOST-INVOCATION-BINDING-02"
+    ],
+    "coverageComplete": true,
+    "requestClosed": true,
+    "inconclusiveManifestOnlyReportPreserved": true,
+    "noProductionExecution": true
+  },
+  "positiveInertNarrowRoute": {
+    "sourceCommit": "d171701cbc4aefc8f7a8b39e19b7afdacaa63fcd",
+    "state": "OWNER_ADAPTER_QUALIFICATION_COMPLETE",
+    "taskCompletionVerified": true,
+    "taskRemoved": true,
+    "credentialsRead": false,
+    "controllerEntered": false,
+    "stopInvoked": false,
+    "connectInvoked": false,
+    "scope": "INERT_HOST_ONLY_NOT_CONTROLLER_MUTATION_AUTHORITY"
+  },
+  "controllerBoundaryRepairs": [
+    "Explicit required purpose: the controller requires Reconnect and typed ReconnectEligible=true; qualification-only scope cannot grant it",
+    "Retain and bind parent intent/start/exclusive owner entry to current packet, task definition, coordinator, current PID/creation time, exact scheduler instance and engine",
+    "Compare actual effectful invocation with every frozen parameter and fixed transient fields/defaults before eligibility",
+    "Preserve existing release lease, backend/profile proofs and immutable no-replay journals"
+  ]
 }

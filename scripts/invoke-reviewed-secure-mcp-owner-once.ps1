@@ -189,7 +189,7 @@ try{
     . (Join-Path $package 'controller/scripts/catdesk-release-recovery.ps1')
     $t=$null;$e=$null;$setupAst=[Management.Automation.Language.Parser]::ParseFile($setup,[ref]$t,[ref]$e)
     Need ($e.Count -eq 0) 'FROZEN_CONTROLLER_PARSE_FAILED'
-    foreach($name in @('ConvertTo-NativeCommandLineArgument','Get-SecureMcpReconnectIdentityDigest','Initialize-SecureMcpRetainedOwnerType','Test-SecureMcpQualifiedScheduledHost')){
+    foreach($name in @('ConvertTo-NativeCommandLineArgument','Get-SecureMcpReconnectIdentityDigest','Initialize-SecureMcpRetainedOwnerType','Assert-SecureMcpFrozenReconnectInvocation','Assert-SecureMcpOwnerInvocationEntry','Test-SecureMcpQualifiedScheduledHost')){
         $node=$setupAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true)
         Need ($null -ne $node) 'REVIEWED_OWNER_HELPER_MISSING';. ([scriptblock]::Create($node.Extent.Text))
     }
@@ -263,9 +263,15 @@ try{
                 Write-CatDeskDurableBytes (Join-Path $ownerDirectory 'job-observation.private.json') ([Text.Encoding]::UTF8.GetBytes(($job|ConvertTo-Json -Compress)))
             }
             if(!$independent -and $packet.PSObject.Properties.Name -ccontains 'ownedTaskLifetimeReceiptSha256'){
-                $scheduled=Test-SecureMcpQualifiedScheduledHost -PacketPath $PacketPath -PacketSha256 $PacketSha256 -ControllerPath $setup
+                $purpose=if($packet.purpose -ceq 'QUALIFY_INDEPENDENT_OWNER_ONCE'){'Qualification'}else{'Reconnect'}
+                $invocation=$parameters.Clone()
+                $invocation['ExecuteReconnect']=$true;$invocation['ScheduledOwnerPacketPath']=$PacketPath;$invocation['ScheduledOwnerPacketSha256']=$PacketSha256
+                if(!$invocation.ContainsKey('RuntimeCommandTimeoutSeconds')){$invocation['RuntimeCommandTimeoutSeconds']=15}
+                if(!$invocation.ContainsKey('LegacyDirectManaged')){$invocation['LegacyDirectManaged']=$false}
+                $scheduled=Test-SecureMcpQualifiedScheduledHost -PacketPath $PacketPath -PacketSha256 $PacketSha256 -ControllerPath $setup -RequiredPurpose $purpose -ActualInvocation $invocation
                 Write-CatDeskDurableBytes (Join-Path $ownerDirectory 'scheduled-host-proof.private.json') ([Text.Encoding]::UTF8.GetBytes(($scheduled|ConvertTo-Json -Compress)))
                 $independent=$scheduled.Verified -is [bool] -and $scheduled.Verified
+                if($purpose -ceq 'Reconnect'){$independent=$independent -and $scheduled.ReconnectEligible -is [bool] -and $scheduled.ReconnectEligible}
             }
             Need $independent 'SECURE_MCP_RECONNECT_INDEPENDENT_HOST_REQUIRED'
             $hostVerified=$true

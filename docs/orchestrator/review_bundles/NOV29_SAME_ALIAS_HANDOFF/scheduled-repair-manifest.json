@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "sourceBaseCommit": "5a009c6a5950ff16a87a04a338aa764c594f7b89",
+  "scope": "TWO_CONTROLLER_BOUNDARY_FINDING_REPAIR_SOURCE_ONLY",
+  "sourceBinding": "Exact files and Git blobs at immutable review ref supplied with frozen request",
+  "originalFailReportSha256": "4cc1dd8d159bf80c323416f263d2a7903ec08539072fe0fab0ed3506064ac19b",
+  "coverage": [
+    {
+      "scope": "FULL_BOTH_ASSERTIONS_AND_QUALIFIED_HOST",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-repair-proof-01.txt",
+          "bytes": 9915,
+          "sha256": "bbb55535fb7f4cd50fb1f92fe032699b33eed8c3cdf1af98a88a3fe3afc1b3c6"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-repair-proof-02.txt",
+          "bytes": 3115,
+          "sha256": "667194475384a4f68717f0e8b106537926c1b8f733b16c4a232545ee6ac952af"
+        }
+      ]
+    },
+    {
+      "scope": "FULL_GUARDED_MUTATION_CALLER",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-repair-caller-01.txt",
+          "bytes": 4784,
+          "sha256": "75a55ee1e64c1aae71590961f1bb1f6b17f1de639c9391a68fa56c483d4b7d72"
+        }
+      ]
+    },
+    {
+      "scope": "COMPLETE_ADAPTER_DELTA",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-repair-wrapper-delta-01.txt",
+          "bytes": 3018,
+          "sha256": "654d973b30eb37e327dc2ca0e1feffe169a6ec58bc052aa181b9c184bd8773d0"
+        }
+      ]
+    },
+    {
+      "scope": "FULL_ARTIFACT_AND_INVOCATION_ENTRY_FIXTURE",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-repair-negative-01.txt",
+          "bytes": 9133,
+          "sha256": "1862a64b92f740d96cb234f72982ad84075dd8f4ea68bf4ff6da59ba426c6c5f"
+        }
+      ]
+    },
+    {
+      "scope": "FULL_MUTATION_GATE_FIXTURE",
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/scheduled-repair-admission-01.txt",
+          "bytes": 7485,
+          "sha256": "5c26a2367d32eca56a60299d0d30eb61e49111c5e59def663cf2ecb9d42a6d6c"
+        }
+      ]
+    }
+  ],
+  "sourceFiles": [
+    {
+      "path": "scripts/setup-secure-mcp.ps1",
+      "gitBlob": "2cf3195fa300275a4eaed69bf658c6ef1efcff3b",
+      "sha256": "81454f4011bde8de7f167785d266a54e0a055f82df255763d4d6b2bf4b842409"
+    },
+    {
+      "path": "scripts/invoke-reviewed-secure-mcp-owner-once.ps1",
+      "gitBlob": "bc25633077f6f4a13a311bec0cda1ae650cb5148",
+      "sha256": "dd1bd7aeeb3dbaf9822cf9f79f1556c0afb4c01255924aaf509586648e60f4ca"
+    },
+    {
+      "path": "scripts/test-secure-mcp-qualified-scheduled-host.ps1",
+      "gitBlob": "f5adab5b6233361baea25640b9f94c654ea7d15f",
+      "sha256": "1862a64b92f740d96cb234f72982ad84075dd8f4ea68bf4ff6da59ba426c6c5f"
+    },
+    {
+      "path": "scripts/test-secure-mcp-public-admission.ps1",
+      "gitBlob": "d838d689f57b94b2da37fc485a4275d0cab91a81",
+      "sha256": "5c26a2367d32eca56a60299d0d30eb61e49111c5e59def663cf2ecb9d42a6d6c"
+    }
+  ],
+  "qualification": {
+    "artifactInvocationEntryChecks": 53,
+    "mutationAdmissionCases": 16,
+    "mutationAdmissionChecks": 81,
+    "ownerChecks": 118,
+    "productionActions": 0
+  }
+}

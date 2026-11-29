@@ -1,0 +1,32 @@
+        $items=@();for($index=1;$index -le $running.Count;$index++){$item=$running.Item($index);$com+=,$item;$items+=,$item}
+        $active=Find-ExactOwnerRunningTask $items $registered.Name $registered.Path;$active.Refresh()
+        & $require ([int]$active.State -eq 4) 'SECURE_MCP_RECONNECT_TASK_INSTANCE_UNPROVEN'
+        $own=Get-CimInstance Win32_Process -Filter ('ProcessId='+$PID) -ErrorAction Stop
+        $relationship=Get-OwnerEngineRelationship ([int]$active.EnginePID) $PID ([int]$own.ParentProcessId)
+        $definition=Get-OwnerDefinitionDigest $packet.taskName $sid $packet.hostPath $arguments $package
+        $evidence=Join-Path $package 'owner-attempt'
+        $demand=Assert-OwnerDemandRecords $evidence $PacketSha256 $packet.taskName $definition
+        $entry=Read-OwnerEvidence (Join-Path $evidence 'owner-entry.private.json')
+        $self=[Diagnostics.Process]::GetCurrentProcess()
+        try{$created=$self.StartTime.ToUniversalTime().Ticks}finally{$self.Dispose()}
+        $expectedEntry=@{packetSha256=$PacketSha256;intentSha256=$demand.intent.sha256;startRequestSha256=$demand.start.sha256;taskDefinitionSha256=$definition;pid=$PID;createdTicks=$created;instanceGuid=[Guid]::Parse([string]$active.InstanceGuid);enginePid=[int]$active.EnginePID;engineRelationship=$relationship}
+        Assert-SecureMcpOwnerInvocationEntry $entry.value $expectedEntry
+        $coordinator=Get-Process -Id ([int]$demand.intent.value.coordinatorPid) -ErrorAction Stop
+        try{
+            & $require ($coordinator.Id -ne $PID -and !$coordinator.HasExited -and
+                $coordinator.StartTime.ToUniversalTime().Ticks -eq [DateTimeOffset]::Parse($demand.intent.value.coordinatorCreatedUtc).UtcTicks -and
+                $coordinator.MainModule.FileName -ceq $packet.hostPath) 'SECURE_MCP_RECONNECT_TASK_COORDINATOR_UNPROVEN'
+        }finally{$coordinator.Dispose()}
+        $job=Get-OwnerCurrentJobObservation
+        & $require ($job.membershipQuerySucceeded -and $job.inJob -and $job.limitsQuerySucceeded -and
+            $job.limitFlags -eq 0 -and $job.uiQuerySucceeded -and $job.uiRestrictions -eq 0) 'SECURE_MCP_RECONNECT_TASK_JOB_UNQUALIFIED'
+        [pscustomobject]@{Verified=$true;ReconnectEligible=($RequiredPurpose -ceq 'Reconnect');proofPurpose=$RequiredPurpose;state='SECURE_MCP_RECONNECT_QUALIFIED_SCHEDULED_HOST';basis='EXACT_OS_TASK_ZERO_LIMIT_JOB_AND_QUALIFIED_CHILD_LIFETIME';processInJob=$true;outerJobChainProven=$false;engineRelationship=$relationship;credentialReads=0;processActions=0}
+    }catch{
+        $code=$_.Exception.GetBaseException().Message
+        if($code -cnotmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z'){$code='SECURE_MCP_RECONNECT_TASK_PROOF_UNPROVEN'}
+        [pscustomobject]@{Verified=$false;ReconnectEligible=$false;proofPurpose=$RequiredPurpose;state=$code;credentialReads=0;processActions=0}
+    }finally{
+        for($i=$com.Count-1;$i -ge 0;$i--){if([Runtime.InteropServices.Marshal]::IsComObject($com[$i])){[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($com[$i])}}
+        foreach($file in $pins){$file.Dispose()}
+    }
+}

@@ -1121,11 +1121,50 @@ function New-ReconnectPreflightResult {
     }
 }
 
+function Assert-SecureMcpFrozenReconnectInvocation {
+    param($Frozen,[Collections.IDictionary]$Actual,[string]$PacketPath,[string]$PacketSha256)
+    $required=@('Mode','RuntimeAlias','ProfileName','TunnelId','TunnelClientPath','ExpectedTunnelClientSha256','ExpectedBackendSha256','ExpectedRuntimeOwnerPid','ExpectedRuntimeOwnerCreatedUtc','ReconnectWorkspace','ConfigPath','ForwardLocalMcpBearer')
+    $optional=@('RuntimeCommandTimeoutSeconds','LegacyDirectManaged')
+    $names=@($Frozen.PSObject.Properties.Name)
+    if(@($required|Where-Object{$_ -cnotin $names}).Count -ne 0 -or @($names|Where-Object{$_ -cnotin ($required+$optional)}).Count -ne 0){throw 'SECURE_MCP_RECONNECT_TASK_FROZEN_SCHEMA_INVALID'}
+    if($null -eq $Actual -or @($Actual.Keys|Where-Object{$_ -cnotin ($names+$optional+@('ExecuteReconnect','ScheduledOwnerPacketPath','ScheduledOwnerPacketSha256'))}).Count -ne 0){throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'}
+    foreach($name in $names){
+        if(!$Actual.Contains($name)){throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'}
+        $expected=$Frozen.$name;$observed=$Actual[$name];$same=$false
+        if($expected -is [string]){$same=$observed -is [string] -and $expected -ceq $observed}
+        elseif($expected -is [bool]){$same=$observed -is [bool] -and $expected -eq $observed}
+        elseif($expected -is [int] -or $expected -is [long]){$same=($observed -is [int] -or $observed -is [long]) -and [long]$expected -eq [long]$observed}
+        if(!$same){throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'}
+    }
+    if($Frozen.Mode -cne 'reconnect' -or $Actual['ExecuteReconnect'] -isnot [bool] -or !$Actual['ExecuteReconnect'] -or
+        $Actual['ScheduledOwnerPacketPath'] -cne $PacketPath -or $Actual['ScheduledOwnerPacketSha256'] -cne $PacketSha256 -or
+        $Actual['LegacyDirectManaged'] -isnot [bool] -or $Actual['LegacyDirectManaged'] -or
+        $Actual['RuntimeCommandTimeoutSeconds'] -isnot [int] -and $Actual['RuntimeCommandTimeoutSeconds'] -isnot [long]){
+        throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'
+    }
+    if('RuntimeCommandTimeoutSeconds' -cnotin $names -and [long]$Actual['RuntimeCommandTimeoutSeconds'] -ne 15){throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'}
+}
+
+function Assert-SecureMcpOwnerInvocationEntry {
+    param($Entry,[Collections.IDictionary]$Expected)
+    if($Entry.scope -cne 'EXACT_FROZEN_OWNER_TASK' -or
+        $Entry.packetSha256 -cne $Expected.packetSha256 -or $Entry.intentSha256 -cne $Expected.intentSha256 -or
+        $Entry.startRequestSha256 -cne $Expected.startRequestSha256 -or $Entry.taskDefinitionSha256 -cne $Expected.taskDefinitionSha256 -or
+        ($Entry.pid -isnot [int] -and $Entry.pid -isnot [long]) -or [long]$Entry.pid -ne $Expected.pid -or
+        $Entry.createdUtc -isnot [string] -or [DateTimeOffset]::Parse($Entry.createdUtc).UtcTicks -ne $Expected.createdTicks -or
+        [Guid]::Parse($Entry.taskInstanceGuid) -ne $Expected.instanceGuid -or
+        $Entry.taskEngineIdentityVerified -isnot [bool] -or !$Entry.taskEngineIdentityVerified -or
+        ($Entry.enginePid -isnot [int] -and $Entry.enginePid -isnot [long]) -or [int]$Entry.enginePid -ne $Expected.enginePid -or
+        $Entry.engineRelationship -cne $Expected.engineRelationship){
+        throw 'SECURE_MCP_RECONNECT_TASK_OWNER_ENTRY_UNPROVEN'
+    }
+}
+
 function Test-SecureMcpQualifiedScheduledHost {
     # Explicit alternative to the general no-Job host predicate. It is limited
     # to this exact reviewed task adapter and the actual qualified child lifetime.
     # It grants no release, installation or project/task execution authority.
-    param([string]$PacketPath,[string]$PacketSha256,[string]$ControllerPath)
+    param([string]$PacketPath,[string]$PacketSha256,[string]$ControllerPath,[ValidateSet('Qualification','Reconnect')][string]$RequiredPurpose='Reconnect',[Collections.IDictionary]$ActualInvocation=$null)
     $pins=[Collections.Generic.List[IO.FileStream]]::new();$com=@()
     $require={param([bool]$Value,[string]$Code)if(!$Value){throw $Code}}
     $open={param([string]$Path,[string]$Hash)
@@ -1141,12 +1180,12 @@ function Test-SecureMcpQualifiedScheduledHost {
         $packet=ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText($PacketPath))
         $package=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($PacketPath))
         & $require ([IO.Path]::GetFileName($PacketPath) -ceq 'owner-packet.private.json' -and
-            $packet.purpose -cin @('EXISTING_SAME_ALIAS_RECONNECT_ONCE','QUALIFY_INDEPENDENT_OWNER_ONCE') -and
+            $packet.purpose -ceq $(if($RequiredPurpose -ceq 'Reconnect'){'EXISTING_SAME_ALIAS_RECONNECT_ONCE'}else{'QUALIFY_INDEPENDENT_OWNER_ONCE'}) -and
             [long]$packet.expiresUtc -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -and
             $packet.taskName -cmatch '\ACatDesk\.SecureMcp\.Once\.[a-f0-9]{16}\z') 'SECURE_MCP_RECONNECT_TASK_PROOF_SCOPE_INVALID'
         $wrapper=Join-Path $package 'invoke-reviewed-secure-mcp-owner-once.ps1'
-        & $require ($packet.wrapperSha256 -ceq '4846f9fb4443f4d57584be1c0c2d52f95125093befe1e1b51b5f30dfbf8ae45e') 'SECURE_MCP_RECONNECT_TASK_ADAPTER_UNREVIEWED'
-        & $open $wrapper '4846f9fb4443f4d57584be1c0c2d52f95125093befe1e1b51b5f30dfbf8ae45e'
+        & $require ($packet.wrapperSha256 -ceq 'dd1bd7aeeb3dbaf9822cf9f79f1556c0afb4c01255924aaf509586648e60f4ca') 'SECURE_MCP_RECONNECT_TASK_ADAPTER_UNREVIEWED'
+        & $open $wrapper 'dd1bd7aeeb3dbaf9822cf9f79f1556c0afb4c01255924aaf509586648e60f4ca'
         & $require ($packet.ownedTaskLifetimeReceiptSha256 -ceq '91d0fff48cfd2736a97dfcbbd4af8ef86b5f0cf2f26184682e234fcf53279c9b') 'SECURE_MCP_RECONNECT_TASK_LIFETIME_UNQUALIFIED'
         $lifetimePath=Join-Path $package 'ordinary-child-qualification.private.json'
         & $open $lifetimePath '91d0fff48cfd2736a97dfcbbd4af8ef86b5f0cf2f26184682e234fcf53279c9b'
@@ -1158,7 +1197,7 @@ function Test-SecureMcpQualifiedScheduledHost {
         & $open (Join-Path $package 'manifest.private.json') $packet.controllerManifestSha256
         $manifest=ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText((Join-Path $package 'manifest.private.json')))
         & $require (($manifest.scope -ceq 'INERT_EXACT_REVIEWED_CONTROLLER_PACKAGE_NOT_PRODUCTION_INSTALL' -or
-             ($packet.purpose -ceq 'QUALIFY_INDEPENDENT_OWNER_ONCE' -and $manifest.scope -ceq 'INERT_QUALIFICATION_CONTROLLER_PACKAGE_NOT_PRODUCTION_INSTALL')) -and
+             ($RequiredPurpose -ceq 'Qualification' -and $manifest.scope -ceq 'INERT_QUALIFICATION_CONTROLLER_PACKAGE_NOT_PRODUCTION_INSTALL')) -and
             $manifest.sourceCommit -ceq $packet.controllerSourceCommit -and $manifest.files.Count -eq 4 -and
             [IO.Path]::GetFullPath($ControllerPath) -ceq (Join-Path $package 'controller/scripts/setup-secure-mcp.ps1')) 'SECURE_MCP_RECONNECT_TASK_CONTROLLER_UNPROVEN'
         foreach($relative in @('scripts/setup-secure-mcp.ps1','scripts/start-catdesk-stack.ps1','scripts/catdesk-release-recovery.ps1','scripts/query-catdesk-windows-inventory.ps1')){
@@ -1166,11 +1205,15 @@ function Test-SecureMcpQualifiedScheduledHost {
             & $open (Join-Path (Join-Path $package 'controller') $relative) $entry[0].sha256
         }
         & $open (Join-Path $package 'reconnect-parameters.private.json') $manifest.parametersSha256
+        $frozen=ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText((Join-Path $package 'reconnect-parameters.private.json')))
+        if($RequiredPurpose -ceq 'Reconnect'){
+            Assert-SecureMcpFrozenReconnectInvocation $frozen $ActualInvocation $PacketPath $PacketSha256
+        }
         # Import only fixed read-only predicates from the exact approved adapter;
         # never execute its top-level entry point or caller-selected source.
         $tokens=$null;$errors=$null;$ast=[Management.Automation.Language.Parser]::ParseFile($wrapper,[ref]$tokens,[ref]$errors)
         & $require ($errors.Count -eq 0) 'SECURE_MCP_RECONNECT_TASK_ADAPTER_UNREVIEWED'
-        foreach($name in @('Need','Task-Matches','Get-ExactOwnerTask','Find-ExactOwnerRunningTask','Get-OwnerEngineRelationship','Get-OwnerCurrentJobObservation')){
+        foreach($name in @('Need','Task-Matches','Get-ExactOwnerTask','Find-ExactOwnerRunningTask','Get-OwnerEngineRelationship','Get-OwnerCurrentJobObservation','Read-OwnerEvidence','Assert-OwnerDemandRecords','Get-OwnerDefinitionDigest')){
             $node=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true)
             & $require ($null -ne $node) 'SECURE_MCP_RECONNECT_TASK_ADAPTER_UNREVIEWED';. ([scriptblock]::Create($node.Extent.Text))
         }
@@ -1186,14 +1229,28 @@ function Test-SecureMcpQualifiedScheduledHost {
         & $require ([int]$active.State -eq 4) 'SECURE_MCP_RECONNECT_TASK_INSTANCE_UNPROVEN'
         $own=Get-CimInstance Win32_Process -Filter ('ProcessId='+$PID) -ErrorAction Stop
         $relationship=Get-OwnerEngineRelationship ([int]$active.EnginePID) $PID ([int]$own.ParentProcessId)
+        $definition=Get-OwnerDefinitionDigest $packet.taskName $sid $packet.hostPath $arguments $package
+        $evidence=Join-Path $package 'owner-attempt'
+        $demand=Assert-OwnerDemandRecords $evidence $PacketSha256 $packet.taskName $definition
+        $entry=Read-OwnerEvidence (Join-Path $evidence 'owner-entry.private.json')
+        $self=[Diagnostics.Process]::GetCurrentProcess()
+        try{$created=$self.StartTime.ToUniversalTime().Ticks}finally{$self.Dispose()}
+        $expectedEntry=@{packetSha256=$PacketSha256;intentSha256=$demand.intent.sha256;startRequestSha256=$demand.start.sha256;taskDefinitionSha256=$definition;pid=$PID;createdTicks=$created;instanceGuid=[Guid]::Parse([string]$active.InstanceGuid);enginePid=[int]$active.EnginePID;engineRelationship=$relationship}
+        Assert-SecureMcpOwnerInvocationEntry $entry.value $expectedEntry
+        $coordinator=Get-Process -Id ([int]$demand.intent.value.coordinatorPid) -ErrorAction Stop
+        try{
+            & $require ($coordinator.Id -ne $PID -and !$coordinator.HasExited -and
+                $coordinator.StartTime.ToUniversalTime().Ticks -eq [DateTimeOffset]::Parse($demand.intent.value.coordinatorCreatedUtc).UtcTicks -and
+                $coordinator.MainModule.FileName -ceq $packet.hostPath) 'SECURE_MCP_RECONNECT_TASK_COORDINATOR_UNPROVEN'
+        }finally{$coordinator.Dispose()}
         $job=Get-OwnerCurrentJobObservation
         & $require ($job.membershipQuerySucceeded -and $job.inJob -and $job.limitsQuerySucceeded -and
             $job.limitFlags -eq 0 -and $job.uiQuerySucceeded -and $job.uiRestrictions -eq 0) 'SECURE_MCP_RECONNECT_TASK_JOB_UNQUALIFIED'
-        [pscustomobject]@{Verified=$true;state='SECURE_MCP_RECONNECT_QUALIFIED_SCHEDULED_HOST';basis='EXACT_OS_TASK_ZERO_LIMIT_JOB_AND_QUALIFIED_CHILD_LIFETIME';processInJob=$true;outerJobChainProven=$false;engineRelationship=$relationship;credentialReads=0;processActions=0}
+        [pscustomobject]@{Verified=$true;ReconnectEligible=($RequiredPurpose -ceq 'Reconnect');proofPurpose=$RequiredPurpose;state='SECURE_MCP_RECONNECT_QUALIFIED_SCHEDULED_HOST';basis='EXACT_OS_TASK_ZERO_LIMIT_JOB_AND_QUALIFIED_CHILD_LIFETIME';processInJob=$true;outerJobChainProven=$false;engineRelationship=$relationship;credentialReads=0;processActions=0}
     }catch{
         $code=$_.Exception.GetBaseException().Message
         if($code -cnotmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z'){$code='SECURE_MCP_RECONNECT_TASK_PROOF_UNPROVEN'}
-        [pscustomobject]@{Verified=$false;state=$code;credentialReads=0;processActions=0}
+        [pscustomobject]@{Verified=$false;ReconnectEligible=$false;proofPurpose=$RequiredPurpose;state=$code;credentialReads=0;processActions=0}
     }finally{
         for($i=$com.Count-1;$i -ge 0;$i--){if([Runtime.InteropServices.Marshal]::IsComObject($com[$i])){[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($com[$i])}}
         foreach($file in $pins){$file.Dispose()}
@@ -1218,9 +1275,13 @@ function Invoke-SecureMcpGuardedExecution {
             if([string]::IsNullOrWhiteSpace($ScheduledOwnerPacketPath) -or [string]::IsNullOrWhiteSpace($ScheduledOwnerPacketSha256)){
                 return & $emit 'SECURE_MCP_RECONNECT_INDEPENDENT_HOST_REQUIRED' $false $false $false $false
             }
-            $scheduled=Test-SecureMcpQualifiedScheduledHost -PacketPath $ScheduledOwnerPacketPath -PacketSha256 $ScheduledOwnerPacketSha256 -ControllerPath $script:SecureMcpControllerScriptPath
+            $actual=@{Mode=$Mode;RuntimeAlias=$RuntimeAlias;ProfileName=$ProfileName;TunnelId=$TunnelId;TunnelClientPath=$TunnelClientPath;ExpectedTunnelClientSha256=$ExpectedTunnelClientSha256;ExpectedBackendSha256=$ExpectedBackendSha256;ExpectedRuntimeOwnerPid=$ExpectedRuntimeOwnerPid;ExpectedRuntimeOwnerCreatedUtc=$ExpectedRuntimeOwnerCreatedUtc;ReconnectWorkspace=$ReconnectWorkspace;ConfigPath=$ConfigPath;ForwardLocalMcpBearer=[bool]$ForwardLocalMcpBearer;ExecuteReconnect=[bool]$ExecuteReconnect;ScheduledOwnerPacketPath=$ScheduledOwnerPacketPath;ScheduledOwnerPacketSha256=$ScheduledOwnerPacketSha256;RuntimeCommandTimeoutSeconds=$RuntimeCommandTimeoutSeconds;LegacyDirectManaged=[bool]$LegacyDirectManaged}
+            $scheduled=Test-SecureMcpQualifiedScheduledHost -PacketPath $ScheduledOwnerPacketPath -PacketSha256 $ScheduledOwnerPacketSha256 -ControllerPath $script:SecureMcpControllerScriptPath -RequiredPurpose Reconnect -ActualInvocation $actual
             if($scheduled.Verified -isnot [bool] -or !$scheduled.Verified){
                 return & $emit $scheduled.state $false $false $false $false
+            }
+            if($scheduled.ReconnectEligible -isnot [bool] -or !$scheduled.ReconnectEligible){
+                return & $emit 'SECURE_MCP_RECONNECT_TASK_PURPOSE_NOT_AUTHORIZED' $false $false $false $false
             }
         }
         $hostVerified=$true
