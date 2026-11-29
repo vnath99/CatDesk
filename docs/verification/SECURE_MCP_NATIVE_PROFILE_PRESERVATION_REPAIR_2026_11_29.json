@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "observedUtc": "2026-11-29T21:04:17.338954+00:00",
   "sourceCommit": "15ca720adfa11dbb40679bea20e7ea2f6687ad34",
-  "state": "NATIVE_PROFILE_REPAIR_QUALIFIED_INDEPENDENT_REPAIR_REVIEW_OPEN",
+  "state": "NATIVE_PROFILE_REPAIR_INDEPENDENT_SOURCE_PASS_EXECUTOR_AND_INSTALLED_ACCEPTANCE_OPEN",
   "independentReviews": {
     "internalTransaction": {
       "originalVerdict": "FAIL",
@@ -24,6 +24,20 @@
       "exactDeliveryAndCompleteResponseVerified": true,
       "requestClosed": true,
       "scope": "SOURCE_MECHANISM_ONLY_NOT_TRANSACTION_EXECUTOR_OR_INSTALLED_ACCEPTANCE"
+    },
+    "exactRepair": {
+      "reviewedEvidenceCommit": "4a7b125eb95eb5dcc2ab548bea98f57f81294b1a",
+      "sourceCommit": "15ca720adfa11dbb40679bea20e7ea2f6687ad34",
+      "verdict": "PASS",
+      "reportSha256": "1692d13f708be8450687f686b58a49d8c1c5fd8ef32bea84664fb50a3f151a9a",
+      "verifiedSourceBlobs": 7,
+      "resolvedPriorFindings": [
+        "SAME-ALIAS-PROFILE-PRESERVATION-01",
+        "SAME-ALIAS-NATIVE-BINDING-02"
+      ],
+      "exactDeliveryAndCompleteResponseVerified": true,
+      "requestClosed": true,
+      "scope": "SOURCE_ONLY_NOT_PERSISTENT_EXECUTOR_OR_INSTALLED_ACCEPTANCE"
     }
   },
   "corrections": [
@@ -160,12 +174,12 @@
     "nativeCodexTaskExecution": 0
   },
   "remaining": [
-    "Independent exact-source repair review",
     "Actual independent persistent Windows executor without weakening Job guard",
     "Same-alias authenticated reconnect and fresh v5 Web call",
     "Separate pending corrected signed Wake selection",
     "Installed Web edit, verification, checkpoint, self-Wake and next turn"
   ],
   "productionReconnectExecuted": false,
-  "installedWebAcceptance": false
+  "installedWebAcceptance": false,
+  "updatedUtc": "2026-11-29T21:40:03.218079+00:00"
 }

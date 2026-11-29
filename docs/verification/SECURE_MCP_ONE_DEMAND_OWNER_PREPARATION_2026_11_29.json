@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "recordedUtc": "2026-11-29T21:40:03.218079+00:00",
+  "baseCommit": "4a7b125eb95eb5dcc2ab548bea98f57f81294b1a",
+  "state": "ONE_DEMAND_OWNER_SOURCE_PREPARED_LIVE_EXECUTION_NOT_QUALIFIED",
+  "scope": "EXISTING_SAME_ALIAS_CONTROLLER_LIMITED_CURRENT_USER_DEMAND_ONLY_ADAPTER",
+  "sourceFiles": {
+    "scripts/invoke-reviewed-secure-mcp-owner-once.ps1": {
+      "workingSha256": "71eace76f60365b22e64f998710d66aae2b95fffd73b228a73b9113b45e874ee",
+      "normalizedSha256": "71eace76f60365b22e64f998710d66aae2b95fffd73b228a73b9113b45e874ee"
+    },
+    "scripts/test-reviewed-secure-mcp-owner-once.ps1": {
+      "workingSha256": "cce2aaa7d71a3a87fc6f4ba043b13987671de19a64c791e1fa2797b2348668cd",
+      "normalizedSha256": "86dad9f201c4d5b93795d22798d920a12de6238257c2d176408eea69d9cc4f1d"
+    }
+  },
+  "qualification": {
+    "state": "PASS",
+    "checks": 47,
+    "actualOwnedWindowsChildren": 6,
+    "actualWindowsInMemoryTaskDefinition": true,
+    "actualUnchangedJobGuardRefusedBeforeController": true,
+    "schedulerRegistrationCalls": 0,
+    "schedulerStartCalls": 0,
+    "productionActions": 0,
+    "ownedChildrenExited": true,
+    "fixtureRemoved": true,
+    "qualification": "SOURCE_AND_CONTAINED_OWNER_REFUSAL_NOT_SCHEDULER_OR_INSTALLED_ACCEPTANCE"
+  },
+  "demonstratedCorrection": "Windows represents no task triggers as null; filter null before counting. Preserve no-trigger requirement.",
+  "preserved": {
+    "unchangedIndependentWindowsJobGuard": true,
+    "noProductionControllerEntry": true,
+    "noTaskRegisteredOrStarted": true,
+    "canonicalBackendTunnelAndProfiles": true,
+    "pendingCorrectedWakePacketUnchanged": true
+  },
+  "remaining": [
+    "Independent review of exact one-demand adapter",
+    "Allowed actual Windows task execution and original unchanged host gate",
+    "Exact existing-owner reconnect and authenticated v5 Web discovery",
+    "Separate corrected Wake selection",
+    "Installed Web edit verification checkpoint self-Wake and next turn"
+  ],
+  "installedWebAcceptance": false,
+  "persistentExecutorQualified": false
+}
