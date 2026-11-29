@@ -1,0 +1,177 @@
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/bin/CatDeskWakeHost.rs Git blob 0297e44abb7b07a53a9679e36c0b9bf5d8da5577
+fn parse_install_broker_action(args: &[String]) -> Result<Option<InstallBrokerAction>> {
+    if args.first().map(String::as_str) != Some("install-broker") {
+        return Ok(None);
+    }
+    match args {
+        [_, action] if action == "preflight" => Ok(Some(InstallBrokerAction::Preflight)),
+        [_, action, generation, hash]
+            if action == "result"
+                && generation.bytes().all(|b| b.is_ascii_digit())
+                && hash.len() == 64
+                && hash
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) =>
+        {
+            Ok(Some(InstallBrokerAction::Result {
+                generation: generation
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|n| *n > 0)
+                    .ok_or("WAKE_INSTALL_BROKER_ARGUMENTS_INVALID")?,
+                request_sha256: hash.clone(),
+            }))
+        }
+        [_, action] if action == "start-once" => Ok(Some(InstallBrokerAction::StartOnce)),
+        [_, action] if action == "start-local-once" => {
+            Ok(Some(InstallBrokerAction::StartLocalOnce))
+        }
+        [
+            _,
+            action,
+            file_flag,
+            path,
+            hash_flag,
+            approval_sha256,
+            key_flag,
+            public_key_sha256,
+        ] if matches!(action.as_str(), "bootstrap" | "bootstrap-preflight")
+            && file_flag == "--approval-file"
+            && hash_flag == "--expected-approval-sha256"
+            && key_flag == "--expected-public-key-sha256"
+            && !path.is_empty()
+            && !path.chars().any(char::is_control)
+            && Path::new(path).is_absolute()
+            && [approval_sha256, public_key_sha256].iter().all(|value| {
+                value.len() == 64
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            }) =>
+        {
+            Ok(Some(InstallBrokerAction::Bootstrap {
+                preflight_only: action == "bootstrap-preflight",
+                approval: path.into(),
+                approval_sha256: approval_sha256.clone(),
+                public_key_sha256: public_key_sha256.clone(),
+            }))
+        }
+        [_, action, flag, path]
+            if ((matches!(action.as_str(), "submit" | "preflight-signed-selection")
+                && flag == "--approval-file")
+                || (matches!(
+                    action.as_str(),
+                    "submit-local"
+                        | "preflight-local-intake"
+                        | "preflight-local-update"
+                        | "update-local-once"
+                ) && flag == "--request-file"))
+                && !path.is_empty()
+                && !path.chars().any(char::is_control)
+                && Path::new(path).is_absolute() =>
+        {
+            Ok(Some(match action.as_str() {
+                "submit-local" => InstallBrokerAction::SubmitLocal(path.into()),
+                "preflight-signed-selection" => {
+                    InstallBrokerAction::PreflightSignedSelection(path.into())
+                }
+                "preflight-local-intake" => InstallBrokerAction::PreflightLocalIntake(path.into()),
+                "preflight-local-update" => InstallBrokerAction::PreflightLocalUpdate(path.into()),
+                "update-local-once" => InstallBrokerAction::UpdateLocalOnce(path.into()),
+                _ => InstallBrokerAction::Submit(path.into()),
+            }))
+        }
+        _ => Err("WAKE_INSTALL_BROKER_ARGUMENTS_INVALID".into()),
+    }
+}
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/install_broker_client.rs Git blob df2ef32de48ac0677de9969c588685c20b3a728b
+pub fn inspect_fresh_signed_selection(request: &[u8]) -> Result<serde_json::Value> {
+    if request.is_empty() || request.len() > MAX_APPROVAL_BYTES {
+        return Err("WAKE_SAME_STATE_REQUEST_INVALID".into());
+    }
+    let outer: serde_json::Value =
+        serde_json::from_slice(request).map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
+    let payload: crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3 =
+        serde_json::from_value(outer["payload"].clone())
+            .map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
+    if outer.get("authorization").is_some()
+        || !outer["signatureHex"].as_str().is_some_and(|hex| {
+            hex.len() == 128
+                && hex
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
+        || payload.schema_version != 3
+        || payload.operation != "SELECT_SAME_STATE_RELEASE"
+        || !crate::protocol::valid_id(&payload.approval_id)
+        || payload.install_generation == 0
+    {
+        return Err("WAKE_SAME_STATE_REQUEST_INVALID".into());
+    }
+    let policy = load_fixed_broker_policy_read_only()?;
+    policy.current_process_operator()?;
+    let before = policy.readback()?;
+    let request_sha256 = format!("{:x}", Sha256::digest(request));
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "WAKE_SELECTION_TIME_INVALID")?
+        .as_secs();
+    crate::install_broker_ledger::with_fixed_fresh_same_state_readback(
+        &before.protected_root,
+        payload.install_generation,
+        &request_sha256,
+        now,
+        |admission| {
+            let pins = crate::runtime::SameStateReadPinsV3::observe_for_operation(
+                &policy,
+                admission,
+                &payload.operation,
+                &outer,
+            )?;
+            policy.inspect_fresh_signed_selection_v3(request, &payload, pins, admission)
+        },
+    )?;
+    if policy.readback()? != before {
+        return Err("WAKE_SAME_STATE_PROTECTED_POLICY_CHANGED".into());
+    }
+    Ok(serde_json::json!({
+        "state":"WAKE_SIGNED_SELECTION_PREFLIGHT_ONLY",
+        "observedAtUtcSeconds":now,
+        "requestSha256":request_sha256,
+        "installGeneration":payload.install_generation,
+        "readOnly":true,
+        "serviceStarted":false,
+        "ledgerAdmissionPerformed":false,
+        "installationAuthorized":false,
+        "replayAuthorized":false
+    }))
+}
+
+SOURCE 37bf9f406ebe53118eff48182a911bc6604bd195 wake/src/install_broker_policy.rs Git blob b67a1c2e11c8469e2fa13c425955e5811b5d8685
+    pub(crate) fn inspect_fresh_signed_selection_v3(
+        &self,
+        envelope: &[u8],
+        payload: &crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3,
+        mut pins: crate::runtime::SameStateReadPinsV3,
+        admission: &crate::install_broker_ledger::SameStateLedgerAdmissionV3,
+    ) -> Result<(String, String)> {
+        if admission.resume_binding.is_some()
+            || payload.operation != "SELECT_SAME_STATE_RELEASE"
+            || format!("{:x}", Sha256::digest(envelope)) != admission.envelope_sha256()
+        {
+            return Err("WAKE_SIGNED_SELECTION_PREFLIGHT_SCOPE_INVALID".into());
+        }
+        let observed = pins.observed(self, payload, admission)?;
+        let proof =
+            crate::install_broker_approval::same_state::verify_same_state_selection_approval_v3(
+                envelope,
+                &self.approval_key,
+                &observed,
+            )?;
+        pins.revalidate_for_payload(proof.payload())?;
+        Ok((
+            proof.payload().approval_id.clone(),
+            proof.signed_payload_sha256().into(),
+        ))
+    }

@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T16:16:17.565377+00:00",
+  "scope": "SOURCE_AND_INERT_OPERATOR_PROCEDURE_PREPARATION_NOT_INSTALLATION",
+  "state": "SOURCE_QUALIFIED_INDEPENDENT_REVIEW_OPEN",
+  "sourceFiles": [
+    "scripts/continue-reviewed-wake-first-selection.ps1",
+    "scripts/test-reviewed-wake-first-selection.ps1"
+  ],
+  "sourceScriptSha256": "53756e32acceb3f8b5e66ae4c0d33a44b23e8ad8906531d91f48553f7b05a97b",
+  "tests": {
+    "focusedChecksPassed": 22,
+    "actualOwnedWindowsChildren": 2,
+    "nativeErrorStdoutStderrAndExitRetained": true,
+    "timeoutChildExitProved": true,
+    "syntheticInvalidNativePreflight": "WAKE_SAME_STATE_REQUEST_INVALID",
+    "packetParsingAndFreshPurposeNegativesPassed": true
+  },
+  "currentReadOnlyEvidence": {
+    "retainedCandidateFallbackManifestAndReceiptMatches": 16,
+    "enrolledRootAndReviewedLegacyEscrowMatch": true,
+    "controlStopped": true,
+    "protectedPolicySha256": "6508ffc30ade16dddf0de652d56c9fbb6d9ff3d3cbef492c8caa733560517dc9",
+    "localUserUpdatesAuthorized": true,
+    "reviewedReconstructionEnabled": true,
+    "localUserReconstructionRefusedByExistingPolicy": true,
+    "actualNonElevatedBoundary": "V3_ELEVATED_ENROLLED_INTAKE_VIEW_REQUIRED"
+  },
+  "preparedContinuation": {
+    "reusesProtectedIntakeWithoutModification": true,
+    "sameApprovedCandidateAndCorrectedFallback": true,
+    "freshApprovalIdentityAndCurrentStateSnapshot": true,
+    "oldSignatureOrSubmissionReused": false,
+    "signerOnlyChangesThreeFrozenIdentityLiterals": true,
+    "freshSignedNativePreflightBeforeServiceStart": true,
+    "originalReviewedMutationCliUnchanged": true,
+    "submissionMaximum": 1,
+    "allNativeOutputsAndProcessIdentityRetained": true,
+    "wakeLeftStopped": true,
+    "originalAttemptPreserved": true,
+    "expiresUtc": "2026-11-30T16:06:22Z"
+  },
+  "readOnlyHelper": {
+    "sourceCommit": "37bf9f406ebe53118eff48182a911bc6604bd195",
+    "sha256": "880cdcaac199788769f5d71c10c48c222551bbbe043894c65cad6524baa16860",
+    "cargoEmittedSourceAndArtifactPinned": true,
+    "actualCommandQualified": true,
+    "freshCompileSeconds": 12.09,
+    "backendOrWakeReleaseCandidateRebuilt": false,
+    "newInstallation": false
+  },
+  "buildPreparationCorrection": {
+    "crossWorktreeSharedCacheResultRejectedByActualCommandTest": true,
+    "initialHelperAndPacketPreserved": true,
+    "onlyDisposableWakePackageCacheInvalidated": true,
+    "mainQualifiedControllerAndInstalledBackendHashesUnchanged": true,
+    "correctedArtifactTakenFromCargoCompilerArtifactRecord": true,
+    "source78HasSignedPreflightCommand": false
+  },
+  "independentReview": "NOT_YET_REQUESTED",
+  "operatorCommandReady": false,
+  "privateKeyReads": 0,
+  "signatures": 0,
+  "brokerStarts": 0,
+  "submissions": 0,
+  "protectedWrites": 0,
+  "installedWebAcceptance": false,
+  "nativeCodexModelCalls": 0
+}

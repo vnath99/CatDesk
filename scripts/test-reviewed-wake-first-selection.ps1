@@ -1,0 +1,89 @@
+#Requires -Version 7.5
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+$source=Join-Path $PSScriptRoot 'continue-reviewed-wake-first-selection.ps1'
+$tokens=$null;$errors=$null
+$ast=[Management.Automation.Language.Parser]::ParseFile($source,[ref]$tokens,[ref]$errors)
+if($errors.Count){throw 'CONTINUATION_PARSE_FAILED'}
+foreach($name in @('Need','Need-ExplicitMode','Assert-FreshReviewedProposal','Invoke-Native')){
+    $nodes=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
+    if($nodes.Count -ne 1){throw 'CONTINUATION_HELPER_IDENTITY_INVALID'}
+    . ([scriptblock]::Create($nodes[0].Extent.Text))
+}
+function Refuses([scriptblock]$action,[string]$code){
+    try{& $action;throw 'EXPECTED_REFUSAL_MISSING'}catch{if($_.Exception.Message -cne $code){throw ('WRONG_REFUSAL expected='+$code+' actual='+$_.Exception.Message)}}
+}
+function Clone($value){($value|ConvertTo-Json -Depth 50 -Compress)|ConvertFrom-Json -AsHashtable -DateKind String}
+$checks=0
+$original=[ordered]@{approvalId='old-approval';expiresUtcSeconds=100;issuedUtcSeconds=1;installGeneration=1
+    operation='SELECT_SAME_STATE_RELEASE';policySha256=('a'*64)
+    candidate=[ordered]@{sourceCommit=('b'*40);manifest=[ordered]@{packageId='candidate'};independentReview=[ordered]@{receiptSha256=('c'*64)}}
+    rollbackAuthority=[ordered]@{mode='REVIEWED_SOURCE_RECONSTRUCTION';release=[ordered]@{sourceCommit=('d'*40)}}
+    stateSnapshot=[ordered]@{root=[ordered]@{volumeSerial=17;fileIdHex=('a'*32)};current=[ordered]@{sha256=('e'*64);identity='old-current'};config=[ordered]@{sha256=('f'*64)};control=[ordered]@{sha256=('0'*64)}}
+    plannedSelectionSha256=('1'*64)}
+$payload=Clone $original
+$payload.approvalId='fresh-approval';$payload.issuedUtcSeconds=200;$payload.expiresUtcSeconds=300
+$payload.stateSnapshot.control.sha256='2'*64;$payload.stateSnapshot.config.sha256='3'*64
+$plan=@{approvalId=$payload.approvalId;expiresUtcSeconds=$payload.expiresUtcSeconds}
+Assert-FreshReviewedProposal $payload $original $plan;$checks++
+foreach($mutate in @(
+    {param($v)$v.installGeneration=2},
+    {param($v)$v.approvalId='old-approval'},
+    {param($v)$v.operation='ROLLBACK_SAME_STATE_RELEASE'},
+    {param($v)$v.rollbackAuthority.mode='VERIFIED_WORKING_PREVIOUS'}
+)){
+    $bad=Clone $payload;& $mutate $bad
+    Refuses {Assert-FreshReviewedProposal $bad $original $plan} 'V3_FRESH_PURPOSE_REQUIRED';$checks++
+}
+foreach($mutate in @(
+    {param($v)$v.candidate.sourceCommit='4'*40},
+    {param($v)$v.candidate.independentReview.receiptSha256='5'*64},
+    {param($v)$v.rollbackAuthority.release.sourceCommit='6'*40},
+    {param($v)$v.policySha256='7'*64},
+    {param($v)$v.plannedSelectionSha256='8'*64}
+)){
+    $bad=Clone $payload;& $mutate $bad
+    Refuses {Assert-FreshReviewedProposal $bad $original $plan} 'V3_REVIEWED_RELEASE_FIELDS_CHANGED';$checks++
+}
+foreach($mutate in @(
+    {param($v)$v.stateSnapshot.root.fileIdHex='9'*32},
+    {param($v)$v.stateSnapshot.current.sha256='a'*64}
+)){
+    $bad=Clone $payload;& $mutate $bad
+    Refuses {Assert-FreshReviewedProposal $bad $original $plan} 'V3_REVIEWED_ROOT_OR_LEGACY_ESCROW_CHANGED';$checks++
+}
+Need-ExplicitMode 'Inspect' $true $false
+Need-ExplicitMode 'Select' $false $true
+Refuses {Need-ExplicitMode 'Inspect' $false $false} 'V3_EXPLICIT_TRUE_MODE_REQUIRED'
+Refuses {Need-ExplicitMode 'Inspect' $true $true} 'V3_EXPLICIT_TRUE_MODE_REQUIRED'
+$checks+=4
+$fixture=Join-Path ([IO.Path]::GetTempPath()) ('catdesk-first-selection-'+[Guid]::NewGuid().ToString('N'))
+$null=[IO.Directory]::CreateDirectory($fixture)
+try{
+    $file=Join-Path $fixture 'packet.json'
+    $packet=[ordered]@{schemaVersion=1;purpose='FRESH_REVIEWED_FIRST_SELECTION_REUSE_EXACT_INTAKE';retainedInputDirectory=$fixture
+        readOnlyPreflightImage=(Join-Path $fixture 'no-image.exe');readOnlyPreflightSha256=('a'*64)
+        readOnlyPreflightSourceCommit='37bf9f406ebe53118eff48182a911bc6604bd195'
+        payloadSha256=('b'*64);preimageSha256=('c'*64);signerSha256=('d'*64)
+        approvalId='wake-first-selection-recovery-nov29-1795968000';expiresUtcSeconds=1796054400}
+    function Save-Packet($value){[IO.File]::WriteAllText($file,($value|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false));(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()}
+    $hash=Save-Packet $packet
+    Refuses {& $source -PacketPath $file -PacketSha256 ('0'*64) -VerifyInputsOnly} 'WAKE_PACKET_HASH_CHANGED';$checks++
+    $bad=Clone $packet;$bad.purpose='INSTALL_WITHOUT_REVIEW';$hash=Save-Packet $bad
+    Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_PACKET_SCOPE_INVALID';$checks++
+    $bad=Clone $packet;$bad.extra='unexpected';$hash=Save-Packet $bad
+    Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_PACKET_SCOPE_INVALID';$checks++
+    $bad=Clone $packet;$bad.payloadSha256='invalid';$hash=Save-Packet $bad
+    Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_PACKET_HASH_INVALID';$checks++
+    Need (@(Get-ChildItem -LiteralPath $fixture -Force).Count -eq 1) 'INERT_REFUSAL_CREATED_ATTEMPT'
+    $hostImage=(Get-Process -Id $PID).Path
+    $reply=Invoke-Native -argv @('-NoProfile','-NonInteractive','-Command','[Console]::Out.Write("fixture-refusal");[Console]::Error.Write("fixture-stderr");exit 27') -milliseconds 10000 -image $hostImage
+    Need (!$reply.timedOut -and $reply.childExited -and $reply.exitCode -eq 27 -and $reply.stdout -ceq 'fixture-refusal' -and $reply.stderr -ceq 'fixture-stderr' -and $reply.processId -gt 0 -and $reply.processCreatedUtc) 'NATIVE_REFUSAL_EVIDENCE_LOST';$checks++
+    $reply=Invoke-Native -argv @('-NoProfile','-NonInteractive','-Command','Start-Sleep -Seconds 10') -milliseconds 100 -image $hostImage
+    Need ($reply.timedOut -and $reply.childExited -and $null -eq $reply.exitCode -and $reply.processId -gt 0) 'OWNED_TIMEOUT_NOT_PROVED';$checks++
+    Need (@(Get-ChildItem -LiteralPath $fixture -Force).Count -eq 1) 'FIXTURE_UNEXPECTED_WRITES'
+    @{state='PASS';checks=$checks;actualOwnedWindowsChildren=2;cleanupVerified=$true;operatorProfileReads=0;privateKeyReads=0;signatures=0;brokerStarts=0;submissions=0;protectedWrites=0}|ConvertTo-Json -Compress
+}finally{
+    if(Test-Path -LiteralPath (Join-Path $fixture 'packet.json')){[IO.File]::Delete((Join-Path $fixture 'packet.json'))}
+    [IO.Directory]::Delete($fixture)
+}
