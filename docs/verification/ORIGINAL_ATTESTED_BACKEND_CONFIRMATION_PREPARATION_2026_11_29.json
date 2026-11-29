@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T14:49:13.879102+00:00",
+  "scope": "PRIVATE_ONE_SHOT_ORCHESTRATION_OF_EXISTING_GUARDED_PROMOTION_MCP_NOT_NEW_RELEASE_AUTHORITY",
+  "originalBackendSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "candidateSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+  "buildAttemptId": "d439d1e47aba42be8e8f9a0fc4dceafa",
+  "producerState": "BUILD_ATTESTED",
+  "maintenanceControllerSourceCommit": "205bec679a6c7c8994cadc9d716ba48a1b33d597",
+  "maintenanceControllerIndependentReview": "PASS",
+  "preparedRunnerSha256": "c115137b5439c2af92b91de43152d1dbc22e887016ea7a92ebb4a568d7b60bde",
+  "preparedWrapperSha256": "f56f8f1fb10970f4f58853da1726bc30737bd1c7e71f24572d47b26151941e93",
+  "qualification": [
+    {
+      "case": "powershell-parse",
+      "exitCode": 0,
+      "expectedRefusal": false,
+      "passed": true
+    },
+    {
+      "case": "default-readonly",
+      "exitCode": 0,
+      "expectedRefusal": false,
+      "passed": true
+    },
+    {
+      "case": "missing-independent-owner",
+      "exitCode": 1,
+      "expectedRefusal": true,
+      "passed": true
+    },
+    {
+      "case": "missing-explicit-mode",
+      "exitCode": 1,
+      "expectedRefusal": true,
+      "passed": true
+    },
+    {
+      "case": "existing-attempt-refused-without-replay",
+      "passed": true,
+      "disposableFixtureOnly": true
+    }
+  ],
+  "defaultMode": "READ_ONLY_INPUT_VERIFICATION",
+  "executePrerequisites": [
+    "User-reported independent foreground owner process pinned and alive",
+    "Existing canonical autostart monitor positively active before controller and again before confirmation",
+    "Original exact candidate, genuine review, attestation, helper and canonical identities match",
+    "No previous confirmation authority, claim, worker or result",
+    "Existing production bearer resolved only through the previously qualified scoped resolver"
+  ],
+  "authIsolation": "Original production bearer only in child environment; distinct ephemeral CLI token authenticates the temporary controller, as qualified by the earlier actual Windows canary.",
+  "noReplay": "Durable create-once execution marker and confirmation-start fence; maximum one confirmation call. Unknown/refused outcomes retain all evidence and never resend.",
+  "runtimeCallsPrepared": [
+    "initialize",
+    "tools/list",
+    "catdesk_reviewed_build_promotion PREFLIGHT",
+    "catdesk_reviewed_build_promotion CONFIRM once",
+    "RESULT on the exact native transaction"
+  ],
+  "newCandidate": false,
+  "newReviewerContractOrDecision": false,
+  "newSigningAuthority": false,
+  "newServiceTunnelOrRegistration": false,
+  "executionPerformed": false,
+  "productionCredentialRead": false,
+  "promotionCalls": 0,
+  "installedAcceptance": false,
+  "currentOwnerStatus": "AUTOSTART_REGISTERED_MONITOR_STOPPED",
+  "operatorActionAlreadySupplied": "Start the existing pinned backend-only foreground monitor in an independently opened PowerShell 7; leave it open and return its initial JSON/PID and READY. No elevation or signing.",
+  "canonicalReleasePreserved": true,
+  "noRepeatedCompletedCanaries": true,
+  "resumeAudit": "Fresh resumed blocking audit; this turn made preparation progress and does not mark the goal blocked."
+}
