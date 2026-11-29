@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T02:24:37.719332+00:00",
+  "scope": "READ_ONLY_EXACT_GIT_SOURCE_INVENTORY_NOT_REVIEW_OR_PRODUCER_AUTHORITY",
+  "repository": "https://github.com/vnath99/CatDesk.git",
+  "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "sourceTreeObjects": {
+    "src": "65983ca1ff89a7d17419c56a57f2d37cae54df6a",
+    "wake/src": "3984ee934c3d3ab5a9d7e3c28bf1d3a431e39b47"
+  },
+  "sourceTreeFiles": 240,
+  "rustFilesScanned": 238,
+  "literalIncludeInvocations": 147,
+  "uniqueReleaseInputFiles": 260,
+  "requiredFiles": [
+    "Cargo.toml",
+    "Cargo.lock",
+    "wake/Cargo.toml"
+  ],
+  "conventionalBuildScriptsPresent": false,
+  "trackedCargoConfigPresent": false,
+  "scannerSource": "src/reviewed_source_snapshot.rs:literal_include_paths and unchanged lexical helpers before collect_tree",
+  "scannerExtractSha256": "554548fd526e706f6d3b9a34dd4257d8f8d227239fe37bc98d35516a27f990e1",
+  "scannerModified": false,
+  "scannerErrors": 0,
+  "allResolvedLiteralTargetsExistAtExactCommit": true,
+  "gitBlobFramingChecksPassed": true,
+  "compilerExitCode": 0,
+  "scannerExitCode": 0,
+  "sourceOrProductionChanged": false,
+  "limitations": [
+    "Controller-generated evidence for independent analysis, not independent review or approval.",
+    "Existing source lexer reused unchanged in an inert standard-library-only harness; candidate was not rebuilt.",
+    "All source objects were read by exact commit; no untracked files or private runtime state included.",
+    "Scanner covers recognized literal include_str/include_bytes only. Other lexical mentions are deliberately overinclusive and require source interpretation.",
+    "The include! target install_broker_operator_uac.rs is already in the recursively collected wake/src tree.",
+    "No arbitrary Cargo/compiler dependency closure, dependency-cache integrity, producer success or installed acceptance is claimed."
+  ],
+  "fileSha256": {
+    "literal-includes.tsv": "9b0398c93ad76f10e130ef76efe576770aaf099fb629b79f633bd4693f8eba49",
+    "other-compile-time-reference-mentions.txt": "2f847942c34c7878455ba47605bf8493cad8175ff363827584917914985b8c86",
+    "release-inputs.tsv": "caa496b9186c76bed8889cd11af1a4cde85c8710b1dddbf73855d32b10af5fcf"
+  },
+  "hashDomain": "Exact Git blob bytes and LF-normalized generated evidence; not future producer snapshot or installed files",
+  "futureProducerSnapshotBytesVerified": false
+}

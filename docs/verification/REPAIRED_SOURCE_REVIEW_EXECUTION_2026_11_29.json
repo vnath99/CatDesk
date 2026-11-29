@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T01:37:03.120835+00:00",
+  "observedUtc": "2026-11-29T02:25:38.883274+00:00",
   "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
   "contractHash": "fnv1a64:f60152d5993fafb7",
   "nativeStartAuthorizedAndClaimed": true,
@@ -17,9 +17,9 @@
   "resubmissions": 0,
   "nativeFinalizationOrAck": false,
   "producerRequested": false,
-  "targetedStandingFollowups": 2,
+  "targetedStandingFollowups": 6,
   "newApprovalQuestion": false,
-  "standingFollowupState": "IN_PROGRESS",
+  "standingFollowupState": "ALL_NAMED_CODE_BOUNDARIES_DISPOSED_INPUT_INVENTORY_REVIEW_PENDING",
   "installedAcceptance": false,
   "productionChanged": false,
   "reportSha256": [
@@ -31,5 +31,63 @@
     4
   ],
   "secondReportPreservesExtractedOriginalJson": true,
-  "duplicateJsonFieldsRejectedBeforeAcceptance": true
+  "duplicateJsonFieldsRejectedBeforeAcceptance": true,
+  "allProvenReviewMessagesSentOnceAndClosed": 8,
+  "standingFollowupsCompleted": 6,
+  "soleRemainingSourceReviewGap": "FROZEN_BUILD_INPUT_INVENTORY_RETRIEVAL",
+  "independentReviewerDirectoryReadRefused": true,
+  "sourceDefectNewlyEstablished": false,
+  "allReportsPreserved": true,
+  "reportEvidence": [
+    {
+      "reportSha256": "fb3303d3750efb03481dc199084025e8a0f72ad0d7c3dbe5df7a96324067c468",
+      "responseCharacters": 21494,
+      "sourceVerdict": "COVERAGE_SUPPLEMENT_ONLY",
+      "sourceBlobMetadataHeldNonpassing": false
+    },
+    {
+      "reportSha256": "89480bd0cca957d10f66f619453864fe9cb4618519183fe4a38691d1f5b33e6c",
+      "responseCharacters": 26069,
+      "sourceVerdict": "INCONCLUSIVE",
+      "sourceBlobMetadataHeldNonpassing": false
+    },
+    {
+      "reportSha256": "9cbf04886769567762d3da0e69a12b6271beb9b45c52909de15a479459604f54",
+      "responseCharacters": 22517,
+      "sourceVerdict": "COVERAGE_SUPPLEMENT_ONLY",
+      "sourceBlobMetadataHeldNonpassing": false
+    },
+    {
+      "reportSha256": "e0cf845886f7b25c6c88d53fef52c5a761f903306a136e61594d44b3ab57483a",
+      "responseCharacters": 28442,
+      "sourceVerdict": "INCONCLUSIVE",
+      "sourceBlobMetadataHeldNonpassing": true
+    },
+    {
+      "reportSha256": "279c3a923935bb5ca8e5e0639a3cea7bf96f90cea3d75b02b42e943211266244",
+      "responseCharacters": 26854,
+      "sourceVerdict": "COVERAGE_SUPPLEMENT_ONLY",
+      "sourceBlobMetadataHeldNonpassing": false
+    },
+    {
+      "reportSha256": "94bf40f537edb86b5efbbe7a11b46ba9a93abedc61b981ce4153a16e9dd49626",
+      "responseCharacters": 29708,
+      "sourceVerdict": "INCONCLUSIVE",
+      "sourceBlobMetadataHeldNonpassing": false
+    },
+    {
+      "reportSha256": "4f3afb4c44f88618891911ffae2d24aa742b040d9014243c77f26b99cf6bffac",
+      "responseCharacters": 22953,
+      "sourceVerdict": "COVERAGE_SUPPLEMENT_ONLY",
+      "sourceBlobMetadataHeldNonpassing": false
+    },
+    {
+      "reportSha256": "9ff448744807d37261849ee145b182e3f37008ea60d04fbe7bd44942ed2396e1",
+      "responseCharacters": 26653,
+      "sourceVerdict": "INCONCLUSIVE",
+      "sourceBlobMetadataHeldNonpassing": false
+    }
+  ],
+  "unusedSupersededMessageRevokedWithoutSubmission": true,
+  "sourceInputEvidence": "NOV28_78D05A9_BUILD_INPUTS/manifest.json"
 }

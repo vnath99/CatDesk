@@ -1,0 +1,265 @@
+src/bin/catdesk-control-plane-supervisor.rs:8:#[path = "../control_plane_supervisor.rs"]
+src/bin/catdesk-control-plane-supervisor.rs:10:#[path = "../windows_protected_fs.rs"]
+src/bin/catdesk-control-plane-supervisor.rs:13:#[path = "../windows_supervisor_control_pipe.rs"]
+src/bin/catdesk-stable-wake-activate.rs:9:#[path = "../stable_wake_adapter_runtime.rs"]
+src/bin/catdesk-stable-wake-activate.rs:11:#[path = "../stable_wake_core.rs"]
+src/bin/catdesk-stable-wake-activate.rs:13:#[path = "../stable_wake_delivery.rs"]
+src/bin/catdesk-stable-wake-activate.rs:15:#[path = "../stable_wake_owner_mode.rs"]
+src/bin/catdesk-stable-wake-activate.rs:17:#[path = "../windows_protected_fs.rs"]
+src/bin/catdesk-stable-wake-host.rs:7:#[path = "../stable_wake_core.rs"]
+src/bin/catdesk-stable-wake-lock-probe.rs:8:#[path = "../stable_wake_core.rs"]
+src/bin/catdesk-stable-wake-lock-probe.rs:11:#[path = "../stable_wake_delivery.rs"]
+src/bin/catdesk-stable-wake-owner.rs:10:#[path = "../stable_wake_adapter_runtime.rs"]
+src/bin/catdesk-stable-wake-owner.rs:12:#[path = "../stable_wake_core.rs"]
+src/bin/catdesk-stable-wake-owner.rs:14:#[path = "../stable_wake_delivery.rs"]
+src/bin/catdesk-stable-wake-owner.rs:16:#[path = "../stable_wake_owner.rs"]
+src/bin/catdesk-stable-wake-owner.rs:18:#[path = "../stable_wake_owner_mode.rs"]
+src/bin/catdesk-stable-wake-owner.rs:20:#[path = "../windows_protected_fs.rs"]
+src/bin/catdesk-user-worker-host-prestate.rs:5:#[path = "../control_plane_supervisor.rs"]
+src/bin/catdesk-user-worker-host-prestate.rs:7:#[path = "../user_worker_release.rs"]
+src/bin/catdesk-user-worker-host-prestate.rs:9:#[path = "../windows_protected_fs.rs"]
+src/bin/catdesk-user-worker-host-prestate.rs:12:#[path = "../windows_supervisor_control_pipe.rs"]
+src/bin/catdesk-wake-migrate.rs:3:#[path = "../stable_wake_adapter_runtime.rs"]
+src/bin/catdesk-wake-migrate.rs:5:#[path = "../stable_wake_core.rs"]
+src/bin/catdesk-wake-migrate.rs:7:#[path = "../stable_wake_delivery.rs"]
+src/bin/catdesk-wake-migrate.rs:9:#[path = "../stable_wake_owner_mode.rs"]
+src/bin/catdesk-wake-migrate.rs:11:#[path = "../windows_protected_fs.rs"]
+src/binagotchy_cli.rs:2442:        let source = include_str!("binagotchy_cli.rs");
+src/binagotchy_cli.rs:2488:        let source = include_str!("binagotchy_cli.rs");
+src/control_plane_supervisor.rs:2635:        let pipe_source = include_str!("windows_supervisor_control_pipe.rs");
+src/control_plane_supervisor.rs:2647:        let source = include_str!("control_plane_supervisor.rs");
+src/control_plane_supervisor.rs:2681:        let source = include_str!("control_plane_supervisor.rs");
+src/control_plane_supervisor.rs:2848:        let worker_source = include_str!("main.rs");
+src/control_plane_supervisor.rs:2849:        let reviewed_source = include_str!("reviewed_build.rs");
+src/control_plane_supervisor.rs:2860:        let source = include_str!("bin/catdesk-control-plane-supervisor.rs");
+src/control_plane_supervisor.rs:2861:        let runtime_source = include_str!("control_plane_supervisor.rs");
+src/control_plane_supervisor.rs:2898:        let main_source = include_str!("main.rs");
+src/control_plane_supervisor.rs:2901:        let source = include_str!("control_plane_supervisor.rs");
+src/control_plane_supervisor.rs:2931:        let source = include_str!("control_plane_supervisor.rs");
+src/control_plane_supervisor.rs:2943:        let reload_source = include_str!("daemon_reload.rs");
+src/daemon_reload.rs:29:#[path = "promotion_retirement.rs"]
+src/daemon_reload.rs:32:#[path = "promotion_source_bridge.rs"]
+src/daemon_reload.rs:35:#[path = "release_pair_stopped.rs"]
+src/daemon_reload.rs:3800:            include_bytes!("../scripts/catdesk-release-recovery.ps1"),
+src/daemon_reload.rs:3803:        let source = base64::engine::general_purpose::STANDARD.encode(include_bytes!(
+src/daemon_reload.rs:4155:        let source = include_str!("daemon_reload.rs");
+src/daemon_reload.rs:4230:        let source = include_str!("daemon_reload.rs");
+src/delegated/autonomy_runtime.rs:4831:        let source = include_str!("autonomy_runtime.rs");
+src/delegated/autonomy_runtime.rs:5734:        let source = include_str!("autonomy_runtime.rs");
+src/delegated/context.rs:584:        serde_json::from_str(include_str!(
+src/delegated/contracts.rs:523:        serde_json::from_str(include_str!(
+src/delegated/coordinator.rs:225:        serde_json::from_str(include_str!(
+src/delegated/fault_injection.rs:427:        let mut contract: ExecutionContractV1 = serde_json::from_str(include_str!(
+src/delegated/github_publication.rs:1433:        let bytes = include_bytes!(
+src/delegated/github_publication.rs:1484:            include_bytes!("../../docs/orchestrator/T-0407_R10_GITHUB_PUBLICATION_DESCRIPTOR.json");
+src/delegated/github_publication.rs:1486:            include_bytes!("../../docs/orchestrator/T-0407_R7_GITHUB_PUBLICATION_DESCRIPTOR.json");
+src/delegated/github_publication.rs:1523:        let descriptor = parse_t0407_r12_publication_descriptor(include_bytes!(
+src/delegated/github_publication.rs:1527:        let manifest = parse_t0407_reconstruction_manifest(include_bytes!(
+src/delegated/github_publication.rs:1563:        let source = include_str!("github_publication.rs");
+src/delegated/integrated.rs:5169:        let mut contract: ExecutionContractV1 = serde_json::from_str(include_str!(
+src/delegated/journal.rs:618:        serde_json::from_str(include_str!(
+src/delegated/patch_engine.rs:1002:        let mut contract: ExecutionContractV1 = serde_json::from_str(include_str!(
+src/delegated/runtime.rs:1514:        serde_json::from_str(include_str!(
+src/macos_terminal.rs:50:const PROFILE_BYTES: &[u8] = include_bytes!("../assets/CatDesk.terminal");
+src/main.rs:5030:        let source = include_str!("main.rs");
+src/main.rs:5041:        let source = include_str!("main.rs");
+src/main.rs:5049:        let source = include_str!("main.rs");
+src/main.rs:5747:            include_str!("../scripts/start-local-orchestrator.ps1"),
+src/main.rs:5748:            include_str!("../scripts/start-dev-orchestrator.ps1"),
+src/mcp.rs:72:const CATDESK_WIDGET_HTML: &str = include_str!("widget/catdesk_dashboard.html");
+src/mcp.rs:13819:        let mut contract: ExecutionContractV1 = serde_json::from_str(include_str!(
+src/openai_tunnel.rs:1580:#[path = "openai_tunnel_runtime_auth_tests.rs"]
+src/operator_development_backend.rs:16:#[path = "operator_development_project.rs"]
+src/operator_development_backend.rs:59:            include_bytes!("../wake/adapter.py"),
+src/operator_development_backend.rs:64:            include_bytes!("../scripts/wake_bridge.py"),
+src/operator_facade.rs:16:#[path = "operator_web_cli.rs"]
+src/operator_facade.rs:19:#[path = "operator_development_backend.rs"]
+src/operator_facade.rs:22:#[path = "operator_installed_backend.rs"]
+src/operator_facade.rs:25:#[path = "operator_review_observation.rs"]
+src/operator_installed_backend.rs:31:#[path = "operator_installed_project.rs"]
+src/operator_installed_backend.rs:986:            Sha256::digest(include_bytes!("../scripts/catdesk-release-recovery.ps1"))
+src/operator_installed_backend.rs:1746:            include_bytes!("../scripts/catdesk-release-recovery.ps1"),
+src/operator_installed_backend.rs:1816:                Sha256::digest(include_bytes!("../scripts/catdesk-release-recovery.ps1"))
+src/operator_installed_project.rs:544:            Sha256::digest(include_bytes!("../scripts/catdesk-release-recovery.ps1"))
+src/operator_web_auto.rs:811:        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+src/operator_web_cli.rs:19:#[path = "operator_web_auto.rs"]
+src/operator_web_cli.rs:21:#[path = "operator_web_observe.rs"]
+src/operator_web_cli.rs:23:#[path = "operator_web_receipts.rs"]
+src/operator_web_cli.rs:25:#[path = "operator_web_retirement.rs"]
+src/operator_web_cli.rs:27:#[path = "operator_web_review.rs"]
+src/operator_web_cli.rs:29:#[path = "operator_web_rollover.rs"]
+src/operator_web_quarantine.rs:719:        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+src/operator_web_rollover.rs:28:#[path = "web_rollover_admission.rs"]
+src/operator_web_rollover.rs:30:#[path = "web_task_handoff.rs"]
+src/operator_web_rollover.rs:33:#[path = "operator_web_quarantine.rs"]
+src/operator_web_rollover.rs:35:#[path = "operator_web_initialization.rs"]
+src/operator_web_rollover.rs:37:#[path = "operator_web_onboarding.rs"]
+src/operator_web_rollover.rs:4527:                include_bytes!("../wake/adapter.py").as_slice(),
+src/operator_web_rollover.rs:4531:                include_bytes!("../scripts/wake_bridge.py").as_slice(),
+src/operator_web_rollover.rs:4547:        let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+src/operator_web_rollover.rs:5563:        assert!(parent.starts_with(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target")));
+src/operator_web_rollover.rs:6078:                Path::new(env!("CARGO_MANIFEST_DIR"))
+src/operator_web_rollover.rs:6765:        let target = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+src/operator_web_rollover.rs:8367:        let parent = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+src/operator_web_rollover.rs:8707:        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+src/ordinary_worker_artifact_provider.rs:456:        let source = include_str!("ordinary_worker_artifact_provider.rs");
+src/ordinary_worker_artifact_provider.rs:489:        let source = include_str!("ordinary_worker_artifact_provider.rs");
+src/ordinary_worker_pair_approval.rs:382:        let source = include_str!("ordinary_worker_pair_approval.rs")
+src/project_mcp.rs:735:                include_bytes!("../wake/adapter.py").as_slice(),
+src/project_mcp.rs:739:                include_bytes!("../scripts/wake_bridge.py").as_slice(),
+src/project_mcp.rs:1167:            include_str!("../tests/fixtures/delegated/execution_contract_v1.json"),
+src/project_mcp_task.rs:25:#[path = "project_task_context.rs"]
+src/project_mcp_task.rs:27:#[path = "project_task_manual_wake.rs"]
+src/project_mcp_task.rs:31:#[path = "project_task_recovery.rs"]
+src/project_mcp_task.rs:38:#[path = "project_task_git.rs"]
+src/project_mcp_task.rs:2191:        let mut contract: ExecutionContractV1 = serde_json::from_str(include_str!(
+src/project_task_context.rs:9:#[path = "project_task_context_identity.rs"]
+src/release_pair_stopped.rs:1270:        let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
+src/reviewed_build.rs:44:#[path = "reviewed_build_diagnostic_storage.rs"]
+src/reviewed_build.rs:6401:    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"));
+src/reviewed_build.rs:6553:        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+src/reviewed_build.rs:6715:    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"));
+src/reviewed_build.rs:9850:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:12655:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:12749:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:12967:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:12992:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:13014:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:13039:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:13396:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:13634:        let workspace = Path::new(env!("CARGO_MANIFEST_DIR"));
+src/reviewed_build.rs:13782:        assert_eq!(default, PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+src/reviewed_build.rs:13797:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:14144:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:14338:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:14356:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:14523:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:14524:        let main_source = include_str!("main.rs");
+src/reviewed_build.rs:14525:        let mcp_source = include_str!("mcp.rs");
+src/reviewed_build.rs:14526:        let autonomous_source = include_str!("delegated/autonomous_contract.rs");
+src/reviewed_build.rs:14566:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:14567:        let main_source = include_str!("main.rs");
+src/reviewed_build.rs:14568:        let mcp_source = include_str!("mcp.rs");
+src/reviewed_build.rs:14569:        let autonomous_source = include_str!("delegated/autonomous_contract.rs");
+src/reviewed_build.rs:14688:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:14879:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:14915:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:15021:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:15894:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:15895:        let main_source = include_str!("main.rs");
+src/reviewed_build.rs:15896:        let mcp_source = include_str!("mcp.rs");
+src/reviewed_build.rs:15897:        let autonomous_source = include_str!("delegated/autonomous_contract.rs");
+src/reviewed_build.rs:16157:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:16158:        let mcp_source = include_str!("mcp.rs");
+src/reviewed_build.rs:16159:        let autonomous_source = include_str!("delegated/autonomous_contract.rs");
+src/reviewed_build.rs:16223:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:16409:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:16410:        let main_source = include_str!("main.rs");
+src/reviewed_build.rs:16411:        let mcp_source = include_str!("mcp.rs");
+src/reviewed_build.rs:16412:        let autonomous_source = include_str!("delegated/autonomous_contract.rs");
+src/reviewed_build.rs:16489:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:16491:        assert!(!include_str!("mcp.rs").contains(REVIEWED_MAIN_IMAGE_INCOMING_ENVELOPE));
+src/reviewed_build.rs:16493:            !include_str!("delegated/autonomous_contract.rs")
+src/reviewed_build.rs:16573:        let source = include_str!("reviewed_build.rs");
+src/reviewed_build.rs:16605:        let script = include_str!("../scripts/provision-catdesk-release.ps1");
+src/reviewed_build_diagnostic_storage.rs:768:        let source = include_str!("reviewed_build.rs");
+src/reviewed_source_snapshot.rs:660:/// Extracts only syntactically literal `include_str!` and `include_bytes!`
+src/reviewed_source_snapshot.rs:1530:        fs::write(root.join("src/main.rs"), b"include_str!(path!());\n").unwrap();
+src/reviewed_source_snapshot.rs:1540:            b"const DATA: &[u8] = include_bytes!(\"../asset.bin\");\n",
+src/reviewed_source_snapshot.rs:1558:                const TEXT: &str = "include_str!(\"not-an-input.txt\")";
+src/reviewed_source_snapshot.rs:1559:                // include_bytes!("also-not-an-input.bin")
+src/reviewed_source_snapshot.rs:1560:                /* include_str!("still-not-an-input.txt") */
+src/reviewed_source_snapshot.rs:1561:                const DATA: &str = include_str!("../asset.txt");
+src/reviewed_source_snapshot.rs:1584:            literal_include_paths("let _ = b\"include_str!(path!());\\n\";"),
+src/reviewed_source_snapshot.rs:1599:        let inputs = collect_release_inputs(Path::new(env!("CARGO_MANIFEST_DIR"))).unwrap();
+src/stable_wake_adapter_runtime.rs:571:        let source = include_str!("stable_wake_adapter_runtime.rs");
+src/stable_wake_bootstrap.rs:14:        let source = include_str!("stable_wake_bootstrap.rs");
+src/stable_wake_bootstrap.rs:25:        let state_source = include_str!("state.rs");
+src/stable_wake_delivery.rs:1118:        let source = include_str!("stable_wake_delivery.rs");
+src/stable_wake_owner.rs:662:        let source = include_str!("stable_wake_owner.rs")
+src/stable_wake_owner.rs:716:        let source = include_str!("../scripts/stable_wake_browser_adapter.py");
+src/stable_wake_owner_mode.rs:555:        let source = include_str!("stable_wake_owner_mode.rs")
+src/stable_wake_owner_mode.rs:566:        let source = include_str!("stable_wake_owner_mode.rs")
+src/stable_wake_owner_mode.rs:580:        let activation = include_str!("bin/catdesk-stable-wake-activate.rs");
+src/stable_wake_owner_mode.rs:601:        let owner = include_str!("bin/catdesk-stable-wake-owner.rs");
+src/stable_wake_owner_mode.rs:618:        let legacy_bridge = include_str!("../scripts/wake_bridge.py");
+src/supervisor_lifecycle.rs:1069:        let source = include_str!("supervisor_lifecycle.rs");
+src/supervisor_lifecycle.rs:1112:        let source = include_str!("supervisor_lifecycle.rs");
+src/tunnel.rs:816:    option_env!("GIT_COMMIT")
+src/tunnel.rs:817:        .or(option_env!("VERGEN_GIT_SHA"))
+src/tunnel.rs:824:    option_env!("GIT_DIRTY")
+src/user_worker_release.rs:1178:        let source = include_str!("user_worker_release.rs");
+src/user_worker_release.rs:1225:        let source = include_str!("user_worker_release.rs");
+src/user_worker_release.rs:1343:        let source = include_str!("user_worker_release.rs");
+src/user_worker_release.rs:1370:        let inspector = include_str!("bin/catdesk-user-worker-host-prestate.rs");
+src/web_conversation_context.rs:23:#[path = "web_context_user_receipts.rs"]
+src/web_development_tests.rs:64:        include_bytes!("../wake/adapter.py"),
+src/web_development_tests.rs:69:        include_bytes!("../scripts/wake_bridge.py"),
+src/web_work.rs:17:#[path = "web_review_work.rs"]
+src/web_work.rs:20:#[path = "web_work_delivery.rs"]
+src/web_work.rs:28:#[path = "web_work_manual_delivery.rs"]
+src/web_work.rs:1283:                include_bytes!("../wake/adapter.py").as_slice(),
+src/web_work.rs:1287:                include_bytes!("../scripts/wake_bridge.py").as_slice(),
+src/web_work_state.rs:17:#[path = "web_review_authorization.rs"]
+src/windows_gui.rs:1786:        let source = include_str!("windows_gui.rs");
+src/windows_protected_fs.rs:2925:        let source = include_str!("windows_protected_fs.rs");
+src/windows_protected_fs.rs:2952:        let source = include_str!("windows_protected_fs.rs");
+src/windows_protected_fs.rs:2961:        let shared = include_str!("windows_protected_fs.rs");
+src/windows_protected_fs.rs:2962:        let snapshot = include_str!("reviewed_source_snapshot.rs");
+src/windows_supervisor_control_pipe.rs:747:        let source = include_str!("windows_supervisor_control_pipe.rs");
+src/windows_supervisor_startup.rs:1255:        let source = include_str!("windows_supervisor_startup.rs");
+wake/src/bin/CatDeskWakeProfileProbe.rs:51:    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+wake/src/development_login_recovery.rs:43:        include_str!("../../scripts/wake_profile_quiescence.py"),
+wake/src/development_runtime.rs:56:#[path = "development_foreground.rs"]
+wake/src/development_runtime.rs:59:#[path = "development_login_recovery.rs"]
+wake/src/development_runtime.rs:63:#[path = "development_root_view.rs"]
+wake/src/development_runtime.rs:567:    if adapter != format!("{:x}", Sha256::digest(include_bytes!("../adapter.py")))
+wake/src/development_runtime.rs:571:                Sha256::digest(include_bytes!("../../scripts/wake_bridge.py"))
+wake/src/development_runtime.rs:2336:    let program = include_bytes!("../../scripts/wake_readiness_visual_probe.py");
+wake/src/development_runtime.rs:2522:        .arg(include_str!("../../scripts/wake_development_login.py"))
+wake/src/development_runtime.rs:2689:        fs::write(package.join("adapter.py"), include_bytes!("../adapter.py")).unwrap();
+wake/src/development_runtime.rs:2692:            include_bytes!("../../scripts/wake_bridge.py"),
+wake/src/development_runtime.rs:4313:            include_bytes!("../../scripts/wake_readiness_visual_probe.py")
+wake/src/install_authority.rs:1076:            std::fs::write(package.join("adapter.py"), include_bytes!("../adapter.py")).unwrap();
+wake/src/install_authority.rs:1079:                include_bytes!("../../scripts/wake_bridge.py"),
+wake/src/install_broker_approval.rs:11:#[path = "install_broker_same_state_approval.rs"]
+wake/src/install_broker_bootstrap.rs:361:#[path = "install_broker_bootstrap_tests.rs"]
+wake/src/install_broker_ledger.rs:58:#[path = "install_broker_ledger_same_state.rs"]
+wake/src/install_broker_ledger.rs:93:#[path = "install_broker_offline_ledger.rs"]
+wake/src/install_broker_offline_ledger.rs:352:#[path = "install_broker_offline_recovery.rs"]
+wake/src/install_broker_offline_ledger.rs:356:#[path = "install_broker_offline_pointer.rs"]
+wake/src/install_broker_operator.rs:175:        include!("install_broker_operator_uac.rs");
+wake/src/install_broker_pointer_writer.rs:45:#[path = "install_broker_pointer_writer_v2.rs"]
+wake/src/install_broker_reader.rs:57:#[path = "install_broker_reader_v2.rs"]
+wake/src/install_broker_source.rs:34:#[path = "install_broker_source_runtime.rs"]
+wake/src/install_broker_stage_writer.rs:70:#[path = "install_broker_stage_writer_v2.rs"]
+wake/src/install_broker_stage_writer_v2.rs:14:#[path = "install_broker_publish_v2.rs"]
+wake/src/lib.rs:115:pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+wake/src/readiness_probe.rs:1352:        let program = include_bytes!("../../scripts/wake_readiness_visual_probe.py");
+wake/src/runtime.rs:19:#[path = "runtime_install_selection.rs"]
+wake/src/runtime.rs:22:#[path = "runtime_same_state_install.rs"]
+wake/src/runtime.rs:26:#[path = "runtime_reobserve.rs"]
+wake/src/runtime.rs:31:#[path = "runtime_response.rs"]
+wake/src/runtime.rs:34:#[path = "runtime_readiness.rs"]
+wake/src/runtime.rs:36:#[path = "runtime_review_reconcile.rs"]
+wake/src/runtime.rs:38:#[path = "runtime_scoped_review.rs"]
+wake/src/runtime.rs:62:#[path = "runtime_task_context.rs"]
+wake/src/runtime.rs:65:#[path = "runtime_snapshot.rs"]
+wake/src/runtime.rs:71:#[path = "runtime_scheduler.rs"]
+wake/src/runtime.rs:1297:            ("adapter.py", &include_bytes!("../adapter.py")[..]),
+wake/src/runtime.rs:1300:                &include_bytes!("../../scripts/wake_bridge.py")[..],
+wake/src/runtime.rs:2059:#[path = "runtime_adapter_teardown_tests.rs"]
+wake/src/runtime.rs:2154:#[path = "runtime_bootstrap_observation.rs"]
+wake/src/runtime.rs:2736:        std::fs::write(root.join("adapter.py"), include_bytes!("../adapter.py")).unwrap();
+wake/src/runtime.rs:2739:            include_bytes!("../../scripts/wake_bridge.py"),
+wake/src/runtime.rs:7493:#[path = "runtime_host_entry_tests.rs"]
+wake/src/runtime.rs:8598:            &format!("{:x}", Sha256::digest(include_bytes!("../adapter.py"))),
+wake/src/runtime.rs:8601:                Sha256::digest(include_bytes!("../../scripts/wake_bridge.py"))
+wake/src/runtime_readiness.rs:585:    let source_primitives = Path::new(env!("CARGO_MANIFEST_DIR"))
+wake/src/runtime_readiness.rs:596:        Sha256::digest(include_bytes!("../../scripts/wake_bridge.py"))
+wake/src/runtime_readiness.rs:601:    let program = include_bytes!("../../scripts/wake_readiness_visual_probe.py");
+wake/src/runtime_same_state_install.rs:1224:#[path = "runtime_same_state_install_tests.rs"]
+wake/src/runtime_scoped_review.rs:829:                include_bytes!("../adapter.py").as_slice(),
+wake/src/runtime_scoped_review.rs:834:                include_bytes!("../../scripts/wake_bridge.py").as_slice(),
+wake/src/store.rs:16:#[path = "store_reobserve.rs"]
+wake/src/store.rs:19:#[path = "store_submission_deadline_tests.rs"]
