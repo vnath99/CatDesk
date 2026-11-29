@@ -76,5 +76,21 @@
   "productionPromotionConfirmed": false,
   "installedWebAcceptance": false,
   "remainingGate": "Genuine independent qualification of the minimal correction and actual supplied-worker compatibility, followed by qualified lifecycle ownership and guarded preflight.",
-  "nativeCodexModelCalls": 0
+  "nativeCodexModelCalls": 0,
+  "sourceCommit": "6c575559cdb409770c3f35f004723b41a583f38e",
+  "correctedController": {
+    "sourceCommit": "6c575559cdb409770c3f35f004723b41a583f38e",
+    "controllerSha256": "46759c0e6b7e63f715ba73fafc24ad647f302c73f44731d024c76f7da15525e5",
+    "controllerLength": 78567424,
+    "previousControllerRetained": true,
+    "qualifiedBrowserControllerUnchanged": true,
+    "independentReviewComplete": false
+  },
+  "reviewInput": {
+    "manifest": "../orchestrator/review_bundles/NOV29_PROMOTION_CONTROLLER_1187209/repair-manifest.json",
+    "bodies": 11,
+    "parts": 4,
+    "sourceBytes": 33410,
+    "advisoryNotIndependentVerdict": true
+  }
 }

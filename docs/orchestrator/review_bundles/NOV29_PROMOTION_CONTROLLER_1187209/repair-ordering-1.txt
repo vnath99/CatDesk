@@ -1,0 +1,172 @@
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: scripts/promote-reviewed-catdesk-build.ps1
+Name: complete-top-level-try-catch-part-1-of-1
+Git blob: 7023452f83bce3f98cc5a570db11bf3f48c52c91
+Body SHA-256: f1d962acb4aa14f8f18a6a62d9ea52869d1f455fc450e26458025b4ced3c7734
+Same body at prior controller118: true
+
+try {
+    $root = (Resolve-Path -LiteralPath $Workspace -ErrorAction Stop).Path
+    $interrupted = Get-PromotionTransaction $root
+    if ($RecoveryRollbackOnly -and $null -eq $interrupted) { throw 'recovery rollback-only mode requires an interrupted promotion transaction' }
+    if ($null -ne $interrupted) {
+        if (-not $Execute) {
+            Write-PromotionResult -State 'INTERRUPTED_RECOVERY_REQUIRED' -CandidateValidated $false -CanonicalReleaseValidated $false -PromotionRequired $false
+            return
+        }
+        if ($AuthorizationToken -notmatch '^[0-9a-f]{32}$' -and -not $script:PromotionSeams.ContainsKey('ProtectedAuthorization')) {
+            Write-PromotionResult -State 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED' -CandidateValidated $false -CanonicalReleaseValidated $false -PromotionRequired $false
+            return
+        }
+        try {
+            $transactionCandidate = Get-ContainedRegularFile -Root $root -Path $BuildPath -Label 'transaction candidate'
+            $transactionCandidateHash = Get-PromotionHash $transactionCandidate
+            $script:PromotionAuthorization = Get-ProtectedPromotionAuthorization -Root $root -Token $AuthorizationToken -TransactionId $TransactionId -Candidate $transactionCandidate -CandidateHash $transactionCandidateHash -PriorHash $interrupted.PriorHash
+            if ($interrupted.SchemaVersion -ne 2 -or $interrupted.AuthorizationId -cne $script:PromotionAuthorization.authorizationId -or
+                $interrupted.TransactionId -cne $script:PromotionAuthorization.transactionId -or $interrupted.CandidateHash -cne $transactionCandidateHash -or
+                $interrupted.CandidateRelativePath.Replace('\', '/') -ine (Get-WorkspaceRelativePath -Root $root -Path $transactionCandidate -Label 'transaction candidate')) {
+                throw 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED'
+            }
+        } catch {
+            Write-PromotionResult -State 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED' -CandidateValidated $false -CanonicalReleaseValidated $false -PromotionRequired $false
+            return
+        }
+        try {
+            [void](Invoke-InterruptedPromotionRecovery -Root $root -Transaction $interrupted -RecoveryRollbackOnly:$RecoveryRollbackOnly)
+            Write-PromotionResult -State 'RECOVERED_PRIOR_CANONICAL' -CandidateValidated $false -CanonicalReleaseValidated $true -PromotionRequired $false
+        } catch {
+            Write-PromotionResult -State 'ROLLBACK_UNPROVEN_OPERATOR_ATTENTION' -CandidateValidated $false -CanonicalReleaseValidated $false -PromotionRequired $false
+        }
+        return
+    }
+    $candidate = Get-ContainedRegularFile -Root $root -Path $BuildPath -Label 'reviewed build candidate'
+    $candidateHash = Get-PromotionHash $candidate
+    $canonical = Get-CanonicalReleaseEvidence $root
+    $required = $candidateHash -ne $canonical.Hash
+    if ($ValidatePhase1) {
+        if (-not $required) {
+            Write-PromotionResult -State 'ALREADY_CURRENT' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $false
+            return
+        }
+        # T-0127 remains the sole authority for native and legacy receipt,
+        # listener, and process-continuity proof. Validation never performs a
+        # handoff or reaches the promotion/rollback paths below.
+        $phase1Resume = Get-ProvenPhase1Resume -Root $root -Candidate $candidate -CandidateHash $candidateHash
+        if ($phase1Resume.State -eq 'PROVEN') {
+            Write-PromotionResult -State 'PHASE1_PROVEN' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+            return
+        }
+        if ($phase1Resume.State -eq 'ABSENT') {
+            $canonicalListener = Get-PromotionListener -BuildPath $canonical.Binary -ExpectedHash $canonical.Hash
+            if ($null -ne $canonicalListener) {
+                Write-PromotionResult -State 'PHASE1_NOT_STARTED' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+            } else {
+                Write-PromotionResult -State 'OPERATOR_ATTENTION_PHASE1' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+            }
+            return
+        }
+        Write-PromotionResult -State 'OPERATOR_ATTENTION_PHASE1' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+        return
+    }
+    if (-not $Execute) {
+        Write-PromotionResult -State $(if ($required) { 'PLAN_READY' } else { 'ALREADY_CURRENT' }) -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $required
+        return
+    }
+    if (-not $required) {
+        Write-PromotionResult -State 'ALREADY_CURRENT' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $false
+        return
+    }
+    if ($AuthorizationToken -notmatch '^[0-9a-f]{32}$' -and -not $script:PromotionSeams.ContainsKey('ProtectedAuthorization')) {
+        Write-PromotionResult -State 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+        return
+    }
+    $script:PromotionAuthorization = Get-ProtectedPromotionAuthorization -Root $root -Token $AuthorizationToken -TransactionId $TransactionId -Candidate $candidate -CandidateHash $candidateHash -PriorHash $canonical.Hash
+    try {
+        [void](Get-CatDeskLastKnownGoodRelease -Root $root -AllowMissing)
+    } catch {
+        Write-PromotionResult -State 'RECOVERY_SNAPSHOT_UNPROVEN_OPERATOR_ATTENTION' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+        return
+    }
+    # If a prior invocation reached the candidate listener but did not reach
+    # the disk promotion, resume only from bounded, identity-complete evidence.
+    # Any existing but stale, malformed, or ambiguous evidence blocks a new
+    # Phase 1 handoff so a second candidate daemon is never introduced.
+    $phase1Resume = Get-ProvenPhase1Resume -Root $root -Candidate $candidate -CandidateHash $candidateHash
+    if ($phase1Resume.State -eq 'PROVEN') {
+        $candidateListener = $phase1Resume.Listener
+    } elseif ($phase1Resume.State -eq 'UNSAFE') {
+        Write-PromotionResult -State 'OPERATOR_ATTENTION_PHASE1' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+        return
+    } else {
+        $current = Get-PromotionListener -BuildPath $canonical.Binary -ExpectedHash $canonical.Hash
+        if ($null -eq $current -or -not (Invoke-PromotionHandoff -Root $root -From $current -TargetPath $candidate -TargetHash $candidateHash)) {
+            Write-PromotionResult -State 'OPERATOR_ATTENTION_PHASE1' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+            return
+        }
+        $candidateListener = Get-PromotionListener -BuildPath $candidate -ExpectedHash $candidateHash
+        if ($null -eq $candidateListener) {
+            Write-PromotionResult -State 'OPERATOR_ATTENTION_PHASE1' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+            return
+        }
+    }
+    # A pre-existing canonical pair alone is not promotion approval. Preserve
+    # any already-valid escrow, but do not mint a new LKG snapshot until this
+    # transaction's exact candidate has been swapped and handed back.
+    $backup = Save-PromotionBackup -Root $root -Canonical $canonical
+    try {
+        $promotionTransaction = Write-PromotionTransaction -Root $root -PriorHash $backup.Hash -CandidateHash $candidateHash -CandidatePath $candidate
+        Invoke-PromotionCheckpoint 'TRANSACTION_DURABLY_RECORDED'
+        $swap = Swap-PromotedCanonical -Root $root -Candidate $candidate -CandidateHash $candidateHash -Canonical $canonical
+    } catch {
+        $disposition = Get-CanonicalPairDisposition -Root $root -CandidateHash $candidateHash -PriorHash $canonical.Hash
+        Write-PromotionResult -State $(if ($disposition.State -eq 'PRIOR') { 'OPERATOR_ATTENTION_SWAP' } else { 'ROLLBACK_UNPROVEN_OPERATOR_ATTENTION' }) -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+        return
+    }
+    if ($swap.State -ne 'CANDIDATE') {
+        Write-PromotionResult -State 'OPERATOR_ATTENTION_SWAP' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+        return
+    }
+    $promoted = $swap.Evidence
+    if (Invoke-PromotionHandoff -Root $root -From $candidateListener -TargetPath $promoted.Binary -TargetHash $promoted.Hash) {
+        $final = Get-PromotionListener -BuildPath $promoted.Binary -ExpectedHash $promoted.Hash
+        if ($null -ne $final) {
+            try {
+                # This record is the sole migration authority for legacy LKG
+                # escrow. It is written only after the promoted canonical pair
+                # and exact listener handback have both been proven.
+                Write-ReviewedPromotionAuthority -Root $root -Transaction $promotionTransaction -Canonical $promoted
+                [void](Save-CatDeskLastKnownGoodRelease -Root $root -Canonical $promoted)
+            } catch {
+                # Keep the durable promotion transaction and prior backup. A
+                # later recovery can still restore the prior canonical pair;
+                # never report a fully production-ready promotion without a
+                # persistent recovery snapshot of the newly proven release.
+                Write-PromotionResult -State 'RECOVERY_SNAPSHOT_UNPROVEN_OPERATOR_ATTENTION' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+                return
+            }
+            Clear-PromotionTransaction $root
+            Write-PromotionResult -State 'PROMOTED_CANONICAL_READY' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+            return
+        }
+    }
+    try {
+        $restored = Restore-PriorCanonical -Root $root -Backup $backup -Canonical $canonical
+        $candidateStillLive = Get-PromotionListener -BuildPath $candidate -ExpectedHash $candidateHash
+        if ($null -ne $candidateStillLive) {
+            if (-not (Invoke-PromotionHandoff -Root $root -From $candidateStillLive -TargetPath $restored.Binary -TargetHash $restored.Hash) -or $null -eq (Get-PromotionListener -BuildPath $restored.Binary -ExpectedHash $restored.Hash)) { throw 'rollback canonical handoff was not proven' }
+        }
+        Clear-PromotionTransaction $root
+        Write-PromotionResult -State 'ROLLED_BACK_OPERATOR_ATTENTION' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+    } catch {
+        Write-PromotionResult -State 'ROLLBACK_UNPROVEN_OPERATOR_ATTENTION' -CandidateValidated $true -CanonicalReleaseValidated $true -PromotionRequired $true
+    }
+} catch {
+    Invoke-PromotionSeam -Name 'Failure' -Arguments @($_.Exception.Message) -Default { param($ignored) }
+    $transactionPath = if ($root) { Join-Path $root '.catdesk\promotion-recovery\promotion-transaction.json' } else { $null }
+    $state = if ($_.Exception.Message -eq 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED') { 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED' } elseif ($transactionPath -and (Test-Path -LiteralPath $transactionPath -PathType Leaf)) { 'ROLLBACK_UNPROVEN_OPERATOR_ATTENTION' } else { 'OPERATOR_ATTENTION_INVALID' }
+    Write-PromotionResult -State $state -CandidateValidated $false -CanonicalReleaseValidated $false -PromotionRequired $false
+}
+
+
+END EXACT REVIEW INPUT

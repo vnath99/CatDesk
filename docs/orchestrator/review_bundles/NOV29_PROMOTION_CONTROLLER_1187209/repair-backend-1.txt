@@ -1,0 +1,140 @@
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: src/operator_installed_backend.rs
+Name: backend_command_for
+Git blob: 00498f25b417e118f2b778c0fdc0dc8c510bb6ca
+Body SHA-256: df7b6132624f8acf8050cac6515b83c7431c0e4709f39ec2a2117e6ea13f9446
+Same body at prior controller118: true
+
+fn backend_command_for(
+    root: &Path,
+    binary: &Path,
+    config: &Path,
+    seconds: u64,
+    token: &str,
+    route: &str,
+    tool_mode: &str,
+) -> Command {
+    let mut command = Command::new(binary);
+    command
+        .args([
+            "--headless-mcp",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "3200",
+            "--workspace",
+        ])
+        .arg(root)
+        .arg("--config-path")
+        .arg(config)
+        .args([
+            "--mcp-path",
+            route,
+            "--mode",
+            "computer",
+            "--tool-mode",
+            tool_mode,
+            "--no-ngrok",
+            "--no-web-auto",
+            "--max-runtime-seconds",
+        ])
+        .arg(seconds.to_string())
+        .env("WORKSPACE_ROOT", root)
+        .env("CATDESK_MCP_AUTH_TOKEN", token)
+        .env_remove("CONTROL_PLANE_API_KEY")
+        .env_remove("CATDESK_OPENAI_TUNNEL_ID")
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    command
+}
+
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: src/operator_installed_backend.rs
+Name: verify_mcp_catalog_at
+Git blob: 00498f25b417e118f2b778c0fdc0dc8c510bb6ca
+Body SHA-256: 630763fb99e5d755a726adbccad0cb3c131a61ffd10a291cbb363b95b9e9d301
+Same body at prior controller118: true
+
+async fn verify_mcp_catalog_at(endpoint: &str, token: &str, central: bool) -> Result<(), String> {
+    let url = reqwest::Url::parse(endpoint).map_err(|_| "INSTALLED_BACKEND_HTTP_INVALID")?;
+    if url.scheme() != "http"
+        || url.host_str() != Some("127.0.0.1")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("INSTALLED_BACKEND_HTTP_INVALID".into());
+    }
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|_| "INSTALLED_BACKEND_HTTP_UNAVAILABLE")?;
+    let list = json!({"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}});
+    let response = client
+        .post(endpoint)
+        .json(&list)
+        .send()
+        .await
+        .map_err(|_| "INSTALLED_BACKEND_HTTP_UNAVAILABLE")?;
+    if response.status() != reqwest::StatusCode::UNAUTHORIZED {
+        return Err("INSTALLED_BACKEND_AUTH_UNPROVEN".into());
+    }
+    for (body, initialize) in [
+        (
+            json!({"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"catdesk-installed-foreground","version":"1"}}}),
+            true,
+        ),
+        (list, false),
+    ] {
+        let mut response = client
+            .post(endpoint)
+            .bearer_auth(token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|_| "INSTALLED_BACKEND_HTTP_UNAVAILABLE")?;
+        if response.status() != reqwest::StatusCode::OK {
+            return Err("INSTALLED_BACKEND_AUTH_UNPROVEN".into());
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| "INSTALLED_BACKEND_HTTP_UNAVAILABLE")?
+        {
+            if bytes.len() + chunk.len() > 1048576 {
+                return Err("INSTALLED_BACKEND_HTTP_OVERSIZED".into());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        let value: Value =
+            serde_json::from_slice(&bytes).map_err(|_| "INSTALLED_BACKEND_HTTP_INVALID")?;
+        if value.get("error").is_some() {
+            return Err("INSTALLED_BACKEND_HTTP_INVALID".into());
+        }
+        if initialize {
+            if value["result"]["serverInfo"]["name"]
+                .as_str()
+                .is_none_or(str::is_empty)
+            {
+                return Err("INSTALLED_BACKEND_HTTP_INVALID".into());
+            }
+        } else {
+            if central {
+                validate_central_catalog(&value)?;
+            } else {
+                validate_catalog(&value)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+END EXACT REVIEW INPUT

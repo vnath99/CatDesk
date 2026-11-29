@@ -1,0 +1,55 @@
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: scripts/catdesk-release-recovery.ps1
+Name: Get-CatDeskRetainedReleasePredecessor
+Git blob: c90380bae47329663211f42cbe889a866250b5ca
+Body SHA-256: b2346be6a1856671de02ed93faa78a0eb2bda1f4fa1055fab1ded408014117fc
+Same body at prior controller118: true
+
+function Get-CatDeskRetainedReleasePredecessor([string]$Root, [string]$ExpectedHash) {
+    $pointer = Read-CatDeskLkgPointer $Root
+    if ($null -eq $pointer -or $pointer.Hash -ceq $ExpectedHash) { return $null }
+    $current = Read-CatDeskLkgSlot -Root $Root -Slot $pointer.Slot
+    if ($null -eq $current -or $pointer.Generation -ne $current.Generation -or $pointer.Hash -cne $current.Hash) {
+        return $null
+    }
+    $other = if ($current.Slot -ceq 'slot-a') { 'slot-b' } else { 'slot-a' }
+    $previous = Read-CatDeskLkgSlot -Root $Root -Slot $other
+    if ($null -eq $previous -or $previous.Generation -ge $current.Generation -or $previous.Hash -cne $ExpectedHash) {
+        return $null
+    }
+    return [pscustomobject]@{ Current = $pointer; Previous = $previous }
+}
+
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: scripts/catdesk-release-recovery.ps1
+Name: Select-CatDeskRecoveryRelease
+Git blob: c90380bae47329663211f42cbe889a866250b5ca
+Body SHA-256: 7f3717b6fcb3f5ff3064ebe815072e31cd4af9bffb091681d685d0b995dab373
+Same body at prior controller118: true
+
+function Select-CatDeskRecoveryRelease {
+    param([string]$Root, [string]$ExpectedHash = '', [switch]$AllowRetainedPredecessor)
+    try { $current = Get-CatDeskLastKnownGoodRelease $Root } catch { throw (Get-CatDeskLkgAuthorityFailure $Root) }
+    if (!$ExpectedHash -or $ExpectedHash.ToLowerInvariant() -eq $current.Hash) { return $current }
+    if (!$AllowRetainedPredecessor -or $ExpectedHash -notmatch '^[a-f0-9]{64}$') {
+        throw 'trusted release recovery snapshot does not match requested hash'
+    }
+
+    # A different expectation is not evidence that an intact canonical pair
+    # failed. Only a measured split can select the prior slot.
+    $split = $false
+    try { [void](Get-CatDeskCanonicalPairEvidence $Root) }
+    catch { $split = $_.Exception.Message -ceq 'canonical release pair does not match' }
+    if (!$split) { throw 'canonical split pair is unproven for predecessor recovery' }
+
+    $selection = Get-CatDeskRetainedReleasePredecessor -Root $Root -ExpectedHash $ExpectedHash.ToLowerInvariant()
+    if ($null -eq $selection -or $selection.Current.Slot -cne $current.Slot -or
+        $selection.Current.Generation -ne $current.Generation -or $selection.Current.Hash -cne $current.Hash) {
+        throw 'retained release predecessor does not match requested hash'
+    }
+    return $selection.Previous
+}
+
+END EXACT REVIEW INPUT

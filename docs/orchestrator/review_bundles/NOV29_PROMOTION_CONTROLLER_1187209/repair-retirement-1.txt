@@ -1,0 +1,458 @@
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: src/promotion_retirement.rs
+Name: accepted_helper
+Git blob: 127b6e080a962ee394b916b8fb064341fecd5866
+Body SHA-256: b9dac505838dd22ab224a1a0e8e35502caa71caa4df33cb3666d8cf5a384982a
+Same body at prior controller118: false
+
+pub(crate) fn accepted_helper(
+    workspace: &Path,
+    auth: &ReviewedPromotionAuthorizationV1,
+) -> Result<String, String> {
+    let producer = producer::for_authorization(workspace, auth)?;
+    accepted_helper_from_producer(&producer, &auth.snapshot_expected)
+}
+
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: src/promotion_retirement.rs
+Name: accepted_helper_from_producer
+Git blob: 127b6e080a962ee394b916b8fb064341fecd5866
+Body SHA-256: 2d8c7ce9c15cdbf76dbd313120c825646b39f08a7fa3836661e932475f109370
+Same body at prior controller118: false
+
+fn accepted_helper_from_producer(
+    producer: &producer::ProducerBinding,
+    expected: &ReviewedSourceSnapshotExpectedV1,
+) -> Result<String, String> {
+    validate_committed_snapshot(producer.workspace(), expected)?
+        .entries
+        .into_iter()
+        .find(|v| v.relative_path == "scripts/catdesk-release-recovery.ps1")
+        .map(|v| v.sha256)
+        .ok_or_else(|| "accepted recovery helper unavailable".into())
+}
+
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: src/promotion_retirement.rs
+Name: inspect_locked
+Git blob: 127b6e080a962ee394b916b8fb064341fecd5866
+Body SHA-256: 34564052cfc6286d7aa74d6263df49f0dfe1138e2f8abefcf39d922490084070
+Same body at prior controller118: false
+
+fn inspect_locked(
+    workspace: &Path,
+    parent: &Guard,
+    transaction: &str,
+    prior: Option<&Journal>,
+    completed: bool,
+    archive_completed_handoff: bool,
+) -> Result<Plan, String> {
+    if prior.is_some_and(|v| {
+        v.plan.transaction_id == transaction && v.plan.completed_promotion != completed
+    }) {
+        return Err(format!("{LABEL} terminal mode differs"));
+    }
+    let archived = archive_name(transaction)?;
+    let control =
+        if prior.is_some_and(|v| v.plan.transaction_id == transaction && v.phase != "COMPLETED") {
+            match (
+                optional_child(parent, "promotion-control")?,
+                optional_child(parent, &archived)?,
+            ) {
+                (Some(current), None) => current,
+                (None, Some(old)) => old,
+                _ => return Err(format!("{LABEL} recovery location ambiguous")),
+            }
+        } else {
+            child(parent, "promotion-control")?
+        };
+    let hashes = record_hashes(&control)?;
+    let auth: ReviewedPromotionAuthorizationV1 = read_json(&control, "authorization.json")?;
+    let claim: ReviewedPromotionClaimV1 = read_json(&control, "claim.json")?;
+    let result: ReviewedPromotionResultV1 = read_json(&control, "result.json")?;
+    let preflight: ReviewedPromotionPreflightV1 = read_json(&control, "preflight.json")?;
+    let owner = read_relative_regular(&control, "worker-owner", 32, LABEL)?;
+    if completed {
+        validate_terminal_binding_for_kind(
+            &auth,
+            &preflight,
+            &claim,
+            &result,
+            &owner,
+            transaction,
+            true,
+        )?;
+    } else {
+        validate_terminal_binding(&auth, &preflight, &claim, &result, &owner, transaction)?;
+    }
+    if workspace
+        .join(".catdesk/promotion-recovery/promotion-transaction.json")
+        .try_exists()
+        .map_err(|_| "promotion transaction unavailable")?
+    {
+        return Err(format!(
+            "{LABEL} disk transaction requires its original recovery"
+        ));
+    }
+    let producer = producer::for_authorization(workspace, &auth)?;
+    let attestation = producer.validate_attestation(
+        &auth.review_session_id,
+        &auth.review_record_id,
+        &auth.review_record_sha256,
+        &auth.snapshot_expected,
+        &auth.candidate_sha256,
+    )?;
+    if attestation.attestation_digest != auth.build_attestation_sha256
+        || attestation.build_attempt_id != auth.build_attempt_id
+    {
+        return Err(format!("{LABEL} attestation differs"));
+    }
+    if completed {
+        let recovery = child(parent, "promotion-recovery")?;
+        let raw = read_relative_regular(&recovery, "reviewed-promotion.json", 16384, LABEL)?;
+        let receipt: CompletedPromotionReceipt = serde_json::from_slice(&raw)
+            .map_err(|_| format!("{LABEL} completed receipt invalid"))?;
+        validate_completed_receipt(&receipt, &auth)?;
+        let completed_handoff = if archive_completed_handoff {
+            let handoffs = child(parent, "restart-handoff")?;
+            let saved = prior
+                .filter(|j| j.plan.transaction_id == transaction)
+                .and_then(|j| j.plan.historical_handoff_sha256.as_deref());
+            let raw = match read_optional_relative_regular(&handoffs, "latest.json", 4096, LABEL)? {
+                Some(raw) => raw,
+                None => read_relative_regular(
+                    &handoffs,
+                    &format!(
+                        "retired-{}.json",
+                        saved.ok_or("completed handoff unavailable")?
+                    ),
+                    4096,
+                    LABEL,
+                )?,
+            };
+            let sha = digest(&raw);
+            if saved.is_some_and(|expected| expected != sha) {
+                return Err("completed handoff changed before retirement".into());
+            }
+            Some((
+                validate_completed_canonical_handoff(&raw, workspace, &auth)?,
+                sha,
+            ))
+        } else {
+            None
+        };
+        let helper = accepted_helper(workspace, &auth)?;
+        let mut proof = inspect_owners_for_pair(
+            workspace,
+            &auth,
+            None,
+            &helper,
+            false,
+            None,
+            None,
+            &auth.candidate_sha256,
+            completed_handoff.as_ref().map(|(receipt, _)| receipt),
+        )?;
+        let rollback_escrow = retirement_rollback_proof(
+            &proof,
+            &auth.candidate_sha256,
+            completed_handoff
+                .as_ref()
+                .map(|_| auth.prior_canonical_sha256.as_str()),
+        )?;
+        proof["completedReceiptSha256"] = serde_json::Value::String(digest(&raw));
+        let plan = Plan {
+            schema_version: if rollback_escrow.is_some() { 3 } else { 2 },
+            transaction_id: transaction.into(),
+            prior_sha256: auth.prior_canonical_sha256,
+            candidate_sha256: auth.candidate_sha256,
+            records: hashes,
+            historical_handoff_sha256: completed_handoff.map(|(_, sha)| sha),
+            trusted_release_evidence_sha256: digest(&bytes(&proof)?),
+            completed_promotion: true,
+            rollback_escrow,
+        };
+        if prior.is_some_and(|j| j.plan.transaction_id == transaction && j.plan != plan) {
+            return Err(format!("{LABEL} recovery evidence changed"));
+        }
+        return Ok(plan);
+    }
+    let mut handoffs = parent.try_clone(LABEL)?;
+    handoffs.descend_existing("restart-handoff", LABEL)?;
+    let raw = read_optional_relative_regular(&handoffs, "latest.json", 4096, LABEL)?;
+    let saved = prior
+        .filter(|j| j.plan.transaction_id == transaction)
+        .and_then(|j| j.plan.historical_handoff_sha256.as_ref());
+    let raw = match (raw, saved) {
+        (None, Some(sha)) => Some(read_relative_regular(
+            &handoffs,
+            &format!("retired-{sha}.json"),
+            4096,
+            LABEL,
+        )?),
+        (v, _) => v,
+    };
+    let mut handoff: Option<ReloadHandoffStateV1> = None;
+    let mut intent: Option<BackendOnlyIntent> = None;
+    if let Some(raw) = &raw {
+        let value = receipt_json(raw)?;
+        match value["schemaVersion"].as_u64() {
+            Some(1) => {
+                handoff = Some(serde_json::from_value(value).map_err(|_| "legacy receipt invalid")?)
+            }
+            Some(4) => {
+                intent = Some(
+                    serde_json::from_value(value).map_err(|_| "backend intent fields invalid")?,
+                )
+            }
+            _ => return Err("retirement receipt mode is unknown".into()),
+        }
+    }
+    let helper = accepted_helper_from_producer(&producer, &auth.snapshot_expected)?;
+    let proof = if intent.is_some() {
+        inspect_owners_context(
+            workspace,
+            &auth,
+            handoff.as_ref(),
+            &helper,
+            false,
+            None,
+            intent.as_ref(),
+        )?
+    } else {
+        inspect_owners(workspace, &auth, handoff.as_ref(), &helper)?
+    };
+    if let Some(intent) = &intent {
+        validate_failed_intent(workspace, &auth, intent, &proof)?;
+    }
+    if let Some(h) = &handoff {
+        if h.schema_version != 1
+            || h.status != "REPLACEMENT_READY_PENDING_TRANSPORT_RECONNECT"
+            || h.stage != "complete"
+            || h.port != 3200
+            || h.old_pid == 0
+            || h.new_pid.is_none_or(|v| v == 0)
+            || h.rollback_attempted
+            || h.rollback_ready
+            || h.completed_at_unix == 0
+            || h.replacement_sha256 == auth.prior_canonical_sha256
+            || h.replacement_sha256 == auth.candidate_sha256
+            || proof["originalSha256"] != h.replacement_sha256
+            || proof["qualifiedUnix"]
+                .as_u64()
+                .is_none_or(|v| v <= h.completed_at_unix)
+        {
+            return Err(format!(
+                "{LABEL} historical receipt is not superseded by verified stopped authority"
+            ));
+        }
+    }
+    let plan = Plan {
+        schema_version: 1,
+        transaction_id: transaction.into(),
+        prior_sha256: auth.prior_canonical_sha256,
+        candidate_sha256: auth.candidate_sha256,
+        records: hashes,
+        historical_handoff_sha256: raw.as_ref().map(|v| digest(v)),
+        trusted_release_evidence_sha256: digest(&bytes(&proof)?),
+        completed_promotion: false,
+        rollback_escrow: None,
+    };
+    if prior.is_some_and(|j| j.plan.transaction_id == transaction && j.plan != plan) {
+        return Err(format!("{LABEL} recovery evidence changed"));
+    }
+    Ok(plan)
+}
+
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: src/promotion_retirement.rs
+Name: inspect_owners_context
+Git blob: 127b6e080a962ee394b916b8fb064341fecd5866
+Body SHA-256: 009ccf248c2499f8813227829da06f8d85e15ce09d71beea1b9aa967620167e9
+Same body at prior controller118: true
+
+fn inspect_owners_context(
+    workspace: &Path,
+    auth: &ReviewedPromotionAuthorizationV1,
+    handoff: Option<&ReloadHandoffStateV1>,
+    helper_hash: &str,
+    owned_worker: bool,
+    bridge_pid: Option<u32>,
+    intent: Option<&BackendOnlyIntent>,
+) -> Result<serde_json::Value, String> {
+    inspect_owners_for_pair(
+        workspace,
+        auth,
+        handoff,
+        helper_hash,
+        owned_worker,
+        bridge_pid,
+        intent,
+        &auth.prior_canonical_sha256,
+        None,
+    )
+}
+
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: src/promotion_retirement.rs
+Name: inspect_owners_for_pair
+Git blob: 127b6e080a962ee394b916b8fb064341fecd5866
+Body SHA-256: 63a1477e2e1de912b6a89ff09c1667dbd2c6dd2330af427a44fc38eceb4e0799
+Same body at prior controller118: true
+
+fn inspect_owners_for_pair(
+    workspace: &Path,
+    auth: &ReviewedPromotionAuthorizationV1,
+    handoff: Option<&ReloadHandoffStateV1>,
+    helper_hash: &str,
+    owned_worker: bool,
+    bridge_pid: Option<u32>,
+    intent: Option<&BackendOnlyIntent>,
+    expected_canonical_sha256: &str,
+    completed_handoff: Option<&CompletedCanonicalHandoff>,
+) -> Result<serde_json::Value, String> {
+    use crate::reviewed_candidate_owner::OwnedCandidateChild;
+    let interpreter = crate::operator_facade::trusted_windows_powershell(workspace)?;
+    let mut scripts = Guard::acquire(workspace, LABEL)?;
+    scripts.descend_existing("scripts", LABEL)?;
+    let helper = "catdesk-release-recovery.ps1";
+    let _helper = crate::windows_protected_fs::retain_reviewed_regular_artifact(
+        &scripts,
+        helper,
+        helper_hash,
+        131072,
+        LABEL,
+    )?;
+    let mut command = Command::new(interpreter);
+    command
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            INSPECTION,
+        ])
+        .env_remove("PSModulePath")
+        .current_dir(workspace)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut owner = OwnedCandidateChild::spawn(&mut command)?;
+    let rollback_predecessor = (completed_handoff.is_some()
+        && expected_canonical_sha256 == auth.candidate_sha256)
+        .then_some(auth.prior_canonical_sha256.as_str());
+    let input = serde_json::json!({"workspace":crate::command::normalize_windows_verbatim_path(workspace.to_path_buf()),
+        "candidate":crate::command::normalize_windows_verbatim_path(workspace.join(&auth.candidate_relative_path)),
+        "priorSha256":expected_canonical_sha256,"candidateSha256":auth.candidate_sha256,"transactionId":auth.transaction_id,"historicalPids":intent.map(|v|vec![v.old_pid]).unwrap_or_else(||handoff.map(|v|vec![v.old_pid,v.new_pid.unwrap_or(0)]).unwrap_or_default()),
+        "historicalCompletedUnix":handoff.map(|v|v.completed_at_unix).unwrap_or(0),
+        "intentCreatedAtUtc":intent.map(|v|v.created_at_utc.as_str()),"authorizationGeneration":auth.generation,"authorizationExpires":auth.expires_at_unix,
+        "completedHandoff":completed_handoff,"rollbackPredecessorSha256":rollback_predecessor,
+        "bridgePid":bridge_pid,"ownedWorkerPid":owned_worker.then_some(std::process::id()),
+        "ownedWorkerImage":if owned_worker {Some(crate::command::normalize_windows_verbatim_path(std::env::current_exe().map_err(|_|"promotion worker image unavailable")?))}else{None}});
+    owner
+        .child_mut()
+        .stdin
+        .take()
+        .ok_or("retirement input unavailable")?
+        .write_all(&bytes(&input)?)
+        .map_err(|_| "retirement input failed")?;
+    let out = owner
+        .child_mut()
+        .stdout
+        .take()
+        .ok_or("retirement output unavailable")?;
+    let err = owner
+        .child_mut()
+        .stderr
+        .take()
+        .ok_or("retirement error unavailable")?;
+    let out = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        out.take(4097).read_to_end(&mut bytes).map(|_| bytes)
+    });
+    let err = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        err.take(4097).read_to_end(&mut bytes).map(|_| bytes)
+    });
+    let started = Instant::now();
+    let mut success = false;
+    while started.elapsed() < Duration::from_secs(20) {
+        if let Some(status) = owner
+            .child_mut()
+            .try_wait()
+            .map_err(|_| "retirement inspection wait failed")?
+        {
+            success = status.success();
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    owner.terminate_tree_and_confirm_quiescent()?;
+    let out = out
+        .join()
+        .map_err(|_| "retirement output reader failed")?
+        .map_err(|_| "retirement output failed")?;
+    let err = err
+        .join()
+        .map_err(|_| "retirement error reader failed")?
+        .map_err(|_| "retirement error failed")?;
+    if !success || out.len() > 4096 || !err.is_empty() {
+        return Err(format!("{LABEL} ownership or trust unproven"));
+    }
+    let proof: serde_json::Value =
+        serde_json::from_slice(&out).map_err(|_| format!("{LABEL} proof invalid"))?;
+    let scope_matches = match bridge_pid {
+        Some(pid) => proof["listenerVerified"] == true && proof["bridgePid"] == pid,
+        None => proof["ownersEmpty"] == true,
+    };
+    if !scope_matches {
+        return Err(format!("{LABEL} ownership proof differs"));
+    }
+    retirement_rollback_proof(&proof, expected_canonical_sha256, rollback_predecessor)?;
+    Ok(proof)
+}
+
+EXACT SOURCE BODY
+Commit: 6c575559cdb409770c3f35f004723b41a583f38e
+Path: src/promotion_retirement.rs
+Name: validate_stopped_source_history
+Git blob: 127b6e080a962ee394b916b8fb064341fecd5866
+Body SHA-256: 745d9e9670db9e8c9e2dfaa21692b73131e616fd2176d9e1b44a7038fd9b7b2e
+Same body at prior controller118: true
+
+fn validate_stopped_source_history(
+    parent: &Guard,
+    auth: &ReviewedPromotionAuthorizationV1,
+) -> Result<(), String> {
+    let retired =
+        journal(parent)?.ok_or("promotion source requires completed explicit retirement")?;
+    let plan = &retired.plan;
+    let candidate_matches = if plan.completed_promotion {
+        // The successful prior release is the currently selected source.
+        // The next artifact and transaction must have their own authority.
+        plan.candidate_sha256 != auth.candidate_sha256 && plan.transaction_id != auth.transaction_id
+    } else {
+        // A retired failure can admit only a new attempt at that exact artifact.
+        plan.candidate_sha256 == auth.candidate_sha256
+    };
+    if retired.phase != "COMPLETED"
+        || plan.canonical_sha256() != auth.prior_canonical_sha256
+        || !candidate_matches
+    {
+        return Err("promotion source retirement binding differs".into());
+    }
+    verify_archive(parent, &retired)?;
+    let _rollback_pins = retain_rollback_escrow(parent, plan)?;
+    let handoffs = child(parent, "restart-handoff")?;
+    if read_optional_relative_regular(&handoffs, "latest.json", 4096, LABEL)?.is_some() {
+        return Err("promotion source has an unresolved new handoff".into());
+    }
+    Ok(())
+}
+
+END EXACT REVIEW INPUT

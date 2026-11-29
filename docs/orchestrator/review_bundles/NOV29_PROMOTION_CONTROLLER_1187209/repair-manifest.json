@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "6c575559cdb409770c3f35f004723b41a583f38e",
+  "priorControllerCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
+  "sourceBodies": [
+    {
+      "group": "retirement",
+      "path": "src/promotion_retirement.rs",
+      "name": "accepted_helper",
+      "gitBlobSha": "127b6e080a962ee394b916b8fb064341fecd5866",
+      "startByte": 31766,
+      "endByte": 32031,
+      "sourceBodySha256": "b9dac505838dd22ab224a1a0e8e35502caa71caa4df33cb3666d8cf5a384982a",
+      "sourceBytes": 265,
+      "sameBodyAtPriorController118": false
+    },
+    {
+      "group": "retirement",
+      "path": "src/promotion_retirement.rs",
+      "name": "accepted_helper_from_producer",
+      "gitBlobSha": "127b6e080a962ee394b916b8fb064341fecd5866",
+      "startByte": 32033,
+      "endByte": 32466,
+      "sourceBodySha256": "2d8c7ce9c15cdbf76dbd313120c825646b39f08a7fa3836661e932475f109370",
+      "sourceBytes": 433,
+      "sameBodyAtPriorController118": false
+    },
+    {
+      "group": "retirement",
+      "path": "src/promotion_retirement.rs",
+      "name": "inspect_locked",
+      "gitBlobSha": "127b6e080a962ee394b916b8fb064341fecd5866",
+      "startByte": 39802,
+      "endByte": 48498,
+      "sourceBodySha256": "34564052cfc6286d7aa74d6263df49f0dfe1138e2f8abefcf39d922490084070",
+      "sourceBytes": 8696,
+      "sameBodyAtPriorController118": false
+    },
+    {
+      "group": "retirement",
+      "path": "src/promotion_retirement.rs",
+      "name": "inspect_owners_context",
+      "gitBlobSha": "127b6e080a962ee394b916b8fb064341fecd5866",
+      "startByte": 25724,
+      "endByte": 26236,
+      "sourceBodySha256": "009ccf248c2499f8813227829da06f8d85e15ce09d71beea1b9aa967620167e9",
+      "sourceBytes": 512,
+      "sameBodyAtPriorController118": true
+    },
+    {
+      "group": "retirement",
+      "path": "src/promotion_retirement.rs",
+      "name": "inspect_owners_for_pair",
+      "gitBlobSha": "127b6e080a962ee394b916b8fb064341fecd5866",
+      "startByte": 26291,
+      "endByte": 30997,
+      "sourceBodySha256": "63a1477e2e1de912b6a89ff09c1667dbd2c6dd2330af427a44fc38eceb4e0799",
+      "sourceBytes": 4706,
+      "sameBodyAtPriorController118": true
+    },
+    {
+      "group": "retirement",
+      "path": "src/promotion_retirement.rs",
+      "name": "validate_stopped_source_history",
+      "gitBlobSha": "127b6e080a962ee394b916b8fb064341fecd5866",
+      "startByte": 33379,
+      "endByte": 34672,
+      "sourceBodySha256": "745d9e9670db9e8c9e2dfaa21692b73131e616fd2176d9e1b44a7038fd9b7b2e",
+      "sourceBytes": 1293,
+      "sameBodyAtPriorController118": true
+    },
+    {
+      "group": "backend",
+      "path": "src/operator_installed_backend.rs",
+      "name": "backend_command_for",
+      "gitBlobSha": "00498f25b417e118f2b778c0fdc0dc8c510bb6ca",
+      "startByte": 37949,
+      "endByte": 39020,
+      "sourceBodySha256": "df7b6132624f8acf8050cac6515b83c7431c0e4709f39ec2a2117e6ea13f9446",
+      "sourceBytes": 1071,
+      "sameBodyAtPriorController118": true
+    },
+    {
+      "group": "backend",
+      "path": "src/operator_installed_backend.rs",
+      "name": "verify_mcp_catalog_at",
+      "gitBlobSha": "00498f25b417e118f2b778c0fdc0dc8c510bb6ca",
+      "startByte": 31027,
+      "endByte": 33838,
+      "sourceBodySha256": "630763fb99e5d755a726adbccad0cb3c131a61ffd10a291cbb363b95b9e9d301",
+      "sourceBytes": 2811,
+      "sameBodyAtPriorController118": true
+    },
+    {
+      "group": "recovery",
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "name": "Get-CatDeskRetainedReleasePredecessor",
+      "gitBlobSha": "c90380bae47329663211f42cbe889a866250b5ca",
+      "startByte": 44697,
+      "endByte": 45476,
+      "sourceBodySha256": "b2346be6a1856671de02ed93faa78a0eb2bda1f4fa1055fab1ded408014117fc",
+      "sourceBytes": 779,
+      "sameBodyAtPriorController118": true
+    },
+    {
+      "group": "recovery",
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "name": "Select-CatDeskRecoveryRelease",
+      "gitBlobSha": "c90380bae47329663211f42cbe889a866250b5ca",
+      "startByte": 47210,
+      "endByte": 48538,
+      "sourceBodySha256": "7f3717b6fcb3f5ff3064ebe815072e31cd4af9bffb091681d685d0b995dab373",
+      "sourceBytes": 1328,
+      "sameBodyAtPriorController118": true
+    },
+    {
+      "group": "ordering",
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "name": "complete-top-level-try-catch-part-1-of-1",
+      "gitBlobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+      "startByte": 47894,
+      "endByte": 59410,
+      "sourceBodySha256": "f1d962acb4aa14f8f18a6a62d9ea52869d1f455fc450e26458025b4ced3c7734",
+      "sourceBytes": 11516,
+      "sameBodyAtPriorController118": true
+    }
+  ],
+  "files": [
+    {
+      "path": "repair-retirement-1.txt",
+      "bytes": 17745,
+      "sha256": "ef81b643d096c38a80cdb99232ad46a80ad3a943545ff8f783117c1c36b65073"
+    },
+    {
+      "path": "repair-backend-1.txt",
+      "bytes": 4517,
+      "sha256": "e9ba492e3d86bd8aef0f320cbe2e7cddcc7f0f90aa22498279afb9c7efbf621b"
+    },
+    {
+      "path": "repair-recovery-1.txt",
+      "bytes": 2774,
+      "sha256": "bc440d2598040f7b70078bcca641cbd4078fa41bd85ebf229dad2add690b2bc9"
+    },
+    {
+      "path": "repair-ordering-1.txt",
+      "bytes": 11874,
+      "sha256": "60d76a27852c90103705a7d36642fbaa9ee41d8f9329468211a7714ffb99cf9d"
+    }
+  ],
+  "independentReviewVerdictSupplied": false,
+  "scope": "Exact concrete repair plus previously named remaining bounded dependencies. Preserve prior FAIL and unaffected genuine coverage; byte equality alone is not approval.",
+  "renderingFooter": "Explicit end marker after complete exact source bytes; source-body digests unchanged."
+}
