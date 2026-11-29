@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "scope": "REAL_WINDOWS_OWNED_TASK_CHILD_LIFETIME_NOT_RELEASE_AUTHORITY",
+  "hostSha256": "2a6769a3330dc1084d0154bfde7d164ab750ca7f700f313f9d417c1be78b2233",
+  "fixtureSourceSha256": "9e191aa4c2888ca42d61665b4115b3fdd5e05d33001970174e15edbc839d2f37",
+  "observedAdapterSha256": "620b3bbe221ddb0a07cf56f97a0ede003b11a8e35afb132e138968cd39aefd87",
+  "externalReadbackSha256": "b4d3b759d609480942b23aaac2add8890b6a80c0fdc456d2685204cfbcc73463",
+  "coordinatorResultSha256": "5e7f8ec17cbf2b7e4dc888c5440db1e6a7c6c893146ce08df5ac0670a61a61d6",
+  "facts": {
+    "observedUtc": "2026-11-29T22:28:11.4210421+00:00",
+    "state": "ORDINARY_CHILD_SURVIVED_TASK_REMOVAL_AND_COORDINATOR_EXIT_CLEANED",
+    "taskCompletionVerified": true,
+    "taskRemoved": true,
+    "coordinatorExitVerified": true,
+    "childAliveAfterTaskRemovalAndCoordinatorExit": true,
+    "childRemainedInJob": true,
+    "taskImmediateJobFlags": 0,
+    "childImmediateJobFlags": 0,
+    "taskImmediateKillOnClose": false,
+    "childImmediateKillOnClose": false,
+    "outerJobChainProven": false,
+    "breakawayFlagsUsed": false,
+    "stopMechanism": "EXACT_RETAINED_OWNED_CHILD_HANDLE",
+    "ownedChildExitVerified": true,
+    "nativeRuntimeStops": 0,
+    "nativeRuntimeConnects": 0,
+    "credentialReads": 0,
+    "productionActions": 0
+  },
+  "limitations": [
+    "Immediate Job and actual lifetime observations only; outer Job chain is not claimed",
+    "No authentication, runtime handoff, release authority or installed Web acceptance",
+    "Any production caller must independently reprove the exact live task, source package, host and zero-limit Job"
+  ]
+}

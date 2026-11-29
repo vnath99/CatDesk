@@ -7,10 +7,11 @@ $checks=0;$children=0
 function Check([bool]$Value,[string]$Label){if(!$Value){throw "OWNER_FIXTURE_FAILED_$Label"};$script:checks++}
 $root=Split-Path -Parent $PSScriptRoot
 $wrapper=Join-Path $PSScriptRoot 'invoke-reviewed-secure-mcp-owner-once.ps1'
+. (Join-Path $PSScriptRoot 'catdesk-release-recovery.ps1')
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($wrapper,[ref]$tokens,[ref]$errors)
 Check ($errors.Count -eq 0) 'PARSE'
-foreach($name in @('Need','Task-Matches','Get-ExactOwnerTask','Read-OwnerEvidence','Assert-OwnerDemandRecords','Assert-OwnerControllerFacts','Get-OwnerFinalState')){
+foreach($name in @('Need','Task-Matches','Get-ExactOwnerTask','Read-OwnerEvidence','Assert-OwnerDemandRecords','Assert-OwnerControllerFacts','Get-OwnerFinalState','Find-ExactOwnerRunningTask','Get-OwnerEngineRelationship','Get-OwnerCurrentJobObservation')){
     $node=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true)
     Check ($null -ne $node) 'HELPER_PRESENT'
     . ([scriptblock]::Create($node.Extent.Text))
@@ -75,6 +76,25 @@ Check $refused 'DENIED_IS_NOT_ABSENT'
 $script:FakeTaskQuery='TWO';$refused=$false
 try{Get-ExactOwnerTask 'CatDesk.SecureMcp.Once.0123456789abcdef'|Out-Null}catch{$refused=$_.Exception.Message -ceq 'OWNER_TASK_IDENTITY_AMBIGUOUS'}
 Check $refused 'AMBIGUOUS_TASKS'
+# Read only current immediate Job metadata; never create/change a Job.
+$job=Get-OwnerCurrentJobObservation
+Check ($job.membershipQuerySucceeded -and $job.inJob) 'ACTUAL_CURRENT_JOB_MEMBERSHIP_READ'
+Check ($job.limitsQuerySucceeded -and $job.structureBytes -in @(112,144)) 'ACTUAL_CURRENT_JOB_LIMITS_READ'
+Check ($job.processOrJobActions -eq 0 -and $job.scope -ceq 'CURRENT_PROCESS_IMMEDIATE_JOB_ONLY_OUTER_CHAIN_NOT_PROVEN') 'READONLY_JOB_SCOPE'
+# Exact hidden-task projection and both positively observed engine identities.
+$target=[pscustomobject]@{Name='fixture';Path='\fixture'}
+$foreign=[pscustomobject]@{Name='fixture';Path='\other\fixture'}
+Check ((Find-ExactOwnerRunningTask @($foreign,$target) 'fixture' '\fixture') -eq $target) 'EXACT_NATIVE_TASK_PROJECTION'
+foreach($items in @(@($foreign),@($target,$target))){
+ $refused=$false;try{Find-ExactOwnerRunningTask $items 'fixture' '\fixture'|Out-Null}catch{$refused=$true}
+ Check $refused 'ABSENT_OR_DUPLICATE_NATIVE_TASK'
+}
+Check ((Get-OwnerEngineRelationship 12 12 11) -ceq 'OWNER_PROCESS') 'ENGINE_IS_ACTION_PROCESS'
+Check ((Get-OwnerEngineRelationship 11 12 11) -ceq 'DIRECT_PARENT') 'ENGINE_IS_DIRECT_PARENT'
+foreach($engine in @(0,-1,13)){
+ $refused=$false;try{Get-OwnerEngineRelationship $engine 12 11|Out-Null}catch{$refused=$true}
+ Check $refused 'UNRELATED_ENGINE_REFUSED'
+}
 # Closed result and settlement contracts are exercised independently of Task Scheduler.
 function New-Facts {
  [pscustomobject]@{state='SECURE_MCP_RECONNECT_REPLACEMENT_READY';controllerEntered=$true;executionAttempted=$true;independentHostVerified=$true;stopInvoked=$true;connectInvoked=$true;replayAllowed=$false;webDiscoveryVerified=$false}
@@ -103,6 +123,13 @@ foreach($case in @('STOP_STRING','CONNECT_NULL','WEB_TRUE','REPLAY_TRUE','ENTRY_
  }
  $refused=$false;try{Assert-OwnerControllerFacts $f}catch{$refused=$true}
  Check $refused $case
+}
+$qualified=New-Facts;$qualified.state='OWNER_INDEPENDENT_HOST_QUALIFIED';$qualified.controllerEntered=$false;$qualified.executionAttempted=$false;$qualified.stopInvoked=$false;$qualified.connectInvoked=$false
+Check ((Get-OwnerFinalState $qualified 'EXACT_READY_TASK_REMOVED' '') -ceq 'OWNER_ADAPTER_QUALIFICATION_COMPLETE') 'INERT_QUALIFIED_NO_CONTROLLER'
+Check ((Get-OwnerFinalState $qualified 'TASK_CLEANUP_UNPROVEN_NO_RETRY' '') -ceq 'OWNER_ADAPTER_SETTLEMENT_UNPROVEN_NO_RETRY') 'INERT_QUALIFICATION_REQUIRES_CLEANUP'
+foreach($name in @('controllerEntered','executionAttempted','stopInvoked','connectInvoked')){
+ $bad=$qualified.PSObject.Copy();$bad.$name=$true;$refused=$false;try{Assert-OwnerControllerFacts $bad}catch{$refused=$true}
+ Check $refused ('INERT_NO_EFFECT_'+$name)
 }
 $f=New-Facts;$f.state='OWNER_CONTROLLER_REFUSED_NO_RETRY';$f.executionAttempted=$null;$f.stopInvoked=$null;$f.connectInvoked=$null
 Assert-OwnerControllerFacts $f
@@ -144,6 +171,10 @@ try{
  $value=$run.stdout|ConvertFrom-Json
  Check ($value.state -ceq 'REVIEWED_OWNER_PACKET_VALIDATED_NO_TASK' -and !$value.taskCreated -and $value.productionActions -eq 0) 'REAL_PREFLIGHT_STATE'
  Check (!(Test-Path -LiteralPath (Join-Path $temp 'owner-attempt'))) 'PREFLIGHT_NO_ATTEMPT'
+ $packet.purpose='QUALIFY_INDEPENDENT_OWNER_ONCE';$inertHash=Save-Packet
+ $run=Invoke-FixtureChild 'preflight' $inertHash
+ Check ($run.exitCode -eq 0 -and ($run.stdout|ConvertFrom-Json).state -ceq 'REVIEWED_OWNER_PACKET_VALIDATED_NO_TASK') 'INERT_PACKET_PREFLIGHT_NO_TASK'
+ $packet.purpose='EXISTING_SAME_ALIAS_RECONNECT_ONCE';$hash=Save-Packet
  $run=Invoke-FixtureChild 'preflight' ('0'*64)
  Check ($run.exitCode -ne 0 -and $run.stderr.Contains('OWNER_FILE_HASH_CHANGED')) 'WRONG_PACKET_HASH'
  $expiry=$packet.expiresUtc;$packet.expiresUtc=1;$hash=Save-Packet
@@ -207,6 +238,17 @@ try{
  $start.UseShellExecute=$false;$start.CreateNoWindow=$true
  $sleep=[Diagnostics.Process]::Start($start);$active.Add($sleep);$children++
  $process=Get-Process -Id $sleep.Id
+ $witnessPath=Join-Path $temp 'actual-process-witness.private.json'
+ $stamp=$sleep.StartTime.ToUniversalTime().ToString('o')
+ [IO.File]::WriteAllText($witnessPath,(@{createdUtc=$stamp;expectedOwnerCreatedUtc=$stamp}|ConvertTo-Json -Compress))
+ $literal=Read-OwnerEvidence $witnessPath
+ Check ($literal.value.createdUtc -is [string] -and $literal.value.createdUtc -ceq $stamp) 'ACTUAL_PROCESS_LITERAL_WITNESS'
+ Check ([DateTimeOffset]::Parse($literal.value.createdUtc).UtcTicks -eq $sleep.StartTime.ToUniversalTime().Ticks) 'ACTUAL_PROCESS_UTC_TICKS_PRESERVED'
+ function Bind-Timestamp([string]$Value){$Value}
+ Check ((Bind-Timestamp $literal.value.expectedOwnerCreatedUtc) -ceq $stamp) 'PARAMETER_TIMESTAMP_LITERAL_BINDING'
+ $directReaders=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.CommandAst] -and $n.GetCommandName() -ceq 'ConvertFrom-Json'},$true))
+ Check ($directReaders.Count -eq 3) 'ONLY_PRE_IMPORT_INPUTS_USE_DIRECT_READER'
+ foreach($reader in $directReaders){Check ($reader.Extent.Text.Contains('-DateKind String')) 'PRE_IMPORT_DATE_KIND_EXPLICIT'}
  $instance=[CatDesk.SecureMcp.RetainedOwnerV1]::Pin($process,$sleep.Id,$sleep.StartTime.ToUniversalTime().Ticks,$hostPath)
  $pin=[IO.File]::OpenRead($packetPath);$pins.Add($pin)
  $refused=$false

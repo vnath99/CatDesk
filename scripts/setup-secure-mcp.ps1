@@ -28,10 +28,13 @@ param(
     [int]$ExpectedRuntimeOwnerPid,
     [string]$ExpectedRuntimeOwnerCreatedUtc,
     [switch]$ExecuteReconnect,
+    [string]$ScheduledOwnerPacketPath = '',
+    [string]$ScheduledOwnerPacketSha256 = '',
     [switch]$LegacyDirectManaged
 )
 
 $ErrorActionPreference = "Stop"
+$script:SecureMcpControllerScriptPath = $PSCommandPath
 
 if ($Mode -eq 'reconnect' -and ($Plan -or $InstallClient -or $ConfigureCatDesk -or $ConnectRuntime -or
     $StartAll -or $Status -or $Repair -or $MigrateOfficialRuntime -or $StopRuntime -or $RollbackClient)) {
@@ -1118,6 +1121,85 @@ function New-ReconnectPreflightResult {
     }
 }
 
+function Test-SecureMcpQualifiedScheduledHost {
+    # Explicit alternative to the general no-Job host predicate. It is limited
+    # to this exact reviewed task adapter and the actual qualified child lifetime.
+    # It grants no release, installation or project/task execution authority.
+    param([string]$PacketPath,[string]$PacketSha256,[string]$ControllerPath)
+    $pins=[Collections.Generic.List[IO.FileStream]]::new();$com=@()
+    $require={param([bool]$Value,[string]$Code)if(!$Value){throw $Code}}
+    $open={param([string]$Path,[string]$Hash)
+        $item=Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        & $require ($item -is [IO.FileInfo] -and !($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'SECURE_MCP_RECONNECT_TASK_PROOF_FILE_UNPROVEN'
+        $file=[IO.File]::Open($item.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);$pins.Add($file)
+        & $require ((Get-FileHash -InputStream $file).Hash.ToLowerInvariant() -ceq $Hash) 'SECURE_MCP_RECONNECT_TASK_PROOF_HASH_CHANGED'
+        $file.Position=0
+    }
+    try{
+        & $require ([IO.Path]::IsPathRooted($PacketPath) -and $PacketSha256 -cmatch '\A[a-f0-9]{64}\z') 'SECURE_MCP_RECONNECT_TASK_PROOF_REQUIRED'
+        & $open $PacketPath $PacketSha256
+        $packet=ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText($PacketPath))
+        $package=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($PacketPath))
+        & $require ([IO.Path]::GetFileName($PacketPath) -ceq 'owner-packet.private.json' -and
+            $packet.purpose -cin @('EXISTING_SAME_ALIAS_RECONNECT_ONCE','QUALIFY_INDEPENDENT_OWNER_ONCE') -and
+            [long]$packet.expiresUtc -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -and
+            $packet.taskName -cmatch '\ACatDesk\.SecureMcp\.Once\.[a-f0-9]{16}\z') 'SECURE_MCP_RECONNECT_TASK_PROOF_SCOPE_INVALID'
+        $wrapper=Join-Path $package 'invoke-reviewed-secure-mcp-owner-once.ps1'
+        & $require ($packet.wrapperSha256 -ceq '4846f9fb4443f4d57584be1c0c2d52f95125093befe1e1b51b5f30dfbf8ae45e') 'SECURE_MCP_RECONNECT_TASK_ADAPTER_UNREVIEWED'
+        & $open $wrapper '4846f9fb4443f4d57584be1c0c2d52f95125093befe1e1b51b5f30dfbf8ae45e'
+        & $require ($packet.ownedTaskLifetimeReceiptSha256 -ceq '91d0fff48cfd2736a97dfcbbd4af8ef86b5f0cf2f26184682e234fcf53279c9b') 'SECURE_MCP_RECONNECT_TASK_LIFETIME_UNQUALIFIED'
+        $lifetimePath=Join-Path $package 'ordinary-child-qualification.private.json'
+        & $open $lifetimePath '91d0fff48cfd2736a97dfcbbd4af8ef86b5f0cf2f26184682e234fcf53279c9b'
+        $lifetime=ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText($lifetimePath))
+        $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        & $require ($packet.expectedUserSid -ceq $sid -and $packet.hostSha256 -ceq $lifetime.hostSha256 -and
+            [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName -ceq $packet.hostPath) 'SECURE_MCP_RECONNECT_TASK_HOST_CHANGED'
+        & $open $packet.hostPath $packet.hostSha256
+        & $open (Join-Path $package 'manifest.private.json') $packet.controllerManifestSha256
+        $manifest=ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText((Join-Path $package 'manifest.private.json')))
+        & $require (($manifest.scope -ceq 'INERT_EXACT_REVIEWED_CONTROLLER_PACKAGE_NOT_PRODUCTION_INSTALL' -or
+             ($packet.purpose -ceq 'QUALIFY_INDEPENDENT_OWNER_ONCE' -and $manifest.scope -ceq 'INERT_QUALIFICATION_CONTROLLER_PACKAGE_NOT_PRODUCTION_INSTALL')) -and
+            $manifest.sourceCommit -ceq $packet.controllerSourceCommit -and $manifest.files.Count -eq 4 -and
+            [IO.Path]::GetFullPath($ControllerPath) -ceq (Join-Path $package 'controller/scripts/setup-secure-mcp.ps1')) 'SECURE_MCP_RECONNECT_TASK_CONTROLLER_UNPROVEN'
+        foreach($relative in @('scripts/setup-secure-mcp.ps1','scripts/start-catdesk-stack.ps1','scripts/catdesk-release-recovery.ps1','scripts/query-catdesk-windows-inventory.ps1')){
+            $entry=@($manifest.files|Where-Object{$_.path -ceq $relative});& $require ($entry.Count -eq 1) 'SECURE_MCP_RECONNECT_TASK_CONTROLLER_UNPROVEN'
+            & $open (Join-Path (Join-Path $package 'controller') $relative) $entry[0].sha256
+        }
+        & $open (Join-Path $package 'reconnect-parameters.private.json') $manifest.parametersSha256
+        # Import only fixed read-only predicates from the exact approved adapter;
+        # never execute its top-level entry point or caller-selected source.
+        $tokens=$null;$errors=$null;$ast=[Management.Automation.Language.Parser]::ParseFile($wrapper,[ref]$tokens,[ref]$errors)
+        & $require ($errors.Count -eq 0) 'SECURE_MCP_RECONNECT_TASK_ADAPTER_UNREVIEWED'
+        foreach($name in @('Need','Task-Matches','Get-ExactOwnerTask','Find-ExactOwnerRunningTask','Get-OwnerEngineRelationship','Get-OwnerCurrentJobObservation')){
+            $node=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true)
+            & $require ($null -ne $node) 'SECURE_MCP_RECONNECT_TASK_ADAPTER_UNREVIEWED';. ([scriptblock]::Create($node.Extent.Text))
+        }
+        $arguments=(@('-NoLogo','-NoProfile','-NonInteractive','-WindowStyle','Hidden','-File',$wrapper,'-Mode','owner','-PacketPath',$PacketPath,'-PacketSha256',$PacketSha256)|ForEach-Object{ConvertTo-NativeCommandLineArgument $_}) -join ' '
+        $task=Get-ExactOwnerTask $packet.taskName
+        & $require ((Task-Matches $task $sid $packet.hostPath $arguments $package) -and [string]$task.State -ceq 'Running') 'SECURE_MCP_RECONNECT_TASK_ACTION_UNPROVEN'
+        $service=New-Object -ComObject 'Schedule.Service';$com+=,$service;$service.Connect()
+        $folder=$service.GetFolder('\');$com+=,$folder;$registered=$folder.GetTask($packet.taskName);$com+=,$registered
+        $running=$service.GetRunningTasks(1);$com+=,$running
+        & $require ($running.Count -le 256 -and $registered.Name -ceq $packet.taskName) 'SECURE_MCP_RECONNECT_TASK_INSTANCE_UNPROVEN'
+        $items=@();for($index=1;$index -le $running.Count;$index++){$item=$running.Item($index);$com+=,$item;$items+=,$item}
+        $active=Find-ExactOwnerRunningTask $items $registered.Name $registered.Path;$active.Refresh()
+        & $require ([int]$active.State -eq 4) 'SECURE_MCP_RECONNECT_TASK_INSTANCE_UNPROVEN'
+        $own=Get-CimInstance Win32_Process -Filter ('ProcessId='+$PID) -ErrorAction Stop
+        $relationship=Get-OwnerEngineRelationship ([int]$active.EnginePID) $PID ([int]$own.ParentProcessId)
+        $job=Get-OwnerCurrentJobObservation
+        & $require ($job.membershipQuerySucceeded -and $job.inJob -and $job.limitsQuerySucceeded -and
+            $job.limitFlags -eq 0 -and $job.uiQuerySucceeded -and $job.uiRestrictions -eq 0) 'SECURE_MCP_RECONNECT_TASK_JOB_UNQUALIFIED'
+        [pscustomobject]@{Verified=$true;state='SECURE_MCP_RECONNECT_QUALIFIED_SCHEDULED_HOST';basis='EXACT_OS_TASK_ZERO_LIMIT_JOB_AND_QUALIFIED_CHILD_LIFETIME';processInJob=$true;outerJobChainProven=$false;engineRelationship=$relationship;credentialReads=0;processActions=0}
+    }catch{
+        $code=$_.Exception.GetBaseException().Message
+        if($code -cnotmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z'){$code='SECURE_MCP_RECONNECT_TASK_PROOF_UNPROVEN'}
+        [pscustomobject]@{Verified=$false;state=$code;credentialReads=0;processActions=0}
+    }finally{
+        for($i=$com.Count-1;$i -ge 0;$i--){if([Runtime.InteropServices.Marshal]::IsComObject($com[$i])){[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($com[$i])}}
+        foreach($file in $pins){$file.Dispose()}
+    }
+}
+
 function Invoke-SecureMcpGuardedExecution {
     # Reuse the existing host proof and release lease. This does not create a
     # persistent owner or treat membership in an arbitrary caller's Job as safe.
@@ -1133,7 +1215,13 @@ function Invoke-SecureMcpGuardedExecution {
     }
     try {
         if (-not (Test-IndependentBackendHandoffHost)) {
-            return & $emit 'SECURE_MCP_RECONNECT_INDEPENDENT_HOST_REQUIRED' $false $false $false $false
+            if([string]::IsNullOrWhiteSpace($ScheduledOwnerPacketPath) -or [string]::IsNullOrWhiteSpace($ScheduledOwnerPacketSha256)){
+                return & $emit 'SECURE_MCP_RECONNECT_INDEPENDENT_HOST_REQUIRED' $false $false $false $false
+            }
+            $scheduled=Test-SecureMcpQualifiedScheduledHost -PacketPath $ScheduledOwnerPacketPath -PacketSha256 $ScheduledOwnerPacketSha256 -ControllerPath $script:SecureMcpControllerScriptPath
+            if($scheduled.Verified -isnot [bool] -or !$scheduled.Verified){
+                return & $emit $scheduled.state $false $false $false $false
+            }
         }
         $hostVerified=$true
         if ($null -eq $Backend -or $Backend.OwnerMode -cne 'BACKEND_ONLY') {

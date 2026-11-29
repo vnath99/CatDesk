@@ -1,5 +1,6 @@
 #Requires -Version 7.5
 $ErrorActionPreference='Stop'
+$ScheduledOwnerPacketPath='';$ScheduledOwnerPacketSha256='';$script:SecureMcpControllerScriptPath=Join-Path $PSScriptRoot 'setup-secure-mcp.ps1'
 Set-StrictMode -Version Latest
 $t=$null;$e=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'setup-secure-mcp.ps1'),[ref]$t,[ref]$e)
