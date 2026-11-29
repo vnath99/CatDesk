@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T05:24:39.061975+00:00",
+  "state": "CONCRETE_CONTROLLER_RECOVERY_DEFECT_REPRODUCED_REPAIRED_LOCAL_QUALIFICATION_PASSED",
+  "finding": "CTRL-NESTED-RETIREMENT-ROOT-01",
+  "sourceParentCommit": "6b8a0825d500a51a7435a504d466249a76729d46",
+  "previousControllerSource": "11872093373d909eef06e38f6c3d979b3ec5ea48",
+  "independentReports": [
+    {
+      "message": 1,
+      "sourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
+      "verdict": "INCONCLUSIVE",
+      "reportSha256": "3507f4a4c8e9acca2efa5f7451a4d9e804ce1a5f2ec6c457ea1734f5b2db55cd",
+      "responseState": "COMPLETE",
+      "workState": "CLOSED",
+      "submissions": 1,
+      "resubmissions": 0,
+      "automaticReadback": true
+    },
+    {
+      "message": 2,
+      "sourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
+      "verdict": "FAIL",
+      "reportSha256": "2debde37d6c20806722fe2037ff0b536ad126f3f904f6405d665a2f6bbc5e4ba",
+      "responseState": "COMPLETE",
+      "workState": "CLOSED",
+      "submissions": 1,
+      "resubmissions": 0,
+      "automaticReadback": true
+    }
+  ],
+  "relatedAcceptedHelperOmissionConfirmed": true,
+  "rootCause": "Failed retirement and the shared accepted-helper resolver validated the immutable snapshot at the installation root, although producer authority was pinned in the original nested worktree.",
+  "repair": "Use the original pinned ProducerBinding for accepted recovery-helper snapshot lookup. Failed retirement reuses its already-retained binding. Canonical, owner, rollback and journal checks remain installation-owned.",
+  "redRegression": {
+    "passed": 0,
+    "failed": 1,
+    "failure": "reviewed source snapshot root is unavailable",
+    "testDiscovered": true
+  },
+  "qualifiedTests": {
+    "newSnapshotRootRegression": 1,
+    "originalProducerAuthorityCompatibility": 1,
+    "affectedRetirementRecovery": 26,
+    "totalPassed": 28,
+    "strictClippyPassed": true,
+    "formatPassed": true
+  },
+  "regressionChecks": [
+    "Original producer snapshot succeeds with no installation copy",
+    "Legacy same-root route remains valid",
+    "Changed contract refused",
+    "Mismatched encoded attempt refused",
+    "Nested full-stack profile refused"
+  ],
+  "sourceFiles": [
+    {
+      "path": "src/promotion_retirement.rs",
+      "workingBytesSha256": "ec03fbd0bc2ecee613f249ce5fd7c12dc5ee732afa626431547c8e3652c5fa4c"
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "workingBytesSha256": "6aa17f3407b71ca4545e8e32fbe5b38dfbd2bdbf0d390086670abdec7d90ff14"
+    }
+  ],
+  "unusedThirdPrompt": "NOT_SENT_GRANT_REVOKED_AFTER_CONCRETE_FAIL",
+  "standingReviewPermissionUsed": true,
+  "newDiscretionaryOperatorApproval": false,
+  "candidateSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "candidateSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+  "candidateRebuilt": false,
+  "producerAuthorityChanged": false,
+  "qualifiedControllerUnchanged": true,
+  "productionChanged": false,
+  "protectedPreflightAttempted": false,
+  "productionPromotionConfirmed": false,
+  "installedWebAcceptance": false,
+  "remainingGate": "Genuine independent qualification of the minimal correction and actual supplied-worker compatibility, followed by qualified lifecycle ownership and guarded preflight.",
+  "nativeCodexModelCalls": 0
+}

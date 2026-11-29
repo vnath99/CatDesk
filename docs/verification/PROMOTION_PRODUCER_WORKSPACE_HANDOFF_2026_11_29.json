@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T05:03:09.407827+00:00",
-  "state": "CONTROLLER_BUILT_ORIGINAL_CANDIDATE_RESOLVED_PARTIAL_INDEPENDENT_REVIEW_RETAINED",
+  "observedUtc": "2026-11-29T05:24:39.061975+00:00",
+  "state": "INDEPENDENT_CONTROLLER_FAIL_REPAIRED_LOCAL_QUALIFICATION_PASSED",
   "scope": "EXISTING_LOCAL_BACKEND_PROMOTION_PRODUCER_WORKSPACE_HANDOFF",
   "sourceBaseCommit": "7d8e2f9806877ab7f856cfc30436aca2e76f6f1c",
   "sourceFiles": [
@@ -58,13 +58,13 @@
     "zeroTestDiscoveryClaimedAsPass": false,
     "staleRetirementFixture": "Pinned its real trusted interpreter so the unchanged missing-producer refusal and untouched-claim assertions are exercised; all 26 retirement checks subsequently passed."
   },
-  "independentControllerReview": "INCONCLUSIVE_EXACT_REMAINING_SOURCE_READS",
+  "independentControllerReview": "FAIL_PRESERVED_MINIMAL_CORRECTION_REVIEW_OPEN",
   "controllerBuild": "EXISTING_LOCAL_TARGET_LANE_RETURNED_CLEAN_SOURCE",
   "productionPromotionConfirmed": false,
   "installedWebAcceptance": false,
   "productionChanged": false,
   "nativeCodexModelCalls": 0,
-  "nextOperation": "Use existing scoped standing review permission for targeted reads of the bounded exact source inputs and explicit actual-worker compatibility disposition. Preserve both partial reports, source118 and original candidate78. No protected confirmation before genuine controller qualification and lifecycle ownership.",
+  "nextOperation": "Independently qualify the concrete correction and actual supplied worker; reuse prior unaffected coverage proportionally. Do not rebuild source78, replay old work or confirm protected promotion before eligibility.",
   "controllerArtifact": {
     "sourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
     "controllerSha256": "4fcc08b7c33d13aeedc702220a71911aad61fd6348a294a2c5a14ab47af69223",
@@ -106,6 +106,28 @@
       "submissions": 1,
       "resubmissions": 0,
       "noHumanResponseRelay": true
+    },
+    {
+      "message": 1,
+      "sourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
+      "verdict": "INCONCLUSIVE",
+      "reportSha256": "3507f4a4c8e9acca2efa5f7451a4d9e804ce1a5f2ec6c457ea1734f5b2db55cd",
+      "responseState": "COMPLETE",
+      "workState": "CLOSED",
+      "submissions": 1,
+      "resubmissions": 0,
+      "automaticReadback": true
+    },
+    {
+      "message": 2,
+      "sourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
+      "verdict": "FAIL",
+      "reportSha256": "2debde37d6c20806722fe2037ff0b536ad126f3f904f6405d665a2f6bbc5e4ba",
+      "responseState": "COMPLETE",
+      "workState": "CLOSED",
+      "submissions": 1,
+      "resubmissions": 0,
+      "automaticReadback": true
     }
   ],
   "remainingSourceReadGroups": 9,
@@ -129,5 +151,6 @@
     "phase1HelperMatchesReviewed78AndController": true,
     "explicitPendingJudgment": "The supplied worker predates the source78 interpreter-self-check. Determine compatibility under the current native retained-interpreter path; do not assume equivalence or replace protected bytes.",
     "protectedWrites": 0
-  }
+  },
+  "subsequentRepairEvidence": "PROMOTION_RETIREMENT_PRODUCER_ROOT_REPAIR_2026_11_29.json"
 }

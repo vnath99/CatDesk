@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T05:05:01.828407+00:00",
+  "observedUtc": "2026-11-29T05:24:39.061975+00:00",
   "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
   "reviewReportSha256": "cc5c8331e3e233cee50284b89137711765f11ac5518c9aff79e0843dd93747a7",
   "nativeState": "COMPLETED_VERIFIED",
@@ -51,7 +51,7 @@
   "productionChanged": false,
   "protectedPromotionPerformed": false,
   "installedWebAcceptance": false,
-  "nextOperation": "Complete specific independent reads using the exact bounded public source bundle, including actual older installed worker under the newer native interpreter pin. Preserve both closed partial reports; no source rebuild or old review replay.",
+  "nextOperation": "Qualify the narrow controller recovery correction independently under existing standing review permission, then guarded protected preflight and lifecycle-owner checks.",
   "callerCapture": {
     "state": "CONFIRM_CAPTURE_TIMEOUT_WITH_NATIVE_TERMINAL_RECONCILED",
     "confirmationRepeated": false,
@@ -189,7 +189,7 @@
     "maintenanceControllerSourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
     "maintenanceControllerSha256": "4fcc08b7c33d13aeedc702220a71911aad61fd6348a294a2c5a14ab47af69223",
     "newControllerProtectedPreflightAttempted": false,
-    "currentDependency": "Genuine controller review completion, including actual supplied-worker compatibility, then qualified lifecycle ownership. The original source78 attestation remains accepted."
+    "currentDependency": "Controller review found a concrete retirement snapshot-root omission. Its minimal correction passed 28 affected tests, Clippy and formatting; independent correction and actual-worker compatibility qualification are next. Source78 review/attestation remains accepted."
   },
   "promotionHandoffSource": "PROMOTION_PRODUCER_WORKSPACE_HANDOFF_2026_11_29.json"
 }

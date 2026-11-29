@@ -11397,6 +11397,17 @@ mod tests {
         ReviewedSourceSnapshotExpectedV1,
         ValidatedReviewedSourceSnapshotV1,
     ) {
+        snapshot_fixture_with_recovery_helper(false)
+    }
+
+    #[cfg(windows)]
+    fn snapshot_fixture_with_recovery_helper(
+        include_helper: bool,
+    ) -> (
+        PathBuf,
+        ReviewedSourceSnapshotExpectedV1,
+        ValidatedReviewedSourceSnapshotV1,
+    ) {
         let root = std::env::temp_dir().join(format!("catdesk-r9-attest-{}", Uuid::new_v4()));
         fs::create_dir(&root).unwrap();
         fs::write(
@@ -11431,6 +11442,19 @@ mod tests {
                 sha256: None,
             }],
         };
+        if include_helper {
+            fs::create_dir(root.join("scripts")).unwrap();
+            fs::write(
+                root.join("scripts/catdesk-release-recovery.ps1"),
+                b"# inert reviewed recovery helper fixture\n",
+            )
+            .unwrap();
+            fs::write(
+                root.join("src/lib.rs"),
+                b"pub const HELPER: &[u8] = include_bytes!(\"../scripts/catdesk-release-recovery.ps1\");\n",
+            )
+            .unwrap();
+        }
         let snapshot = create_or_validate_reviewed_source_snapshot(&root, &expected).unwrap();
         (root, expected, snapshot)
     }
@@ -11876,6 +11900,68 @@ mod tests {
         drop(orphan_control);
         drop(active);
         drop(control);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn nested_retirement_helper_uses_original_snapshot_without_installation_copy() {
+        let (root, expected, snapshot) = snapshot_fixture_with_recovery_helper(true);
+        // The fresh installation has no committed review or snapshot. Only the
+        // original producer child owns the accepted immutable helper input.
+        let installation = root.parent().unwrap().canonicalize().unwrap();
+        let attempt = "a".repeat(32);
+        let candidate = format!(
+            "{}/target/reviewed-builds/{attempt}/catdesk.exe",
+            root.file_name().unwrap().to_str().unwrap()
+        );
+        let auth: crate::daemon_reload::ReviewedPromotionAuthorizationV1 =
+            serde_json::from_value(serde_json::json!({
+                "schemaVersion":1,"generation":1,"authorizationId":"a".repeat(32),
+                "expiresAtUnix":1,"candidateRelativePath":candidate,
+                "candidateSha256":"b".repeat(64),"priorCanonicalSha256":"c".repeat(64),
+                "promotionScriptSha256":"d".repeat(64),"trustedPowershellPath":"fixture",
+                "trustedPowershellSha256":"e".repeat(64),
+                "reviewSessionId":expected.session_id,"reviewRecordId":"fixture-record",
+                "reviewRecordSha256":"f".repeat(64),"transactionId":"1".repeat(32),
+                "claimId":"2".repeat(32),"buildAttestationSha256":"3".repeat(64),
+                "buildAttemptId":attempt,"snapshotId":snapshot.snapshot_id,
+                "snapshotAuthorityDigest":snapshot.authority_digest,
+                "snapshotManifestDigest":snapshot.manifest_digest,
+                "buildPolicySha256":"7".repeat(64),"cargoSha256":"8".repeat(64),
+                "rustcSha256":"9".repeat(64),"snapshotExpected":expected,
+                "localBackendOnly":true
+            }))
+            .unwrap();
+        assert!(validate_committed_snapshot(&installation, &auth.snapshot_expected).is_err());
+        let helper = crate::daemon_reload::retirement::accepted_helper(&installation, &auth);
+        let expected_hash = sha256(b"# inert reviewed recovery helper fixture\n");
+        assert_eq!(helper.unwrap(), expected_hash);
+
+        let mut legacy = auth.clone();
+        legacy.candidate_relative_path = format!(
+            "target/reviewed-builds/{}/catdesk.exe",
+            auth.build_attempt_id
+        );
+        assert_eq!(
+            crate::daemon_reload::retirement::accepted_helper(&root, &legacy).unwrap(),
+            expected_hash
+        );
+        let mut changed = auth.clone();
+        changed.snapshot_expected.approved_contract_hash = "unrelated-contract".into();
+        assert!(
+            crate::daemon_reload::retirement::accepted_helper(&installation, &changed).is_err()
+        );
+        changed = auth.clone();
+        changed.build_attempt_id = "b".repeat(32);
+        assert!(
+            crate::daemon_reload::retirement::accepted_helper(&installation, &changed).is_err()
+        );
+        changed = auth.clone();
+        changed.local_backend_only = false;
+        assert!(
+            crate::daemon_reload::retirement::accepted_helper(&installation, &changed).is_err()
+        );
         fs::remove_dir_all(root).unwrap();
     }
 

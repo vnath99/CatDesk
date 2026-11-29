@@ -754,11 +754,19 @@ fn retirement_rollback_proof(
     Err(format!("{LABEL} ownership proof differs"))
 }
 
-fn accepted_helper(
+pub(crate) fn accepted_helper(
     workspace: &Path,
     auth: &ReviewedPromotionAuthorizationV1,
 ) -> Result<String, String> {
-    validate_committed_snapshot(workspace, &auth.snapshot_expected)?
+    let producer = producer::for_authorization(workspace, auth)?;
+    accepted_helper_from_producer(&producer, &auth.snapshot_expected)
+}
+
+fn accepted_helper_from_producer(
+    producer: &producer::ProducerBinding,
+    expected: &ReviewedSourceSnapshotExpectedV1,
+) -> Result<String, String> {
+    validate_committed_snapshot(producer.workspace(), expected)?
         .entries
         .into_iter()
         .find(|v| v.relative_path == "scripts/catdesk-release-recovery.ps1")
@@ -1144,24 +1152,19 @@ fn inspect_locked(
             _ => return Err("retirement receipt mode is unknown".into()),
         }
     }
-    let snapshot = validate_committed_snapshot(workspace, &auth.snapshot_expected)?;
-    let helper = snapshot
-        .entries
-        .iter()
-        .find(|v| v.relative_path == "scripts/catdesk-release-recovery.ps1")
-        .ok_or("reviewed recovery helper is absent from the accepted snapshot")?;
+    let helper = accepted_helper_from_producer(&producer, &auth.snapshot_expected)?;
     let proof = if intent.is_some() {
         inspect_owners_context(
             workspace,
             &auth,
             handoff.as_ref(),
-            &helper.sha256,
+            &helper,
             false,
             None,
             intent.as_ref(),
         )?
     } else {
-        inspect_owners(workspace, &auth, handoff.as_ref(), &helper.sha256)?
+        inspect_owners(workspace, &auth, handoff.as_ref(), &helper)?
     };
     if let Some(intent) = &intent {
         validate_failed_intent(workspace, &auth, intent, &proof)?;
