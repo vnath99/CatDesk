@@ -1,0 +1,112 @@
+    $intent=[ordered]@{scope='EXACT_ONE_DEMAND_OWNER_INTENT';packetSha256=$PacketSha256;taskName=$packet.taskName;taskDefinitionSha256=$definitionDigest;coordinatorPid=$PID;coordinatorCreatedUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o');createdUtc=[DateTimeOffset]::UtcNow.ToString('o');replayAllowed=$false}
+    $intentPath=Join-Path $ownerDirectory 'intent.private.json'
+    Write-CatDeskDurableBytes $intentPath ([Text.Encoding]::UTF8.GetBytes(($intent|ConvertTo-Json -Compress)))
+    $intentHash=(Get-FileHash -LiteralPath $intentPath).Hash.ToLowerInvariant()
+    $taskOwned=$false;$taskStartRequested=$false;$instance=$null;$process=$null;$result=$null;$cleanup='NOT_CREATED';$failure=$null;$taskComplete=$false;$replacementObserved=$false
+    try{
+        $action=New-ScheduledTaskAction -Execute $packet.hostPath -Argument $argumentLine -WorkingDirectory $package
+        $principal=New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
+        $settings=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Seconds 180) -MultipleInstances IgnoreNew -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+        Register-ScheduledTask -TaskPath '\' -TaskName $packet.taskName -Action $action -Principal $principal -Settings $settings | Out-Null
+        $task=Get-ExactOwnerTask $packet.taskName
+        Need (Task-Matches $task $sid $packet.hostPath $argumentLine $package) 'OWNER_TASK_DEFINITION_UNPROVEN'
+        $taskOwned=$true
+        $requestedUtc=[DateTime]::UtcNow
+        Write-CatDeskDurableBytes (Join-Path $ownerDirectory 'start-requested.private.json') ([Text.Encoding]::UTF8.GetBytes((@{observedUtc=[DateTimeOffset]::UtcNow.ToString('o');packetSha256=$PacketSha256;taskName=$packet.taskName;taskDefinitionSha256=$definitionDigest;intentSha256=$intentHash;startInvocations=1;replayAllowed=$false}|ConvertTo-Json -Compress)))
+        $taskStartRequested=$true
+        Start-ScheduledTask -InputObject $task -ErrorAction Stop
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        do{
+            Start-Sleep -Milliseconds 500
+            $task=Get-ExactOwnerTask $packet.taskName
+            Need (Task-Matches $task $sid $packet.hostPath $argumentLine $package) 'OWNER_TASK_CHANGED_NO_RETRY'
+            if([string]$task.State -ceq 'Ready'){
+                if(Test-Path -LiteralPath $ownerResult){break}
+                $info=Get-ScheduledTaskInfo -InputObject $task -ErrorAction Stop
+                if($info.LastRunTime.ToUniversalTime() -ge $requestedUtc.AddSeconds(-1) -and [long]$info.LastTaskResult -ne 0){
+                    Write-CatDeskDurableBytes (Join-Path $ownerDirectory 'task-exit.private.json') ([Text.Encoding]::UTF8.GetBytes((@{lastTaskResult=[long]$info.LastTaskResult;lastRunUtc=$info.LastRunTime.ToUniversalTime().ToString('o');replayAllowed=$false}|ConvertTo-Json -Compress)))
+                    $refusalPath=Join-Path $ownerDirectory 'admission-refusal.private.json'
+                    if(Test-Path -LiteralPath $refusalPath){
+                        $refusal=Read-OwnerEvidence $refusalPath
+                        Need ($refusal.value.packetSha256 -ceq $PacketSha256 -and $refusal.value.scope -ceq 'THIS_OWNER_ADMISSION_ONLY_NOT_PRIOR_ATTEMPTS' -and
+                            $refusal.value.controllerEntered -is [bool] -and !$refusal.value.controllerEntered -and
+                            $refusal.value.stopInvoked -is [bool] -and !$refusal.value.stopInvoked -and
+                            $refusal.value.connectInvoked -is [bool] -and !$refusal.value.connectInvoked -and
+                            $refusal.value.replayAllowed -is [bool] -and !$refusal.value.replayAllowed -and
+                            $refusal.value.state -cmatch '\AOWNER_[A-Z0-9_]{1,100}\z') 'OWNER_ADMISSION_DIAGNOSTIC_UNPROVEN'
+                        throw $refusal.value.state
+                    }
+                    throw 'OWNER_TASK_EXIT_WITHOUT_RECEIPT_NO_RETRY'
+                }
+            }
+        }while($clock.Elapsed.TotalSeconds -lt 210)
+        Need ([string]$task.State -ceq 'Ready' -and (Test-Path -LiteralPath $ownerResult)) 'OWNER_TASK_OUTCOME_UNPROVEN_NO_RETRY'
+        $info=Get-ScheduledTaskInfo -InputObject $task -ErrorAction Stop
+        Need ([long]$info.LastTaskResult -eq 0) 'OWNER_TASK_EXIT_UNPROVEN_NO_RETRY'
+        $taskComplete=$true
+        $demand=Assert-OwnerDemandRecords $ownerDirectory $PacketSha256 $packet.taskName $definitionDigest
+        $entry=Read-OwnerEvidence (Join-Path $ownerDirectory 'owner-entry.private.json')
+        $envelope=Read-OwnerEvidence $ownerResult
+        $names=@('schemaVersion','packetSha256','intentSha256','startRequestSha256','taskDefinitionSha256','ownerEntrySha256','controllerResult','replayAllowed','webDiscoveryVerified')
+        Need (@($envelope.value.PSObject.Properties).Count -eq $names.Count -and
+            @($envelope.value.PSObject.Properties.Name|Where-Object{$_ -cnotin $names}).Count -eq 0 -and
+            $envelope.value.schemaVersion -eq 1 -and $envelope.value.packetSha256 -ceq $PacketSha256 -and
+            $envelope.value.intentSha256 -ceq $demand.intent.sha256 -and $envelope.value.startRequestSha256 -ceq $demand.start.sha256 -and
+            $envelope.value.taskDefinitionSha256 -ceq $definitionDigest -and $envelope.value.ownerEntrySha256 -ceq $entry.sha256 -and
+            $envelope.value.replayAllowed -is [bool] -and !$envelope.value.replayAllowed -and
+            $envelope.value.webDiscoveryVerified -is [bool] -and !$envelope.value.webDiscoveryVerified) 'OWNER_RESULT_ATTRIBUTION_UNPROVEN'
+        Need ($entry.value.packetSha256 -ceq $PacketSha256 -and $entry.value.scope -ceq 'EXACT_FROZEN_OWNER_TASK' -and
+            $entry.value.intentSha256 -ceq $demand.intent.sha256 -and $entry.value.startRequestSha256 -ceq $demand.start.sha256 -and
+            $entry.value.taskDefinitionSha256 -ceq $definitionDigest -and
+            $entry.value.taskEngineParentVerified -is [bool] -and $entry.value.taskEngineParentVerified -and
+            [Guid]::Parse($entry.value.taskInstanceGuid) -ne [Guid]::Empty) 'OWNER_ENTRY_IDENTITY_UNPROVEN'
+        $result=$envelope.value.controllerResult
+        Assert-OwnerControllerFacts $result
+        if($result.state -ceq 'SECURE_MCP_RECONNECT_REPLACEMENT_READY'){
+            $digest=Get-SecureMcpReconnectIdentityDigest $parameters.RuntimeAlias $parameters.TunnelId $parameters.ExpectedRuntimeOwnerPid $parameters.ExpectedRuntimeOwnerCreatedUtc
+            $receiptPath=Join-Path $parameters.ReconnectWorkspace ('.catdesk/recovery-evidence/secure-mcp-reconnect-'+$digest+'.result.json')
+            $receipt=[IO.File]::ReadAllText($receiptPath)|ConvertFrom-Json -ErrorAction Stop
+            Need ($receipt.state -ceq $result.state -and $receipt.identityDigest -ceq $digest -and $receipt.connectInvoked -is [bool] -and $receipt.connectInvoked -and $receipt.webDiscoveryVerified -is [bool] -and !$receipt.webDiscoveryVerified -and $receipt.originalOwnerExitVerified -is [bool] -and $receipt.originalOwnerExitVerified -and $receipt.replayAllowed -is [bool] -and !$receipt.replayAllowed) 'OWNER_CONTROLLER_RECEIPT_UNPROVEN_NO_RETRY'
+            $process=Get-Process -Id $receipt.replacementOwner.pid -ErrorAction Stop
+            $created=[DateTimeOffset]::Parse($receipt.replacementOwner.createdUtc).UtcDateTime
+            Initialize-SecureMcpRetainedOwnerType
+            $instance=[CatDesk.SecureMcp.RetainedOwnerV1]::Pin($process,$process.Id,$created.Ticks,$parameters.TunnelClientPath)
+            Need (!$instance.VerifyExit()) 'REPLACEMENT_EXITED_AFTER_TASK_NO_RETRY'
+        }
+    }catch{
+        $failure=Get-OwnerErrorCode $_
+    }finally{
+        # Never force-stop a running/unknown action or unregister a foreign task.
+        if($taskOwned){
+            try{
+                $current=Get-ExactOwnerTask $packet.taskName
+                if((Task-Matches $current $sid $packet.hostPath $argumentLine $package) -and [string]$current.State -ceq 'Ready'){
+                    Unregister-ScheduledTask -InputObject $current -Confirm:$false -ErrorAction Stop
+                    Need ($null -eq (Get-ExactOwnerTask $packet.taskName)) 'OWNER_TASK_REMOVAL_UNPROVEN'
+                    $cleanup='EXACT_READY_TASK_REMOVED'
+                }else{$cleanup='TASK_PRESERVED_STATE_OR_IDENTITY_UNPROVEN'}
+            }catch{$cleanup='TASK_CLEANUP_UNPROVEN_NO_RETRY'}
+        }
+        Write-CatDeskDurableBytes (Join-Path $ownerDirectory 'cleanup.private.json') ([Text.Encoding]::UTF8.GetBytes((@{observedUtc=[DateTimeOffset]::UtcNow.ToString('o');state=$cleanup;stopScheduledTaskCalls=0;replayAllowed=$false}|ConvertTo-Json -Compress)))
+    }
+    try{
+        if($null -ne $instance){
+            Need ($cleanup -ceq 'EXACT_READY_TASK_REMOVED') 'OWNER_TASK_CLEANUP_REQUIRED_NO_RETRY'
+            Start-Sleep -Milliseconds 500
+            Need (!$instance.VerifyExit()) 'REPLACEMENT_EXITED_AFTER_TASK_REMOVAL_NO_RETRY'
+            $replacementObserved=$true
+        }
+    }catch{
+        $failure=Get-OwnerErrorCode $_
+    }
+    $final=[ordered]@{state=(Get-OwnerFinalState $result $cleanup $failure);controllerResult=$result;taskStartRequested=$taskStartRequested;scheduledTaskCompletionVerified=$taskComplete;replacementObservedAliveAfterTaskRemoval=$replacementObserved;launcherCleanupState=$cleanup;replayAllowed=$false;webDiscoveryVerified=$false;persistentServingQualified=$false}
+    Write-CatDeskDurableBytes (Join-Path $ownerDirectory 'final.private.json') ([Text.Encoding]::UTF8.GetBytes(($final|ConvertTo-Json -Depth 6 -Compress)))
+    $final|ConvertTo-Json -Depth 6 -Compress
+}finally{
+    # Covers task cleanup and every evidence/final publication failure.
+    try{if($null -ne $instance){$instance.Dispose()}}
+    finally{
+        try{if($null -ne $process){$process.Dispose()}}
+        finally{foreach($pin in $pins){$pin.Dispose()}}
+    }
+}

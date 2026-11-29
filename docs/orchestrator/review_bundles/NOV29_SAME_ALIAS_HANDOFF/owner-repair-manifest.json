@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "sourceBaseCommit": "8d73817b0d25479fc796bd225c08c63b88407251",
+  "scope": "FOUR_FINDING_ONE_DEMAND_OWNER_REPAIR_SOURCE_ONLY",
+  "sourceBinding": "Exact sourceFiles Git blobs at the immutable review ref supplied in the frozen request",
+  "originalFailReportSha256": "29e9d3991a3c47bdfefeb7bd52a0e59852c2342668663734ca5a84050ae1669c",
+  "sourceFiles": [
+    {
+      "path": "scripts/invoke-reviewed-secure-mcp-owner-once.ps1",
+      "gitBlob": "6c8097a40627ff203295dec1091977dbe41dcd16",
+      "sha256": "8a9b0faa9bf9ee449173892715cd9b55b70bf8371354d7ed2d7b992a97175e62",
+      "bytes": 29737,
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/owner-repair-adapter-01.txt",
+          "sourceLineStart": 1,
+          "sourceLineEnd": 133,
+          "bytes": 9941,
+          "sha256": "1b664ea2d302a25604399eaaf3b284855a9e9bc4a3f54c1c1d8ce184f6855f3d"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/owner-repair-adapter-02.txt",
+          "sourceLineStart": 134,
+          "sourceLineEnd": 241,
+          "bytes": 9892,
+          "sha256": "2c594fa06ab48a395116b5699d97e11c03dfad8e491d6d41360acdfca04b0bb9"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/owner-repair-adapter-03.txt",
+          "sourceLineStart": 242,
+          "sourceLineEnd": 353,
+          "bytes": 9904,
+          "sha256": "a0f26b8ac05f5b565646de6a3a66abfc762c9463dba80669491b66186b7d3d39"
+        }
+      ]
+    },
+    {
+      "path": "scripts/test-reviewed-secure-mcp-owner-once.ps1",
+      "gitBlob": "0a3ff47c9997da8396cb6c9ab700b267ec89ced6",
+      "sha256": "364c0e932789c5f62717dcda81e38f98535d3c0dd7718d11938ad8a58326a29f",
+      "bytes": 17404,
+      "parts": [
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/owner-repair-fixture-01.txt",
+          "sourceLineStart": 1,
+          "sourceLineEnd": 146,
+          "bytes": 9971,
+          "sha256": "a5a9daeca8ea510bb3bca7bbd2703f9a1f033d94ef0f8c600536e92db826f00d"
+        },
+        {
+          "path": "docs/orchestrator/review_bundles/NOV29_SAME_ALIAS_HANDOFF/owner-repair-fixture-02.txt",
+          "sourceLineStart": 147,
+          "sourceLineEnd": 238,
+          "bytes": 7433,
+          "sha256": "442e66d64df84ff507a76fdc9d042486685dd094c5db57b407a5d8aae1c761d3"
+        }
+      ]
+    }
+  ],
+  "qualification": {
+    "state": "PASS",
+    "checks": 89,
+    "actualOwnedWindowsChildren": 7,
+    "actualWindowsInMemoryTaskDefinition": true,
+    "actualUnchangedJobGuardOnContainedHost": true,
+    "directOwnerWithoutDemandRecordsRefused": true,
+    "actualRetainedReferenceDisposalOnInjectedPublicationFailure": true,
+    "schedulerRegistrationCalls": 0,
+    "schedulerStartCalls": 0,
+    "productionActions": 0,
+    "ownedChildrenExited": true,
+    "fixtureRemoved": true,
+    "qualification": "SOURCE_AND_CONTAINED_HOST_REFUSAL_NOT_ACTUAL_SCHEDULER_OR_INSTALLED_ACCEPTANCE"
+  }
+}

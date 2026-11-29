@@ -1,0 +1,133 @@
+#Requires -Version 7.5
+[CmdletBinding()]
+param(
+    [ValidateSet('preflight','execute','owner')][string]$Mode='preflight',
+    [Parameter(Mandatory)][string]$PacketPath,
+    [Parameter(Mandatory)][ValidatePattern('\A[a-f0-9]{64}\z')][string]$PacketSha256
+)
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+# One demand-only, limited-current-user Windows task invokes the existing
+# reviewed controller. It is not a logon monitor, service or release installer.
+function Need([bool]$Value,[string]$Code){if(!$Value){throw $Code}}
+function Open-PinnedOwnerFile([string]$Path,[string]$Hash){
+    $item=Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    Need ($item -is [IO.FileInfo] -and !($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'OWNER_FILE_IDENTITY_UNPROVEN'
+    $pin=[IO.File]::Open($item.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    try{Need ((Get-FileHash -InputStream $pin -Algorithm SHA256).Hash.ToLowerInvariant() -ceq $Hash) 'OWNER_FILE_HASH_CHANGED';$pin.Position=0;return $pin}
+    catch{$pin.Dispose();throw}
+}
+function Task-Matches($Task,[string]$Sid,[string]$HostPath,[string]$Arguments,[string]$WorkingDirectory){
+    if($null -eq $Task){return $false}
+    try{
+        $observed=[string]$Task.Principal.UserId
+        if(!$observed.StartsWith('S-1-')){$observed=([Security.Principal.NTAccount]::new($observed)).Translate([Security.Principal.SecurityIdentifier]).Value}
+        return $observed -ceq $Sid -and [int]$Task.Principal.RunLevel -eq 0 -and
+            [int]$Task.Principal.LogonType -eq 3 -and @($Task.Actions).Count -eq 1 -and
+            [string]$Task.Actions[0].Execute -ceq $HostPath -and [string]$Task.Actions[0].Arguments -ceq $Arguments -and
+            [string]$Task.Actions[0].WorkingDirectory -ceq $WorkingDirectory -and
+            @($Task.Triggers | Where-Object {$null -ne $_}).Count -eq 0 -and
+            $Task.Settings.Enabled -eq $true -and $Task.Settings.AllowDemandStart -eq $true -and
+            [int]$Task.Settings.RestartCount -eq 0 -and
+            [int]$Task.Settings.MultipleInstances -eq 2 -and
+            [Xml.XmlConvert]::ToTimeSpan([string]$Task.Settings.ExecutionTimeLimit).TotalSeconds -eq 180
+    }catch{return $false}
+}
+function Get-ExactOwnerTask([string]$Name){
+    # Do not mistake a denied or failed named lookup for proof of absence.
+    $tasks=@(Get-ScheduledTask -TaskPath '\' -ErrorAction Stop | Where-Object {$_.TaskName -ieq $Name})
+    Need ($tasks.Count -le 1) 'OWNER_TASK_IDENTITY_AMBIGUOUS'
+    if($tasks.Count -eq 1){return $tasks[0]}
+    return $null
+}
+function Get-OwnerErrorCode($Record){
+    $code=$Record.Exception.GetBaseException().Message
+    if($code -cnotmatch '\A(?:OWNER_|SECURE_MCP_RECONNECT_|REPLACEMENT_)[A-Z0-9_]{1,100}\z'){$code='OWNER_OPERATION_UNPROVEN_NO_RETRY'}
+    return $code
+}
+function Read-OwnerEvidence([string]$Path){
+    Need ([IO.File]::Exists($Path)) 'OWNER_DEMAND_RECORDS_REQUIRED'
+    $item=Get-Item -LiteralPath $Path -Force
+    Need (!($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'OWNER_DEMAND_RECORD_IDENTITY_UNPROVEN'
+    $pin=[IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    $pins.Add($pin)
+    $hash=(Get-FileHash -InputStream $pin).Hash.ToLowerInvariant();$pin.Position=0
+    $reader=[IO.StreamReader]::new($pin,[Text.Encoding]::UTF8,$true,4096,$true)
+    try{$value=$reader.ReadToEnd()|ConvertFrom-Json -ErrorAction Stop}finally{$reader.Dispose()}
+    [pscustomobject]@{value=$value;sha256=$hash}
+}
+function Get-OwnerDefinitionDigest([string]$Name,[string]$Sid,[string]$HostPath,[string]$Arguments,[string]$Directory){
+    $bytes=[Text.Encoding]::UTF8.GetBytes(([ordered]@{taskName=$Name;sid=$Sid;host=$HostPath;arguments=$Arguments;directory=$Directory;runLevel=0;logonType=3;triggers=0;maximumSeconds=180;multipleInstances=2}|ConvertTo-Json -Compress))
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+}
+function Assert-OwnerDemandRecords([string]$Directory,[string]$PacketHash,[string]$TaskName,[string]$DefinitionDigest){
+    $intent=Read-OwnerEvidence (Join-Path $Directory 'intent.private.json')
+    $start=Read-OwnerEvidence (Join-Path $Directory 'start-requested.private.json')
+    Need ($intent.value.scope -ceq 'EXACT_ONE_DEMAND_OWNER_INTENT' -and
+        $intent.value.packetSha256 -ceq $PacketHash -and $intent.value.taskName -ceq $TaskName -and
+        $intent.value.taskDefinitionSha256 -ceq $DefinitionDigest -and
+        $intent.value.replayAllowed -is [bool] -and !$intent.value.replayAllowed -and
+        ($intent.value.coordinatorPid -is [long] -or $intent.value.coordinatorPid -is [int])) 'OWNER_PARENT_INTENT_UNPROVEN'
+    # Keep numeric type and all identity predicates separate from -or precedence.
+    Need ([long]$intent.value.coordinatorPid -gt 0 -and
+        $start.value.packetSha256 -ceq $PacketHash -and $start.value.taskName -ceq $TaskName -and
+        $start.value.taskDefinitionSha256 -ceq $DefinitionDigest -and $start.value.intentSha256 -ceq $intent.sha256 -and
+        ($start.value.startInvocations -is [long] -or $start.value.startInvocations -is [int])) 'OWNER_DEMAND_START_UNPROVEN'
+    Need ([long]$start.value.startInvocations -eq 1 -and $start.value.replayAllowed -is [bool] -and !$start.value.replayAllowed) 'OWNER_DEMAND_START_UNPROVEN'
+    [pscustomobject]@{intent=$intent;start=$start}
+}
+function Assert-OwnerControllerFacts($Result){
+    $allowed=@('state','controllerEntered','executionAttempted','independentHostVerified','stopInvoked','connectInvoked','replayAllowed','webDiscoveryVerified')
+    Need (@($Result.PSObject.Properties).Count -eq $allowed.Count -and
+        @($Result.PSObject.Properties.Name|Where-Object{$_ -cnotin $allowed}).Count -eq 0) 'OWNER_CONTROLLER_RESULT_SCHEMA_INVALID'
+    Need ($Result.state -cmatch '\A(?:OWNER_|SECURE_MCP_RECONNECT_)[A-Z0-9_]{1,100}\z' -and
+        $Result.controllerEntered -is [bool] -and $Result.replayAllowed -is [bool] -and !$Result.replayAllowed -and
+        $Result.webDiscoveryVerified -is [bool] -and !$Result.webDiscoveryVerified) 'OWNER_CONTROLLER_RESULT_INVALID'
+    foreach($name in @('executionAttempted','independentHostVerified','stopInvoked','connectInvoked')){
+        Need ($null -eq $Result.$name -or $Result.$name -is [bool]) 'OWNER_CONTROLLER_EFFECT_TYPE_INVALID'
+    }
+    if($Result.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){
+        Need ($Result.controllerEntered -and $Result.executionAttempted -is [bool] -and $Result.executionAttempted -and
+            $Result.independentHostVerified -is [bool] -and $Result.independentHostVerified -and
+            $Result.stopInvoked -is [bool] -and $Result.connectInvoked -is [bool]) 'OWNER_CONTROLLER_READY_FACTS_UNPROVEN'
+        $replacement=$Result.state -ceq 'SECURE_MCP_RECONNECT_REPLACEMENT_READY'
+        Need ($Result.stopInvoked -eq $replacement -and $Result.connectInvoked -eq $replacement) 'OWNER_CONTROLLER_READY_FACTS_UNPROVEN'
+    }
+}
+function Get-OwnerFinalState($Facts,[string]$Cleanup,[string]$Failure){
+    if($Cleanup -cne 'EXACT_READY_TASK_REMOVED'){return 'OWNER_ADAPTER_SETTLEMENT_UNPROVEN_NO_RETRY'}
+    if(![string]::IsNullOrEmpty($Failure)){return $Failure}
+    if($null -eq $Facts){return 'OWNER_ADAPTER_RESULT_UNPROVEN_NO_RETRY'}
+    Assert-OwnerControllerFacts $Facts
+    if($Facts.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){return 'OWNER_ADAPTER_COMPLETE'}
+    return 'OWNER_ADAPTER_CONTROLLER_REFUSED_NO_RETRY'
+}
+$pins=[Collections.Generic.List[IO.FileStream]]::new()
+$instance=$null;$process=$null
+try{
+    Need ([IO.Path]::IsPathRooted($PacketPath)) 'ABSOLUTE_OWNER_PACKET_REQUIRED'
+    $packetPin=Open-PinnedOwnerFile $PacketPath $PacketSha256;$pins.Add($packetPin)
+    $packet=[IO.File]::ReadAllText($PacketPath)|ConvertFrom-Json -ErrorAction Stop
+    Need ($packet.purpose -ceq 'EXISTING_SAME_ALIAS_RECONNECT_ONCE' -and
+        [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -lt [long]$packet.expiresUtc -and
+        $packet.taskName -cmatch '\ACatDesk\.SecureMcp\.Once\.[a-f0-9]{16}\z') 'OWNER_PACKET_SCOPE_OR_EXPIRY_INVALID'
+    $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    Need ($sid -ceq $packet.expectedUserSid) 'OWNER_ACCOUNT_MISMATCH'
+    $package=(Get-Item -LiteralPath (Split-Path -Parent $PacketPath) -Force).FullName
+    $wrapper=Join-Path $package 'invoke-reviewed-secure-mcp-owner-once.ps1'
+    Need ([IO.Path]::GetFullPath($PSCommandPath) -ceq $wrapper) 'FROZEN_OWNER_WRAPPER_REQUIRED'
+    $pins.Add((Open-PinnedOwnerFile $wrapper $packet.wrapperSha256))
+    $manifestPath=Join-Path $package 'manifest.private.json'
+    $pins.Add((Open-PinnedOwnerFile $manifestPath $packet.controllerManifestSha256))
+    $manifest=[IO.File]::ReadAllText($manifestPath)|ConvertFrom-Json -ErrorAction Stop
+    Need ($manifest.scope -ceq 'INERT_EXACT_REVIEWED_CONTROLLER_PACKAGE_NOT_PRODUCTION_INSTALL' -and
+        $manifest.sourceCommit -ceq $packet.controllerSourceCommit -and $manifest.files.Count -eq 4) 'REVIEWED_CONTROLLER_MANIFEST_REQUIRED'
+    $required=@('scripts/setup-secure-mcp.ps1','scripts/start-catdesk-stack.ps1','scripts/catdesk-release-recovery.ps1','scripts/query-catdesk-windows-inventory.ps1')
+    foreach($relative in $required){
+        $entry=@($manifest.files|Where-Object{$_.path -ceq $relative})
+        Need ($entry.Count -eq 1) 'REVIEWED_CONTROLLER_FILE_SET_INVALID'
+        $pins.Add((Open-PinnedOwnerFile (Join-Path (Join-Path $package 'controller') $relative) $entry[0].sha256))
+    }
+    $parametersPath=Join-Path $package 'reconnect-parameters.private.json'
+    $pins.Add((Open-PinnedOwnerFile $parametersPath $manifest.parametersSha256))
+    $parameters=@{};([IO.File]::ReadAllText($parametersPath)|ConvertFrom-Json).PSObject.Properties|ForEach-Object{$parameters[$_.Name]=$_.Value}

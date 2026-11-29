@@ -1,0 +1,146 @@
+#Requires -Version 7.5
+[CmdletBinding()]
+param()
+$ErrorActionPreference='Stop'
+Set-StrictMode -Version Latest
+$checks=0;$children=0
+function Check([bool]$Value,[string]$Label){if(!$Value){throw "OWNER_FIXTURE_FAILED_$Label"};$script:checks++}
+$root=Split-Path -Parent $PSScriptRoot
+$wrapper=Join-Path $PSScriptRoot 'invoke-reviewed-secure-mcp-owner-once.ps1'
+$tokens=$null;$errors=$null
+$ast=[Management.Automation.Language.Parser]::ParseFile($wrapper,[ref]$tokens,[ref]$errors)
+Check ($errors.Count -eq 0) 'PARSE'
+foreach($name in @('Need','Task-Matches','Get-ExactOwnerTask','Read-OwnerEvidence','Assert-OwnerDemandRecords','Assert-OwnerControllerFacts','Get-OwnerFinalState')){
+    $node=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true)
+    Check ($null -ne $node) 'HELPER_PRESENT'
+    . ([scriptblock]::Create($node.Extent.Text))
+}
+$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$hostPath=[Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+$action=New-ScheduledTaskAction -Execute $hostPath -Argument '-NoProfile' -WorkingDirectory $env:TEMP
+$principal=New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
+$settings=New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Seconds 180) -MultipleInstances IgnoreNew -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+$definition=New-ScheduledTask -Action $action -Principal $principal -Settings $settings
+Check ($null -eq $definition.Triggers) 'ACTUAL_WINDOWS_NULL_TRIGGERS'
+Check (Task-Matches $definition $sid $hostPath '-NoProfile' $env:TEMP) 'ACTUAL_IN_MEMORY_DEFINITION_ACCEPTED'
+function New-FakeDefinition {
+ [pscustomobject]@{
+  TaskName='CatDesk.SecureMcp.Once.0123456789abcdef';State='Ready'
+  Principal=[pscustomobject]@{UserId=$sid;RunLevel=0;LogonType=3}
+  Actions=@([pscustomobject]@{Execute=$hostPath;Arguments='-NoProfile';WorkingDirectory=$env:TEMP})
+  Triggers=$null
+  Settings=[pscustomobject]@{Enabled=$true;AllowDemandStart=$true;RestartCount=0;MultipleInstances=2;ExecutionTimeLimit='PT3M'}
+ }
+}
+Check (Task-Matches (New-FakeDefinition) $sid $hostPath '-NoProfile' $env:TEMP) 'FIXTURE_POSITIVE'
+foreach($case in @('SID','ELEVATION','LOGON','EXECUTABLE','ARGUMENTS','CWD','TRIGGER','TWO_ACTIONS','DISABLED','NO_DEMAND','RESTART','MULTIPLE','UNBOUNDED','MALFORMED_LIMIT')){
+ $d=New-FakeDefinition
+ switch($case){
+  SID {$d.Principal.UserId='S-1-5-18'}
+  ELEVATION {$d.Principal.RunLevel=1}
+  LOGON {$d.Principal.LogonType=5}
+  EXECUTABLE {$d.Actions[0].Execute='other.exe'}
+  ARGUMENTS {$d.Actions[0].Arguments='other'}
+  CWD {$d.Actions[0].WorkingDirectory='other'}
+  TRIGGER {$d.Triggers=@([pscustomobject]@{Enabled=$true})}
+  TWO_ACTIONS {$d.Actions=@($d.Actions[0],$d.Actions[0])}
+  DISABLED {$d.Settings.Enabled=$false}
+  NO_DEMAND {$d.Settings.AllowDemandStart=$false}
+  RESTART {$d.Settings.RestartCount=1}
+  MULTIPLE {$d.Settings.MultipleInstances=0}
+  UNBOUNDED {$d.Settings.ExecutionTimeLimit='PT0S'}
+  MALFORMED_LIMIT {$d.Settings.ExecutionTimeLimit='not-a-duration'}
+ }
+ Check (!(Task-Matches $d $sid $hostPath '-NoProfile' $env:TEMP)) $case
+}
+Check (!(Task-Matches $null $sid $hostPath '-NoProfile' $env:TEMP)) 'NULL_TASK'
+Check (!(Task-Matches ([pscustomobject]@{}) $sid $hostPath '-NoProfile' $env:TEMP)) 'MISSING_FIELDS'
+# Only this local function supplies task data. No registration/start occurs.
+$script:FakeTaskQuery='NONE'
+function Get-ScheduledTask {
+ param($TaskPath,$ErrorAction)
+ switch($script:FakeTaskQuery){
+  'NONE' {return}
+  'ONE' {New-FakeDefinition;return}
+  'DENIED' {throw 'FIXTURE_ACCESS_DENIED'}
+  'TWO' {New-FakeDefinition;New-FakeDefinition}
+ }
+}
+Check ($null -eq (Get-ExactOwnerTask 'CatDesk.SecureMcp.Once.0123456789abcdef')) 'ABSENCE'
+$script:FakeTaskQuery='ONE'
+Check ($null -ne (Get-ExactOwnerTask 'CatDesk.SecureMcp.Once.0123456789abcdef')) 'EXACT_LOOKUP'
+$script:FakeTaskQuery='DENIED';$refused=$false
+try{Get-ExactOwnerTask 'CatDesk.SecureMcp.Once.0123456789abcdef'|Out-Null}catch{$refused=$_.Exception.Message -ceq 'FIXTURE_ACCESS_DENIED'}
+Check $refused 'DENIED_IS_NOT_ABSENT'
+$script:FakeTaskQuery='TWO';$refused=$false
+try{Get-ExactOwnerTask 'CatDesk.SecureMcp.Once.0123456789abcdef'|Out-Null}catch{$refused=$_.Exception.Message -ceq 'OWNER_TASK_IDENTITY_AMBIGUOUS'}
+Check $refused 'AMBIGUOUS_TASKS'
+# Closed result and settlement contracts are exercised independently of Task Scheduler.
+function New-Facts {
+ [pscustomobject]@{state='SECURE_MCP_RECONNECT_REPLACEMENT_READY';controllerEntered=$true;executionAttempted=$true;independentHostVerified=$true;stopInvoked=$true;connectInvoked=$true;replayAllowed=$false;webDiscoveryVerified=$false}
+}
+$f=New-Facts;Assert-OwnerControllerFacts $f
+Check ((Get-OwnerFinalState $f 'EXACT_READY_TASK_REMOVED' '') -ceq 'OWNER_ADAPTER_COMPLETE') 'READY_CLEANUP_SETTLED'
+foreach($state in @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){
+ $f=New-Facts;$f.state=$state
+ if($state -ceq 'SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY'){$f.stopInvoked=$false;$f.connectInvoked=$false}
+ foreach($cleanup in @('TASK_CLEANUP_UNPROVEN_NO_RETRY','TASK_PRESERVED_STATE_OR_IDENTITY_UNPROVEN','NOT_CREATED')){
+  Check ((Get-OwnerFinalState $f $cleanup '') -ceq 'OWNER_ADAPTER_SETTLEMENT_UNPROVEN_NO_RETRY') 'ANY_SUCCESS_REQUIRES_CLEANUP'
+ }
+}
+foreach($case in @('STOP_STRING','CONNECT_NULL','WEB_TRUE','REPLAY_TRUE','ENTRY_FALSE','EXECUTION_NULL','HOST_FALSE','EXTRA_FIELD','CONTRADICTORY_EFFECTS')){
+ $f=New-Facts
+ switch($case){
+  STOP_STRING {$f.stopInvoked='true'}
+  CONNECT_NULL {$f.connectInvoked=$null}
+  WEB_TRUE {$f.webDiscoveryVerified=$true}
+  REPLAY_TRUE {$f.replayAllowed=$true}
+  ENTRY_FALSE {$f.controllerEntered=$false}
+  EXECUTION_NULL {$f.executionAttempted=$null}
+  HOST_FALSE {$f.independentHostVerified=$false}
+  EXTRA_FIELD {$f|Add-Member -NotePropertyName unknown -NotePropertyValue 'untrusted'}
+  CONTRADICTORY_EFFECTS {$f.connectInvoked=$false}
+ }
+ $refused=$false;try{Assert-OwnerControllerFacts $f}catch{$refused=$true}
+ Check $refused $case
+}
+$f=New-Facts;$f.state='OWNER_CONTROLLER_REFUSED_NO_RETRY';$f.executionAttempted=$null;$f.stopInvoked=$null;$f.connectInvoked=$null
+Assert-OwnerControllerFacts $f
+Check ($null -eq $f.stopInvoked -and $null -eq $f.connectInvoked) 'UNKNOWN_EFFECTS_PRESERVED'
+
+$temp=Join-Path ([IO.Path]::GetTempPath()) ('catdesk-owner-source-fixture-'+[Guid]::NewGuid().ToString('N'))
+$active=[Collections.Generic.List[Diagnostics.Process]]::new()
+$pins=[Collections.Generic.List[IO.FileStream]]::new();$fixtureFailure=$null
+try{
+ [void][IO.Directory]::CreateDirectory((Join-Path $temp 'controller/scripts'))
+ Copy-Item -LiteralPath $wrapper -Destination (Join-Path $temp 'invoke-reviewed-secure-mcp-owner-once.ps1')
+ $files=@()
+ foreach($relative in @('scripts/setup-secure-mcp.ps1','scripts/start-catdesk-stack.ps1','scripts/catdesk-release-recovery.ps1','scripts/query-catdesk-windows-inventory.ps1')){
+  $dest=Join-Path (Join-Path $temp 'controller') $relative
+  Copy-Item -LiteralPath (Join-Path $root $relative) -Destination $dest
+  $files+=@{path=$relative;sha256=(Get-FileHash -LiteralPath $dest).Hash.ToLowerInvariant()}
+ }
+ $parameters=@{Mode='reconnect';ForwardLocalMcpBearer=$true;ReconnectWorkspace=$temp;ConfigPath=(Join-Path $temp 'not-a-production-config.toml')}
+ $parametersPath=Join-Path $temp 'reconnect-parameters.private.json'
+ [IO.File]::WriteAllText($parametersPath,($parameters|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
+ $manifest=@{scope='INERT_EXACT_REVIEWED_CONTROLLER_PACKAGE_NOT_PRODUCTION_INSTALL';sourceCommit=('1'*40);files=$files;parametersSha256=(Get-FileHash -LiteralPath $parametersPath).Hash.ToLowerInvariant()}
+ $manifestPath=Join-Path $temp 'manifest.private.json'
+ [IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 5 -Compress),[Text.UTF8Encoding]::new($false))
+ $packet=@{purpose='EXISTING_SAME_ALIAS_RECONNECT_ONCE';expiresUtc=[DateTimeOffset]::UtcNow.AddMinutes(2).ToUnixTimeSeconds();taskName='CatDesk.SecureMcp.Once.0123456789abcdef';expectedUserSid=$sid;wrapperSha256=(Get-FileHash -LiteralPath $wrapper).Hash.ToLowerInvariant();controllerManifestSha256=(Get-FileHash -LiteralPath $manifestPath).Hash.ToLowerInvariant();controllerSourceCommit=('1'*40);nativeStateDirectory=$temp;hostPath=$hostPath;hostSha256=(Get-FileHash -LiteralPath $hostPath).Hash.ToLowerInvariant()}
+ $packetPath=Join-Path $temp 'packet.private.json'
+ function Save-Packet { [IO.File]::WriteAllText($packetPath,($packet|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false));(Get-FileHash -LiteralPath $packetPath).Hash.ToLowerInvariant() }
+ function Invoke-FixtureChild([string]$Mode,[string]$Hash){
+  $start=[Diagnostics.ProcessStartInfo]::new($hostPath)
+  foreach($arg in @('-NoProfile','-NonInteractive','-File',(Join-Path $temp 'invoke-reviewed-secure-mcp-owner-once.ps1'),'-Mode',$Mode,'-PacketPath',$packetPath,'-PacketSha256',$Hash)){[void]$start.ArgumentList.Add($arg)}
+  $start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
+  $child=[Diagnostics.Process]::Start($start);$active.Add($child);$script:children++
+  $out=$child.StandardOutput.ReadToEndAsync();$err=$child.StandardError.ReadToEndAsync()
+  if(!$child.WaitForExit(20000)){$child.Kill();[void]$child.WaitForExit(5000);throw 'FIXTURE_CHILD_TIMEOUT'}
+  [pscustomobject]@{exitCode=$child.ExitCode;stdout=$out.GetAwaiter().GetResult();stderr=$err.GetAwaiter().GetResult()}
+ }
+ $hash=Save-Packet
+ $run=Invoke-FixtureChild 'preflight' $hash
+ Check ($run.exitCode -eq 0) 'REAL_PREFLIGHT_EXIT'
+ $value=$run.stdout|ConvertFrom-Json
+ Check ($value.state -ceq 'REVIEWED_OWNER_PACKET_VALIDATED_NO_TASK' -and !$value.taskCreated -and $value.productionActions -eq 0) 'REAL_PREFLIGHT_STATE'
+ Check (!(Test-Path -LiteralPath (Join-Path $temp 'owner-attempt'))) 'PREFLIGHT_NO_ATTEMPT'

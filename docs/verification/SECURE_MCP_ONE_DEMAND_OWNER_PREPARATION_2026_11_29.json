@@ -2,19 +2,52 @@
   "schemaVersion": 1,
   "recordedUtc": "2026-11-29T21:40:03.218079+00:00",
   "baseCommit": "4a7b125eb95eb5dcc2ab548bea98f57f81294b1a",
-  "state": "ONE_DEMAND_OWNER_SOURCE_PREPARED_LIVE_EXECUTION_NOT_QUALIFIED",
+  "state": "ONE_DEMAND_OWNER_FOUR_FINDINGS_REPAIRED_SOURCE_REVIEW_AND_LIVE_QUALIFICATION_OPEN",
   "scope": "EXISTING_SAME_ALIAS_CONTROLLER_LIMITED_CURRENT_USER_DEMAND_ONLY_ADAPTER",
   "sourceFiles": {
     "scripts/invoke-reviewed-secure-mcp-owner-once.ps1": {
-      "workingSha256": "71eace76f60365b22e64f998710d66aae2b95fffd73b228a73b9113b45e874ee",
-      "normalizedSha256": "71eace76f60365b22e64f998710d66aae2b95fffd73b228a73b9113b45e874ee"
+      "workingSha256": "8a9b0faa9bf9ee449173892715cd9b55b70bf8371354d7ed2d7b992a97175e62",
+      "normalizedSha256": "8a9b0faa9bf9ee449173892715cd9b55b70bf8371354d7ed2d7b992a97175e62"
     },
     "scripts/test-reviewed-secure-mcp-owner-once.ps1": {
-      "workingSha256": "cce2aaa7d71a3a87fc6f4ba043b13987671de19a64c791e1fa2797b2348668cd",
-      "normalizedSha256": "86dad9f201c4d5b93795d22798d920a12de6238257c2d176408eea69d9cc4f1d"
+      "workingSha256": "364c0e932789c5f62717dcda81e38f98535d3c0dd7718d11938ad8a58326a29f",
+      "normalizedSha256": "364c0e932789c5f62717dcda81e38f98535d3c0dd7718d11938ad8a58326a29f"
     }
   },
   "qualification": {
+    "state": "PASS",
+    "checks": 89,
+    "actualOwnedWindowsChildren": 7,
+    "actualWindowsInMemoryTaskDefinition": true,
+    "actualUnchangedJobGuardOnContainedHost": true,
+    "directOwnerWithoutDemandRecordsRefused": true,
+    "actualRetainedReferenceDisposalOnInjectedPublicationFailure": true,
+    "schedulerRegistrationCalls": 0,
+    "schedulerStartCalls": 0,
+    "productionActions": 0,
+    "ownedChildrenExited": true,
+    "fixtureRemoved": true,
+    "qualification": "SOURCE_AND_CONTAINED_HOST_REFUSAL_NOT_ACTUAL_SCHEDULER_OR_INSTALLED_ACCEPTANCE"
+  },
+  "demonstratedCorrection": "Windows represents no task triggers as null; filter null before counting. Preserve no-trigger requirement.",
+  "preserved": {
+    "unchangedIndependentWindowsJobGuard": true,
+    "noProductionControllerEntry": true,
+    "noTaskRegisteredOrStarted": true,
+    "canonicalBackendTunnelAndProfiles": true,
+    "pendingCorrectedWakePacketUnchanged": true
+  },
+  "remaining": [
+    "Independent exact repaired adapter source review",
+    "Allowed actual Windows task execution and original unchanged host gate",
+    "Exact existing-owner reconnect and authenticated v5 Web discovery",
+    "Separate corrected Wake selection",
+    "Installed Web edit verification checkpoint self-Wake and next turn"
+  ],
+  "installedWebAcceptance": false,
+  "persistentExecutorQualified": false,
+  "updatedUtc": "2026-11-29T21:59:18.393932+00:00",
+  "originalQualification": {
     "state": "PASS",
     "checks": 47,
     "actualOwnedWindowsChildren": 6,
@@ -27,21 +60,48 @@
     "fixtureRemoved": true,
     "qualification": "SOURCE_AND_CONTAINED_OWNER_REFUSAL_NOT_SCHEDULER_OR_INSTALLED_ACCEPTANCE"
   },
-  "demonstratedCorrection": "Windows represents no task triggers as null; filter null before counting. Preserve no-trigger requirement.",
-  "preserved": {
-    "unchangedIndependentWindowsJobGuard": true,
-    "noProductionControllerEntry": true,
-    "noTaskRegisteredOrStarted": true,
-    "canonicalBackendTunnelAndProfiles": true,
-    "pendingCorrectedWakePacketUnchanged": true
+  "originalSourceFiles": {
+    "scripts/invoke-reviewed-secure-mcp-owner-once.ps1": {
+      "workingSha256": "71eace76f60365b22e64f998710d66aae2b95fffd73b228a73b9113b45e874ee",
+      "normalizedSha256": "71eace76f60365b22e64f998710d66aae2b95fffd73b228a73b9113b45e874ee"
+    },
+    "scripts/test-reviewed-secure-mcp-owner-once.ps1": {
+      "workingSha256": "cce2aaa7d71a3a87fc6f4ba043b13987671de19a64c791e1fa2797b2348668cd",
+      "normalizedSha256": "86dad9f201c4d5b93795d22798d920a12de6238257c2d176408eea69d9cc4f1d"
+    }
   },
-  "remaining": [
-    "Independent review of exact one-demand adapter",
-    "Allowed actual Windows task execution and original unchanged host gate",
-    "Exact existing-owner reconnect and authenticated v5 Web discovery",
-    "Separate corrected Wake selection",
-    "Installed Web edit verification checkpoint self-Wake and next turn"
+  "independentAdapterReview": {
+    "verdict": "FAIL",
+    "sourceCommit": "d7339522f5e7c3d9b2dbe402eba8e4bc95ad5cf5",
+    "reportSha256": "29e9d3991a3c47bdfefeb7bd52a0e59852c2342668663734ca5a84050ae1669c",
+    "verifiedGitBlobs": 6,
+    "findings": [
+      "OWNER-ADAPTER-ENTRY-01",
+      "OWNER-ADAPTER-CLEANUP-02",
+      "OWNER-ADAPTER-RECEIPT-03",
+      "OWNER-ADAPTER-DISPOSAL-04"
+    ],
+    "durableResponseComplete": true,
+    "requestClosed": true,
+    "originalReportPreserved": true,
+    "unusedCoverageSupplementNotSent": true
+  },
+  "corrections": [
+    "Require pinned packet/task/definition-bound parent intent and start records, exact live coordinator identity, one running scheduler instance and observed engine/action parent relationship before owner entry",
+    "Bind typed closed owner/controller result to immutable entry/intent/start records and exact durable controller receipt",
+    "Require exact task removal settlement for every outcome, retaining controller facts separately on incompletion",
+    "Dispose retained process and file references under enclosing finally across cleanup/final publication failures",
+    "Retain bounded private controller output and exact pre-controller admission refusals; settle a completed failed task without waiting through the full timeout"
   ],
-  "installedWebAcceptance": false,
-  "persistentExecutorQualified": false
+  "testPreparationHistory": {
+    "injectedFinallyMissingKeyword": "FIXTURE_ERROR_PRIMARY_CLEANUP_MASKED; CORRECTED_NO_PRODUCTION_ACTION",
+    "disposedApiExpectation": "FIXTURE_ASSERTION_CORRECTED_TO_EXISTING_SECURE_MCP_OWNER_PIN_CLOSED_CONTRACT",
+    "failedOwnedFixtureResidue": "EXACT_SYNTHETIC_PACKET_AND_EXCLUSIVE_READ_VERIFIED_THEN_REMOVED",
+    "finalChecks": 89
+  },
+  "windowsApiEvidence": {
+    "enginePid": "https://learn.microsoft.com/en-us/windows/win32/taskschd/runningtask-enginepid",
+    "instanceGuid": "https://learn.microsoft.com/en-us/windows/win32/taskschd/runningtask",
+    "scope": "Engine process and instance identity API only; actual engine/action parent and no-Job compatibility must be observed live, not inferred."
+  }
 }

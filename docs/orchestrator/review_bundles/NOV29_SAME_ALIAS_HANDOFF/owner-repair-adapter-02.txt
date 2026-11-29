@@ -1,0 +1,108 @@
+    Need ($parameters.Mode -ceq 'reconnect' -and $parameters.ForwardLocalMcpBearer -is [bool] -and
+        $parameters.ForwardLocalMcpBearer -and !$parameters.ContainsKey('ExecuteReconnect')) 'OWNER_PARAMETERS_SCOPE_INVALID'
+    Need ([IO.Directory]::Exists($packet.nativeStateDirectory)) 'EXISTING_NATIVE_NAMESPACE_REQUIRED'
+    $pins.Add((Open-PinnedOwnerFile $packet.hostPath $packet.hostSha256))
+    $setup=Join-Path $package 'controller/scripts/setup-secure-mcp.ps1'
+    $engine=Join-Path $package 'controller/scripts/start-catdesk-stack.ps1'
+    . (Join-Path $package 'controller/scripts/catdesk-release-recovery.ps1')
+    $t=$null;$e=$null;$setupAst=[Management.Automation.Language.Parser]::ParseFile($setup,[ref]$t,[ref]$e)
+    Need ($e.Count -eq 0) 'FROZEN_CONTROLLER_PARSE_FAILED'
+    foreach($name in @('ConvertTo-NativeCommandLineArgument','Get-SecureMcpReconnectIdentityDigest','Initialize-SecureMcpRetainedOwnerType')){
+        $node=$setupAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name}.GetNewClosure(),$true)
+        Need ($null -ne $node) 'REVIEWED_OWNER_HELPER_MISSING';. ([scriptblock]::Create($node.Extent.Text))
+    }
+    $ownerDirectory=Join-Path $package 'owner-attempt'
+    $ownerResult=Join-Path $ownerDirectory 'owner-result.private.json'
+    if($Mode -ceq 'preflight'){
+        [pscustomobject]@{state='REVIEWED_OWNER_PACKET_VALIDATED_NO_TASK';sourceCommit=$manifest.sourceCommit;taskCreated=$false;productionActions=0;persistentExecutorQualified=$false}|ConvertTo-Json -Compress
+        return
+    }
+    $arguments=@('-NoLogo','-NoProfile','-NonInteractive','-WindowStyle','Hidden','-File',$wrapper,'-Mode','owner','-PacketPath',$PacketPath,'-PacketSha256',$PacketSha256)
+    $argumentLine=($arguments|ForEach-Object{ConvertTo-NativeCommandLineArgument $_}) -join ' '
+    $definitionDigest=Get-OwnerDefinitionDigest $packet.taskName $sid $packet.hostPath $argumentLine $package
+    if($Mode -ceq 'owner'){
+      try{
+        Need ([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName -ceq $packet.hostPath) 'OWNER_HOST_PATH_CHANGED'
+        Need ([IO.Directory]::Exists($ownerDirectory)) 'OWNER_ATTEMPT_REQUIRED'
+        $demand=Assert-OwnerDemandRecords $ownerDirectory $PacketSha256 $packet.taskName $definitionDigest
+        $coordinator=Get-Process -Id ([int]$demand.intent.value.coordinatorPid) -ErrorAction Stop
+        try{
+            Need ($coordinator.Id -ne $PID -and !$coordinator.HasExited -and
+                $coordinator.StartTime.ToUniversalTime().Ticks -eq [DateTimeOffset]::Parse($demand.intent.value.coordinatorCreatedUtc).UtcDateTime.Ticks -and
+                $coordinator.MainModule.FileName -ceq $packet.hostPath) 'OWNER_COORDINATOR_IDENTITY_UNPROVEN'
+        }finally{$coordinator.Dispose()}
+        $task=Get-ExactOwnerTask $packet.taskName
+        Need ((Task-Matches $task $sid $packet.hostPath $argumentLine $package) -and [string]$task.State -ceq 'Running') 'OWNER_DEMAND_TASK_NOT_RUNNING'
+        $com=@();$instanceGuid=$null;$enginePid=0
+        try{
+            $service=New-Object -ComObject 'Schedule.Service';$com+=,$service;$service.Connect()
+            $folder=$service.GetFolder('\');$com+=,$folder
+            $registered=$folder.GetTask($packet.taskName);$com+=,$registered
+            $running=$registered.GetInstances(0);$com+=,$running
+            Need ($running.Count -eq 1) 'OWNER_TASK_INSTANCE_UNPROVEN'
+            $active=$running.Item(1);$com+=,$active
+            Need ($active.Path -ceq ('\'+$packet.taskName) -and [int]$active.State -eq 4) 'OWNER_TASK_INSTANCE_UNPROVEN'
+            $instanceGuid=([Guid]::Parse([string]$active.InstanceGuid)).ToString('D');$enginePid=[int]$active.EnginePID
+            # Require the observed scheduler engine/action parent relationship;
+            # compatibility is qualified live, never inferred from documentation.
+            $own=Get-CimInstance -ClassName Win32_Process -Filter ('ProcessId='+$PID) -ErrorAction Stop
+            Need ($enginePid -gt 0 -and [int]$own.ParentProcessId -eq $enginePid) 'OWNER_TASK_ENGINE_PARENT_UNPROVEN'
+        }finally{for($i=$com.Count-1;$i -ge 0;$i--){if([Runtime.InteropServices.Marshal]::IsComObject($com[$i])){[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($com[$i])}}}
+        $entry=[ordered]@{observedUtc=[DateTimeOffset]::UtcNow.ToString('o');pid=$PID;createdUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o');scope='EXACT_FROZEN_OWNER_TASK';packetSha256=$PacketSha256;intentSha256=$demand.intent.sha256;startRequestSha256=$demand.start.sha256;taskDefinitionSha256=$definitionDigest;taskInstanceGuid=$instanceGuid;taskEngineParentVerified=$true;enginePid=$enginePid}
+        Write-CatDeskDurableBytes (Join-Path $ownerDirectory 'owner-entry.private.json') ([Text.Encoding]::UTF8.GetBytes(($entry|ConvertTo-Json -Compress)))
+      }catch{
+        $code=Get-OwnerErrorCode $_
+        if([IO.Directory]::Exists($ownerDirectory)){
+            $diagnostic=[ordered]@{state=$code;packetSha256=$PacketSha256;scope='THIS_OWNER_ADMISSION_ONLY_NOT_PRIOR_ATTEMPTS';controllerEntered=$false;stopInvoked=$false;connectInvoked=$false;replayAllowed=$false}
+            Write-CatDeskDurableBytes (Join-Path $ownerDirectory 'admission-refusal.private.json') ([Text.Encoding]::UTF8.GetBytes(($diagnostic|ConvertTo-Json -Compress)))
+        }
+        throw $code
+      }
+        $saved=@{};$controllerEntered=$false;$hostVerified=$false
+        try{
+            $bootstrap=New-Module -ArgumentList $engine,$parameters.ReconnectWorkspace,$parameters.ConfigPath -ScriptBlock {
+                param($path,$root,$config);. $path -Workspace $root -ConfigPath $config
+                Export-ModuleMember -Function Test-IndependentBackendHandoffHost
+            }
+            Need (& $bootstrap.ExportedCommands['Test-IndependentBackendHandoffHost']) 'SECURE_MCP_RECONNECT_INDEPENDENT_HOST_REQUIRED'
+            $hostVerified=$true
+            # Reuse only existing user credentials when no explicit process value
+            # exists. Nothing is stored, printed, rotated or sent as an argument.
+            foreach($name in @('CONTROL_PLANE_API_KEY','CATDESK_MCP_AUTH_TOKEN')){
+                $processEnvironment=[Environment]::GetEnvironmentVariables('Process')
+                if(!$processEnvironment.Contains($name)){
+                    $saved[$name]=$null;$value=[Environment]::GetEnvironmentVariable($name,'User')
+                    if($null -ne $value){[Environment]::SetEnvironmentVariable($name,$value,'Process')}
+                }
+            }
+            $existing=[Environment]::GetEnvironmentVariable('TUNNEL_CLIENT_STATE_DIR','Process')
+            Need ([string]::IsNullOrEmpty($existing) -or $existing -ceq $packet.nativeStateDirectory) 'OWNER_NATIVE_NAMESPACE_CONFLICT'
+            $saved['TUNNEL_CLIENT_STATE_DIR']=$existing
+            [Environment]::SetEnvironmentVariable('TUNNEL_CLIENT_STATE_DIR',$packet.nativeStateDirectory,'Process')
+            $parameters['ExecuteReconnect']=$true;$controllerEntered=$true
+            $raw=@(& $setup @parameters)
+            $captured=[Text.Encoding]::UTF8.GetBytes([string]::Join([Environment]::NewLine,[string[]]$raw))
+            Need ($captured.Length -le 1048576) 'OWNER_CONTROLLER_OUTPUT_LIMIT_NO_RETRY'
+            Write-CatDeskDurableBytes (Join-Path $ownerDirectory 'controller-output.private.json') $captured
+            $original=[Text.Encoding]::UTF8.GetString($captured)|ConvertFrom-Json -ErrorAction Stop
+            $names=@('mode','state','scope','executionAttempted','independentHostVerified','stopInvoked','connectInvoked','replayAllowed','webDiscoveryVerified')
+            Need (@($original.PSObject.Properties).Count -eq $names.Count -and
+                @($original.PSObject.Properties.Name|Where-Object{$_ -cnotin $names}).Count -eq 0 -and
+                $original.mode -ceq 'reconnect' -and $original.scope -ceq 'GUARDED_SAME_ALIAS_EXECUTION') 'OWNER_CONTROLLER_RESULT_SCHEMA_INVALID'
+            $result=[pscustomobject]@{state=$original.state;controllerEntered=$true;executionAttempted=$original.executionAttempted;independentHostVerified=$original.independentHostVerified;stopInvoked=$original.stopInvoked;connectInvoked=$original.connectInvoked;replayAllowed=$original.replayAllowed;webDiscoveryVerified=$original.webDiscoveryVerified}
+            Assert-OwnerControllerFacts $result
+        }catch{
+            $code=$_.Exception.GetBaseException().Message
+            if($code -cnotmatch '\A(?:OWNER_|SECURE_MCP_RECONNECT_)[A-Z0-9_]{1,100}\z'){$code='OWNER_CONTROLLER_REFUSED_NO_RETRY'}
+            $effects=if($controllerEntered){$null}else{$false}
+            $result=[pscustomobject]@{state=$code;controllerEntered=$controllerEntered;executionAttempted=$effects;independentHostVerified=$hostVerified;stopInvoked=$effects;connectInvoked=$effects;replayAllowed=$false;webDiscoveryVerified=$false}
+        }finally{foreach($name in $saved.Keys){[Environment]::SetEnvironmentVariable($name,$saved[$name],'Process')}}
+        Assert-OwnerControllerFacts $result
+        $entryHash=(Get-FileHash -LiteralPath (Join-Path $ownerDirectory 'owner-entry.private.json')).Hash.ToLowerInvariant()
+        $envelope=[ordered]@{schemaVersion=1;packetSha256=$PacketSha256;intentSha256=$demand.intent.sha256;startRequestSha256=$demand.start.sha256;taskDefinitionSha256=$definitionDigest;ownerEntrySha256=$entryHash;controllerResult=$result;replayAllowed=$false;webDiscoveryVerified=$false}
+        Write-CatDeskDurableBytes $ownerResult ([Text.Encoding]::UTF8.GetBytes(($envelope|ConvertTo-Json -Depth 6 -Compress)))
+        return
+    }
+    Need (!(Test-Path -LiteralPath $ownerDirectory)) 'OWNER_ATTEMPT_EXISTS_NO_RETRY'
+    Need ($null -eq (Get-ExactOwnerTask $packet.taskName)) 'OWNER_TASK_ALREADY_EXISTS'
+    [void][IO.Directory]::CreateDirectory($ownerDirectory)
