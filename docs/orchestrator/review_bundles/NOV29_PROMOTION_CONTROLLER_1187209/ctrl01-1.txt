@@ -1,0 +1,255 @@
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl01","path":"src/daemon_reload.rs","function":"canonical_directory","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"2f46b3806e0a25ecc10195cde4afa26a7e984a69","startByte":126242,"endByteExclusive":126553,"firstLine":3281,"lastLine":3289,"sha256":"ec6b0b02f69f4698e9bf4b2c8e7d43dcab68a2ed81ef1a6241abc90036326217","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+fn canonical_directory(path: &Path, label: &str) -> Result<PathBuf, String> {
+    let canonical = path
+        .canonicalize()
+        .map_err(|_| format!("{label} could not be canonicalized"))?;
+    if !canonical.is_dir() {
+        return Err(format!("{label} must be a directory"));
+    }
+    Ok(canonical)
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl01","path":"src/daemon_reload.rs","function":"canonical_workspace_file","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"2f46b3806e0a25ecc10195cde4afa26a7e984a69","startByte":127578,"endByteExclusive":128040,"firstLine":3328,"lastLine":3339,"sha256":"8555a04639d2a407ed7dfa0cb84e180a54d28eea563dccd4c4e49a8720a502d6","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+fn canonical_workspace_file(workspace: &Path, path: &Path, label: &str) -> Result<PathBuf, String> {
+    let canonical = canonical_workspace_regular_file(workspace, path, label)?;
+    #[cfg(target_os = "windows")]
+    if canonical
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_none_or(|value| !value.eq_ignore_ascii_case("exe"))
+    {
+        return Err(format!("{label} must be a native .exe on Windows"));
+    }
+    Ok(canonical)
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl01","path":"src/daemon_reload.rs","function":"canonical_workspace_script","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"2f46b3806e0a25ecc10195cde4afa26a7e984a69","startByte":127133,"endByteExclusive":127576,"firstLine":3312,"lastLine":3326,"sha256":"ffd98feb953c939691c5e03dedbfc2ac2fb2a781676319ee661d7c6496ceb64f","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+fn canonical_workspace_script(
+    workspace: &Path,
+    path: &Path,
+    label: &str,
+) -> Result<PathBuf, String> {
+    let canonical = canonical_workspace_regular_file(workspace, path, label)?;
+    if canonical
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_none_or(|value| !value.eq_ignore_ascii_case("ps1"))
+    {
+        return Err(format!("{label} must be a PowerShell .ps1 file"));
+    }
+    Ok(canonical)
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl01","path":"src/daemon_reload.rs","function":"validate_release_pair_review_freshness","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"2f46b3806e0a25ecc10195cde4afa26a7e984a69","startByte":57370,"endByteExclusive":60221,"firstLine":1505,"lastLine":1559,"sha256":"c14d7ae87ab8995b57e57d5c51bdc280d862590dd31bcfa564f22c0db69100eb","identicalFunctionBytesToReviewedSource78":false}
+BEGIN EXACT SOURCE
+fn validate_release_pair_review_freshness(
+    workspace: &Path,
+    authorization: &ReleasePairReconcileAuthorizationV1,
+    require_fresh: bool,
+) -> Result<ReviewedPromotionAuthorizationV1, String> {
+    let reviewed: ReviewedPromotionPreflightV1 = read_bounded_json(
+        &reviewed_promotion_preflight_path(workspace),
+        "independent reviewed promotion preflight",
+    )?;
+    if reviewed.schema_version != 1
+        || (require_fresh && reviewed.expires_at_unix < now_unix())
+        || sha256_file(&reviewed_promotion_preflight_path(workspace))?
+            != authorization.reviewed_preflight_sha256
+        || reviewed.authorization.authorization_id != authorization.reviewed_authorization_id
+        || reviewed.authorization.candidate_relative_path != authorization.candidate_relative_path
+        || reviewed.authorization.candidate_sha256 != authorization.candidate_sha256
+        || reviewed.authorization.prior_canonical_sha256 != authorization.original_binary_sha256
+    {
+        return Err("release-pair independent review authority drifted".into());
+    }
+    crate::delegated::autonomy_supervisor::revalidate_release_pair_review_authority(
+        workspace,
+        &reviewed.authorization,
+    )?;
+    let producer = producer::for_authorization(workspace, &reviewed.authorization)?;
+    let attestation = producer
+        .validate_attestation(
+            &reviewed.authorization.review_session_id,
+            &reviewed.authorization.review_record_id,
+            &reviewed.authorization.review_record_sha256,
+            &reviewed.authorization.snapshot_expected,
+            &authorization.candidate_sha256,
+        )
+        .map_err(|_| "release-pair reviewed build attestation drifted".to_string())?;
+    if attestation.attestation_digest != reviewed.authorization.build_attestation_sha256
+        || attestation.build_attempt_id != reviewed.authorization.build_attempt_id
+        || attestation.snapshot_id != reviewed.authorization.snapshot_id
+        || attestation.snapshot_authority_digest != reviewed.authorization.snapshot_authority_digest
+        || attestation.snapshot_manifest_digest != reviewed.authorization.snapshot_manifest_digest
+        || attestation.build_policy_sha256 != reviewed.authorization.build_policy_sha256
+        || attestation.cargo_sha256 != reviewed.authorization.cargo_sha256
+        || attestation.rustc_sha256 != reviewed.authorization.rustc_sha256
+    {
+        return Err("release-pair reviewed build attestation drifted".into());
+    }
+    let candidate = canonical_workspace_file(
+        workspace,
+        &workspace.join(&authorization.candidate_relative_path),
+        "release-pair candidate",
+    )?;
+    if sha256_file(&candidate)? != authorization.candidate_sha256 {
+        return Err("release-pair candidate drifted".into());
+    }
+    Ok(reviewed.authorization)
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl01","path":"src/daemon_reload.rs","function":"observe_existing_promotion_confirmation","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"2f46b3806e0a25ecc10195cde4afa26a7e984a69","startByte":130310,"endByteExclusive":132293,"firstLine":3412,"lastLine":3454,"sha256":"4adc2fefa8019da0e856b5ee6193e241780cdbe18445dcfe7c10e63cf3d4cec8","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+fn observe_existing_promotion_confirmation(
+    workspace: &Path,
+    authorization: &ReviewedPromotionAuthorizationV1,
+) -> Result<Option<ReviewedPromotionConfirmationOutcomeV1>, String> {
+    const RECONCILE: &str = "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED";
+    let claim_path = reviewed_promotion_claim_path(workspace);
+    let claim_metadata = match fs::symlink_metadata(&claim_path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            // A result or worker marker without its claim cannot justify a
+            // fresh authorization. Preserve the original records.
+            for path in [
+                reviewed_promotion_result_path(workspace),
+                reviewed_promotion_worker_owner_path(workspace),
+            ] {
+                if !matches!(fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+                {
+                    return Err(RECONCILE.into());
+                }
+            }
+            return Ok(None);
+        }
+        Err(_) => return Err(RECONCILE.into()),
+    };
+    let authorization_path = reviewed_promotion_authorization_path(workspace);
+    let authorization_metadata =
+        fs::symlink_metadata(&authorization_path).map_err(|_| RECONCILE)?;
+    if [claim_metadata, authorization_metadata]
+        .iter()
+        .any(|m| !m.is_file() || m.len() == 0 || m.len() > 8192)
+    {
+        return Err(RECONCILE.into());
+    }
+    let claim: ReviewedPromotionClaimV1 =
+        read_bounded_json(&claim_path, "reviewed promotion claim").map_err(|_| RECONCILE)?;
+    let recorded: ReviewedPromotionAuthorizationV1 =
+        read_bounded_json(&authorization_path, "reviewed promotion authorization")
+            .map_err(|_| RECONCILE)?;
+    if &recorded != authorization || !promotion_claim_matches(&claim, &recorded) {
+        return Err(RECONCILE.into());
+    }
+    reviewed_promotion_claim_outcome(workspace, &recorded).map(Some)
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl01","path":"src/daemon_reload.rs","function":"same_reviewed_promotion_evidence","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"2f46b3806e0a25ecc10195cde4afa26a7e984a69","startByte":135716,"endByteExclusive":137089,"firstLine":3530,"lastLine":3553,"sha256":"c06583217a4ee0ca255aa9d0bca7dced61b5f4f39ece139db3d859ef82a03a18","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+fn same_reviewed_promotion_evidence(
+    left: &ReviewedPromotionAuthorizationV1,
+    right: &ReviewedPromotionAuthorizationV1,
+) -> bool {
+    left.candidate_relative_path == right.candidate_relative_path
+        && left.candidate_sha256 == right.candidate_sha256
+        && left.prior_canonical_sha256 == right.prior_canonical_sha256
+        && left.promotion_script_sha256 == right.promotion_script_sha256
+        && left.trusted_powershell_path == right.trusted_powershell_path
+        && left.trusted_powershell_sha256 == right.trusted_powershell_sha256
+        && left.review_session_id == right.review_session_id
+        && left.review_record_id == right.review_record_id
+        && left.review_record_sha256 == right.review_record_sha256
+        && left.build_attestation_sha256 == right.build_attestation_sha256
+        && left.build_attempt_id == right.build_attempt_id
+        && left.snapshot_id == right.snapshot_id
+        && left.snapshot_authority_digest == right.snapshot_authority_digest
+        && left.snapshot_manifest_digest == right.snapshot_manifest_digest
+        && left.build_policy_sha256 == right.build_policy_sha256
+        && left.cargo_sha256 == right.cargo_sha256
+        && left.rustc_sha256 == right.rustc_sha256
+        && left.snapshot_expected == right.snapshot_expected
+        && left.local_backend_only == right.local_backend_only
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl01","path":"src/daemon_reload.rs","function":"record_promotion_worker_failure","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"2f46b3806e0a25ecc10195cde4afa26a7e984a69","startByte":32769,"endByteExclusive":33599,"firstLine":865,"lastLine":887,"sha256":"658192fd084d843cb3014c1785bebac27b4a64b991f275fef2d4b47250e0581f","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+fn record_promotion_worker_failure<T>(
+    workspace: &Path,
+    authorization: &ReviewedPromotionAuthorizationV1,
+    result: Result<T, String>,
+) -> Result<T, String> {
+    match result {
+        Ok(value) => Ok(value),
+        Err(reason) => {
+            atomic_json_write(
+                &reviewed_promotion_result_path(workspace),
+                &ReviewedPromotionResultV1 {
+                    schema_version: 1,
+                    state: "PROMOTION_FAILED_OR_AMBIGUOUS".into(),
+                    authorization_generation: authorization.generation,
+                    candidate_sha256: authorization.candidate_sha256.clone(),
+                    transaction_id: authorization.transaction_id.clone(),
+                    serving_state: None,
+                },
+            )?;
+            Err(reason)
+        }
+    }
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl01","path":"src/daemon_reload.rs","function":"retain_reviewed_promotion_interpreter","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"2f46b3806e0a25ecc10195cde4afa26a7e984a69","startByte":23543,"endByteExclusive":24848,"firstLine":640,"lastLine":674,"sha256":"4a14314fcda843700b720016786a45772eb36e20ba0b32e259b48845560542d1","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+fn retain_reviewed_promotion_interpreter(
+    authorization: &ReviewedPromotionAuthorizationV1,
+    current: &Path,
+) -> Result<fs::File, String> {
+    let refused = "reviewed promotion interpreter identity drifted";
+    let expected = Path::new(&authorization.trusted_powershell_path);
+    if !expected.is_absolute() || !current.is_absolute() {
+        return Err(refused.into());
+    }
+    let expected = fs::canonicalize(expected).map_err(|_| refused.to_string())?;
+    let current = fs::canonicalize(current).map_err(|_| refused.to_string())?;
+    if expected != current {
+        return Err(refused.into());
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Permit other readers, but not replacement or writes while the
+        // identity is measured and the reviewed helper is executing.
+        options.share_mode(1);
+    }
+    let retained = options.open(&current).map_err(|_| refused.to_string())?;
+    if !retained
+        .metadata()
+        .map_err(|_| refused.to_string())?
+        .is_file()
+        || sha256_file(&current).map_err(|_| refused.to_string())?
+            != authorization.trusted_powershell_sha256
+    {
+        return Err(refused.into());
+    }
+    Ok(retained)
+}
+END EXACT SOURCE

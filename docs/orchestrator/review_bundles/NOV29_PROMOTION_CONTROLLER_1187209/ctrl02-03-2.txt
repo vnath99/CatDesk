@@ -1,0 +1,138 @@
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl02","path":"src/delegated/autonomy_supervisor.rs","function":"reviewed_build_promotion","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"50bb58395ec82f8d59d461d67a8bd0b7b913edbd","startByte":114755,"endByteExclusive":120942,"firstLine":2318,"lastLine":2437,"sha256":"bdfcf3520be9a9c05b0ddc4376e313d34e71e52edb09f95e12545bb79f60423e","identicalFunctionBytesToReviewedSource78":false}
+BEGIN EXACT SOURCE
+    fn reviewed_build_promotion(&self, args: &Value) -> Result<Value, String> {
+        let object = args
+            .as_object()
+            .ok_or_else(|| "reviewed promotion request is invalid".to_string())?;
+        let action = required_str(args, "action")?;
+        let expected_keys: &[&str] = match action {
+            "PREFLIGHT" if object.contains_key("localBackendOnly") => &[
+                "action",
+                "buildPath",
+                "expectedSha256",
+                "recordId",
+                "localBackendOnly",
+            ],
+            "PREFLIGHT" => &["action", "buildPath", "expectedSha256", "recordId"],
+            "CONFIRM" => &["action", "buildPath", "expectedSha256", "confirmationToken"],
+            "RESULT" => &["action"],
+            _ => return Err("reviewed promotion action is invalid".into()),
+        };
+        if object.len() != expected_keys.len()
+            || object
+                .keys()
+                .any(|key| !expected_keys.contains(&key.as_str()))
+        {
+            return Err("reviewed promotion request is invalid".into());
+        }
+        if action == "RESULT" {
+            let result = crate::daemon_reload::reviewed_promotion_result(&self.workspace)
+                .map_err(|_| "reviewed promotion result is unavailable".to_string())?;
+            return Ok(match result {
+                Some(result) => {
+                    let mut value = json!({"state":result.state,"authorizationGeneration":result.authorization_generation,"candidateSha256":result.candidate_sha256,"tunnelAction":"none-external-tunnel-untouched"});
+                    if let Some(serving_state) = result.serving_state {
+                        value["servingState"] = json!(serving_state);
+                    }
+                    value
+                }
+                None => {
+                    json!({"state":"RESULT_UNAVAILABLE_OR_PENDING","tunnelAction":"none-external-tunnel-untouched"})
+                }
+            });
+        }
+        let candidate = PathBuf::from(required_str(args, "buildPath")?);
+        let expected = required_str(args, "expectedSha256")?;
+        if action == "PREFLIGHT" {
+            let record_id = required_str(args, "recordId")?;
+            let local_backend_only = match args.get("localBackendOnly") {
+                None => false,
+                Some(value) => value
+                    .as_bool()
+                    .ok_or("reviewed promotion profile is invalid")?,
+            };
+            let producer = crate::daemon_reload::producer::for_candidate(
+                &self.workspace,
+                &candidate,
+                local_backend_only,
+            )?;
+            let _review_store = producer.pin_existing_review_store()?;
+            let authority_owner = AutonomousSupervisorV1::open_existing(producer.workspace())?;
+            let review_authority =
+                authority_owner.resolve_reviewed_promotion_review_authority(record_id)?;
+            let preflight = if local_backend_only {
+                crate::daemon_reload::prepare_reviewed_promotion_with_profile(
+                    &self.workspace,
+                    &candidate,
+                    expected,
+                    &review_authority.session_id,
+                    &review_authority.record_id,
+                    &review_authority.digest,
+                    &review_authority.snapshot_expected,
+                    true,
+                )
+            } else {
+                crate::daemon_reload::prepare_reviewed_promotion(
+                    &self.workspace,
+                    &candidate,
+                    expected,
+                    &review_authority.session_id,
+                    &review_authority.record_id,
+                    &review_authority.digest,
+                    &review_authority.snapshot_expected,
+                )
+            }
+            .map_err(|_| "reviewed promotion preflight was rejected".to_string())?;
+            return Ok(
+                json!({"state":"PREFLIGHT_READY","confirmationToken":preflight.confirmation_token,"expiresAtUnix":preflight.expires_at_unix,"candidateSha256":preflight.authorization.candidate_sha256,"tunnelAction":"none-external-tunnel-untouched"}),
+            );
+        }
+        let bound = crate::daemon_reload::reviewed_promotion_preflight_authority(&self.workspace)
+            .map_err(|_| "reviewed promotion confirmation was rejected".to_string())?;
+        let producer = crate::daemon_reload::producer::for_authorization(&self.workspace, &bound)?;
+        let _review_store = producer.pin_existing_review_store()?;
+        let authority_owner = AutonomousSupervisorV1::open_existing(producer.workspace())?;
+        let review_authority = authority_owner
+            .resolve_reviewed_promotion_review_authority(&bound.review_record_id)
+            .map_err(|_| "reviewed promotion confirmation was rejected".to_string())?;
+        if review_authority.session_id != bound.review_session_id
+            || review_authority.record_id != bound.review_record_id
+            || review_authority.digest != bound.review_record_sha256
+        {
+            return Err("reviewed promotion confirmation was rejected".into());
+        }
+        let outcome = crate::daemon_reload::confirm_reviewed_promotion(
+            &self.workspace,
+            &candidate,
+            expected,
+            required_str(args, "confirmationToken")?,
+        )
+        .map_err(|_| "reviewed promotion confirmation was rejected".to_string())?;
+        let state = match outcome.state {
+            "NEWLY_SCHEDULED" => "PROMOTION_SCHEDULED",
+            "WORKER_OWNED_PENDING" => "PROMOTION_IN_PROGRESS",
+            "CLAIMED_PENDING_UNPROVEN" => "PROMOTION_CLAIMED_PENDING_UNPROVEN",
+            "PROMOTION_COMPLETED" => "PROMOTION_COMPLETED",
+            "PROMOTION_FAILED_OR_AMBIGUOUS" => "PROMOTION_FAILED_OR_AMBIGUOUS",
+            _ => return Err("reviewed promotion confirmation was rejected".into()),
+        };
+        Ok(
+            json!({"state":state,"authorizationGeneration":outcome.authorization_generation,"candidateSha256":outcome.candidate_sha256,"tunnelAction":"none-external-tunnel-untouched"}),
+        )
+    }
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl03","path":"src/delegated/autonomy_state.rs","function":"open_existing","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"d7679027f260d973cb93e7744f0ed148b042df03","startByte":26146,"endByteExclusive":26488,"firstLine":731,"lastLine":739,"sha256":"9db4486bb4a3185cc776256259a6d19df1101775b1c66e19f9a8d303526abf06","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+    pub fn open_existing(root: impl AsRef<Path>) -> Result<Self, AutonomyStateError> {
+        let root = root.as_ref().to_path_buf();
+        if !root.is_dir() {
+            return Err(AutonomyStateError::Validation(
+                "existing autonomous state store required".into(),
+            ));
+        }
+        Ok(Self { root })
+    }
+END EXACT SOURCE

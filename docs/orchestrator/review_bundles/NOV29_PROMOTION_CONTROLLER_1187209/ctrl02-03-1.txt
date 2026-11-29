@@ -1,0 +1,234 @@
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl02","path":"src/delegated/autonomy_supervisor.rs","function":"revalidate_release_pair_review_authority","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"50bb58395ec82f8d59d461d67a8bd0b7b913edbd","startByte":39258,"endByteExclusive":40630,"firstLine":701,"lastLine":727,"sha256":"e5da279e1757b6271aad097fa08ec83d18e45db4452a65f6e1af4e67177646b5","identicalFunctionBytesToReviewedSource78":false}
+BEGIN EXACT SOURCE
+pub(crate) fn revalidate_release_pair_review_authority(
+    workspace: &Path,
+    authorization: &crate::daemon_reload::ReviewedPromotionAuthorizationV1,
+) -> Result<(), String> {
+    let workspace = workspace
+        .canonicalize()
+        .map_err(|_| "independent review authority is unavailable".to_string())?;
+    let producer = crate::daemon_reload::producer::for_authorization(&workspace, authorization)?;
+    let _review_store = producer.pin_existing_review_store()?;
+    let workspace = producer.workspace();
+    let store_root = workspace.join(".catdesk").join("autonomy");
+    if !store_root.is_dir() || fs::symlink_metadata(&store_root).is_err() {
+        return Err("independent review authority is unavailable".into());
+    }
+    let supervisor = AutonomousSupervisorV1::open_existing(workspace)
+        .map_err(|_| "independent review authority is unavailable".to_string())?;
+    let reviewed =
+        supervisor.resolve_reviewed_promotion_review_authority(&authorization.review_record_id)?;
+    if reviewed.session_id != authorization.review_session_id
+        || reviewed.record_id != authorization.review_record_id
+        || reviewed.digest != authorization.review_record_sha256
+        || reviewed.snapshot_expected != authorization.snapshot_expected
+    {
+        return Err("independent review authority is unavailable".into());
+    }
+    Ok(())
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl02","path":"src/delegated/autonomy_supervisor.rs","function":"open_existing","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"50bb58395ec82f8d59d461d67a8bd0b7b913edbd","startByte":41991,"endByteExclusive":42315,"firstLine":767,"lastLine":773,"sha256":"44ab5ef1e1dc106e467588dddc650efd2bf5fd351f62f24c97bbb9554dfa2a18","identicalFunctionBytesToReviewedSource78":false}
+BEGIN EXACT SOURCE
+    fn open_existing(workspace: &Path) -> Result<Self, String> {
+        Ok(Self {
+            store: AutonomousStateStoreV1::open_existing(workspace.join(".catdesk/autonomy"))
+                .map_err(|_| "independent review authority is unavailable".to_string())?,
+            workspace: workspace.into(),
+        })
+    }
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl02","path":"src/delegated/autonomy_supervisor.rs","function":"resolve_reviewed_promotion_review_authority","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"50bb58395ec82f8d59d461d67a8bd0b7b913edbd","startByte":87267,"endByteExclusive":96107,"firstLine":1775,"lastLine":1960,"sha256":"d1d22edf2dad67dc656111159eadc33b11ffaa0b7eae02c56f3856f9d81240e5","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+    fn resolve_reviewed_promotion_review_authority(
+        &self,
+        record_id: &str,
+    ) -> Result<ReviewedPromotionReviewAuthorityV1, String> {
+        if record_id.is_empty() || record_id.len() > 128 {
+            return Err("independent review authority is unavailable".into());
+        }
+        let records = self
+            .store
+            .all_review_inbox()
+            .map_err(|_| "independent review authority is unavailable".to_string())?
+            .into_iter()
+            .filter(|record| record.record_id == record_id)
+            .collect::<Vec<_>>();
+        if records.len() != 1 {
+            return Err("independent review authority is unavailable".into());
+        }
+        let record = &records[0];
+        if record.project_id != "catdesk"
+            || record.unread
+            || record.state != AutonomousSessionStateV1::CompletedVerified
+            || record.next_action != "independent_final_review"
+            || record.reference != "artifacts/completion.json"
+        {
+            return Err("independent review authority is unavailable".into());
+        }
+        let snapshot = self
+            .store
+            .load_session(&record.session_id)
+            .map_err(|_| "independent review authority is unavailable".to_string())?;
+        let task_id = snapshot
+            .current_task_id
+            .as_deref()
+            .ok_or_else(|| "independent review authority is unavailable".to_string())?;
+        if snapshot.active || snapshot.state != AutonomousSessionStateV1::CompletedVerified {
+            return Err("independent review authority is unavailable".into());
+        }
+        let contract = self
+            .store
+            .load_contract(&record.session_id)
+            .map_err(|_| "independent review authority is unavailable".to_string())?;
+        let contract_hash = contract
+            .decision_hash()
+            .map_err(|_| "independent review authority is unavailable".to_string())?;
+        if contract.project_id != "catdesk"
+            || snapshot.approved_contract_hash.as_deref() != Some(contract_hash.as_str())
+        {
+            return Err("independent review authority is unavailable".into());
+        }
+        let completion_artifact_ids =
+            reviewed_promotion_completion_artifact_ids(&contract, task_id)
+                .map_err(|_| "independent review authority is unavailable".to_string())?;
+        if completion_artifact_ids.is_empty() {
+            return Err("independent review authority is unavailable".into());
+        }
+        let completion = self
+            .store
+            .load_completion_artifacts(&record.session_id)
+            .map_err(|_| "independent review authority is unavailable".to_string())?;
+        if completion.verification.status
+            != crate::delegated::coordinator::VerificationStatusV1::Passed
+            || completion.final_review.trim().is_empty()
+        {
+            return Err("independent review authority is unavailable".into());
+        }
+        let baseline = self
+            .store
+            .load_task_output_baseline(&record.session_id, task_id)
+            .map_err(|_| "independent review authority is unavailable".to_string())?
+            .ok_or_else(|| "independent review authority is unavailable".to_string())?;
+        if baseline.session_id != record.session_id
+            || baseline.task_id != task_id
+            || baseline.approved_contract_hash != contract_hash
+            || baseline.completion_artifact_ids != completion_artifact_ids
+            || baseline.observations.len() != completion_artifact_ids.len()
+        {
+            return Err("independent review authority is unavailable".into());
+        }
+        let policy = AutonomousPolicyEngineV1::new(contract.clone())
+            .map_err(|_| "independent review authority is unavailable".to_string())?;
+        let mut current_observations = Vec::with_capacity(completion_artifact_ids.len());
+        for artifact_id in &completion_artifact_ids {
+            let observations = baseline
+                .observations
+                .iter()
+                .filter(|observation| observation.artifact_id == *artifact_id)
+                .collect::<Vec<_>>();
+            if observations.len() != 1 {
+                return Err("independent review authority is unavailable".into());
+            }
+            let before = observations[0];
+            let now = safe_task_output_hash(&policy, artifact_id)
+                .map_err(|_| "independent review authority is unavailable".to_string())?;
+            let attributed = match (
+                before.state.as_str(),
+                before.sha256.as_deref(),
+                now.as_deref(),
+            ) {
+                ("ABSENT", None, Some(_)) => true,
+                ("PRESENT_SHA256", Some(previous), Some(current)) => previous != current,
+                _ => false,
+            };
+            if !attributed {
+                return Err("independent review authority is unavailable".into());
+            }
+            current_observations.push(AutonomousTaskOutputObservationV1 {
+                artifact_id: artifact_id.clone(),
+                state: "PRESENT_SHA256".into(),
+                sha256: now,
+            });
+        }
+        // Local verification and marking an inbox record read do not imply
+        // that the independent source-review report actually passed.
+        if contract.verification_policy.profile == INDEPENDENT_SOURCE_REVIEW_PROFILE {
+            if completion_artifact_ids.len() != 1 || current_observations.len() != 1 {
+                return Err("INDEPENDENT_SOURCE_REVIEW_AMBIGUOUS".into());
+            }
+            require_passing_source_review(
+                &policy,
+                &completion_artifact_ids[0],
+                current_observations[0]
+                    .sha256
+                    .as_deref()
+                    .ok_or("INDEPENDENT_SOURCE_REVIEW_UNAVAILABLE")?,
+            )?;
+        }
+        let mut final_review = Sha256::new();
+        final_review.update(completion.final_review.as_bytes());
+        let evidence = ReviewedPromotionReviewAuthorityEvidenceV1 {
+            record_id: record.record_id.clone(),
+            session_id: record.session_id.clone(),
+            project_id: record.project_id.clone(),
+            state: "COMPLETED_VERIFIED".into(),
+            next_action: record.next_action.clone(),
+            reference: record.reference.clone(),
+            approved_contract_hash: contract_hash,
+            logical_task_id: task_id.into(),
+            completion_verification: "PASSED".into(),
+            final_review_sha256: format!("{:x}", final_review.finalize()),
+            completion_artifact_ids,
+            baseline_observations: baseline.observations,
+            current_observations,
+        };
+        let serialized = serde_json::to_vec(&evidence)
+            .map_err(|_| "independent review authority is unavailable".to_string())?;
+        let mut digest = Sha256::new();
+        digest.update(serialized);
+        let snapshot_expected = ReviewedSourceSnapshotExpectedV1 {
+            session_id: record.session_id.clone(),
+            project_id: record.project_id.clone(),
+            approved_contract_hash: evidence.approved_contract_hash.clone(),
+            logical_task_id: evidence.logical_task_id.clone(),
+            completion_artifact_ids: evidence.completion_artifact_ids.clone(),
+            current_outputs: evidence
+                .current_observations
+                .iter()
+                .map(|observation| {
+                    observation
+                        .sha256
+                        .clone()
+                        .map(|sha256| ReviewedSourceCurrentOutputV1 {
+                            artifact_id: observation.artifact_id.clone(),
+                            sha256,
+                        })
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| "independent review authority is unavailable".to_string())?,
+            baseline_observations: evidence
+                .baseline_observations
+                .iter()
+                .map(|observation| ReviewedSourceBaselineObservationV1 {
+                    artifact_id: observation.artifact_id.clone(),
+                    state: observation.state.clone(),
+                    sha256: observation.sha256.clone(),
+                })
+                .collect(),
+        };
+        Ok(ReviewedPromotionReviewAuthorityV1 {
+            session_id: record.session_id.clone(),
+            record_id: record.record_id.clone(),
+            digest: format!("{:x}", digest.finalize()),
+            approved_contract_hash: evidence.approved_contract_hash.clone(),
+            completion_final_review_sha256: evidence.final_review_sha256.clone(),
+            snapshot_expected,
+        })
+    }
+END EXACT SOURCE

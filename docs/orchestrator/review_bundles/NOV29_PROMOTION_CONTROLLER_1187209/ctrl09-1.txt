@@ -1,0 +1,73 @@
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl09","path":"docs/verification/PROMOTION_PRODUCER_WORKSPACE_HANDOFF_2026_11_29.json","function":"complete evidence document","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"4fb4827e1a5d66e84af5af8c7d023ca95c8c49c0","startByte":0,"endByteExclusive":3273,"firstLine":1,"lastLine":69,"sha256":"d2a5de60ed76aaea988974323c7927b70b13b71a8b56ee9291fc48d4703a3541","identicalFunctionBytesToReviewedSource78":false}
+BEGIN EXACT SOURCE
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T04:28:24.300680+00:00",
+  "state": "SOURCE_QUALIFIED_CONTROLLER_REVIEW_AND_LIVE_PREFLIGHT_OPEN",
+  "scope": "EXISTING_LOCAL_BACKEND_PROMOTION_PRODUCER_WORKSPACE_HANDOFF",
+  "sourceBaseCommit": "7d8e2f9806877ab7f856cfc30436aca2e76f6f1c",
+  "sourceFiles": [
+    {
+      "path": "src/promotion_producer.rs",
+      "workingBytesSha256": "16505a78d24abb7eb394de7faeac722d8d171000ec19d94db525fd2fc89eb265"
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "workingBytesSha256": "0a437f203e7d6e691a37159cc1f731428258b95bc0afd59ea936a7bf6b2e83a1"
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "workingBytesSha256": "f7fa14d7876d3c6d77a54882260647e6126f05c28f830220b6a169f8dd297389"
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "workingBytesSha256": "3729afdf20088d2fb44a12cf7d300a07edc5088672cb973d64787ce1befaafff"
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "workingBytesSha256": "bb36e8069e8215264508b7cde8a05ebd08e49bf7bc968e14e58dd54d7660db01"
+    }
+  ],
+  "candidateSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "preservedAttestedCandidateSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+  "design": {
+    "fixedContainedCandidateSuffix": "<producer>/target/reviewed-builds/<32-lowercase-hex-attempt>/catdesk.exe",
+    "originalProducerRootPinned": true,
+    "producerRootInferredOnlyFromFixedLayout": true,
+    "newNestedRequestUsesExactInstallationRelativePath": true,
+    "nestedRouteOnlyForLocalBackendProfile": true,
+    "existingReviewStoreRequiredNoInitialization": true,
+    "originalReviewSnapshotToolsCandidateRemeasured": true,
+    "buildAttemptBoundToPathAndAuthorization": true,
+    "confirmWorkerAndRetirementKeepOriginalProducerRoot": true,
+    "authorizationWireChanged": false,
+    "mcpSchemaChanged": false,
+    "powershellWorkerChanged": false,
+    "reviewOrProducerAuthorityCopied": false,
+    "newRegistryOwnerInstallerOrTunnel": false
+  },
+  "tests": {
+    "distinctPassed": 43,
+    "newPathAndRealWindowsOwnership": 4,
+    "fullExistingAttestationAndCopiedBytesDenial": 1,
+    "exactAttemptAndUnchangedWire": 1,
+    "legacyPromotionAndReviewAuthority": 10,
+    "retirementAndRecovery": 26,
+    "actualPowershellWireConsumer": 1,
+    "strictClippyPassed": true,
+    "formatPassed": true,
+    "initialCompilationFailure": "Two inherited retirement validators still referenced the original root; both were included in the correction.",
+    "zeroTestDiscoveryClaimedAsPass": false,
+    "staleRetirementFixture": "Pinned its real trusted interpreter so the unchanged missing-producer refusal and untouched-claim assertions are exercised; all 26 retirement checks subsequently passed."
+  },
+  "independentControllerReview": "NOT_YET_STARTED",
+  "controllerBuild": "NOT_YET_STARTED",
+  "productionPromotionConfirmed": false,
+  "installedWebAcceptance": false,
+  "productionChanged": false,
+  "nativeCodexModelCalls": 0,
+  "nextOperation": "Publish reviewed source, build a separate ordinary controller using the existing development lane while preserving the qualified controller, obtain genuine bounded independent review under standing permission, then run the existing protected preflight."
+}
+
+END EXACT SOURCE

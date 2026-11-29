@@ -1,0 +1,37 @@
+PUBLIC GIT SOURCE DIFFERENCE ONLY; NOT COMPATIBILITY APPROVAL
+Actual installed worker source: c3957d04167daf7c2c74e7561a31efc309feb8b3
+Worker blob: 38b312b85a81957852e5e48e7b5c87cb130f3db6
+Reviewed backend source baseline: 78d05a9e871bd249ec9b9947e8be0039ff974035
+Comparison direction: actual older worker -> source78 worker
+
+Rendering: exact zero-context Git difference.
+
+diff --git a/scripts/promote-reviewed-catdesk-build.ps1 b/scripts/promote-reviewed-catdesk-build.ps1
+index 38b312b..e37c792 100644
+--- a/scripts/promote-reviewed-catdesk-build.ps1
++++ b/scripts/promote-reviewed-catdesk-build.ps1
+@@ -192,0 +193,16 @@ function Assert-PromotionAuthorizationRecord($Record) {
++function Assert-PromotionInterpreterIdentity($Record) {
++    try {
++        $expected = [string]$Record.trustedPowershellPath
++        if (-not [IO.Path]::IsPathRooted($expected) -or [string]$Record.trustedPowershellSha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'invalid' }
++        $process = [Diagnostics.Process]::GetCurrentProcess()
++        try { $actual = $process.MainModule.FileName } finally { $process.Dispose() }
++        $expected = [IO.Path]::GetFullPath($expected)
++        $actual = [IO.Path]::GetFullPath($actual)
++        # The reviewed native resolver may retain the ordinary Windows final
++        # path prefix. Normalize that representation, not the executable bytes.
++        if ($expected.StartsWith('\\?\', [StringComparison]::Ordinal)) { $expected = $expected.Substring(4) }
++        if ($actual.StartsWith('\\?\', [StringComparison]::Ordinal)) { $actual = $actual.Substring(4) }
++        if ($expected -ine $actual -or (Get-PromotionHash $actual) -cne [string]$Record.trustedPowershellSha256) { throw 'invalid' }
++    } catch { throw 'REVIEWED_PROMOTION_INTERPRETER_CHANGED' }
++}
++
+@@ -213,0 +230 @@ function Get-ProtectedPromotionAuthorization([string]$Root, [string]$Token, [str
++        Assert-PromotionInterpreterIdentity $record
+@@ -222 +239,4 @@ function Get-ProtectedPromotionAuthorization([string]$Root, [string]$Token, [str
+-    } catch { throw 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED' }
++    } catch {
++        if ($_.Exception.Message -ceq 'REVIEWED_PROMOTION_INTERPRETER_CHANGED') { throw 'REVIEWED_PROMOTION_INTERPRETER_CHANGED' }
++        throw 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED'
++    }

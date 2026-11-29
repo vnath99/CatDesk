@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T04:28:24.300680+00:00",
-  "state": "SOURCE_QUALIFIED_CONTROLLER_REVIEW_AND_LIVE_PREFLIGHT_OPEN",
+  "observedUtc": "2026-11-29T05:03:09.407827+00:00",
+  "state": "CONTROLLER_BUILT_ORIGINAL_CANDIDATE_RESOLVED_PARTIAL_INDEPENDENT_REVIEW_RETAINED",
   "scope": "EXISTING_LOCAL_BACKEND_PROMOTION_PRODUCER_WORKSPACE_HANDOFF",
   "sourceBaseCommit": "7d8e2f9806877ab7f856cfc30436aca2e76f6f1c",
   "sourceFiles": [
@@ -58,11 +58,76 @@
     "zeroTestDiscoveryClaimedAsPass": false,
     "staleRetirementFixture": "Pinned its real trusted interpreter so the unchanged missing-producer refusal and untouched-claim assertions are exercised; all 26 retirement checks subsequently passed."
   },
-  "independentControllerReview": "NOT_YET_STARTED",
-  "controllerBuild": "NOT_YET_STARTED",
+  "independentControllerReview": "INCONCLUSIVE_EXACT_REMAINING_SOURCE_READS",
+  "controllerBuild": "EXISTING_LOCAL_TARGET_LANE_RETURNED_CLEAN_SOURCE",
   "productionPromotionConfirmed": false,
   "installedWebAcceptance": false,
   "productionChanged": false,
   "nativeCodexModelCalls": 0,
-  "nextOperation": "Publish reviewed source, build a separate ordinary controller using the existing development lane while preserving the qualified controller, obtain genuine bounded independent review under standing permission, then run the existing protected preflight."
+  "nextOperation": "Use existing scoped standing review permission for targeted reads of the bounded exact source inputs and explicit actual-worker compatibility disposition. Preserve both partial reports, source118 and original candidate78. No protected confirmation before genuine controller qualification and lifecycle ownership.",
+  "controllerArtifact": {
+    "sourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
+    "controllerSha256": "4fcc08b7c33d13aeedc702220a71911aad61fd6348a294a2c5a14ab47af69223",
+    "controllerLength": 78569472,
+    "startJournalSha256": "2b54efecc3df56bb66f81fb16138e3e180e86bbee431564096347030bb8bd885",
+    "outcomeJournalSha256": "da5058e4184f9002b249dac8dd48e131a7d15b1977ecf618fb326e1c94cb5318",
+    "buildPhase": "RETURNED",
+    "existingControllerUnchanged": true,
+    "buildUsedExistingDevelopmentLane": true,
+    "seconds": 93,
+    "backendReleaseCandidate": false
+  },
+  "readonlyRuntimeQualification": {
+    "state": "NEW_CONTROLLER_ORIGINAL_ATTESTED_CANDIDATE_RESOLVED_READONLY",
+    "ownerExited": true,
+    "originalCandidateResolved": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "producerAttemptUnchanged": true,
+    "productionChanged": false
+  },
+  "independentReports": [
+    {
+      "message": 1,
+      "verdict": "INCONCLUSIVE",
+      "reportSha256": "14ff7509e0d04ec9cec5abcacea34f09fd8d83cbefb194b6a4918274efc3da76",
+      "responseCharacters": 26177,
+      "workState": "CLOSED",
+      "responseState": "COMPLETE",
+      "submissions": 1,
+      "resubmissions": 0,
+      "noHumanResponseRelay": true
+    },
+    {
+      "message": 2,
+      "verdict": "INCONCLUSIVE",
+      "reportSha256": "c01aa9621c4677e80463eed53c8e3a12525ec5c9b27a2480a8cd08f96f03ab81",
+      "responseCharacters": 36553,
+      "workState": "CLOSED",
+      "responseState": "COMPLETE",
+      "submissions": 1,
+      "resubmissions": 0,
+      "noHumanResponseRelay": true
+    }
+  ],
+  "remainingSourceReadGroups": 9,
+  "boundedReviewInput": {
+    "manifest": "../orchestrator/review_bundles/NOV29_PROMOTION_CONTROLLER_1187209/manifest.json",
+    "sourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
+    "sourceBodies": 40,
+    "exactSourceBodyBytes": 85176,
+    "parts": 11,
+    "maximumPartBytes": 16813,
+    "byteIdenticalFunctionBodiesToReviewed78": 18,
+    "allGitAndRenderedBodyHashesVerified": true,
+    "independentAuthority": false,
+    "sourceOrControllerChanged": false
+  },
+  "actualInstalledWorkerCompatibility": {
+    "workerPublicSource": "c3957d04167daf7c2c74e7561a31efc309feb8b3",
+    "workerGitBlob": "38b312b85a81957852e5e48e7b5c87cb130f3db6",
+    "workerRawSha256": "fb603f6ceedf15af2c092610b56a5295107a685a943fec2a4d5c33a0d46f8c06",
+    "recoveryHelperMatchesReviewed78": true,
+    "phase1HelperMatchesReviewed78AndController": true,
+    "explicitPendingJudgment": "The supplied worker predates the source78 interpreter-self-check. Determine compatibility under the current native retained-interpreter path; do not assume equivalence or replace protected bytes.",
+    "protectedWrites": 0
+  }
 }

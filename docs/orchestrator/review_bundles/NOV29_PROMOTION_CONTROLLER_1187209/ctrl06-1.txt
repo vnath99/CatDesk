@@ -1,0 +1,181 @@
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl06","path":"scripts/promote-reviewed-catdesk-build.ps1","function":"Assert-PromotionAuthorizationRecord","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"7023452f83bce3f98cc5a570db11bf3f48c52c91","startByte":10334,"endByteExclusive":14125,"firstLine":154,"lastLine":191,"sha256":"3407f539f97c022a6ae2cd2a20a30ba54ed60a56b2e8e6e7f24502a9895e49e2","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Assert-PromotionAuthorizationRecord($Record) {
+    # Match the current Rust ReviewedPromotionAuthorizationV1 producer. Full
+    # snapshot/producer remeasurement remains in the native reviewed worker;
+    # this consumer must retain, rather than discard, those exact bindings.
+    $required = @('schemaVersion','generation','authorizationId','expiresAtUnix','candidateRelativePath','candidateSha256','priorCanonicalSha256','promotionScriptSha256','trustedPowershellPath','trustedPowershellSha256','reviewSessionId','reviewRecordId','reviewRecordSha256','transactionId','claimId','buildAttestationSha256','buildAttemptId','snapshotId','snapshotAuthorityDigest','snapshotManifestDigest','buildPolicySha256','cargoSha256','rustcSha256','snapshotExpected')
+    $names = @($Record.PSObject.Properties.Name)
+    if ($names -contains 'localBackendOnly') {
+        if ($Record.localBackendOnly -isnot [bool]) { throw 'invalid' }
+        $required += 'localBackendOnly'
+    }
+    if ($names.Count -ne $required.Count -or @($names | Where-Object { $_ -notin $required }).Count -ne 0) { throw 'invalid' }
+    foreach ($name in @('buildAttestationSha256','snapshotId','snapshotAuthorityDigest','snapshotManifestDigest','buildPolicySha256','cargoSha256','rustcSha256')) {
+        if ([string]$Record.$name -cnotmatch '^[a-f0-9]{64}$') { throw 'invalid' }
+    }
+    if ([string]$Record.buildAttemptId -cnotmatch '^[a-f0-9]{32}$' -or [string]$Record.claimId -cnotmatch '^[a-f0-9]{32}$') { throw 'invalid' }
+    $expected = $Record.snapshotExpected
+    $fields = @('session_id','project_id','approved_contract_hash','logical_task_id','completion_artifact_ids','current_outputs','baseline_observations')
+    $actual = @($expected.PSObject.Properties.Name)
+    if ($actual.Count -ne $fields.Count -or @($actual | Where-Object { $_ -notin $fields }).Count -ne 0 -or [string]$expected.session_id -cne [string]$Record.reviewSessionId -or [string]$expected.project_id -cne 'catdesk' -or [string]$expected.approved_contract_hash -cnotmatch '^(?:[a-f0-9]{64}|fnv1a64:[a-f0-9]{16})$' -or [string]$expected.logical_task_id -cnotmatch '^[A-Za-z0-9_-]{1,128}$') { throw 'invalid' }
+    $ids = @($expected.completion_artifact_ids)
+    $outputs = @($expected.current_outputs)
+    $baselines = @($expected.baseline_observations)
+    if ($ids.Count -lt 1 -or $outputs.Count -ne $ids.Count -or $baselines.Count -ne $ids.Count) { throw 'invalid' }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($id in $ids) {
+        if ($id -isnot [string] -or -not $id -or [IO.Path]::IsPathRooted($id) -or $id -match '(^|[\\/])\.\.([\\/]|$)|[\x00-\x1f]' -or -not $seen.Add($id)) { throw 'invalid' }
+        $output = @($outputs | Where-Object { [string]$_.artifactId -ceq $id })
+        $baseline = @($baselines | Where-Object { [string]$_.artifactId -ceq $id })
+        if ($output.Count -ne 1 -or $baseline.Count -ne 1) { throw 'invalid' }
+        $output = $output[0]; $baseline = $baseline[0]
+        if (@($output.PSObject.Properties.Name).Count -ne 2 -or @($output.PSObject.Properties.Name | Where-Object { $_ -notin @('artifactId','sha256') }).Count -ne 0 -or [string]$output.sha256 -cnotmatch '^[a-f0-9]{64}$' -or @($baseline.PSObject.Properties.Name).Count -ne 3 -or @($baseline.PSObject.Properties.Name | Where-Object { $_ -notin @('artifactId','state','sha256') }).Count -ne 0) { throw 'invalid' }
+        if ([string]$baseline.state -ceq 'ABSENT') {
+            if ($null -ne $baseline.sha256) { throw 'invalid' }
+        } elseif ([string]$baseline.state -ceq 'PRESENT_SHA256') {
+            if ([string]$baseline.sha256 -cnotmatch '^[a-f0-9]{64}$' -or [string]$baseline.sha256 -ceq [string]$output.sha256) { throw 'invalid' }
+        } else { throw 'invalid' }
+    }
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl06","path":"scripts/promote-reviewed-catdesk-build.ps1","function":"Assert-PromotionInterpreterIdentity","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"7023452f83bce3f98cc5a570db11bf3f48c52c91","startByte":14127,"endByteExclusive":15216,"firstLine":193,"lastLine":207,"sha256":"b25b1bf205d444371781b12c25b6cbb33b31aed3a6186cc7e542555c222f1097","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Assert-PromotionInterpreterIdentity($Record) {
+    try {
+        $expected = [string]$Record.trustedPowershellPath
+        if (-not [IO.Path]::IsPathRooted($expected) -or [string]$Record.trustedPowershellSha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'invalid' }
+        $process = [Diagnostics.Process]::GetCurrentProcess()
+        try { $actual = $process.MainModule.FileName } finally { $process.Dispose() }
+        $expected = [IO.Path]::GetFullPath($expected)
+        $actual = [IO.Path]::GetFullPath($actual)
+        # The reviewed native resolver may retain the ordinary Windows final
+        # path prefix. Normalize that representation, not the executable bytes.
+        if ($expected.StartsWith('\\?\', [StringComparison]::Ordinal)) { $expected = $expected.Substring(4) }
+        if ($actual.StartsWith('\\?\', [StringComparison]::Ordinal)) { $actual = $actual.Substring(4) }
+        if ($expected -ine $actual -or (Get-PromotionHash $actual) -cne [string]$Record.trustedPowershellSha256) { throw 'invalid' }
+    } catch { throw 'REVIEWED_PROMOTION_INTERPRETER_CHANGED' }
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl06","path":"scripts/promote-reviewed-catdesk-build.ps1","function":"Get-ProtectedPromotionAuthorization","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"7023452f83bce3f98cc5a570db11bf3f48c52c91","startByte":15218,"endByteExclusive":19371,"firstLine":209,"lastLine":243,"sha256":"d16b8e3da63c907e6e4569ce9a2fdf4933d86ebacd1368eeee98b76fef73c6b8","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Get-ProtectedPromotionAuthorization([string]$Root, [string]$Token, [string]$TransactionId, [string]$Candidate, [string]$CandidateHash, [string]$PriorHash) {
+    $seamed = Invoke-PromotionSeam -Name 'ProtectedAuthorization' -Arguments @($Root, $Token, $TransactionId, $Candidate, $CandidateHash, $PriorHash) -Default { param($ignoredRoot, $ignoredToken, $ignoredTransaction, $ignoredCandidate, $ignoredCandidateHash, $ignoredPriorHash) $null }
+    if ($null -ne $seamed) {
+        $localOnly = $seamed.PSObject.Properties.Name -contains 'localBackendOnly' -and $seamed.localBackendOnly -eq $true
+        if ($localOnly -ne [bool]$BackendOnly) { throw 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED' }
+        return $seamed
+    }
+    if ($Token -notmatch '^[0-9a-f]{32}$') { throw 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED' }
+    $path = Join-Path $Root '.catdesk\promotion-control\authorization.json'
+    try {
+        $path = Assert-CatDeskRecoveryContainedPath -Root $Root -Path $path -Label 'reviewed promotion authorization'
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -lt 1 -or $item.Length -gt 8192) { throw 'invalid' }
+        $record = [IO.File]::ReadAllText($path) | ConvertFrom-Json -ErrorAction Stop
+        Assert-PromotionAuthorizationRecord $record
+        $localOnly = $record.PSObject.Properties.Name -contains 'localBackendOnly' -and $record.localBackendOnly -eq $true
+        if ($localOnly -ne [bool]$BackendOnly) { throw 'invalid' }
+        if ($record.schemaVersion -ne 1 -or [string]$record.authorizationId -ne $Token -or [string]$record.transactionId -ne $TransactionId -or [string]$record.transactionId -notmatch '^[0-9a-f]{32}$' -or [int64]$record.generation -lt 1 -or [int64]$record.expiresAtUnix -lt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { throw 'invalid' }
+        if ([string]$record.candidateSha256 -ne $CandidateHash -or [string]$record.priorCanonicalSha256 -ne $PriorHash -or [string]$record.promotionScriptSha256 -ne (Get-PromotionHash $PSCommandPath)) { throw 'invalid' }
+        if ([string]$record.candidateRelativePath -ne (Get-WorkspaceRelativePath -Root $Root -Path $Candidate -Label 'reviewed promotion candidate')) { throw 'invalid' }
+        if (-not [string]$record.trustedPowershellPath -or [string]$record.trustedPowershellSha256 -notmatch '^[a-f0-9]{64}$' -or [string]$record.reviewSessionId -notmatch '^[A-Za-z0-9_-]{1,128}$' -or [string]$record.reviewRecordId -notmatch '^[A-Za-z0-9_-]{1,128}$' -or [string]$record.reviewRecordSha256 -notmatch '^[a-f0-9]{64}$') { throw 'invalid' }
+        Assert-PromotionInterpreterIdentity $record
+        $claimPath = Assert-CatDeskRecoveryContainedPath -Root $Root -Path (Join-Path $Root '.catdesk\promotion-control\claim.json') -Label 'reviewed promotion claim'
+        $claimItem = Get-Item -LiteralPath $claimPath -Force -ErrorAction Stop
+        if ($claimItem.PSIsContainer -or ($claimItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $claimItem.Length -lt 1 -or $claimItem.Length -gt 1024) { throw 'invalid' }
+        $claim = [IO.File]::ReadAllText($claimPath) | ConvertFrom-Json -ErrorAction Stop
+        $claimRequired = @('schemaVersion','authorizationId','claimId','transactionId','candidateRelativePath','state')
+        $claimNames = @($claim.PSObject.Properties.Name)
+        if ($claimNames.Count -ne $claimRequired.Count -or @($claimNames | Where-Object { $_ -notin $claimRequired }).Count -ne 0 -or $claim.schemaVersion -ne 1 -or [string]$claim.authorizationId -ne [string]$record.authorizationId -or [string]$claim.claimId -ne [string]$record.claimId -or [string]$claim.transactionId -ne $TransactionId -or [string]$claim.candidateRelativePath -ne [string]$record.candidateRelativePath -or [string]$claim.state -ne 'CLAIMED_PENDING') { throw 'invalid' }
+        return $record
+    } catch {
+        if ($_.Exception.Message -ceq 'REVIEWED_PROMOTION_INTERPRETER_CHANGED') { throw 'REVIEWED_PROMOTION_INTERPRETER_CHANGED' }
+        throw 'REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED'
+    }
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl06","path":"scripts/promote-reviewed-catdesk-build.ps1","function":"Swap-PromotedCanonical","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"7023452f83bce3f98cc5a570db11bf3f48c52c91","startByte":40278,"endByteExclusive":42709,"firstLine":540,"lastLine":571,"sha256":"66434866c353166074a909da0bdc8e1957812ac2704a46b5f4e58442965fd000","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Swap-PromotedCanonical([string]$Root, [string]$Candidate, [string]$CandidateHash, $Canonical) {
+    Invoke-PromotionSeam -Name 'SwapCanonical' -Arguments @($Root, $Candidate, $CandidateHash, $Canonical) -Default {
+        param($workspaceRoot, $candidatePath, $hash, $release)
+        Invoke-PromotionCheckpoint 'BEFORE_CANONICAL_PAIR_REPLACEMENT'
+        $prior = Get-PromotionBackupEvidence $workspaceRoot
+        if ($null -eq $prior -or $prior.Hash -ne $release.Hash) { throw 'validated prior canonical backup is unavailable' }
+        $temporaryBinary = "$($release.Binary).promotion.tmp"
+        $temporaryManifest = "$($release.Manifest).promotion.tmp"
+        try {
+            Copy-Item -LiteralPath $candidatePath -Destination $temporaryBinary -Force -ErrorAction Stop
+            [IO.File]::WriteAllText($temporaryManifest, "$hash`n", [Text.UTF8Encoding]::new($false))
+            if ((Get-PromotionHash $temporaryBinary) -ne $hash -or [IO.File]::ReadAllText($temporaryManifest).Trim() -ne $hash) { throw 'promotion staging validation failed' }
+            Move-Item -LiteralPath $temporaryBinary -Destination $release.Binary -Force
+            Invoke-PromotionCheckpoint 'AFTER_CANONICAL_BINARY_REPLACEMENT'
+            Move-Item -LiteralPath $temporaryManifest -Destination $release.Manifest -Force
+            Invoke-PromotionCheckpoint 'AFTER_CANONICAL_MANIFEST_REPLACEMENT'
+            $revalidated = Get-CanonicalReleaseEvidence $workspaceRoot
+            if ($revalidated.Hash -ne $hash) { throw 'promoted canonical release validation failed' }
+            return [pscustomobject]@{ State = 'CANDIDATE'; Evidence = $revalidated }
+        } catch {
+            Remove-Item -LiteralPath $temporaryBinary -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $temporaryManifest -Force -ErrorAction SilentlyContinue
+            $disposition = Get-CanonicalPairDisposition -Root $workspaceRoot -CandidateHash $hash -PriorHash $prior.Hash
+            if ($disposition.State -eq 'CANDIDATE') { return $disposition }
+            if ($disposition.State -eq 'PRIOR') { return $disposition }
+            try {
+                $restored = Restore-PriorCanonical -Root $workspaceRoot -Backup $prior -Canonical $release
+                return [pscustomobject]@{ State = 'RESTORED'; Evidence = $restored }
+            } catch { throw 'canonical pair rollback could not be proven' }
+        }
+    }
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl06","path":"scripts/promote-reviewed-catdesk-build.ps1","function":"Restore-PriorCanonical","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"7023452f83bce3f98cc5a570db11bf3f48c52c91","startByte":42711,"endByteExclusive":43767,"firstLine":573,"lastLine":588,"sha256":"f979dc568646d0a3e5abc870e564cd1e349b68d6e141bd7f49b5dff22ab091a3","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Restore-PriorCanonical([string]$Root, $Backup, $Canonical) {
+    Invoke-PromotionSeam -Name 'RestoreCanonical' -Arguments @($Root, $Backup, $Canonical) -Default {
+        param($workspaceRoot, $prior, $release)
+        $temporaryBinary = "$($release.Binary).rollback.tmp"
+        $temporaryManifest = "$($release.Manifest).rollback.tmp"
+        Copy-Item -LiteralPath $prior.Binary -Destination $temporaryBinary -Force -ErrorAction Stop
+        [IO.File]::WriteAllText($temporaryManifest, "$($prior.Hash)`n", [Text.UTF8Encoding]::new($false))
+        Move-Item -LiteralPath $temporaryBinary -Destination $release.Binary -Force
+        Invoke-PromotionCheckpoint 'AFTER_ROLLBACK_BINARY_REPLACEMENT'
+        Move-Item -LiteralPath $temporaryManifest -Destination $release.Manifest -Force
+        Invoke-PromotionCheckpoint 'AFTER_ROLLBACK_MANIFEST_REPLACEMENT'
+        $revalidated = Get-CanonicalReleaseEvidence $workspaceRoot
+        if ($revalidated.Hash -ne $prior.Hash) { throw 'rollback validation failed' }
+        return $revalidated
+    }
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl06","path":"scripts/promote-reviewed-catdesk-build.ps1","function":"Get-InterruptedPromotionEscrowSelection","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"7023452f83bce3f98cc5a570db11bf3f48c52c91","startByte":43769,"endByteExclusive":44869,"firstLine":590,"lastLine":605,"sha256":"9986bb4ed17234371868a6521f376d4e216f6ba94942cea06138311898d6b005","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Get-InterruptedPromotionEscrowSelection([string]$Root, $Transaction) {
+    $selected = Get-CatDeskLastKnownGoodRelease -Root $Root -AllowMissing
+    if ($null -eq $selected -or $selected.Hash -cne $Transaction.CandidateHash) { return $null }
+    # The existing protected authorization binds the exact interrupted
+    # transaction. The retained receipt must bind this candidate selection.
+    $receipt = Get-CatDeskReviewedPromotionAuthority -Root $Root -Canonical $selected
+    if ($receipt.transactionId -cne $Transaction.TransactionId -or $receipt.authorizationId -cne $Transaction.AuthorizationId) {
+        throw 'interrupted promotion escrow receipt does not match its transaction'
+    }
+    $selection = Get-CatDeskRetainedReleasePredecessor -Root $Root -ExpectedHash $Transaction.PriorHash
+    if ($null -eq $selection -or $selection.Current.Hash -cne $selected.Hash -or
+        $selection.Current.Slot -cne $selected.Slot -or $selection.Current.Generation -ne $selected.Generation) {
+        throw 'interrupted promotion escrow predecessor is unproven'
+    }
+    return $selection
+}
+END EXACT SOURCE

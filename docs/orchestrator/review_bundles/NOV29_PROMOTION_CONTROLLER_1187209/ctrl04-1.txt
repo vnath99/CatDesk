@@ -1,0 +1,201 @@
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl04","path":"src/reviewed_build.rs","function":"validate_producer_attestation","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93","startByte":206247,"endByteExclusive":207817,"firstLine":5135,"lastLine":5172,"sha256":"12c682b1d2cc9a54b90ca431bcb52b37083c25551a06f469f6aa3b9b1f1fc5f3","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+pub fn validate_producer_attestation(
+    workspace: &Path,
+    review_session_id: &str,
+    review_record_id: &str,
+    review_authority_sha256: &str,
+    expected: &ReviewedSourceSnapshotExpectedV1,
+    candidate_relative_path: &str,
+    candidate_sha256: &str,
+) -> Result<ReviewedBuildAttestationV2, String> {
+    if !valid_sha256(review_authority_sha256)
+        || !valid_sha256(candidate_sha256)
+        || !safe_candidate_relative_path(candidate_relative_path)
+        || expected.session_id != review_session_id
+    {
+        return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+    }
+    let candidate_attempt = candidate_attempt_id(candidate_relative_path)
+        .ok_or_else(|| "REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".to_string())?;
+    let control = reachable_producer_control(workspace, candidate_attempt)?;
+    let attempt: ReviewedBuildAttemptV1 = control_read_json(&control, "attempt.json")?;
+    if !exact_attempt_basics(
+        &attempt,
+        review_record_id,
+        review_authority_sha256,
+        expected,
+    ) || attempt.review_session_id != review_session_id
+    {
+        return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+    }
+    validate_historical_terminal_attempt(workspace, &attempt)?;
+    let audit = read_successful_producer(workspace, &control, &attempt)?;
+    if audit.attestation.candidate_relative_path != candidate_relative_path
+        || audit.attestation.candidate_sha256 != candidate_sha256
+    {
+        return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+    }
+    Ok(audit.attestation)
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl04","path":"src/reviewed_build.rs","function":"active_reviewed_promotion_candidate","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93","startByte":223659,"endByteExclusive":224319,"firstLine":5539,"lastLine":5552,"sha256":"4c87a1c5f2c8e6d7e118b6c59be49bd8e88d0464c6ace91392b50f9b86760bbb","identicalFunctionBytesToReviewedSource78":false}
+BEGIN EXACT SOURCE
+pub(crate) fn active_reviewed_promotion_candidate(
+    workspace: &Path,
+    expected_sha256: &str,
+) -> Result<ReviewedBuildAttestationV2, String> {
+    if !valid_sha256(expected_sha256) {
+        return Err("REVIEWED_PROMOTION_ARTIFACT_SHA256_REQUIRED".into());
+    }
+    let control = existing_control_root(workspace)?;
+    let attempt: ReviewedBuildAttemptV1 = control_read_json(&control, "attempt.json")?;
+    if outcome_from_existing_state(&control, &attempt)?.state != "BUILD_ATTESTED" {
+        return Err("REVIEWED_PROMOTION_NO_ACTIVE_ATTESTED_BUILD".into());
+    }
+    validate_active_candidate(workspace, &control, &attempt, Some(expected_sha256))
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl04","path":"src/reviewed_build.rs","function":"validate_historical_terminal_attempt","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93","startByte":308813,"endByteExclusive":310338,"firstLine":7584,"lastLine":7616,"sha256":"18fbbc5d8083ec46a8520743cc3f48cb711cda646fbb297238e77934cf631ae3","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+fn validate_historical_terminal_attempt(
+    workspace: &Path,
+    attempt: &ReviewedBuildAttemptV1,
+) -> Result<ValidatedReviewedSourceSnapshotV1, String> {
+    if attempt.schema_version != ATTEMPT_SCHEMA_VERSION
+        || !valid_attempt_id(&attempt.build_attempt_id)
+        || !valid_attempt_id(&attempt.confirmation_token)
+        || attempt.review_record_id.is_empty()
+        || attempt.review_record_id.len() > 128
+        || !valid_sha256(&attempt.review_authority_sha256)
+        || attempt.review_authority_sha256 != attempt.review_authority_sha256.to_ascii_lowercase()
+        || digest_attempt(attempt)? != attempt.attempt_digest
+        || !known_historical_build_policy(&attempt.policy)
+    {
+        return Err("REVIEWED_BUILD_EVIDENCE_DRIFTED".into());
+    }
+    let snapshot = validate_committed_snapshot(workspace, &attempt.snapshot_expected)
+        .map_err(|_| "REVIEWED_SOURCE_SNAPSHOT_REQUIRED".to_string())?;
+    if snapshot.snapshot_id != attempt.snapshot_id
+        || snapshot.authority_digest != attempt.snapshot_authority_digest
+        || snapshot.manifest_digest != attempt.snapshot_manifest_digest
+    {
+        return Err("REVIEWED_BUILD_EVIDENCE_DRIFTED".into());
+    }
+    if trusted_tool_from_absolute(Path::new(&attempt.cargo.absolute_path), "cargo")?
+        != attempt.cargo
+        || trusted_tool_from_absolute(Path::new(&attempt.rustc.absolute_path), "rustc")?
+            != attempt.rustc
+    {
+        return Err("REVIEWED_BUILD_EVIDENCE_DRIFTED".into());
+    }
+    Ok(snapshot)
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl04","path":"src/reviewed_build.rs","function":"read_successful_producer","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93","startByte":208212,"endByteExclusive":210489,"firstLine":5183,"lastLine":5238,"sha256":"c9e52f9f8b209e24d557694f52c5953f4f42f3c8e3820e4965614b34337c5cbb","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+fn read_successful_producer(
+    workspace: &Path,
+    control: &BuildControlRoot,
+    attempt: &ReviewedBuildAttemptV1,
+) -> Result<ReviewedBuildSuccessAuditV1, String> {
+    let result: ReviewedBuildResultV1 = control_read_json(control, "result.json")?;
+    if result.schema_version != RESULT_SCHEMA_VERSION
+        || result.build_attempt_id != attempt.build_attempt_id
+        || result.state != "BUILD_ATTESTED"
+        || result.failure_code.is_some()
+        || result.failure_diagnostic.is_some()
+    {
+        return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+    }
+    let claim: ReviewedBuildClaimV1 = control_read_json(control, "claim.json")?;
+    let owner: ReviewedBuildOwnerProofV1 = control_read_json(control, "worker-owner.json")?;
+    if !valid_claim(&claim, attempt)
+        || claim.owner_id != result.owner_id
+        || !valid_owner_proof(&owner, &claim)
+    {
+        return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+    }
+    let attestation: ReviewedBuildAttestationV2 = control_read_json(control, "attestation.json")?;
+    if candidate_attempt_id(&attestation.candidate_relative_path)
+        != Some(attempt.build_attempt_id.as_str())
+    {
+        return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+    }
+    validate_attestation(
+        &attestation,
+        attempt,
+        &attestation.candidate_relative_path,
+        &attestation.candidate_sha256,
+    )?;
+    if result.attestation_digest.as_deref() != Some(attestation.attestation_digest.as_str()) {
+        return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+    }
+    let (_candidate_parent, mut candidate) =
+        open_candidate_for_replay(workspace, &attestation.build_attempt_id)?;
+    let actual = evidence_from_open_regular(&mut candidate, "reviewed build candidate")?;
+    if actual.sha256 != attestation.candidate_sha256
+        || actual.length != attestation.candidate_length
+        || actual.identity != attestation.candidate_identity
+    {
+        return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+    }
+    Ok(ReviewedBuildSuccessAuditV1 {
+        schema_version: 1,
+        domain: SUCCESS_AUDIT_DOMAIN.into(),
+        attempt: attempt.clone(),
+        claim,
+        owner,
+        result,
+        attestation,
+    })
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl04","path":"src/reviewed_build.rs","function":"validate_attestation","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"bcc0e6e2848dee6eb259d4fc5b6e3cf5b1a36a93","startByte":311540,"endByteExclusive":313509,"firstLine":7649,"lastLine":7684,"sha256":"5b07ce5eb05da17914d370b4a48a4bce336dc90a6f9ec2d7d1d1dbf91ede0d91","identicalFunctionBytesToReviewedSource78":true}
+BEGIN EXACT SOURCE
+fn validate_attestation(
+    attestation: &ReviewedBuildAttestationV2,
+    attempt: &ReviewedBuildAttemptV1,
+    path: &str,
+    sha: &str,
+) -> Result<(), String> {
+    if attestation.schema_version != ATTESTATION_SCHEMA_VERSION
+        || attestation.producer != "CATDESK_REVIEWED_BUILD_WORKER_V2"
+        || attestation.build_attempt_id != attempt.build_attempt_id
+        || attestation.review_session_id != attempt.review_session_id
+        || attestation.review_record_id != attempt.review_record_id
+        || attestation.review_authority_sha256 != attempt.review_authority_sha256
+        || attestation.snapshot_id != attempt.snapshot_id
+        || attestation.snapshot_authority_digest != attempt.snapshot_authority_digest
+        || attestation.snapshot_manifest_digest != attempt.snapshot_manifest_digest
+        || attestation.build_policy_sha256 != attempt.policy.policy_sha256
+        || attestation.build_argv_sha256 != attempt.policy.argv_sha256
+        || attestation.environment_policy_sha256 != attempt.policy.environment_policy_sha256
+        || attestation.cargo_path != attempt.cargo.absolute_path
+        || attestation.cargo_sha256 != attempt.cargo.sha256
+        || attestation.cargo_identity != attempt.cargo.identity
+        || attestation.cargo_version_sha256 != attempt.cargo.version_sha256
+        || attestation.rustc_path != attempt.rustc.absolute_path
+        || attestation.rustc_sha256 != attempt.rustc.sha256
+        || attestation.rustc_identity != attempt.rustc.identity
+        || attestation.rustc_version_sha256 != attempt.rustc.version_sha256
+        || attestation.candidate_relative_path != path
+        || attestation.candidate_sha256 != sha
+        || attestation.candidate_identity.is_empty()
+        || !valid_sha256(&attestation.attestation_digest)
+        || digest_attestation(attestation)? != attestation.attestation_digest
+    {
+        return Err("REVIEWED_BUILD_ATTESTATION_UNAVAILABLE".into());
+    }
+    Ok(())
+}
+END EXACT SOURCE

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T04:28:24.300680+00:00",
+  "observedUtc": "2026-11-29T05:05:01.828407+00:00",
   "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
   "reviewReportSha256": "cc5c8331e3e233cee50284b89137711765f11ac5518c9aff79e0843dd93747a7",
   "nativeState": "COMPLETED_VERIFIED",
@@ -51,7 +51,7 @@
   "productionChanged": false,
   "protectedPromotionPerformed": false,
   "installedWebAcceptance": false,
-  "nextOperation": "Publish reviewed source, build a separate ordinary controller using the existing development lane while preserving the qualified controller, obtain genuine bounded independent review under standing permission, then run the existing protected preflight.",
+  "nextOperation": "Complete specific independent reads using the exact bounded public source bundle, including actual older installed worker under the newer native interpreter pin. Preserve both closed partial reports; no source rebuild or old review replay.",
   "callerCapture": {
     "state": "CONFIRM_CAPTURE_TIMEOUT_WITH_NATIVE_TERMINAL_RECONCILED",
     "confirmationRepeated": false,
@@ -184,7 +184,12 @@
     "promotionConfirmed": false,
     "candidateOneHashResolver": "FROZEN_SOURCE_UNSUPPORTED_RETURNS_ATTENTION",
     "operatorActionRequiredNow": false,
-    "nextEligibleEngineering": "Qualify a minimal handoff within the existing protected promotion machinery that keeps producer/source authority in its admitted worktree and installed pair/rollback in the canonical root; do not manufacture co-located authority or an extra installation."
+    "nextEligibleEngineering": "Complete specific independent reads using the exact bounded public source bundle, including actual older installed worker under the newer native interpreter pin. Preserve both closed partial reports; no source rebuild or old review replay.",
+    "handoffSourceImplementedAndTargetedTestsPassed": true,
+    "maintenanceControllerSourceCommit": "11872093373d909eef06e38f6c3d979b3ec5ea48",
+    "maintenanceControllerSha256": "4fcc08b7c33d13aeedc702220a71911aad61fd6348a294a2c5a14ab47af69223",
+    "newControllerProtectedPreflightAttempted": false,
+    "currentDependency": "Genuine controller review completion, including actual supplied-worker compatibility, then qualified lifecycle ownership. The original source78 attestation remains accepted."
   },
   "promotionHandoffSource": "PROMOTION_PRODUCER_WORKSPACE_HANDOFF_2026_11_29.json"
 }

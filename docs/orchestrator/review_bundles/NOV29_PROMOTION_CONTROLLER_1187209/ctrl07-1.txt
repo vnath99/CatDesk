@@ -1,0 +1,204 @@
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl07","path":"scripts/catdesk-release-recovery.ps1","function":"Test-CatDeskPromotionStartupReady","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"c90380bae47329663211f42cbe889a866250b5ca","startByte":3811,"endByteExclusive":4740,"firstLine":86,"lastLine":109,"sha256":"4e08c95d684eaf15190c78b8a7aabc5c7188f300a94d9f752f8229c13892f4ab","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Test-CatDeskPromotionStartupReady([string]$Root) {
+    try {
+        $path = Resolve-CatDeskRecoveryRoot $Root
+    } catch {
+        return $false
+    }
+    try {
+        foreach ($directory in @('.catdesk', 'promotion-recovery')) {
+            $path = Join-Path $path $directory
+            $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+            if ($item -isnot [IO.DirectoryInfo] -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                return $false
+            }
+        }
+        # The watched name is published before the canonical pair is changed
+        # and removed only after completion or explicit recovery.
+        [void](Get-Item -LiteralPath (Join-Path $path 'promotion-transaction.json') -Force -ErrorAction Stop)
+        return $false
+    } catch [Management.Automation.ItemNotFoundException] {
+        return $true
+    } catch {
+        return $false
+    }
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl07","path":"scripts/catdesk-release-recovery.ps1","function":"Get-CatDeskReviewedPromotionAuthority","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"c90380bae47329663211f42cbe889a866250b5ca","startByte":32809,"endByteExclusive":35218,"firstLine":464,"lastLine":488,"sha256":"4e0c4ac86475b8e31d4d8faf4f24eee27d5eb3958c8d2a208ffbe8545ad191bc","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Get-CatDeskReviewedPromotionAuthority([string]$Root, $Canonical) {
+    $rootPath = Resolve-CatDeskRecoveryRoot $Root
+    if ($null -eq $Canonical -or [string]$Canonical.Hash -notmatch '^[a-f0-9]{64}$') { throw 'LKG_AUTHORITY_MISSING' }
+    $path = Join-Path $rootPath '.catdesk\promotion-recovery\reviewed-promotion.json'
+    $authorityItem = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    if ($null -eq $authorityItem) { throw 'LKG_AUTHORITY_MISSING' }
+    if ($authorityItem.PSIsContainer -or ($authorityItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'LKG_AUTHORITY_AMBIGUOUS_OR_DAMAGED' }
+    try {
+        $path = Assert-CatDeskRecoveryContainedPath -Root $rootPath -Path $path -Label 'reviewed promotion authority'
+        $item = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+        if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.Length -lt 1 -or $item.Length -gt 2048) { throw 'invalid' }
+        $record = ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText($path))
+        $required = @('schemaVersion','transactionId','authorizationId','stage','candidateHash','canonicalRelativePath','canonicalSha256')
+        $names = @($record.PSObject.Properties.Name)
+        if ($names.Count -ne $required.Count -or @($names | Where-Object { $_ -notin $required }).Count -ne 0) { throw 'invalid' }
+        if (($record.schemaVersion -isnot [int] -and $record.schemaVersion -isnot [long]) -or $record.schemaVersion -ne 1 -or [string]$record.stage -ne 'CANONICAL_HANDOFF_PROVEN') { throw 'invalid' }
+        if ([string]$record.transactionId -notmatch '^[0-9a-f]{32}$' -or [string]$record.authorizationId -notmatch '^[0-9a-f]{32}$' -or [string]$record.candidateHash -notmatch '^[a-f0-9]{64}$' -or [string]$record.canonicalSha256 -notmatch '^[a-f0-9]{64}$') { throw 'invalid' }
+        if ([string]$record.canonicalRelativePath -ne 'target\release\catdesk.exe') { throw 'invalid' }
+        if (-not ([string]$record.candidateHash).Equals([string]$record.canonicalSha256,[StringComparison]::Ordinal) -or -not ([string]$record.canonicalSha256).Equals([string]$Canonical.Hash,[StringComparison]::Ordinal)) { throw 'mismatch' }
+        return $record
+    } catch {
+        if ($_.Exception.Message -eq 'mismatch') { throw 'LKG_AUTHORITY_MISSING' }
+        throw 'LKG_AUTHORITY_AMBIGUOUS_OR_DAMAGED'
+    }
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl07","path":"scripts/catdesk-release-recovery.ps1","function":"Save-CatDeskLastKnownGoodRelease","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"c90380bae47329663211f42cbe889a866250b5ca","startByte":37591,"endByteExclusive":43639,"firstLine":535,"lastLine":612,"sha256":"4ef14c19eaf0ca72a1621f7df63e8244a95caf17658af739c4f21014363dff78","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Save-CatDeskLastKnownGoodRelease([string]$Root, $Canonical, [string]$Source = 'reviewed_promotion') {
+    if ($Source -notin @('reviewed_promotion', 'operational_verified')) { throw 'release recovery source is invalid' }
+    $rootPath = Resolve-CatDeskRecoveryRoot $Root
+    $canonicalEvidence = Get-CatDeskCanonicalPairEvidence $rootPath
+    if ($null -eq $Canonical -or [string]$Canonical.Hash -ne $canonicalEvidence.Hash) { throw 'reviewed canonical evidence did not match disk' }
+    if ($Canonical.PSObject.Properties['Binary'] -and (Resolve-Path -LiteralPath $Canonical.Binary -ErrorAction Stop).Path -ne $canonicalEvidence.Binary) { throw 'reviewed canonical binary path did not match disk' }
+
+    # Operational health proves that the current canonical pair can keep running;
+    # it is not reviewed-promotion authority and must never mint or advance LKG.
+    # A matching pre-existing LKG may be re-used, but a missing/different escrow
+    # remains a separate recovery-authority condition.
+    if ($Source -eq 'operational_verified') {
+        try { $operationalLkg = Get-CatDeskLastKnownGoodRelease $rootPath } catch { throw 'LKG_AUTHORITY_MISSING' }
+        if ($null -eq $operationalLkg -or $operationalLkg.Hash -ne $canonicalEvidence.Hash) { throw 'LKG_AUTHORITY_MISSING' }
+        return $operationalLkg
+    }
+
+    $recovery = Get-CatDeskReleaseRecoveryDirectory $rootPath
+    $control = Join-Path $rootPath '.catdesk'
+    if (-not (Test-Path -LiteralPath $control)) {
+        New-Item -ItemType Directory -Path $control -ErrorAction Stop | Out-Null
+    }
+    $controlItem = Get-Item -LiteralPath $control -Force -ErrorAction Stop
+    if (-not $controlItem.PSIsContainer -or ($controlItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'release recovery control directory is invalid'
+    }
+    if (-not (Test-Path -LiteralPath $recovery -PathType Container)) { New-Item -ItemType Directory -Path $recovery -ErrorAction Stop | Out-Null }
+    $recoveryItem = Get-Item -LiteralPath $recovery -Force -ErrorAction Stop
+    if (-not $recoveryItem.PSIsContainer -or ($recoveryItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'release recovery directory is invalid' }
+
+    $valid = @()
+    foreach ($slot in $script:CatDeskReleaseRecoverySlots) {
+        try { $item = Read-CatDeskLkgSlot -Root $rootPath -Slot $slot; if ($null -ne $item) { $valid += $item } } catch {}
+    }
+    $maxGeneration = if ($valid.Count) { [int](($valid | Measure-Object -Property Generation -Maximum).Maximum) } else { 0 }
+    # An ambiguous selection cannot identify an inactive slot to replace.
+    $current = Select-CatDeskLkgSlot -Root $rootPath -Valid $valid
+    if ($null -ne $current -and $current.Hash -eq $canonicalEvidence.Hash) {
+        $pointerMatches = $false
+        try {
+            $pointer = Read-CatDeskLkgPointer $rootPath
+            $pointerMatches = $null -ne $pointer -and $pointer.Slot -eq $current.Slot -and $pointer.Generation -eq $current.Generation -and $pointer.Hash -eq $current.Hash
+        } catch { $pointerMatches = $false }
+        if (-not $pointerMatches) {
+            $pointer = [ordered]@{ schemaVersion = $script:CatDeskReleaseRecoverySchemaVersion; slot = $current.Slot; generation = $current.Generation; sha256 = $current.Hash }
+            Write-CatDeskAtomicUtf8 -Path (Join-Path $recovery 'current.json') -Text ($pointer | ConvertTo-Json -Compress)
+            $repairedPointer = Read-CatDeskLkgPointer $rootPath
+            if ($null -eq $repairedPointer -or $repairedPointer.Slot -ne $current.Slot -or $repairedPointer.Generation -ne $current.Generation -or $repairedPointer.Hash -ne $current.Hash) {
+                throw 'release recovery pointer repair validation failed'
+            }
+        }
+        return $current
+    }
+    $inactive = if ($null -ne $current -and $current.Slot -eq 'slot-a') { 'slot-b' } else { 'slot-a' }
+    $slotPath = Join-Path $recovery $inactive
+    if (Test-Path -LiteralPath $slotPath) {
+        $slotItem = Get-Item -LiteralPath $slotPath -Force -ErrorAction Stop
+        if (-not $slotItem.PSIsContainer -or ($slotItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'inactive release recovery slot is unsafe' }
+        Remove-Item -LiteralPath $slotPath -Recurse -Force -ErrorAction Stop
+    }
+    New-Item -ItemType Directory -Path $slotPath -ErrorAction Stop | Out-Null
+    $generation = $maxGeneration + 1
+    $binary = Join-Path $slotPath 'catdesk.exe'
+    $shaPath = Join-Path $slotPath 'catdesk.exe.sha256'
+    $manifestPath = Join-Path $slotPath 'manifest.json'
+    Copy-CatDeskDurableFile -Source $canonicalEvidence.Binary -Destination $binary
+    if ((Get-CatDeskRecoverySha256 $binary) -ne $canonicalEvidence.Hash) { throw 'release recovery staged binary validation failed' }
+    Write-CatDeskDurableBytes -Path $shaPath -Bytes ([Text.UTF8Encoding]::new($false).GetBytes("$($canonicalEvidence.Hash)`n"))
+    $manifest = [ordered]@{ schemaVersion = $script:CatDeskReleaseRecoverySchemaVersion; generation = $generation; sha256 = $canonicalEvidence.Hash; source = $Source; capturedAtUtc = [DateTime]::UtcNow.ToString('o') }
+    Write-CatDeskDurableBytes -Path $manifestPath -Bytes ([Text.UTF8Encoding]::new($false).GetBytes(($manifest | ConvertTo-Json -Compress)))
+    $staged = Read-CatDeskLkgSlot -Root $rootPath -Slot $inactive
+    if ($staged.Generation -ne $generation -or $staged.Hash -ne $canonicalEvidence.Hash) { throw 'release recovery staged slot validation failed' }
+    $pointer = [ordered]@{ schemaVersion = $script:CatDeskReleaseRecoverySchemaVersion; slot = $inactive; generation = $generation; sha256 = $canonicalEvidence.Hash }
+    Write-CatDeskAtomicUtf8 -Path (Join-Path $recovery 'current.json') -Text ($pointer | ConvertTo-Json -Compress)
+    $final = Get-CatDeskLastKnownGoodRelease $rootPath
+    if ($final.Slot -ne $inactive -or $final.Generation -ne $generation -or $final.Hash -ne $canonicalEvidence.Hash) { throw 'release recovery pointer validation failed' }
+    return $final
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl07","path":"scripts/catdesk-release-recovery.ps1","function":"Restore-CatDeskCanonicalFromLastKnownGood","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"c90380bae47329663211f42cbe889a866250b5ca","startByte":48540,"endByteExclusive":48943,"firstLine":698,"lastLine":703,"sha256":"25954e6e0aa6057193d1f1031a8ada026cc0d223ad8024ceaf106ef2fd46dded","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Restore-CatDeskCanonicalFromLastKnownGood {
+    param([string]$Root, [string]$ExpectedHash = '', [switch]$AllowRetainedPredecessor)
+    $rootPath = Resolve-CatDeskRecoveryRoot $Root
+    $trusted = Select-CatDeskRecoveryRelease -Root $rootPath -ExpectedHash $ExpectedHash -AllowRetainedPredecessor:$AllowRetainedPredecessor
+    Restore-CatDeskCanonicalRelease -Root $rootPath -Trusted $trusted
+}
+END EXACT SOURCE
+
+PUBLIC EXACT GIT SOURCE EXCERPT; NOT REVIEW OR RELEASE AUTHORITY
+{"group":"ctrl07","path":"scripts/catdesk-release-recovery.ps1","function":"Restore-CatDeskCanonicalRelease","sourceCommit":"11872093373d909eef06e38f6c3d979b3ec5ea48","gitBlobSha1":"c90380bae47329663211f42cbe889a866250b5ca","startByte":48945,"endByteExclusive":51822,"firstLine":705,"lastLine":751,"sha256":"592f5ecd08d0c97096ac976cd2ab1871cf577f689be5920cafe84f35207b220e","identicalFunctionBytesToReviewedSource78":null}
+BEGIN EXACT SOURCE
+function Restore-CatDeskCanonicalRelease {
+    param([string]$Root, $Trusted)
+    $rootPath = Resolve-CatDeskRecoveryRoot $Root
+    $release = Join-Path $rootPath 'target\release'
+    if (-not (Test-Path -LiteralPath $release -PathType Container)) { New-Item -ItemType Directory -Path $release -Force -ErrorAction Stop | Out-Null }
+    $releaseItem = Get-Item -LiteralPath $release -Force -ErrorAction Stop
+    if (-not $releaseItem.PSIsContainer -or ($releaseItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'canonical release directory is invalid' }
+    $binary = Join-Path $release 'catdesk.exe'
+    $manifest = Join-Path $release 'catdesk.exe.sha256'
+
+    $binaryMatches = $false
+    if (Test-Path -LiteralPath $binary -PathType Leaf) {
+        try { $binaryMatches = (Get-CatDeskRecoverySha256 $binary) -eq $trusted.Hash } catch { $binaryMatches = $false }
+    }
+    if (-not $binaryMatches) {
+        Replace-CatDeskRecoveryFile -Source $trusted.Binary -Destination $binary -ExpectedHash $trusted.Hash
+    }
+
+    $manifestMatches = $false
+    if (Test-Path -LiteralPath $manifest -PathType Leaf) {
+        try { $manifestMatches = ([IO.File]::ReadAllText($manifest).Trim().ToLowerInvariant() -eq $trusted.Hash) } catch { $manifestMatches = $false }
+    }
+    if (-not $manifestMatches) {
+        $manifestTemp = "$manifest.recovering"
+        $manifestBackup = "$manifest.pre-recovery"
+        foreach ($stale in @($manifestTemp, $manifestBackup)) {
+            if (Test-Path -LiteralPath $stale) {
+                $item = Get-Item -LiteralPath $stale -Force -ErrorAction Stop
+                if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'canonical recovery manifest temporary state is unsafe' }
+                Remove-Item -LiteralPath $stale -Force -ErrorAction Stop
+            }
+        }
+        Write-CatDeskDurableBytes -Path $manifestTemp -Bytes ([Text.UTF8Encoding]::new($false).GetBytes("$($trusted.Hash)`n"))
+        if (Test-Path -LiteralPath $manifest -PathType Leaf) {
+            [IO.File]::Replace($manifestTemp, $manifest, $manifestBackup, $true)
+        } else {
+            Move-Item -LiteralPath $manifestTemp -Destination $manifest -ErrorAction Stop
+        }
+    }
+
+    $canonical = Get-CatDeskCanonicalPairEvidence $rootPath
+    if ($canonical.Hash -ne $trusted.Hash) { throw 'canonical release recovery validation failed' }
+    foreach ($backup in @("$binary.pre-recovery", "$manifest.pre-recovery")) {
+        if (Test-Path -LiteralPath $backup -PathType Leaf) { Remove-Item -LiteralPath $backup -Force -ErrorAction Stop }
+    }
+    [pscustomobject]@{ Binary = $canonical.Binary; Manifest = $canonical.Manifest; Hash = $canonical.Hash; RestoredBinary = (-not $binaryMatches); RestoredManifest = (-not $manifestMatches); Generation = $trusted.Generation; Slot = $trusted.Slot }
+}
+END EXACT SOURCE
