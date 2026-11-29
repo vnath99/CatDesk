@@ -199,3 +199,8 @@ completed reads and send only the missing coverage. The November 29 reader
 inspected only 240 of 458 lines; a separate 218-line tail avoids rereading the
 accepted prefix. Input preparation remains inert and supplies no independent
 verdict, producer or installation authority.
+
+
+## November 29 proportional controller followups
+
+The source52 completed-handoff delta and source205 expired-unclaimed-preflight delta each obtained a genuine report-only PASS through one fresh frozen prompt to the same verified reviewer. Existing standing consent supplied scoped message authorization; no new discretionary decision or native review contract was invented. Original failed/inconclusive reports remain preserved. Exact source/blob readback, completion, message closure and independent verdict checks still apply. This qualifies routine initiation, not release confirmation or installed Web acceptance.

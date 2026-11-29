@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "observedUtc": "2026-11-29T06:35:11.547845+00:00",
+  "observedUtc": "2026-11-29T06:44:38.722290+00:00",
   "scope": "DEVELOPMENT_ONLY_EXPIRED_NEVER_CONFIRMED_PREFLIGHT_RENEWAL",
   "baseSourceCommit": "b129a4b9148bd91582a71ac4cf02e8834fd17e1e",
   "rootCause": "The existing preflight binding refused a new preflight for the same review after its 120-second token expired, even when confirmation never created authority or a claim.",
@@ -30,9 +30,55 @@
     "format": true,
     "originalBrowserControllerUnchanged": true
   },
-  "independentReview": "PENDING_NARROW_DELTA_UNDER_STANDING_AUTHORIZATION",
-  "productionPreflightRenewed": false,
+  "independentReview": {
+    "verdict": "PASS",
+    "reportSha256": "c7b4777b3ab84fec7b1dd90a77b3b84c36ee31a89530c9d23bfac8ef64cd3957",
+    "sourceBlobChecks": 4,
+    "responseComplete": true,
+    "messageClosed": true,
+    "submissions": 1,
+    "resubmissions": 0,
+    "manualMessageRelay": false,
+    "newDiscretionaryApproval": false
+  },
+  "productionPreflightRenewed": true,
   "promotionConfirmed": false,
   "installedWebAcceptance": false,
-  "nativeCodexModelCalls": 0
+  "nativeCodexModelCalls": 0,
+  "sourceCommit": "205bec679a6c7c8994cadc9d716ba48a1b33d597",
+  "controllerSha256": "6e818056331a264123ccb5a5e69e431f0ad44727997b22e4d18382ebcac0fe62",
+  "controllerLength": 78585344,
+  "actualInstallationQualification": {
+    "controllerSourceCommit": "205bec679a6c7c8994cadc9d716ba48a1b33d597",
+    "controllerSha256": "6e818056331a264123ccb5a5e69e431f0ad44727997b22e4d18382ebcac0fe62",
+    "candidateSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "preflightToolIsError": false,
+    "preflightRpcError": null,
+    "expiredOriginalPreservedByteForByte": true,
+    "freshOneShotIdentifiersVerified": true,
+    "productionAuthorizationAbsent": true,
+    "productionClaimAbsent": true,
+    "oldPreflightSha256": "4aa1ac7a2bc0b005c3eef575ad971f82c1b01cfdfb672eb65ba010a30922e3ab",
+    "freshPreflightSha256": "e370a7bb503f8338c39e8b0ee286e1268eb222aae21d60bca8a395238184777d",
+    "ownedControllerExited": true,
+    "listenerClosed": true,
+    "canonicalWorkerAndHelpersUnchanged": true
+  },
+  "installedBackendReplaced": false,
+  "nextGate": "Existing backend-only monitor under an independently owned Windows session, then just-in-time guarded preflight and one confirmation with the existing production credential preserved.",
+  "ownerAction": {
+    "kind": "EXISTING_FOREGROUND_MONITOR_NOT_NEW_SUPERVISOR",
+    "scriptSha256": "2c4edd433ef2f93b5cbd60fd6726c422ad7badae00bda75f33daab5db8c71a62",
+    "astParseErrors": 0,
+    "elevationRequired": false,
+    "maximumMonitorCycles": 120,
+    "registrationChanged": false,
+    "monitorStarted": false,
+    "requiresIndependentWindowsOwner": true,
+    "noSigningOrReviewApproval": true
+  },
+  "publicationInputWhitespaceRefusal": {
+    "occurredBeforeCommitOrSend": true,
+    "resolution": "Retain original private context diff, publish exact zero-context diff with its Git/source digest; no source, authority or payload substitution."
+  }
 }
