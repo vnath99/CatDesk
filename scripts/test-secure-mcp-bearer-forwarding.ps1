@@ -17,7 +17,7 @@ $setup=Join-Path $PSScriptRoot 'setup-secure-mcp.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($setup,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'SETUP_PARSE_FAILED'}
-foreach($name in @('ConvertTo-NativeCommandLineArgument','Initialize-BoundedNativeProcessType','Invoke-BoundedTunnelClient','Get-LocalMcpRuntimeAuthorization','Get-LocalMcpRuntimeUrl','Open-LocalMcpBearerFile','Open-LocalMcpBearerClient','Open-LocalMcpBearerConfig','Test-SafeRuntimeRoute','Connect-Runtime','Get-ReconnectMcpProbeState','Get-ReconnectDisposition')){
+foreach($name in @('ConvertTo-NativeCommandLineArgument','Initialize-BoundedNativeProcessType','Invoke-BoundedTunnelClient','Get-LocalMcpRuntimeAuthorization','Get-LocalMcpRuntimeUrl','Open-LocalMcpBearerFile','Open-LocalMcpBearerClient','Open-LocalMcpBearerConfig','Test-SafeRuntimeRoute','Connect-Runtime','Get-ReconnectMcpProbeState','Get-ReconnectDisposition','New-ReconnectPreflightResult')){
     $nodes=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
     if($nodes.Count -ne 1){throw 'HELPER_IDENTITY_INVALID'}
     . ([scriptblock]::Create($nodes[0].Extent.Text))
@@ -243,6 +243,24 @@ $script:BootstrapSeams.Listener = {
             } finally { [IO.File]::Delete($path) }
         }
         4
+    }
+    foreach($case in @(
+        @('EXISTING_RUNTIME_READY','NONE','VERIFY_FRESH_WEB_CALL'),
+        @('MCP_AUTH_REQUIRED_NO_RETRY','RUNTIME_TO_LOCAL_MCP_AUTH','QUALIFY_INSTANCE_BOUND_OWNER_HANDOFF'),
+        @('CONDITIONAL_STOP_UNAVAILABLE','RUNTIME_OWNER_HANDOFF','QUALIFY_INSTANCE_BOUND_OWNER_HANDOFF'),
+        @('MCP_PROBE_TIMED_OUT_NO_RETRY','RUNTIME_MCP_PROBE','INSPECT_RETAINED_PROBE_FAILURE'),
+        @('BACKEND_OWNER_UNPROVEN','LOCAL_BACKEND_OWNERSHIP','QUALIFY_LOCAL_BACKEND_OWNER'),
+        @('ATTEMPT_EXISTS_NO_RETRY','RETAINED_RECONNECT_TRANSACTION','RECONCILE_ORIGINAL_ATTEMPT_NO_REPLAY'),
+        @('OWNER_CHANGED','CONFIGURATION_OR_OWNERSHIP_UNPROVEN','RECONCILE_RECORDED_STATE')
+    )) {
+        $state='SECURE_MCP_RECONNECT_'+$case[0]
+        $readback=New-ReconnectPreflightResult -State $state
+        Need ($readback.state -ceq $state -and $readback.mode -ceq 'reconnect' -and $readback.scope -ceq 'READ_ONLY_PREFLIGHT') 'RECONNECT_RESULT_CONTRACT_CHANGED'
+        Need ($readback.failedLayer -ceq $case[1] -and $readback.nextOperation -ceq $case[2]) 'RECONNECT_FAILURE_LAYER_MISCLASSIFIED'
+        foreach($name in @('ownerConditionalStopSupported','lifecycleMutationImplemented','sameAliasConnectReloadsRunningOwner','clientUpgradeAloneReconcilesLegacyOwner','stopInvoked','connectInvoked','operatorActionReady','webDiscoveryVerified')) {
+            Need ($readback[$name] -is [bool] -and !$readback[$name]) 'RECONNECT_DIAGNOSTIC_CREATED_AUTHORITY'
+        }
+        $checks+=3
     }
     $intent = Join-Path $root 'existing-intent.json'
     $receipt = Join-Path $root 'existing-result.json'

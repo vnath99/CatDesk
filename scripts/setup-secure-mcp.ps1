@@ -583,6 +583,33 @@ function Get-ReconnectDisposition {
     return $probe
 }
 
+function New-ReconnectPreflightResult {
+    param([ValidatePattern('\ASECURE_MCP_RECONNECT_[A-Z_0-9]{1,80}\z')][string]$State)
+    # This entry point is inspection only, including when ExecuteReconnect is
+    # requested. A capability report cannot grant a stop, refresh credentials,
+    # reconcile legacy native metadata or make a Web connector healthy.
+    $layer = 'CONFIGURATION_OR_OWNERSHIP_UNPROVEN'
+    $next = 'RECONCILE_RECORDED_STATE'
+    switch -CaseSensitive ($State) {
+        'SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY' { $layer='NONE'; $next='VERIFY_FRESH_WEB_CALL' }
+        'SECURE_MCP_RECONNECT_MCP_AUTH_REQUIRED_NO_RETRY' { $layer='RUNTIME_TO_LOCAL_MCP_AUTH'; $next='QUALIFY_INSTANCE_BOUND_OWNER_HANDOFF' }
+        'SECURE_MCP_RECONNECT_CONDITIONAL_STOP_UNAVAILABLE' { $layer='RUNTIME_OWNER_HANDOFF'; $next='QUALIFY_INSTANCE_BOUND_OWNER_HANDOFF' }
+        'SECURE_MCP_RECONNECT_MCP_PROBE_TIMED_OUT_NO_RETRY' { $layer='RUNTIME_MCP_PROBE'; $next='INSPECT_RETAINED_PROBE_FAILURE' }
+        'SECURE_MCP_RECONNECT_MCP_PROBE_UNVERIFIED_NO_RETRY' { $layer='RUNTIME_MCP_PROBE'; $next='INSPECT_RETAINED_PROBE_FAILURE' }
+        'SECURE_MCP_RECONNECT_BACKEND_OWNER_UNPROVEN' { $layer='LOCAL_BACKEND_OWNERSHIP'; $next='QUALIFY_LOCAL_BACKEND_OWNER' }
+        'SECURE_MCP_RECONNECT_ATTEMPT_EXISTS_NO_RETRY' { $layer='RETAINED_RECONNECT_TRANSACTION'; $next='RECONCILE_ORIGINAL_ATTEMPT_NO_REPLAY' }
+    }
+    [ordered]@{
+        mode='reconnect'; state=$State; scope='READ_ONLY_PREFLIGHT'
+        failedLayer=$layer; nextOperation=$next
+        ownerConditionalStopSupported=$false; lifecycleMutationImplemented=$false
+        sameAliasConnectReloadsRunningOwner=$false
+        clientUpgradeAloneReconcilesLegacyOwner=$false
+        stopInvoked=$false; connectInvoked=$false
+        operatorActionReady=$false; webDiscoveryVerified=$false
+    }
+}
+
 function Invoke-ExistingRuntimeReconnect {
     $original = $null
     $clientPin = $null
@@ -663,7 +690,7 @@ function Invoke-ExistingRuntimeReconnect {
 }
 
 if ($Mode -eq 'reconnect') {
-    [ordered]@{ mode = 'reconnect'; state = (Invoke-ExistingRuntimeReconnect); ownerConditionalStopSupported = $false; webDiscoveryVerified = $false } |
+    New-ReconnectPreflightResult -State (Invoke-ExistingRuntimeReconnect) |
         ConvertTo-Json -Compress
     return
 }

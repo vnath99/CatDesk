@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-29T17:59:12.626379+00:00",
+  "state": "EXISTING_OWNER_AUTH_HANDOFF_GATE_CLASSIFIED_SOURCE_DIAGNOSTICS_QUALIFIED_NOT_RESTORED",
+  "previousEvidence": "POST_PROMOTION_WEB_ADMISSION_AND_WAKE_GATE_2026_11_29.json",
+  "currentServing": {
+    "installedBackendSource": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "canonicalBinaryHashStillMatches": true,
+    "installedClientHashStillMatches": true,
+    "productionRuntimeReplaced": false,
+    "freshWebCallVerified": false
+  },
+  "clarifiedExistingPreflight": {
+    "sourceSha256": "fd1f0f5bc7b86043780fc4942b1fffd72fac9a4bf9430d07275e7ac8f92698b5",
+    "actualReadback": {
+      "mode": "reconnect",
+      "state": "SECURE_MCP_RECONNECT_MCP_AUTH_REQUIRED_NO_RETRY",
+      "scope": "READ_ONLY_PREFLIGHT",
+      "failedLayer": "RUNTIME_TO_LOCAL_MCP_AUTH",
+      "nextOperation": "QUALIFY_INSTANCE_BOUND_OWNER_HANDOFF",
+      "ownerConditionalStopSupported": false,
+      "lifecycleMutationImplemented": false,
+      "sameAliasConnectReloadsRunningOwner": false,
+      "clientUpgradeAloneReconcilesLegacyOwner": false,
+      "stopInvoked": false,
+      "connectInvoked": false,
+      "operatorActionReady": false,
+      "webDiscoveryVerified": false
+    },
+    "executeRequested": false,
+    "newlyImplementedBehavior": "Report read-only scope, failed layer, next qualification and unavailable mutation/upgrade capabilities; preserve all existing refusals and fields.",
+    "affectedRegressionChecksPassed": 80,
+    "actualIsolatedAuthChild": true,
+    "parentEnvironmentPreserved": true,
+    "productionAuthChanges": 0
+  },
+  "existingOwnerInspection": {
+    "exactOriginalProcessAndLoopbackListenerMatched": true,
+    "uiGets": 2,
+    "uiPublishedLifecycleControlFound": false,
+    "nativeHelpQueries": 3,
+    "stopOrConnectCommandsAgainstProduction": 0,
+    "unlistedApiAbsenceNotProven": true
+  },
+  "officialSource": [
+    {
+      "release": "v0.0.14",
+      "commit": "0f870e50a973fa820d4c409000059e181e8d242b",
+      "url": "https://github.com/openai/tunnel-client/blob/0f870e50a973fa820d4c409000059e181e8d242b/pkg/codexplugin/manager.go",
+      "finding": "Stop loads the alias record then terminates its numeric PID; no expected external instance argument. Same-ID connect writes profile state and reuses the running owner, rather than refreshing its environment."
+    },
+    {
+      "release": "v0.0.14",
+      "commit": "0f870e50a973fa820d4c409000059e181e8d242b",
+      "url": "https://github.com/openai/tunnel-client/blob/0f870e50a973fa820d4c409000059e181e8d242b/pkg/codexplugin/session/process_windows.go",
+      "finding": "Windows termination opens the selected PID; no retained creation/image identity is an input. configureDetachedProcess is empty, so do not infer Windows Job independence from general supervision help."
+    },
+    {
+      "release": "v0.0.21",
+      "commit": "714f2d67844b660af25754f1d19b0360b346b13b",
+      "url": "https://github.com/openai/tunnel-client/blob/714f2d67844b660af25754f1d19b0360b346b13b/pkg/codexplugin/manager.go",
+      "finding": "Adds a native state lock and recorded process identities. This is not an external expected-instance CAS interface or automatic legacy identity enrollment."
+    },
+    {
+      "release": "v0.0.21",
+      "commit": "714f2d67844b660af25754f1d19b0360b346b13b",
+      "url": "https://github.com/openai/tunnel-client/blob/714f2d67844b660af25754f1d19b0360b346b13b/pkg/codexplugin/session/session.go",
+      "finding": "A live bare PID without stable identity is refused. Identity observation and the PID-based termination remain separate steps; the fixture does not prove an atomic compare-and-signal."
+    }
+  ],
+  "isolatedVendorCandidate": {
+    "releaseTag": "v0.0.21",
+    "archiveSha256": "2faf80ae62b58485fcef534cd3f78cd8b82e71cb04d14c2a5c73dbb4eb6c575a",
+    "officialChecksumMatches": true,
+    "executableSha256": "e0b2f25d08f24a4ddb7a04f3d43b62f88d4b18a5b20f2e478295cd8f353f21e5",
+    "sigstoreVerified": false,
+    "installed": false,
+    "upgradeRequiredAsAcceptancePrerequisite": false
+  },
+  "actualWindowsFixture": {
+    "state": "PASS",
+    "failure": null,
+    "checks": [
+      {
+        "case": "missing-identity",
+        "exitCode": 2,
+        "result": "BARE_PID_REFUSED_METADATA_PRESERVED"
+      },
+      {
+        "case": "wrong-start",
+        "exitCode": 0,
+        "result": "MISMATCH_NOT_SIGNALED_LOCAL_RECORD_RETIRED"
+      },
+      {
+        "case": "wrong-image",
+        "exitCode": 0,
+        "result": "MISMATCH_NOT_SIGNALED_LOCAL_RECORD_RETIRED"
+      },
+      {
+        "case": "matched-identity",
+        "exitCode": 0,
+        "result": "EXACT_FIXTURE_STOPPED"
+      }
+    ],
+    "candidateSha256": "e0b2f25d08f24a4ddb7a04f3d43b62f88d4b18a5b20f2e478295cd8f353f21e5",
+    "elapsedMilliseconds": 344,
+    "ownedChildStarted": true,
+    "ownedChildExited": true,
+    "fixtureStateRemoved": true,
+    "nativeConnectOrCreateInvocations": 0,
+    "installedClientReplaced": false,
+    "productionStateUsed": false,
+    "credentialValuesUsed": false,
+    "nativeCodexModelCalls": 0,
+    "notProven": [
+      "atomic compare-and-signal",
+      "conditional alias expectation",
+      "legacy identity enrollment",
+      "persistent Windows owner",
+      "production or Web acceptance"
+    ]
+  },
+  "decision": {
+    "doNotBlindlyUpgradeOrRestart": true,
+    "doNotEnrollIdentityByEditingNativeRecords": true,
+    "reconnectHelperRemainsInspectionOnly": true,
+    "noAlternateTunnelPluginOwnerOrBrokerCreated": true,
+    "originalWakeSelectionPacketAndSignatureHistoryPreserved": true
+  },
+  "independentTracks": {
+    "installedBackend": "ACCEPTED_LOCAL_AUTHENTICATED_MCP_PREVIOUS_EVIDENCE_PRESERVED",
+    "reviewedWakeSelection": "OPERATOR_ACTION_PENDING_ORIGINAL_CORRECTED_PACKET_UNRUN",
+    "sameAliasSecureMcpAuth": "MISSING_QUALIFIED_INSTANCE_BOUND_LEGACY_OWNER_HANDOFF",
+    "installedWebCodingAndSelfWake": "OPEN_REQUIRES_ACTUAL_WEB_ACCEPTANCE"
+  },
+  "nextEligibleSourceWork": "Qualify the smallest same-instance legacy-owner handoff within the existing lifecycle, preserving original handle/image/creation, native binding, journals and a legitimate persistent launcher; keep mutation disabled until those controls and independent review are established. Do not repeat this completed UI/help/vendor fixture or unchanged connector probes.",
+  "newOperatorDecisionRequested": false,
+  "nativeCodexModelCalls": 0,
+  "installedWebAcceptance": false
+}
