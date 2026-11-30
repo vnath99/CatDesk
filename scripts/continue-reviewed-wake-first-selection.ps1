@@ -199,6 +199,46 @@ function Assert-UnsignedSigningPreflight([Collections.IDictionary]$check,[string
         Need ($null -ne $field -and $field.Value -is [bool] -and $field.Value -eq ($name -ceq 'readOnly')) 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN'
     }
 }
+function Assert-SelectionSubmission([Collections.IDictionary]$result) {
+    foreach($name in @('timedOut','childExited','exitCode','stdout')) {
+        Need ($result.Contains($name)) 'V3_SUBMISSION_UNPROVEN_NO_RETRY'
+    }
+    Need ($result.timedOut -is [bool] -and !$result.timedOut -and
+        $result.childExited -is [bool] -and $result.childExited -and
+        ($result.exitCode -is [int] -or $result.exitCode -is [long]) -and
+        $result.exitCode -ge [int]::MinValue -and $result.exitCode -le [int]::MaxValue -and
+        $result.stdout -is [string] -and $result.stdout.Length -le 65536) 'V3_SUBMISSION_UNPROVEN_NO_RETRY'
+    if ($result.exitCode -eq 0) { return }
+    # Report only fixed native categories. This never authorizes resubmission,
+    # changes a receipt, or exports arbitrary stdout/stderr.
+    $allowed=@('WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY',
+        'WAKE_SAME_STATE_CANDIDATE_INTAKE_UNAVAILABLE',
+        'WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE',
+        'WAKE_SAME_STATE_REVIEW_INTAKE_UNTRUSTED',
+        'WAKE_SAME_STATE_RECEIPT_MISMATCH',
+        'WAKE_SAME_STATE_RECEIPT_SEMANTICS_INVALID',
+        'HOST_INSTALL_ACCESS_DENIED','HOST_INSTALL_ALREADY_RUNNING',
+        'HOST_INSTALL_LEASE_UNAVAILABLE')
+    $code=$null;$document=$null
+    try {
+        if($result.stdout -is [string] -and $result.stdout.Length -le 65536) {
+            $document=[System.Text.Json.JsonDocument]::Parse([string]$result.stdout)
+            $element=$document.RootElement
+            if($element.ValueKind -eq [System.Text.Json.JsonValueKind]::Object) {
+                $fields=@($element.EnumerateObject())
+                if($fields.Count -eq 1 -and $fields[0].Name -ceq 'error' -and
+                    $fields[0].Value.ValueKind -eq [System.Text.Json.JsonValueKind]::String) {
+                    $value=$fields[0].Value.GetString()
+                    if($value -cin $allowed){$code=$value}
+                }
+            }
+        }
+    } catch {
+        # Unparseable or ambiguous output remains unknown.
+    } finally { if($null -ne $document){$document.Dispose()} }
+    if($null -ne $code){throw $code}
+    throw 'V3_SUBMISSION_UNPROVEN_NO_RETRY'
+}
 function Assert-PrivateStage([string]$path) {
     $acl = Get-Acl -LiteralPath $path
     $raw = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(),0)
@@ -369,7 +409,7 @@ try {
     Write-Record 'submit-attempt.json' ([ordered]@{envelopeSha256=$signed.envelopeSha256;brokerPid=$started.processId;retryAllowed=$false})
     $submission = Invoke-Native @('install-broker','submit','--approval-file',$envelope) 200000
     Write-Record 'submit-result.json' $submission
-    Need (!$submission.timedOut -and $submission.exitCode -eq 0) 'V3_SUBMISSION_UNPROVEN_NO_RETRY'
+    Assert-SelectionSubmission $submission
     $complete = $submission.stdout | ConvertFrom-Json
     Need ($complete.phase -ceq 'COMPLETE' -and $complete.runtimeState -ceq 'STOPPED' -and
         $complete.signedEnvelopeSha256 -ceq $signed.envelopeSha256 -and

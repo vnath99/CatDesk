@@ -1,0 +1,127 @@
+Source: wake/src/install_broker_client.rs
+Git blob: 9aec77214a6c13e1438b20625ccbfdfb7b1c0a29
+Starting line: 2416
+Scope: exact source excerpt, not release authority
+
+    #[test]
+    fn local_intake_refusal_requires_fresh_request_and_exact_closed_reply() {
+        let hash = "a".repeat(64);
+        let code = "WAKE_SAME_STATE_REVIEW_INTAKE_UNTRUSTED";
+        let local = Some(IntakeRefusalAuthority::LocalUser);
+        assert!(same_state_intake_refusal_reply(None, &hash, code).is_none());
+        assert!(same_state_intake_refusal_reply(local, &hash, "private fixture data").is_none());
+        let reply = same_state_intake_refusal_reply(local, &hash, code).unwrap();
+        let wire = serde_json::to_string(&reply).unwrap();
+        assert_eq!(
+            local_intake_refusal_code(wire.as_bytes(), &hash),
+            Some(code)
+        );
+        assert_eq!(
+            local_intake_refusal_code(wire.as_bytes(), &"b".repeat(64)),
+            None
+        );
+        let duplicate = wire.replacen(
+            r#""schemaVersion":3"#,
+            r#""schemaVersion":3,"schemaVersion":3"#,
+            1,
+        );
+        assert_ne!(duplicate, wire);
+        assert_eq!(local_intake_refusal_code(duplicate.as_bytes(), &hash), None);
+        for (field, value) in [
+            ("extra", serde_json::json!(true)),
+            ("phase", serde_json::json!("COMPLETE")),
+            ("authorization", serde_json::json!("SIGNED")),
+            ("errorCode", serde_json::json!("private fixture data")),
+        ] {
+            let mut changed = reply.clone();
+            changed[field] = value;
+            let bytes = serde_json::to_vec(&changed).unwrap();
+            assert_eq!(local_intake_refusal_code(&bytes, &hash), None, "{field}");
+        }
+    }
+
+    #[test]
+    fn same_state_resource_refusal_is_bound_and_never_completion_or_replay() {
+        let hash = "a".repeat(64);
+        for code in [
+            "HOST_INSTALL_ACCESS_DENIED",
+            "HOST_INSTALL_ALREADY_RUNNING",
+            "HOST_INSTALL_LEASE_UNAVAILABLE",
+        ] {
+            for authority in [
+                IntakeRefusalAuthority::Signed,
+                IntakeRefusalAuthority::LocalUser,
+            ] {
+                assert!(same_state_intake_refusal_reply(None, &hash, code).is_none());
+                let reply = same_state_intake_refusal_reply(Some(authority), &hash, code).unwrap();
+                assert_eq!(reply["phase"], "REFUSED_BEFORE_INTENT");
+                assert!(reply.get("replayAuthorized").is_none());
+                let wire = serde_json::to_vec(&reply).unwrap();
+                assert_eq!(
+                    same_state_intake_refusal_code(&wire, &hash, authority),
+                    Some(code)
+                );
+                assert_eq!(
+                    same_state_intake_refusal_code(&wire, &"b".repeat(64), authority),
+                    None
+                );
+                let mut later = reply.clone();
+                later["phase"] = "COMPLETE".into();
+                assert_eq!(
+                    same_state_intake_refusal_code(
+                        &serde_json::to_vec(&later).unwrap(),
+                        &hash,
+                        authority
+                    ),
+                    None
+                );
+                later = reply.clone();
+                later["replayAuthorized"] = true.into();
+                assert_eq!(
+                    same_state_intake_refusal_code(
+                        &serde_json::to_vec(&later).unwrap(),
+                        &hash,
+                        authority
+                    ),
+                    None
+                );
+            }
+        }
+        assert!(
+            same_state_intake_refusal_reply(
+                Some(IntakeRefusalAuthority::Signed),
+                &hash,
+                "private filesystem exception"
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn signed_intake_refusal_requires_exact_request_mode_and_phase() {
+        let hash = "a".repeat(64);
+        let code = "WAKE_SAME_STATE_CANDIDATE_INTAKE_UNAVAILABLE";
+        let signed = IntakeRefusalAuthority::Signed;
+        let reply = same_state_intake_refusal_reply(Some(signed), &hash, code).unwrap();
+        let wire = serde_json::to_vec(&reply).unwrap();
+        assert_eq!(
+            same_state_intake_refusal_code(&wire, &hash, signed),
+            Some(code)
+        );
+        assert_eq!(local_intake_refusal_code(&wire, &hash), None);
+        assert_eq!(
+            same_state_intake_refusal_code(&wire, &"b".repeat(64), signed),
+            None
+        );
+        for (field, value) in [
+            ("authorization", serde_json::json!("LOCAL_USER_POLICY")),
+            ("phase", serde_json::json!("INCOMPLETE_NO_RETRY")),
+            ("errorCode", serde_json::json!("unreviewed internal error")),
+            ("replayAuthorized", serde_json::json!(true)),
+        ] {
+            let mut changed = reply.clone();
+            changed[field] = value;
+            let raw = serde_json::to_vec(&changed).unwrap();
+            assert_eq!(same_state_intake_refusal_code(&raw, &hash, signed), None);
+        }
+    }

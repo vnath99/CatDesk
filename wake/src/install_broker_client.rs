@@ -1197,6 +1197,9 @@ fn allowed_same_state_intake_refusal(code: &str) -> Option<&'static str> {
         "WAKE_SAME_STATE_REVIEW_INTAKE_UNTRUSTED",
         "WAKE_SAME_STATE_RECEIPT_MISMATCH",
         "WAKE_SAME_STATE_RECEIPT_SEMANTICS_INVALID",
+        "HOST_INSTALL_ACCESS_DENIED",
+        "HOST_INSTALL_ALREADY_RUNNING",
+        "HOST_INSTALL_LEASE_UNAVAILABLE",
     ];
     CODES.iter().copied().find(|&candidate| candidate == code)
 }
@@ -2445,6 +2448,63 @@ mod tests {
             let bytes = serde_json::to_vec(&changed).unwrap();
             assert_eq!(local_intake_refusal_code(&bytes, &hash), None, "{field}");
         }
+    }
+
+    #[test]
+    fn same_state_resource_refusal_is_bound_and_never_completion_or_replay() {
+        let hash = "a".repeat(64);
+        for code in [
+            "HOST_INSTALL_ACCESS_DENIED",
+            "HOST_INSTALL_ALREADY_RUNNING",
+            "HOST_INSTALL_LEASE_UNAVAILABLE",
+        ] {
+            for authority in [
+                IntakeRefusalAuthority::Signed,
+                IntakeRefusalAuthority::LocalUser,
+            ] {
+                assert!(same_state_intake_refusal_reply(None, &hash, code).is_none());
+                let reply = same_state_intake_refusal_reply(Some(authority), &hash, code).unwrap();
+                assert_eq!(reply["phase"], "REFUSED_BEFORE_INTENT");
+                assert!(reply.get("replayAuthorized").is_none());
+                let wire = serde_json::to_vec(&reply).unwrap();
+                assert_eq!(
+                    same_state_intake_refusal_code(&wire, &hash, authority),
+                    Some(code)
+                );
+                assert_eq!(
+                    same_state_intake_refusal_code(&wire, &"b".repeat(64), authority),
+                    None
+                );
+                let mut later = reply.clone();
+                later["phase"] = "COMPLETE".into();
+                assert_eq!(
+                    same_state_intake_refusal_code(
+                        &serde_json::to_vec(&later).unwrap(),
+                        &hash,
+                        authority
+                    ),
+                    None
+                );
+                later = reply.clone();
+                later["replayAuthorized"] = true.into();
+                assert_eq!(
+                    same_state_intake_refusal_code(
+                        &serde_json::to_vec(&later).unwrap(),
+                        &hash,
+                        authority
+                    ),
+                    None
+                );
+            }
+        }
+        assert!(
+            same_state_intake_refusal_reply(
+                Some(IntakeRefusalAuthority::Signed),
+                &hash,
+                "private filesystem exception"
+            )
+            .is_none()
+        );
     }
 
     #[test]

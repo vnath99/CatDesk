@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T01:55:09.514116+00:00",
+  "localOperatingDate": "2026-11-29",
+  "scope": "EXACT_FAILED_OPERATOR_ATTEMPT_RECONCILIATION_AND_NARROW_SOURCE_DIAGNOSTIC_REPAIR_NOT_INSTALLED_ACCEPTANCE",
+  "sourceParentCommit": "82a4cdd1c7ede038d80c4f863d0d49b2b78d1c61",
+  "candidateSourceGitBlobs": {
+    "wake/src/runtime.rs": "c38739a126402ad4754e7da8b218c4043cfec9d7",
+    "wake/src/install_broker_client.rs": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+    "wake/src/install_broker_service_runtime.rs": "68d912cc4dca7356ff0e7edad7a72593a7b9355f",
+    "scripts/continue-reviewed-wake-first-selection.ps1": "991d0b34bef9b529c4e419ef21cb5656784e28ba",
+    "scripts/test-reviewed-wake-first-selection.ps1": "41fc3a97065b0fe72648c3e27e92771ebffc7e97"
+  },
+  "originalCorrectedAttempt": {
+    "wrapperSha256": "add8d5a1747085515a2a0946f0796ea8028a131eb92e0e1efa1c79d57489ba44",
+    "packetSha256": "9e71feee5e3795a06721a8058c768cb20eccb685022ebe1613d00e2476c4e708",
+    "signingUtc": "2026-11-30T01:30:30.2173808+00:00",
+    "signatureIndependentlyVerified": true,
+    "envelopeSha256": "84bb2b92b02788d51ac34bc0fda8aad0f66e2674fbe18e70ee2f4292fc90250a",
+    "signatureSha256": "24589d74c21ce2c0fd074a62d1c8cfbcef48e97a8d2a2e1aa76001253f65fe0a",
+    "nativeSignedReadOnlyPreflightExitCode": 0,
+    "nativeSignedReadOnlyPreflightState": "WAKE_SIGNED_SELECTION_PREFLIGHT_ONLY",
+    "brokerStartCalls": 1,
+    "brokerStarted": true,
+    "nativeSubmissionCalls": 1,
+    "nativeSubmitExitCode": 1,
+    "nativeSubmitTimedOut": false,
+    "nativeSubmitError": "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY",
+    "nativeSubmitStderrEmpty": true,
+    "wrapperError": "V3_SUBMISSION_UNPROVEN_NO_RETRY",
+    "serviceEvent": {
+      "id": 7024,
+      "timeUtc": "2026-11-30T01:30:33.9499901Z",
+      "win32Code": 1066,
+      "serviceSpecificCode": 1
+    },
+    "exactInternalServerErrorRetained": false,
+    "exactOriginalInternalErrorClaimedRecovered": false
+  },
+  "independentReadback": {
+    "command": "Retained hash-checked native install-broker result for original generation and envelope digest",
+    "readerSha256": "97cc011104eb1e66c2ba6f09fb1a3f777e867090ae5f3cfd5c63a4c8a76fef2f",
+    "exitCode": 0,
+    "state": "NOT_FOUND_NO_RETRY",
+    "installGeneration": 1,
+    "durableIntentFound": false,
+    "durableCompletionFound": false,
+    "replayAuthorized": false,
+    "protectedLedgerFilesObserved": 2,
+    "currentPointerSha256": "25b8430dc25fdb7cf2be3465d5f6c5431f6ff274d0dfcf3e09f9c2aa3cb50185",
+    "currentWakeVersion": "1.0.0-dev.84-02431feba5ed-1c6bcdfcedf0",
+    "currentSelectedHostSha256": "02431feba5ed73a5d40208b535d80cdc85c9a1c239058faf029f0311e51e89a2",
+    "previousWakeVersion": "1.0.0-dev.83-66323623c698-1c6bcdfcedf0",
+    "brokerStopped": true,
+    "brokerPid": 0,
+    "allPreIntentEffectsClaimedZero": false,
+    "protectedIntakeFreshContentReadDeniedToNonElevatedCaller": true,
+    "operatorAttemptHadVerifiedExactRetainedIntakeBeforeSubmission": true
+  },
+  "installedSourceReconciliation": {
+    "brokerSha256": "9535a7185341b8683a01a4920eb5c3823f10c9bbcdaaf715e28554692bc46d3c",
+    "brokerSourceCommit": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+    "installedBrokerRetainsOnlyGenericServiceFailure": true,
+    "nativeClientMapsLostResultToNoRetryCategory": true,
+    "newReadOnlyPreflightIsNotNewBrokerInstallation": true,
+    "olderClosedNovember22AttemptPreserved": true
+  },
+  "stateAccessProjection": {
+    "scope": "ACTUAL_STATE_DACL_NATIVE_ACCESS_CHECK_WITH_REDUCED_CURRENT_USER_TOKEN_NOT_ORIGINAL_SYSTEM_PROCESS",
+    "observedUtc": "2026-11-30T01:39:36.3934698+00:00",
+    "actualStateDescriptorRoles": [
+      "root",
+      "current",
+      "install-lock"
+    ],
+    "normalCallerWriteAllowed": true,
+    "reducedTokenReadAllowed": true,
+    "reducedTokenWriteAllowed": false,
+    "explicitServiceSidAcePresent": false,
+    "inMemoryServiceWriteAceAllowsProjectedWrite": true,
+    "actualExitedSystemBrokerTokenUsed": false,
+    "originalServerErrorProvedByProjection": false,
+    "tokenImpersonationOrProcessLaunch": false,
+    "aclWrites": 0,
+    "limitation": "Actual current DACLs were checked with a reduced current-user token. This proves the modeled write-access blocker, not the exact discarded service exception or complete installation readiness.",
+    "technicalReferences": [
+      "https://learn.microsoft.com/en-us/windows/win32/api/winsvc/ns-winsvc-service_sid_info",
+      "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-createrestrictedtoken"
+    ]
+  },
+  "sourceRepair": {
+    "installLeaseOpenErrorCategories": [
+      "HOST_INSTALL_ACCESS_DENIED",
+      "HOST_INSTALL_ALREADY_RUNNING",
+      "HOST_INSTALL_LEASE_UNAVAILABLE"
+    ],
+    "originalAccessDeniedMisclassificationReproducedOnActualWindowsFile": true,
+    "existingPreIntentRefusalPathCoversResourceAcquisition": true,
+    "existingFreshAdmissionAndAuthenticatedFrameChecksRetained": true,
+    "resumedOrPostIntentFailureNotReclassifiedFresh": true,
+    "closedRequestBoundErrorVocabularyOnly": true,
+    "wrapperPreservesFixedNativeFailureCategory": true,
+    "wrapperRejectsDuplicateUnknownPrivateOrUncertainNativeOutput": true,
+    "completionSelectionBindingChecksUnchanged": true,
+    "noNewBrokerOwnerSchedulerOrAuthorizationSystem": true,
+    "sourceOnlyNotInstalled": true,
+    "independentSourceReview": "PENDING"
+  },
+  "verification": {
+    "windowsReadonlyLeaseRegressionFailedBeforeRepair": true,
+    "installTransactionTestsPassed": 23,
+    "brokerClientTestsPassed": 21,
+    "brokerServiceTestsPassed": 4,
+    "strictWakeClippyPassed": true,
+    "wakeFormatPassed": true,
+    "wrapperChecksPassed": 51,
+    "actualOwnedWrapperChildren": 2,
+    "wrapperChildrenAndFixtureCleanupVerified": true,
+    "staleWrapperTestSourceIdentityUpdatedToExistingQualifiedHelper": true,
+    "originalAttemptFilesUnchanged": 12,
+    "statePolicyAndBrokerFilesUnchanged": 6
+  },
+  "nextSupportedWork": [
+    "Independently review the exact bounded source delta through the existing standing routine-review workflow.",
+    "Prepare a least-privilege, policy-bound resource-write-access correction and qualify all required resource operations before any new signing or submission.",
+    "Preserve the current signature, unknown request, intake, ledger and selector. NOT_FOUND_NO_RETRY is not permission to replay.",
+    "Keep the installed backend and recovered canonical MCP owner working; do not treat optional diagnostic publication as installed Web acceptance."
+  ],
+  "operatorActionRequestedNow": false,
+  "newSignatureRequested": false,
+  "oldSubmissionRetried": false,
+  "productionExeModified": false,
+  "protectedBrokerOrPolicyModified": false,
+  "wakeSelectionModified": false,
+  "projectBindingsModified": false,
+  "nativeCodexModelCalls": 0,
+  "installedWebCycleAccepted": false
+}

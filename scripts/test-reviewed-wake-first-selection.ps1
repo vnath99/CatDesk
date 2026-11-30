@@ -5,7 +5,7 @@ $source=Join-Path $PSScriptRoot 'continue-reviewed-wake-first-selection.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($source,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'CONTINUATION_PARSE_FAILED'}
-foreach($name in @('Need','Need-ExplicitMode','Assert-FreshReviewedProposal','Invoke-Native','Pin','Read-PinnedText','Assert-UnsignedSigningPreflight')){
+foreach($name in @('Need','Need-ExplicitMode','Assert-FreshReviewedProposal','Invoke-Native','Pin','Read-PinnedText','Assert-UnsignedSigningPreflight','Assert-SelectionSubmission')){
     $nodes=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
     if($nodes.Count -ne 1){throw 'CONTINUATION_HELPER_IDENTITY_INVALID'}
     . ([scriptblock]::Create($nodes[0].Extent.Text))
@@ -72,13 +72,44 @@ foreach($field in @('signatureVerified','serviceStarted','installationAuthorized
 }
 $capture.stdout=$schemaReply|ConvertTo-Json -Compress
 Refuses {Assert-UnsignedSigningPreflight $capture ('c'*64) ('b'*64)} 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN';$checks++
+$nativeFailure=[ordered]@{timedOut=$false;childExited=$true;exitCode=1;stdout='{"error":"WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY"}'}
+Refuses {Assert-SelectionSubmission $nativeFailure} 'WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY';$checks++
+$nativeFailure.stdout='{"error":"HOST_INSTALL_ACCESS_DENIED"}'
+Refuses {Assert-SelectionSubmission $nativeFailure} 'HOST_INSTALL_ACCESS_DENIED';$checks++
+foreach($wire in @(
+    '{"error":"private fixture path"}',
+    '{"error":"HOST_INSTALL_ACCESS_DENIED","error":"HOST_INSTALL_ACCESS_DENIED"}',
+    '{"error":"HOST_INSTALL_ACCESS_DENIED","extra":"private fixture body"}',
+    '{"ERROR":"HOST_INSTALL_ACCESS_DENIED"}',
+    'not-json'
+)) {
+    $nativeFailure.stdout=$wire
+    Refuses {Assert-SelectionSubmission $nativeFailure} 'V3_SUBMISSION_UNPROVEN_NO_RETRY';$checks++
+}
+$nativeFailure.stdout='{"error":"HOST_INSTALL_ACCESS_DENIED"}'
+$nativeFailure.timedOut=$true
+Refuses {Assert-SelectionSubmission $nativeFailure} 'V3_SUBMISSION_UNPROVEN_NO_RETRY';$checks++
+$nativeFailure.timedOut=$false;$nativeFailure.childExited=$false
+Refuses {Assert-SelectionSubmission $nativeFailure} 'V3_SUBMISSION_UNPROVEN_NO_RETRY';$checks++
+$nativeFailure.childExited=$true;$nativeFailure.exitCode=$null
+Refuses {Assert-SelectionSubmission $nativeFailure} 'V3_SUBMISSION_UNPROVEN_NO_RETRY';$checks++
+Refuses {Assert-SelectionSubmission ([ordered]@{exitCode=1;stdout='{}'})} 'V3_SUBMISSION_UNPROVEN_NO_RETRY';$checks++
+foreach($invalidExit in @('1',$false,([long][int]::MaxValue+1))) {
+    $nativeFailure.exitCode=$invalidExit
+    Refuses {Assert-SelectionSubmission $nativeFailure} 'V3_SUBMISSION_UNPROVEN_NO_RETRY';$checks++
+}
+$nativeFailure.exitCode=1;$nativeFailure.stdout='x'*65537
+Refuses {Assert-SelectionSubmission $nativeFailure} 'V3_SUBMISSION_UNPROVEN_NO_RETRY';$checks++
+$nativeFailure.exitCode=0;$nativeFailure.stdout='{}'
+Assert-SelectionSubmission $nativeFailure;$checks++
+# Exit zero only retains the original caller's separate bound COMPLETE checks.
 $fixture=Join-Path ([IO.Path]::GetTempPath()) ('catdesk-first-selection-'+[Guid]::NewGuid().ToString('N'))
 $null=[IO.Directory]::CreateDirectory($fixture)
 try{
     $file=Join-Path $fixture 'packet.json'
     $packet=[ordered]@{schemaVersion=1;purpose='FRESH_REVIEWED_FIRST_SELECTION_REUSE_EXACT_INTAKE';retainedInputDirectory=$fixture
         readOnlyPreflightImage=(Join-Path $fixture 'no-image.exe');readOnlyPreflightSha256=('a'*64)
-        readOnlyPreflightSourceCommit='37bf9f406ebe53118eff48182a911bc6604bd195'
+        readOnlyPreflightSourceCommit='2e4e3645d316380e6578c68c3aaa048b091d6e91'
         payloadSha256=('b'*64);preimageSha256=('c'*64);signerSha256=('d'*64)
         approvalId='wake-first-selection-recovery-nov29-1795968000';expiresUtcSeconds=1796054400}
     function Save-Packet($value){[IO.File]::WriteAllText($file,($value|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false));(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()}

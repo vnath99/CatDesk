@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "sourceParentCommit": "82a4cdd1c7ede038d80c4f863d0d49b2b78d1c61",
+  "sourceGitBlobs": {
+    "wake/src/runtime.rs": "c38739a126402ad4754e7da8b218c4043cfec9d7",
+    "wake/src/install_broker_client.rs": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+    "wake/src/install_broker_service_runtime.rs": "68d912cc4dca7356ff0e7edad7a72593a7b9355f",
+    "scripts/continue-reviewed-wake-first-selection.ps1": "991d0b34bef9b529c4e419ef21cb5656784e28ba",
+    "scripts/test-reviewed-wake-first-selection.ps1": "41fc3a97065b0fe72648c3e27e92771ebffc7e97"
+  },
+  "excerpts": {
+    "lease-source.txt": {
+      "sourcePath": "wake/src/runtime.rs",
+      "sourceGitBlob": "c38739a126402ad4754e7da8b218c4043cfec9d7",
+      "startingLine": 458,
+      "contentSha256": "4fd1aaa2d68e85a302a2f00ffea460858879e2c5e02d3de5a8730fe944f51cae"
+    },
+    "lease-tests.txt": {
+      "sourcePath": "wake/src/runtime.rs",
+      "sourceGitBlob": "c38739a126402ad4754e7da8b218c4043cfec9d7",
+      "startingLine": 8589,
+      "contentSha256": "2d28250129a8447eaae663980ffdfba464d0f883c1d1461df57f6803db29811a"
+    },
+    "lease-regressions.txt": {
+      "sourcePath": "wake/src/runtime.rs",
+      "sourceGitBlob": "c38739a126402ad4754e7da8b218c4043cfec9d7",
+      "startingLine": 8672,
+      "contentSha256": "7ae2b13354bb9de0276d78927c5c7fe3f94d03153fa259213a2d7bb3de1fb399"
+    },
+    "service-source.txt": {
+      "sourcePath": "wake/src/install_broker_service_runtime.rs",
+      "sourceGitBlob": "68d912cc4dca7356ff0e7edad7a72593a7b9355f",
+      "startingLine": 169,
+      "contentSha256": "fa23b1199f301615928112aa0b5159c06adb1aa1964276970f4b9610a030bbd5"
+    },
+    "refusal-codec.txt": {
+      "sourcePath": "wake/src/install_broker_client.rs",
+      "sourceGitBlob": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+      "startingLine": 1178,
+      "contentSha256": "a5442b900b53b86bc3951cf64c3c97724230d0f079f51d20766f5d04f945b104"
+    },
+    "refusal-tests.txt": {
+      "sourcePath": "wake/src/install_broker_client.rs",
+      "sourceGitBlob": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+      "startingLine": 2416,
+      "contentSha256": "f0dba76a9cb6172d4a5ac2e97225723e778b8af9c0e382d2d70a449672730d41"
+    },
+    "wrapper-result.txt": {
+      "sourcePath": "scripts/continue-reviewed-wake-first-selection.ps1",
+      "sourceGitBlob": "991d0b34bef9b529c4e419ef21cb5656784e28ba",
+      "startingLine": 202,
+      "contentSha256": "dbb4b68e7dd0b95f87a12393f3f683ef84f72bce4c535b8b84f651376c45dd6d"
+    },
+    "wrapper-callsite.txt": {
+      "sourcePath": "scripts/continue-reviewed-wake-first-selection.ps1",
+      "sourceGitBlob": "991d0b34bef9b529c4e419ef21cb5656784e28ba",
+      "startingLine": 393,
+      "contentSha256": "a47fe0fcc6bab7b5a5582ddff24566581c8f895f946a88347617ff19078874c7"
+    },
+    "wrapper-tests.txt": {
+      "sourcePath": "scripts/test-reviewed-wake-first-selection.ps1",
+      "sourceGitBlob": "41fc3a97065b0fe72648c3e27e92771ebffc7e97",
+      "startingLine": 1,
+      "contentSha256": "37526a72d7dcb84bb1360eea316d3de93169c438e5003e84c233090904b22564"
+    },
+    "access-projection-fixture.txt": {
+      "scope": "Read-only qualification fixture; reduced current-user token, not an installed SYSTEM execution or ACL-change authority.",
+      "contentSha256": "14d1eb30ae92fffd26384cb915c8cfc8ba4ae2e5714fc77613e83f4753fb3236"
+    }
+  },
+  "qualificationEvidence": "docs/verification/WAKE_CORRECTED_SELECTION_SUBMISSION_2026_11_29.json",
+  "scope": "SOURCE_REVIEW_INPUT_ONLY_NOT_OPERATOR_COMMANDS_OR_RELEASE_AUTHORITY"
+}

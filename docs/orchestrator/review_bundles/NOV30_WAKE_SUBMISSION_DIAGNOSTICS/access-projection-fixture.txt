@@ -1,0 +1,76 @@
+# Read-only Windows access evaluation. No token is assigned, impersonated or used to launch a process.
+$ErrorActionPreference='Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+public static class WakeRestrictedAccessObservation {
+    [StructLayout(LayoutKind.Sequential)] struct SidAttr { public IntPtr Sid; public uint Attributes; }
+    [StructLayout(LayoutKind.Sequential)] struct Mapping { public uint Read, Write, Execute, All; }
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("advapi32.dll", SetLastError=true)] static extern bool OpenProcessToken(IntPtr process,uint access,out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError=true)] static extern bool DuplicateToken(IntPtr token,int level,out IntPtr copy);
+    [DllImport("advapi32.dll", SetLastError=true)] static extern bool CreateRestrictedToken(IntPtr token,uint flags,uint disabled,IntPtr disable,uint deleted,IntPtr delete,uint restricted,[In] SidAttr[] sids,out IntPtr copy);
+    [DllImport("advapi32.dll", SetLastError=true)] static extern bool IsTokenRestricted(IntPtr token);
+    [DllImport("advapi32.dll", SetLastError=true)] static extern bool AccessCheck([In] byte[] sd,IntPtr token,uint desired,ref Mapping mapping,IntPtr privileges,ref uint length,out uint granted,[MarshalAs(UnmanagedType.Bool)] out bool status);
+    static bool Check(byte[] sd,IntPtr token,uint desired) {
+        var map=new Mapping{Read=0x120089,Write=0x120116,Execute=0x1200a0,All=0x1f01ff};
+        IntPtr p=Marshal.AllocHGlobal(4096);
+        try {uint len=4096,granted;bool status;
+            if(!AccessCheck(sd,token,desired,ref map,p,ref len,out granted,out status)) throw new Win32Exception(Marshal.GetLastWin32Error(),"READ_ONLY_ACCESS_CHECK_FAILED");
+            return status && (granted & desired)==desired;
+        } finally {Marshal.FreeHGlobal(p);}
+    }
+    public static object Observe(byte[] original,string serviceSid) {
+        IntPtr primary=IntPtr.Zero,normal=IntPtr.Zero,reduced=IntPtr.Zero,impReduced=IntPtr.Zero;
+        IntPtr[] sidBytes=new IntPtr[3];
+        try {
+            if(!OpenProcessToken(GetCurrentProcess(),0xa,out primary)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if(IsTokenRestricted(primary)) throw new InvalidOperationException("BASE_TOKEN_ALREADY_RESTRICTED_MODEL_UNAVAILABLE");
+            if(!DuplicateToken(primary,2,out normal)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            string[] ids={serviceSid,"S-1-1-0","S-1-5-33"};
+            var sids=new SidAttr[ids.Length];
+            for(int i=0;i<ids.Length;i++){var sid=new SecurityIdentifier(ids[i]);byte[] b=new byte[sid.BinaryLength];sid.GetBinaryForm(b,0);sidBytes[i]=Marshal.AllocHGlobal(b.Length);Marshal.Copy(b,0,sidBytes[i],b.Length);sids[i]=new SidAttr{Sid=sidBytes[i],Attributes=0};}
+            // DISABLE_MAX_PRIVILEGE | WRITE_RESTRICTED. Restrictions can only reduce this caller's access.
+            if(!CreateRestrictedToken(primary,9,0,IntPtr.Zero,0,IntPtr.Zero,(uint)sids.Length,sids,out reduced)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            if(!DuplicateToken(reduced,2,out impReduced)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            var parsed=new RawSecurityDescriptor(original,0);
+            bool hasServiceAce=false;
+            foreach(GenericAce ace in parsed.DiscretionaryAcl){var known=ace as KnownAce;if(known!=null && known.SecurityIdentifier.Value==serviceSid)hasServiceAce=true;}
+            bool normalWrite=Check(original,normal,2);
+            bool restrictedRead=Check(original,impReduced,0x120089);
+            bool restrictedWrite=Check(original,impReduced,2);
+            var proposed=new RawSecurityDescriptor(original,0);
+            proposed.DiscretionaryAcl.InsertAce(0,new CommonAce(AceFlags.None,AceQualifier.AccessAllowed,2,new SecurityIdentifier(serviceSid),false,null));
+            byte[] proposalBytes=new byte[proposed.BinaryLength];proposed.GetBinaryForm(proposalBytes,0);
+            bool proposedWrite=Check(proposalBytes,impReduced,2);
+            return new {normalCallerWriteAllowed=normalWrite,writeRestrictedReadAllowed=restrictedRead,writeRestrictedWriteAllowed=restrictedWrite,serviceSidAcePresent=hasServiceAce,inMemoryServiceSidWriteAceAllows=proposedWrite,
+                actualSystemServiceTokenUsed=false,tokenAssignedOrImpersonated=false,processStarts=0,aclWrites=0};
+        } finally {
+            if(impReduced!=IntPtr.Zero)CloseHandle(impReduced);
+            if(reduced!=IntPtr.Zero)CloseHandle(reduced);
+            if(normal!=IntPtr.Zero)CloseHandle(normal);
+            if(primary!=IntPtr.Zero)CloseHandle(primary);
+            foreach(IntPtr p in sidBytes)if(p!=IntPtr.Zero)Marshal.FreeHGlobal(p);
+        }
+    }
+}
+'@
+$policy=Get-Content -LiteralPath 'C:\ProgramData\CatDesk\WakeProtectedInstallV1\broker-policy.json' -Raw | ConvertFrom-Json -DateKind String
+$items=@()
+foreach($role in @('root','current','install-lock')){
+    $p=switch($role){'root'{$policy.sameStateRoot.path};'current'{Join-Path $policy.sameStateRoot.path 'current.json'};'install-lock'{Join-Path $policy.sameStateRoot.path 'install.lock'}}
+    if(!(Test-Path -LiteralPath $p)){continue}
+    $acl=Get-Acl -LiteralPath $p -ErrorAction Stop
+    $bytes=$acl.GetSecurityDescriptorBinaryForm()
+    $result=[WakeRestrictedAccessObservation]::Observe($bytes,$policy.serviceSid)
+    $items += [ordered]@{role=$role;descriptorSha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant();observation=$result}
+}
+$out=[ordered]@{observedUtc=[DateTimeOffset]::UtcNow.ToString('o');scope='ACTUAL_STATE_DACL_NATIVE_ACCESS_CHECK_WITH_REDUCED_CURRENT_USER_TOKEN_NOT_ORIGINAL_SYSTEM_PROCESS';observations=$items;originalFailureCauseProved=$false;protectedWrites=0;processStarts=0;privateKeyReads=0;limitation='This tests current descriptor semantics with a reduced current-user token. It does not recover the exited broker token, reproduce the original service execution, or authorize ACL changes.'}
+$destination=Join-Path $PSScriptRoot 'restricted-access-observation.private.json'
+$stream=[IO.File]::Open($destination,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+try{$b=[Text.UTF8Encoding]::new($false).GetBytes(($out|ConvertTo-Json -Depth 7)+[Environment]::NewLine);$stream.Write($b,0,$b.Length);$stream.Flush($true)}finally{$stream.Dispose()}
+$out|ConvertTo-Json -Compress -Depth 7

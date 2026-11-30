@@ -203,16 +203,18 @@ fn run_one_service_submission() -> Result<()> {
         let operation = purpose["payload"]["operation"]
             .as_str()
             .ok_or("WAKE_BROKER_REQUEST_OPERATION_UNSUPPORTED")?;
-        let grant = crate::runtime::SameStateReadPinsV3::observe_for_operation(
+        let resources = crate::runtime::SameStateReadPinsV3::observe_for_operation(
             &policy, &admission, operation, &purpose,
         )
-        .and_then(|pins| policy.verify_same_state_selection_v3(&frame, pins, &admission));
-        let grant = match grant {
-            Ok(grant) => grant,
+        .and_then(|pins| policy.verify_same_state_selection_v3(&frame, pins, &admission))
+        .and_then(crate::runtime::SameStateInstallResources::acquire);
+        let resources = match resources {
+            Ok(resources) => resources,
             Err(error) => {
                 // The global ledger lock is still held, and this fresh request
-                // never reached INTENT. Do not describe a resumed or later
-                // failure as a refused first attempt.
+                // never reached INTENT. Resource acquisition may have created
+                // lock files: this is not a zero-effects or replay claim.
+                // Never classify a resumed or post-INTENT failure as fresh.
                 use crate::install_broker_client::IntakeRefusalAuthority;
                 let fresh_authority = if admission.resume_binding.is_some() {
                     None
@@ -248,7 +250,6 @@ fn run_one_service_submission() -> Result<()> {
                 return Err(error);
             }
         };
-        let resources = crate::runtime::SameStateInstallResources::acquire(grant)?;
         // acceptedUTC is the protected signature-verification sample, as in
         // V1. A separate final sample must still be in the fresh approval's
         // validity window immediately before INTENT; resume keeps originalUTC.

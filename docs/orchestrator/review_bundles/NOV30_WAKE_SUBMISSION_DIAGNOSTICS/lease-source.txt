@@ -1,0 +1,35 @@
+Source: wake/src/runtime.rs
+Git blob: c38739a126402ad4754e7da8b218c4043cfec9d7
+Starting line: 458
+Scope: exact source excerpt, not release authority
+
+// An open refusal is not evidence that another install owner exists.
+fn reviewed_install_lease_open_error(error: std::io::Error) -> String {
+    #[cfg(windows)]
+    if matches!(error.raw_os_error(), Some(32 | 33)) {
+        return "HOST_INSTALL_ALREADY_RUNNING".into();
+    }
+    match error.kind() {
+        std::io::ErrorKind::WouldBlock => "HOST_INSTALL_ALREADY_RUNNING",
+        std::io::ErrorKind::PermissionDenied => "HOST_INSTALL_ACCESS_DENIED",
+        _ => "HOST_INSTALL_LEASE_UNAVAILABLE",
+    }
+    .into()
+}
+
+pub(crate) fn reviewed_install_lease(store: &Store) -> Result<ReviewedInstallLease> {
+    let path = store.root().join("install.lock");
+    let mut options = OpenOptions::new();
+    options.create(true).read(true).write(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(0);
+    }
+    let file = options
+        .open(path)
+        .map_err(reviewed_install_lease_open_error)?;
+    file.try_lock()
+        .map_err(|_| "HOST_INSTALL_ALREADY_RUNNING".to_string())?;
+    Ok(ReviewedInstallLease { _file: file })
+}

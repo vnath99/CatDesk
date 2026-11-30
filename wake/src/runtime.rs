@@ -455,6 +455,20 @@ pub(crate) struct ReviewedInstallLease {
     _file: File,
 }
 
+// An open refusal is not evidence that another install owner exists.
+fn reviewed_install_lease_open_error(error: std::io::Error) -> String {
+    #[cfg(windows)]
+    if matches!(error.raw_os_error(), Some(32 | 33)) {
+        return "HOST_INSTALL_ALREADY_RUNNING".into();
+    }
+    match error.kind() {
+        std::io::ErrorKind::WouldBlock => "HOST_INSTALL_ALREADY_RUNNING",
+        std::io::ErrorKind::PermissionDenied => "HOST_INSTALL_ACCESS_DENIED",
+        _ => "HOST_INSTALL_LEASE_UNAVAILABLE",
+    }
+    .into()
+}
+
 pub(crate) fn reviewed_install_lease(store: &Store) -> Result<ReviewedInstallLease> {
     let path = store.root().join("install.lock");
     let mut options = OpenOptions::new();
@@ -466,7 +480,7 @@ pub(crate) fn reviewed_install_lease(store: &Store) -> Result<ReviewedInstallLea
     }
     let file = options
         .open(path)
-        .map_err(|_| "HOST_INSTALL_ALREADY_RUNNING".to_string())?;
+        .map_err(reviewed_install_lease_open_error)?;
     file.try_lock()
         .map_err(|_| "HOST_INSTALL_ALREADY_RUNNING".to_string())?;
     Ok(ReviewedInstallLease { _file: file })
@@ -8653,6 +8667,78 @@ mod reviewed_install_transaction_tests {
             &hash("wake_bridge.py"),
         )
         .expect("expected hashes")
+    }
+
+    #[test]
+    fn install_lease_open_errors_are_fixed_categories() {
+        for (kind, expected) in [
+            (
+                std::io::ErrorKind::PermissionDenied,
+                "HOST_INSTALL_ACCESS_DENIED",
+            ),
+            (
+                std::io::ErrorKind::WouldBlock,
+                "HOST_INSTALL_ALREADY_RUNNING",
+            ),
+            (std::io::ErrorKind::Other, "HOST_INSTALL_LEASE_UNAVAILABLE"),
+        ] {
+            let error =
+                std::io::Error::new(kind, "private fixture path and operating-system detail");
+            assert_eq!(reviewed_install_lease_open_error(error), expected);
+        }
+        #[cfg(windows)]
+        for code in [32, 33] {
+            assert_eq!(
+                reviewed_install_lease_open_error(std::io::Error::from_raw_os_error(code)),
+                "HOST_INSTALL_ALREADY_RUNNING"
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn install_lease_distinguishes_windows_access_denied_from_busy() {
+        let (root, store) = fixture();
+        let path = root.join("install.lock");
+        std::fs::write(&path, b"").unwrap();
+        let before = std::fs::read(root.join("current.json")).ok();
+        let original_permissions = std::fs::metadata(&path).unwrap().permissions();
+        let mut denied_permissions = original_permissions.clone();
+        denied_permissions.set_readonly(true);
+        std::fs::set_permissions(&path, denied_permissions).unwrap();
+        let denied = reviewed_install_lease(&store)
+            .map(|lease| {
+                drop(lease);
+                "UNEXPECTED_SUCCESS".to_string()
+            })
+            .unwrap_or_else(|error| error);
+        std::fs::set_permissions(&path, original_permissions).unwrap();
+        let owner = reviewed_install_lease(&store).unwrap();
+        let busy = reviewed_install_lease(&store)
+            .map(|lease| {
+                drop(lease);
+                "UNEXPECTED_SUCCESS".to_string()
+            })
+            .unwrap_or_else(|error| error);
+        drop(owner);
+        let preserved = std::fs::read(root.join("current.json")).ok() == before;
+        let base = root.parent().unwrap();
+        assert_eq!(root.file_name().unwrap(), "wake");
+        assert!(
+            base.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("catdesk-wake-reviewed-install-")
+        );
+        assert_eq!(
+            base.parent().unwrap().canonicalize().unwrap(),
+            std::env::temp_dir().canonicalize().unwrap()
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+        std::fs::remove_dir(base).unwrap();
+        assert_eq!(denied, "HOST_INSTALL_ACCESS_DENIED");
+        assert_eq!(busy, "HOST_INSTALL_ALREADY_RUNNING");
+        assert!(preserved);
     }
 
     #[test]

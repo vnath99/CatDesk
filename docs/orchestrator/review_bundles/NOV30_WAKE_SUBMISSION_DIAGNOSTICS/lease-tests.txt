@@ -1,0 +1,25 @@
+Source: wake/src/runtime.rs
+Git blob: c38739a126402ad4754e7da8b218c4043cfec9d7
+Starting line: 8589
+Scope: exact source excerpt, not release authority
+
+mod reviewed_install_transaction_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_FIXTURE: AtomicU64 = AtomicU64::new(1);
+
+    fn fixture() -> (PathBuf, Store) {
+        let base = std::env::temp_dir().join(format!(
+            "catdesk-wake-reviewed-install-{}-{}",
+            std::process::id(),
+            NEXT_FIXTURE.fetch_add(1, Ordering::Relaxed)
+        ));
+        let root = base.join("wake");
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&base).expect("fixture parent");
+        let store = Store::open_scoped_for_test(&root, &base).expect("store");
+        store.initialize().expect("initialize");
+        std::fs::create_dir_all(root.join("versions")).expect("versions");
+        (root, store)
+    }
