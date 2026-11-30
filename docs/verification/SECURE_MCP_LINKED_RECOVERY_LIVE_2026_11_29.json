@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T01:05:25.611607+00:00",
+  "localOperatingDate": "2026-11-29",
+  "scope": "BOUNDED_ACTUAL_SAME_ALIAS_NATIVE_RECOVERY_NOT_INSTALLED_WEB_CODING_ACCEPTANCE",
+  "sourceCommit": "04c2f8e8791902ec29f36fb3f41f19d8f23aba50",
+  "precedingVerifiedDocumentationCommit": "68cd5d38f8f08c77ce23d868a1be87cd058e95a4",
+  "independentReview": {
+    "verdict": "PASS",
+    "reportSha256": "34d6a20df598d31a00174ef54c55dd575461f3a07c5852408f1fa7b95ba18bc6",
+    "precedingInconclusiveReportSha256": "427816594735cb2948ae9b1b1d3934ca4fcb650d369cf136ed1ea6b0884d1abc",
+    "verifiedCitedGitBlobs": 12,
+    "messagesSentOnce": 2,
+    "automaticReceiptBoundReadback": true,
+    "separatelyComplete": true,
+    "bothRequestsClosed": true,
+    "sourceOnlyNotReleaseAttestation": true
+  },
+  "actualRecovery": {
+    "finishedUtc": "2026-11-30T00:49:38.059579+00:00",
+    "state": "SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY",
+    "frozenPacketSha256": "09b301fe3f69140cadd6869c362f8ddf4bfb47dbc6045119dffd7c735faf221d",
+    "manifestSha256": "1a3de2fa4cc277a7c0c5e5bd32fc714dcc2b145911639bec650c90433a3bcdec",
+    "adapterSha256": "a5ee7fc0a84e49372cfe723eac7ea7f1d965b55e60cd1df2c649b2a2d15190e6",
+    "independentScheduledHostVerified": true,
+    "existingReleaseLifecycleLeaseUsed": true,
+    "originalUnknownSubmissionReplayed": false,
+    "newLinkedRecoveryIntentUsed": true,
+    "originalResultCasRequired": true,
+    "nativeStops": 0,
+    "nativeStartCalls": 1,
+    "sameExistingAliasTunnelAndProfile": true,
+    "nativeExitCode": 0,
+    "nativeStartupMcpProbeBody": "ready",
+    "newTunnelPluginOrCredentials": false
+  },
+  "postCoordinatorObservation": {
+    "observedUtc": "2026-11-30T00:50:51.249071+00:00",
+    "state": "CURRENT_NATIVE_MCP_READY_AFTER_COORDINATOR_EXIT",
+    "nativeHealthy": true,
+    "nativeReady": true,
+    "newProcessMatchesDurableRecoveryReceipt": true,
+    "coordinatorExited": true,
+    "taskCompletedAndRemoved": true,
+    "replacementAliveAfterTaskRemoval": true
+  },
+  "finalReadOnlyInventory": {
+    "observedUtc": "2026-11-30T01:03:21.9112403+00:00",
+    "state": "EXACT_RECOVERED_OWNER_PERSISTENCE_AND_CLEANUP_VERIFIED",
+    "newNativeOwnerRetainedHandleIdentityVerified": true,
+    "temporaryScheduledTaskAbsent": true,
+    "exactTemporaryOwnerProcessExited": true,
+    "originalJournalFilesUnchanged": 5,
+    "projectBindingAndWorkLedgerFilesUnchanged": 10,
+    "canonicalBackendSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "fixedNativeClientSha256": "fcc85a69ec0ad82518e4f8964f60c45e31787957782a0fc9c1b0c44e82d61b9b",
+    "canonicalPort3200OwnerUnchanged": true,
+    "protectedWakeBrokerStopped": true,
+    "additionalProcessStarts": 0,
+    "additionalProcessStops": 0,
+    "networkRequests": 0,
+    "browserOrWakeStartedByRecovery": false,
+    "unrelatedBrowserProcessesGloballyAssessed": false,
+    "firstInventoryAttemptRefusedOnDiagnosticTimestampCoercion": true,
+    "literalJsonTimestampCorrectionProvedExactCreationTicks": true
+  },
+  "oneFreshConnectorProbe": {
+    "caller": "CODEX_CONNECTED_APP_CLIENT_NOT_CHATGPT_WEB",
+    "operation": "catdesk_transport_status",
+    "attempts": 1,
+    "startedUtc": "2026-11-30T00:51:15.451Z",
+    "finishedUtc": "2026-11-30T00:51:15.523Z",
+    "succeeded": false,
+    "catdeskStructuredResponseReceived": false,
+    "failureLayer": "CODEX_CLIENT_SEND_TO_CHATGPT_MCP_ENDPOINT",
+    "error": "HTTP request failed: http/request failed: error sending request for url (https://chatgpt.com/backend-api/ps/mcp)",
+    "httpStatus": null,
+    "correlationId": null,
+    "http429Inferred": false,
+    "retried": false
+  },
+  "preservedFailureHistory": [
+    {
+      "case": "FIRST_REVIEWED_HANDOFF_CLIENT_CHANGED",
+      "reconciliation": "Read-only retained-stream reproduction found a second hash at EOF. Client bytes and original owner were unchanged; no stop/connect occurred.",
+      "repairSource": "d14cbbfd31c9bcab4789df8c39947e26c998ee52"
+    },
+    {
+      "case": "SECOND_REVIEWED_HANDOFF_UNKNOWN_AFTER_OLD_OWNER_EXIT",
+      "reconciliation": "Old owner exit is verified. Native return and original internal exception were not retained. Original outcome remains unknown and all original records stay fenced.",
+      "exactDiscardedExceptionClaimedRecovered": false
+    },
+    {
+      "case": "RELOCATED_HELPER_CANONICAL_ROOT_ADMISSION",
+      "reconciliation": "Separate read-only reproduction returned LOCAL_MCP_AUTH_SCOPE_INVALID when the helper package root was inferred; explicit installed-root forwarding passed real read-only admission.",
+      "repairSource": "04c2f8e8791902ec29f36fb3f41f19d8f23aba50"
+    },
+    {
+      "case": "CURRENT_LINKED_STOPPED_TRANSPORT_RECOVERY",
+      "reconciliation": "A separately reviewed CAS-bound recovery lifecycle made zero stops and one start. It did not rewrite or resolve the original unknown native submission."
+    }
+  ],
+  "tracks": {
+    "reviewedNativePipelineRecovery": "ACCEPTED_BOUNDED_LIVE_SCOPE",
+    "protectedWakeSelection": "BLOCKED_PENDING_EXISTING_OPERATOR_LOCAL_SIGNING_AND_SELECTION",
+    "codexConnectedAppDiscovery": "FAILED_ONE_UPSTREAM_SEND_WITHOUT_HTTP_STATUS",
+    "chatgptWebV5Discovery": "OPEN_NOT_PROVEN_BY_NATIVE_READY",
+    "firstInstalledWebEditVerifyCheckpointSelfWakeAndNextTurn": "OPEN",
+    "normalUnattendedLogonAndRebootServing": "OPEN",
+    "development": "ACTIVE"
+  },
+  "pendingExistingWakeProcedure": {
+    "originalMalformedSignedAttempt": "PRESERVED_CLOSED_NO_RETRY",
+    "originalNativePreflightError": "WAKE_SAME_STATE_REQUEST_INVALID",
+    "demonstratedSchemaDefect": "Unsigned draft omitted stateSnapshot.desired=STOPPED.",
+    "correctedWrapperSha256": "add8d5a1747085515a2a0946f0796ea8028a131eb92e0e1efa1c79d57489ba44",
+    "correctedPacketSha256": "9e71feee5e3795a06721a8058c768cb20eccb685022ebe1613d00e2476c4e708",
+    "expiresUtc": "2026-11-30T17:11:32+00:00",
+    "expectedSuccess": "V3_WAKE_SELECTION_COMPLETE_STOPPED",
+    "operatorKeyMaterialStaysLocal": true,
+    "bootstrapOrOldSubmissionToBeReplayed": false
+  },
+  "productionExecutableChanged": false,
+  "protectedWakeSelectionChanged": false,
+  "rollbackAuthorityChanged": false,
+  "recurringAutomationEnabled": false,
+  "nativeCodexModelCalls": 0,
+  "fullMilestoneAccepted": false,
+  "precedingEvidence": [
+    "docs/verification/SECURE_MCP_STOPPED_TRANSPORT_RECOVERY_2026_11_29.json",
+    "docs/verification/SECURE_MCP_STOPPED_TRANSPORT_OWNER_QUALIFICATION_2026_11_29.json",
+    "docs/verification/SECURE_MCP_CLIENT_PIN_CURSOR_2026_11_29.json",
+    "docs/verification/WAKE_UNSIGNED_SIGNING_SCHEMA_PREFLIGHT_2026_11_29.json"
+  ]
+}
