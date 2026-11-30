@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T03:20:06.918818+00:00",
+  "scope": "CURRENT_HANDOFF_TRACK_REFERENCE_RECONCILIATION_NOT_REPEATED_RUNTIME_TEST_OR_RELEASE_AUTHORITY",
+  "baseDocumentationCommit": "a90f7b16b8b2d089f172e1f03b6ab96ba33ba937",
+  "corrections": [
+    {
+      "track": "Original missing Git store",
+      "current": "Development and isolated Web execution use their reconstructed valid Git administrative identities. No search for deleted metadata is required."
+    },
+    {
+      "track": "Frozen baseline backend review",
+      "current": "Original 56aa findings and reports remain historical; its repaired successor source78 has genuine review, producer and completed installed promotion. Do not reopen the obsolete review-start gate."
+    },
+    {
+      "track": "Protected broker bootstrap",
+      "current": "Completed November21 and consumed, with exact signed authority retained. Do not request another bootstrap signature or rerun provisioning."
+    },
+    {
+      "track": "Direct Web MVP",
+      "current": "Use the registered reconstructed Web-only project and its already prepared exact Nov29 assignment, preserving historical Nov15 and d22 work separately."
+    },
+    {
+      "track": "Immediate release blocker",
+      "current": "The exact six-resource ACL security decision remains pending. No source review, technical privilege or new conversation setup decision is pending for that repair."
+    }
+  ],
+  "currentWebPreparation": {
+    "projectId": "catdesk-web-reconstructed-nov22",
+    "targetGeneration": 1,
+    "taskId": "web-installed-nov29-docs-cycle-1",
+    "assignmentSha256": "7981ce4c163e0e84c06fa81871a56de91fa54c3c6733dbfb951d7e61ad7952b2",
+    "recordedAdmission": "FRESH_ASSIGNMENT_VALIDATED",
+    "executionBranch": "codex/web-installed-acceptance-nov29",
+    "executionHead": "ac112e8c05c29566163dce8f6fb1f77f06a26a51",
+    "executionWorktreeCleanObservedNow": true,
+    "actualWebCycleAccepted": false,
+    "recordedExecutionGrantCreated": false,
+    "grantStateQueriedThisTurn": false,
+    "grantObservationScope": "Retained preparation record only; do not infer current execution authority or issue a task from this document."
+  },
+  "historicalRecordsNotReopened": [
+    "Original d22 UNKNOWN delivery",
+    "Old C1 and C49 native requests",
+    "Both closed signed selection attempts",
+    "Historical Nov15 direct-Web project"
+  ],
+  "evidence": [
+    {
+      "path": "docs/verification/WAKE_BROKER_RECOVERY_INSTALLED_2026_11_21.json",
+      "sha256": "679c85d3542669bf83d8b33266c2382eb68f2cfe863e563c6c401559495db630"
+    },
+    {
+      "path": "docs/verification/INSTALLED_REVIEWED_BACKEND_78_PROMOTION_2026_11_29.json",
+      "sha256": "16f82cbec226a2e9e8ca73e35cedb8f571c6e20004f36e5c40944721b3552bf0"
+    },
+    {
+      "path": "docs/verification/POST_PROMOTION_WEB_ADMISSION_AND_WAKE_GATE_2026_11_29.json",
+      "sha256": "03f0c627e0fe2844018123e5599affe17d71af4ff5519dae78a8c5eeea902f11"
+    },
+    {
+      "path": "docs/verification/SECURE_MCP_LINKED_RECOVERY_LIVE_2026_11_29.json",
+      "sha256": "453c3e9ad1355accf124fa3f7660126d9d1c554e061860776b73daf2e79db14a"
+    },
+    {
+      "path": "docs/verification/WAKE_STATE_ACCESS_REVIEWED_PLAN_2026_11_29.json",
+      "sha256": "857c1ad24713aaedadb26f0680318df3ad126b3d9ab81abd0cc4f3943c7a2fbe"
+    }
+  ],
+  "newRuntimeOrConnectorCalls": 0,
+  "newTests": 0,
+  "newBrowserMessages": 0,
+  "productionOrBindingWrites": 0,
+  "securityRepairExecuted": false,
+  "operatorApprovalRepeatedOrAssumed": false
+}
