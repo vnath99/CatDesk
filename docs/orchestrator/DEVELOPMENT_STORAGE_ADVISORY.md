@@ -1,5 +1,19 @@
 # Ordinary development storage advisory
 
+## Owner workflow adoption — November 30, 2026
+
+CatDesk adopts the shared `StorageGovernance/STORAGE_POLICY.md` operating standard in the operator's Codex documents directory. Its `storage_guard.py` supplies task-boundary capacity checks; this repository does not duplicate that tool or add a scanning service. The historical advisory described below remains an advisory and does not implement the new admission policy.
+
+Before substantial build, clone, download or fixture allocation, record task identity, exact write roots, peak additional bytes, retained output, rollback requirements and existing reusable outputs. Run the shared tool's `preflight` with `--owner`, `--task-id`, the corresponding `--peak-gib`, `--retained-gib`, `--rollback-gib` and absolute `--write-root` arguments, and honor its exit status. Record existing reuse opportunities with `--reuse-root`. The standard reserve is 50 GiB, warnings begin below 100 GiB, and heavy allocation below 50 GiB requires a separately authorized exact budget. Ordinary bounded source edits, metadata diagnostics and essential recovery remain eligible; `--lightweight` covers at most 16 MiB of peak plus rollback below the usual reserve. This is an owner workflow requirement; automatic enforcement in every existing launcher has not been established.
+
+Reuse compatible, owner-serialized Cargo targets and the existing local-target support outside cloud-synchronized storage when already qualified. The existing verification command sets `CARGO_INCREMENTAL=0`; do not create another full target for routine review. Initial review budgets are 20 GiB per reusable target and 50 GiB across compiler caches, with owner attribution required for growth above 10 GiB in 24 hours. These thresholds do not authorize deleting an existing cache.
+
+At task completion, preserve essential outputs and immutable evidence, reconcile generated scopes, retire only verified current-task scratch within its authorized lifecycle, and record retained bytes and background-inclusive free-space readback. Historical caches, shared hardlinks, OneDrive effects, protected releases, symbols needed for rollback, profiles, journals and uncertain outcomes retain their separate clearance requirements. Logical file size and allocated bytes are not proof of physical recovery. Carry unresolved retention holds into the next task's admission.
+
+The CatDesk owner acknowledgment is maintained privately in the shared standard's `owners` directory. It records bounded candidate identities, measured allocation, active-writer limitations and reconstruction requirements. No historical cleanup, production change or broad regression is implied by this adoption.
+
+## Historical source advisory
+
 Source-only command, added November 3, 2026:
 
 ```powershell
