@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T02:22:44.737294+00:00",
+  "localOperatingDate": "2026-11-29",
+  "scope": "ACTUAL_FIXED_BROKER_QUERY_ONLY_RESOURCE_ACCESS_AND_SOURCE_REVIEW_NOT_SELECTION_OR_INSTALLED_WEB_ACCEPTANCE",
+  "sourceCommit": "8bd0abee2a08d2d969dd99339602f25478b8ee6a",
+  "independentDiagnosticSourceReview": {
+    "verdict": "PASS",
+    "reportSha256": "cb77d32f6833342a10e67da3395348d3c388509686a4b6765425cc543aeda530",
+    "precedingInconclusiveReportSha256": "d52eb90238e5e6a7fdceb3068bcaa70adfcdd66cc2377e431f17c25697e9ecf0",
+    "verifiedGitBlobs": 13,
+    "messagesSentOnce": 2,
+    "automaticallyRead": true,
+    "separatelyCompleteAndClosed": true,
+    "installationOrAclChangeAuthority": false
+  },
+  "liveQueryPurpose": "Resolve the surrogate-model limitation before preparing any least-privilege state-resource correction. No old approval was supplied to the service.",
+  "existingOwnerInvocation": {
+    "command": "Existing qualified CatDeskWakeHost install-broker start-local-once",
+    "hostSha256": "95c312ce9432afafae7bcda138e4282be7cf1ed63c1af5b555156318bdedb830",
+    "hostSourceCommit": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+    "authorization": "LOCAL_USER_POLICY",
+    "newServiceOrBrokerCreated": false,
+    "localStartCalls": 1,
+    "approvalSubmissions": 0,
+    "brokerReplacement": false,
+    "existingPolicyAndEphemeralReadbackDelegationUsed": true,
+    "elevationOrPrivilegedTokenDuplication": false,
+    "endpointOpenedByProbe": false
+  },
+  "actualTokenQuery": {
+    "queryCompletedUtc": "2026-11-30T02:15:06.0684641Z",
+    "fixedScmOwnerAndProtectedImageVerified": true,
+    "systemUserVerified": true,
+    "fixedServiceSidRestricted": true,
+    "tokenAccess": "TOKEN_QUERY_ONLY",
+    "impersonationPerformed": false,
+    "privilegedTokenDuplicated": false,
+    "authzContextUsedForReadOnlyAccessEvaluation": true,
+    "tokenDefaultDaclServiceSidWriteAce": false,
+    "testedResourceAccess": [
+      {
+        "role": "root-create-file",
+        "result": {
+          "desiredMask": 2,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "root-create-directory",
+        "result": {
+          "desiredMask": 4,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "versions-create-directory",
+        "result": {
+          "desiredMask": 4,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "install-lock-read-write",
+        "result": {
+          "desiredMask": 1180063,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "host-lock-read-write",
+        "result": {
+          "desiredMask": 1180063,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "current-write",
+        "result": {
+          "desiredMask": 2,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "current-delete",
+        "result": {
+          "desiredMask": 65536,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      }
+    ],
+    "allSevenRequestedWriteChecksDenied": true,
+    "denialWin32Code": 5,
+    "newQueryReaderSource": "docs/orchestrator/review_bundles/NOV30_WAKE_SUBMISSION_DIAGNOSTICS/actual-token-query-fixture.txt",
+    "newQueryReaderSha256": "953712b3711c79c41777cc3811db3972ebdabda7d51c66cd0016aee0e3fef40a",
+    "newQueryReaderIsAnEvidenceFixtureNotAnInstalledRelease": true
+  },
+  "methodControls": {
+    "nativeAuthzPositiveAndNegativeControlsPassed": true,
+    "authzComparedAgainstKernelAccessCheckWithReducedToken": true,
+    "currentDescriptorsCheckedForReducedToken": 3,
+    "deniedOriginalAndAllowedInMemoryGrantAgreeAcrossBothApis": true,
+    "aclChangesMadeByThoseControls": 0,
+    "references": [
+      "https://learn.microsoft.com/en-us/windows/win32/api/authz/nf-authz-authzinitializecontextfromtoken",
+      "https://learn.microsoft.com/en-us/windows/win32/api/authz/nf-authz-authzaccesscheck"
+    ]
+  },
+  "cleanup": {
+    "finishedUtc": "2026-11-30T02:17:04.9144642+00:00",
+    "elapsedSeconds": 120.707,
+    "exactBrokerProcessNaturalExitVerified": true,
+    "serviceStopped": true,
+    "servicePid": 0,
+    "forceStops": 0,
+    "statePolicyAndBrokerPinsUnchanged": 6,
+    "newSignatures": 0,
+    "stateAclWrites": 0,
+    "wakeOrBrowserStartedByBrokerProbe": false,
+    "recurringAutomationEnabled": false
+  },
+  "disposition": {
+    "currentInstalledResourceWriteBlocker": "CONFIRMED_FOR_ACTUAL_FIXED_RESTRICTED_SYSTEM_BROKER_TOKEN",
+    "originalDiscardedInternalExceptionRecovered": false,
+    "exactOriginalFailureCallProved": false,
+    "oldSignedSubmissionRetried": false,
+    "originalSignaturesIntakeAndNoReplayRecordsPreserved": true,
+    "completeResourceLifecycleOrAclCorrectionQualified": false,
+    "nextWork": "Prepare and test exact-role resource-access enrollment in the existing installer, including creation inheritance without changing existing browser/profile/config ACLs. Review and qualify before any operator execution, fresh signing or submission.",
+    "newOperatorActionRequested": false,
+    "sourceDevelopment": "ACTIVE"
+  },
+  "productionExeModified": false,
+  "protectedPolicyOrBrokerImageModified": false,
+  "selectedWakeChanged": false,
+  "rollbackChanged": false,
+  "projectBindingsChanged": false,
+  "nativeCodexModelCalls": 0,
+  "installedWebCycleAccepted": false,
+  "priorEvidence": "docs/verification/WAKE_CORRECTED_SELECTION_SUBMISSION_2026_11_29.json"
+}

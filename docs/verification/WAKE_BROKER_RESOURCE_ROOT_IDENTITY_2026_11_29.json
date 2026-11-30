@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T02:24:07.2566809+00:00",
+  "state": "ACTUAL_DESCRIPTOR_ROOT_MATCHES_ENROLLED_POLICY",
+  "rootMatchesProtectedIdentity": true,
+  "reparseOrAliasAccepted": false,
+  "protectedWrites": 0,
+  "serviceStarts": 0,
+  "scope": "EXISTING_NATIVE_METADATA_HELPER_ROOT_IDENTITY_COMPARISON_ONLY",
+  "rawMachineObjectIdsPublished": false,
+  "supports": "docs/verification/WAKE_BROKER_STATE_ACCESS_ACTUAL_2026_11_29.json",
+  "submissions": 0,
+  "privateKeyReads": 0
+}

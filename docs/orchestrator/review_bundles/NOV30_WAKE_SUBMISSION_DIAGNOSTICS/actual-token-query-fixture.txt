@@ -1,0 +1,114 @@
+#Requires -Version 7.5
+param([switch]$SelfTest)
+$ErrorActionPreference='Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+public static class WakeBrokerQueryOnlyAuthz {
+    [StructLayout(LayoutKind.Sequential)] struct Luid { public uint Low; public int High; }
+    [StructLayout(LayoutKind.Sequential)] struct FileTime { public uint Low,High; }
+    [StructLayout(LayoutKind.Sequential)] struct Request {public uint Desired;public IntPtr SelfSid,List;public uint Count;public IntPtr Arguments;}
+    [StructLayout(LayoutKind.Sequential)] struct Reply {public uint Count;public IntPtr Granted,Sacl,Error;}
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll",SetLastError=true)] static extern IntPtr OpenProcess(uint access,bool inherit,int pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr p);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern uint WaitForSingleObject(IntPtr p,uint milliseconds);
+    [DllImport("kernel32.dll",SetLastError=true)] static extern bool GetProcessTimes(IntPtr p,out FileTime c,out FileTime e,out FileTime k,out FileTime u);
+    [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool QueryFullProcessImageName(IntPtr p,uint flags,StringBuilder name,ref uint size);
+    [DllImport("advapi32.dll",SetLastError=true)] static extern bool OpenProcessToken(IntPtr p,uint access,out IntPtr token);
+    [DllImport("advapi32.dll",SetLastError=true)] static extern bool GetTokenInformation(IntPtr t,int kind,IntPtr data,int size,out int needed);
+    [DllImport("authz.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool AuthzInitializeResourceManager(uint flags,IntPtr a,IntPtr b,IntPtr c,string name,out IntPtr rm);
+    [DllImport("authz.dll",SetLastError=true)] static extern bool AuthzInitializeContextFromToken(uint flags,IntPtr token,IntPtr rm,IntPtr expiry,Luid id,IntPtr args,out IntPtr context);
+    [DllImport("authz.dll",SetLastError=true)] static extern bool AuthzAccessCheck(uint flags,IntPtr context,ref Request request,IntPtr audit,[In] byte[] sd,IntPtr optional,uint optionalCount,ref Reply reply,IntPtr cache);
+    [DllImport("authz.dll")] static extern bool AuthzFreeContext(IntPtr context);
+    [DllImport("authz.dll")] static extern bool AuthzFreeResourceManager(IntPtr rm);
+    static Exception Failure(string category){return new InvalidOperationException(category);}
+    static IntPtr TokenInfo(IntPtr token,int kind) {
+        int needed;GetTokenInformation(token,kind,IntPtr.Zero,0,out needed);
+        if(needed<=0 || needed>131072)throw Failure("TOKEN_QUERY_BOUNDS");
+        IntPtr data=Marshal.AllocHGlobal(needed);
+        if(!GetTokenInformation(token,kind,data,needed,out needed)){Marshal.FreeHGlobal(data);throw Failure("TOKEN_QUERY_FAILED");}
+        return data;
+    }
+    static bool HasSid(IntPtr token,int kind,string expected) {
+        IntPtr data=TokenInfo(token,kind);
+        try{int n=Marshal.ReadInt32(data);if(n<0||n>256)throw Failure("TOKEN_GROUP_BOUNDS");int off=IntPtr.Size==8?8:4;int stride=IntPtr.Size==8?16:8;
+            for(int i=0;i<n;i++){IntPtr p=Marshal.ReadIntPtr(data,off+i*stride);if(new SecurityIdentifier(p).Value==expected)return true;}return false;
+        }finally{Marshal.FreeHGlobal(data);}
+    }
+    static object Check(IntPtr context,byte[] descriptor,uint desired) {
+        var sd=new RawSecurityDescriptor(descriptor,0);
+        if(sd.Owner==null||sd.DiscretionaryAcl==null||sd.DiscretionaryAcl.Count==0)throw Failure("RESOURCE_DESCRIPTOR_REQUIRED");
+        IntPtr granted=Marshal.AllocHGlobal(4),sacl=Marshal.AllocHGlobal(4),error=Marshal.AllocHGlobal(4);
+        try{Marshal.WriteInt32(granted,0);Marshal.WriteInt32(sacl,0);Marshal.WriteInt32(error,0);
+            var request=new Request{Desired=desired};
+            var reply=new Reply{Count=1,Granted=granted,Sacl=sacl,Error=error};
+            if(!AuthzAccessCheck(0,context,ref request,IntPtr.Zero,descriptor,IntPtr.Zero,0,ref reply,IntPtr.Zero))throw Failure("AUTHZ_CHECK_UNPROVEN_"+Marshal.GetLastWin32Error());
+            uint mask=unchecked((uint)Marshal.ReadInt32(granted));int code=Marshal.ReadInt32(error);
+            return new Dictionary<string,object>{{"desiredMask",desired},{"grantedMask",mask},{"win32Error",code},{"allowed",code==0&&(mask&desired)==desired}};
+        }finally{Marshal.FreeHGlobal(granted);Marshal.FreeHGlobal(sacl);Marshal.FreeHGlobal(error);}
+    }
+    public static object Observe(int pid,string image,string sid,string[] roles,byte[][] descriptors,uint[] masks,bool requireSystem,uint naturalExitWaitMilliseconds) {
+        IntPtr process=IntPtr.Zero,token=IntPtr.Zero,rm=IntPtr.Zero,context=IntPtr.Zero;
+        try {
+            process=requireSystem?OpenProcess(0x00101000,false,pid):GetCurrentProcess();
+            if(process==IntPtr.Zero)throw Failure("EXACT_PROCESS_QUERY_DENIED");
+            FileTime created,exited,kernel,user;
+            if(!GetProcessTimes(process,out created,out exited,out kernel,out user))throw Failure("PROCESS_CREATION_UNPROVEN");
+            long fileTime=unchecked((long)(((ulong)created.High<<32)|created.Low));
+            if(requireSystem){
+                var path=new StringBuilder(32768);uint length=(uint)path.Capacity;
+                if(!QueryFullProcessImageName(process,0,path,ref length)||!String.Equals(path.ToString(),image,StringComparison.OrdinalIgnoreCase))throw Failure("FIXED_PROCESS_IMAGE_MISMATCH");
+            }
+            if(!OpenProcessToken(process,8,out token))throw Failure("QUERY_ONLY_TOKEN_ACCESS_DENIED");
+            IntPtr info=TokenInfo(token,1);bool system;
+            try{system=new SecurityIdentifier(Marshal.ReadIntPtr(info)).Value=="S-1-5-18";}finally{Marshal.FreeHGlobal(info);}
+            bool restricted=HasSid(token,11,sid);
+            if(requireSystem&&(!system||!restricted||!HasSid(token,2,sid)))throw Failure("FIXED_SERVICE_TOKEN_IDENTITY_UNPROVEN");
+            bool defaultServiceWrite=false;int defaultCount=0;
+            info=TokenInfo(token,6);
+            try{IntPtr acl=Marshal.ReadIntPtr(info);if(acl!=IntPtr.Zero){int n=unchecked((ushort)Marshal.ReadInt16(acl,2));if(n<8||n>65535)throw Failure("DEFAULT_DACL_BOUNDS");var raw=new byte[n];Marshal.Copy(acl,raw,0,n);var list=new RawAcl(raw,0);defaultCount=list.Count;foreach(GenericAce entry in list){var ace=entry as CommonAce;if(ace!=null&&ace.AceQualifier==AceQualifier.AccessAllowed&&ace.SecurityIdentifier.Value==sid&&(ace.AccessMask&2)!=0)defaultServiceWrite=true;}}}finally{Marshal.FreeHGlobal(info);}
+            if(!AuthzInitializeResourceManager(1,IntPtr.Zero,IntPtr.Zero,IntPtr.Zero,"CatDesk query-only state access",out rm))throw Failure("AUTHZ_RESOURCE_MANAGER_UNPROVEN");
+            if(!AuthzInitializeContextFromToken(0,token,rm,IntPtr.Zero,new Luid(),IntPtr.Zero,out context))throw Failure("AUTHZ_QUERY_CONTEXT_UNPROVEN");
+            var checks=new List<object>();
+            for(int i=0;i<roles.Length;i++)checks.Add(new Dictionary<string,object>{{"role",roles[i]},{"result",Check(context,descriptors[i],masks[i])}});
+            var observed = new Dictionary<string,object>{{"processIdentityQuerySucceeded",true},{"processCreatedUtc",DateTime.FromFileTimeUtc(fileTime).ToString("o")},{"processUserSystem",system},{"fixedServiceSidRestricted",restricted},{"tokenDefaultDaclServiceSidWriteAce",defaultServiceWrite},{"tokenDefaultDaclAceCount",defaultCount},{"checks",checks},{"tokenAccess","TOKEN_QUERY_ONLY"},{"privilegedTokenDuplicated",false},{"impersonationPerformed",false},{"processOrAclMutation",false},{"queryCompletedUtc",DateTime.UtcNow.ToString("o")}};
+            if(requireSystem){uint wait=WaitForSingleObject(process,naturalExitWaitMilliseconds);observed["naturalExitWaitResult"]=wait;observed["exactProcessNaturalExitVerified"]=wait==0;}
+            return observed;
+        }finally{if(context!=IntPtr.Zero)AuthzFreeContext(context);if(rm!=IntPtr.Zero)AuthzFreeResourceManager(rm);if(token!=IntPtr.Zero)CloseHandle(token);if(requireSystem&&process!=IntPtr.Zero)CloseHandle(process);}
+    }
+}
+'@
+$policyPath='C:\ProgramData\CatDesk\WakeProtectedInstallV1\broker-policy.json'
+if((Get-FileHash -LiteralPath $policyPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne '6508ffc30ade16dddf0de652d56c9fbb6d9ff3d3cbef492c8caa733560517dc9'){throw 'FIXED_ENROLLED_POLICY_CHANGED'}
+$policy=Get-Content -LiteralPath $policyPath -Raw | ConvertFrom-Json -DateKind String
+$roles=[Collections.Generic.List[string]]::new()
+$descriptors=[Collections.Generic.List[byte[]]]::new()
+$masks=[Collections.Generic.List[uint32]]::new()
+if($SelfTest){
+    foreach($entry in @(@('allow-control','O:SYG:SYD:(A;;FA;;;WD)'),@('deny-control','O:SYG:SYD:(D;;0x2;;;WD)(A;;FA;;;WD)'))){
+        $sd=[Security.AccessControl.RawSecurityDescriptor]::new($entry[1]);$b=[byte[]]::new($sd.BinaryLength);$sd.GetBinaryForm($b,0)
+        $roles.Add($entry[0]);$descriptors.Add($b);$masks.Add(2)
+    }
+    $result=[WakeBrokerQueryOnlyAuthz]::Observe($PID,'',$policy.serviceSid,$roles.ToArray(),$descriptors.ToArray(),$masks.ToArray(),$false,0)
+    if(!$result.checks[0].result.allowed -or $result.checks[1].result.allowed){throw 'AUTHZ_CONTROLS_FAILED'}
+}else{
+    $service=Get-CimInstance Win32_Service -Filter "Name='CatDeskWakeInstallBroker'" -ErrorAction Stop
+    if($service.State -ne 'Running' -or $service.ProcessId -le 0){throw 'EXACT_BROKER_NOT_RUNNING'}
+    $image='C:\Program Files\CatDesk\WakeInstallBrokerV1\CatDeskWakeInstallBroker.exe'
+    if((Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant() -cne '9535a7185341b8683a01a4920eb5c3823f10c9bbcdaaf715e28554692bc46d3c'){throw 'FIXED_BROKER_IMAGE_CHANGED'}
+    foreach($entry in @(@('root-create-file','',2),@('root-create-directory','',4),@('versions-create-directory','versions',4),@('install-lock-read-write','install.lock',0x12019f),@('host-lock-read-write','host.lock',0x12019f),@('current-write','current.json',2),@('current-delete','current.json',0x10000))){
+        $path=if($entry[1]){Join-Path $policy.sameStateRoot.path $entry[1]}else{$policy.sameStateRoot.path}
+        $acl=Get-Acl -LiteralPath $path -ErrorAction Stop
+        $roles.Add($entry[0]);$descriptors.Add($acl.GetSecurityDescriptorBinaryForm());$masks.Add([uint32]$entry[2])
+    }
+    $result=[WakeBrokerQueryOnlyAuthz]::Observe([int]$service.ProcessId,$image,$policy.serviceSid,$roles.ToArray(),$descriptors.ToArray(),$masks.ToArray(),$true,145000)
+    $after=Get-CimInstance Win32_Service -Filter "Name='CatDeskWakeInstallBroker'" -ErrorAction Stop
+    if(!$result.exactProcessNaturalExitVerified -or $after.State -ne 'Stopped' -or $after.ProcessId -ne 0){throw 'BROKER_NATURAL_EXIT_OR_STOP_UNPROVEN'}
+}
+[ordered]@{observedUtc=[DateTimeOffset]::UtcNow.ToString('o');scope=if($SelfTest){'CURRENT_TOKEN_AUTHZ_POSITIVE_NEGATIVE_CONTROLS_ONLY'}else{'ACTUAL_FIXED_RUNNING_BROKER_QUERY_TOKEN_AND_AUTHZ_READ_ONLY'};result=$result;stateRootAclOrDataWrites=0;approvalSubmissions=0;privateKeyReads=0;actualOriginalFailureExceptionRecovered=$false}|ConvertTo-Json -Depth 9 -Compress
