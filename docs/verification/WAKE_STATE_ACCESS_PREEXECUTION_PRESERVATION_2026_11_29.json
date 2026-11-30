@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T03:13:55.448409+00:00",
+  "state": "ORIGINAL_ATTEMPT_AND_INSTALLED_BYTE_PINS_PRESERVED",
+  "originalAttemptFilesVerified": 12,
+  "installedStatePolicyImagePinsVerified": 6,
+  "installedBackendSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+  "planSha256": "fcadce52f39f09330697d21bd8ea8f9e28209ea9e74d56787fb5caeb38dd3c12",
+  "operatorActionPreparedNotApproved": true,
+  "productionAclWrites": 0,
+  "submissions": 0,
+  "signatures": 0,
+  "processInventory": {
+    "observedUtc": "2026-11-30T03:13:56.8617740+00:00",
+    "scope": "POST_BOUNDED_SOURCE_REVIEW_AND_FIXTURE_PROCESS_INVENTORY",
+    "brokerStopped": true,
+    "wakeHosts": 0,
+    "chromedrivers": 0,
+    "identifiedReviewProfileChrome": 0,
+    "otherChrome": 0,
+    "canonicalBackendOwnerPresent": true,
+    "existingNativeMcpOwnerPresent": true,
+    "backendListenerOwnedByPreservedBackend": true,
+    "processStops": 0,
+    "recurringAutomationEnabled": false
+  },
+  "allTemporaryChromeAndDriverProcessesAbsentAtObservation": true,
+  "servingOwnersIntentionallyPreserved": true,
+  "stateAndPermissionRepairNotExecuted": true,
+  "noReplay": true,
+  "noNewSigning": true,
+  "installedWebCycleAccepted": false
+}

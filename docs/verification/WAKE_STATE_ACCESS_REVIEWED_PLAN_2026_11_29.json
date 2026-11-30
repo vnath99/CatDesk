@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T03:12:28.587557+00:00",
+  "localOperatingDate": "2026-11-29",
+  "scope": "INDEPENDENT_SOURCE_REVIEW_AND_EXECUTION_READY_PERMISSION_PROPOSAL_NOT_PRODUCTION_ACL_CHANGE_OR_RELEASE",
+  "sourceCommit": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+  "independentReview": {
+    "verdict": "PASS",
+    "reportSha256": "b6088fb070382e526bd4f49513f970259b74627dd792dec936ce22a88e6eaa12",
+    "precedingRepairInconclusiveReportSha256": "75117acf9846effe04dbc53df98dc28b227cee3a84c8c8ee50d7d65959628e86",
+    "originalFailReportSha256": "aaee077b1f67d0ddd09e7d35358500c84ad8a7e001ca8d98ebe26c25005f82e0",
+    "verifiedGitBlobs": [
+      {
+        "path": "docs/orchestrator/review_bundles/NOV30_WAKE_STATE_ACCESS/repaired/manifest.json",
+        "ref": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+        "blobSha": "ee6b96d506a263d72157b6d5987edd402c423225"
+      },
+      {
+        "path": "docs/orchestrator/review_bundles/NOV30_WAKE_STATE_ACCESS/repaired/native-pins.txt",
+        "ref": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+        "blobSha": "6b9bb36ed1f7a7a5da30d90fc23ad1fb2a76d68c"
+      },
+      {
+        "path": "docs/orchestrator/review_bundles/NOV30_WAKE_STATE_ACCESS/repaired/windows-fixture.txt",
+        "ref": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+        "blobSha": "d2eb0156927bc0683f50c4f56871d173b6b11467"
+      },
+      {
+        "path": "docs/orchestrator/review_bundles/NOV30_WAKE_STATE_ACCESS/repaired/delta.patch.txt",
+        "ref": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+        "blobSha": "7e26d136f97f93b56d4ee3cb3207039ce289cdbc"
+      },
+      {
+        "path": "docs/orchestrator/review_bundles/NOV30_WAKE_STATE_ACCESS/repaired/plan-admission.txt",
+        "ref": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+        "blobSha": "a8a57e64dbfe861a37f5c24a13a622d2bffaa0a7"
+      },
+      {
+        "path": "docs/orchestrator/review_bundles/NOV30_WAKE_STATE_ACCESS/repaired/plan-settlement.txt",
+        "ref": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+        "blobSha": "2057a95cb6dbc4cd8aa5d8956521cb4512f2eb8c"
+      },
+      {
+        "path": "docs/orchestrator/review_bundles/NOV30_WAKE_STATE_ACCESS/repaired/entry.txt",
+        "ref": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+        "blobSha": "4b943bf971356728837a833638604248af11eb24"
+      },
+      {
+        "path": "docs/verification/WAKE_STATE_ACCESS_REVIEW_REPAIRS_2026_11_29.json",
+        "ref": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+        "blobSha": "0b8155929d415e285d784af571fece4dfc8bcf32"
+      }
+    ],
+    "bothBatchesPreserved": true,
+    "messagesPerBatch": 2,
+    "allSentOnceAutomaticallyReadAndCompleteClosed": true,
+    "newOperatorReviewApprovalRequested": false,
+    "reviewIsNotSecurityOrReleaseAuthority": true
+  },
+  "qualifiedResourcePlan": {
+    "sha256": "fcadce52f39f09330697d21bd8ea8f9e28209ea9e74d56787fb5caeb38dd3c12",
+    "expiresUtc": "2026-12-03T03:00:56.4112411+00:00",
+    "resources": 6,
+    "unrelatedTopLevelWitnesses": 17,
+    "allResourceStatesBefore": true,
+    "attemptPresent": false,
+    "fixedEnrolledRootAndCanonicalEvidenceNamespaceVerified": true,
+    "scope": "Service access on three existing locks, current selection, versions directory and state root. Root inherit-only no-propagate ACE applies to ALL NEW immediate root files; excludes existing unrelated files and nested profiles.",
+    "operatorApproval": "REQUIRED_NEW_SECURITY_SCOPE_NOT_GRANTED_BY_SOURCE_REVIEW",
+    "adminOrSigningKeyNeededForThisRepair": false,
+    "originalUnapprovedDraftPreservedSuperseded": true
+  },
+  "qualification": {
+    "fixture": {
+      "state": "PASS",
+      "checks": 40,
+      "actualWindowsAclUpdates": 6,
+      "reducedCallerTokenFileLifecycle": true,
+      "existingProfileAndConfigAclBytesUnchanged": true,
+      "newProfileDoesNotInheritServiceAce": true,
+      "productionAclWrites": 0,
+      "brokerStarts": 0,
+      "submissionCalls": 0,
+      "signatures": 0
+    },
+    "bootstrapWrapperAssertions": 70,
+    "callerExistingWriteDaclHandlesProved": 6,
+    "callerAdministratorRoleEnabled": false,
+    "productionExecuteBranchRun": false,
+    "actualRestrictedSystemPostRepairQualification": false
+  },
+  "correctedFindings": [
+    "Canonical, pinned and bounded evidence destination",
+    "Digest and namespace-identity bound authoritative pre-write fence",
+    "Complete target ACL, four content hashes, policy and stopped-state verification before COMPLETE",
+    "Stale compiled helper template refusal"
+  ],
+  "nextExecutableOperation": "After exact operator security authorization, invoke the existing installer access-repair mode with frozen source/module/plan/policy/native hashes, then perform one bounded no-submission access check of the real restricted broker. Preserve closed V3 envelopes; no signing or old submission replay is included.",
+  "initialReleaseSelectionGate": "A first trusted selection of the existing legacy state still requires its legitimate reviewed reconstruction authority. Routine updates after enrollment use the retained local-user delegation. This proposal does not authorize or complete first selection.",
+  "preserved": {
+    "productionAclWrites": 0,
+    "brokerImageOrPolicyChanges": 0,
+    "serviceStartsInRepairQualification": 0,
+    "signatures": 0,
+    "submissionCalls": 0,
+    "selectedWakeChanged": false,
+    "backendOrTunnelRestarted": false,
+    "newConnectionCreated": false,
+    "nativeCodexModelCalls": 0
+  },
+  "installedWebCycleAccepted": false
+}
