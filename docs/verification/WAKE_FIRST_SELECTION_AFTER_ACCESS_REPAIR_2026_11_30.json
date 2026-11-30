@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T11:28:24.919490+00:00",
+  "scope": "FRESH_INITIAL_SELECTION_UNSIGNED_PREPARATION_AND_EXISTING_NATIVE_AUTHORITY_REQUIREMENT_NOT_SIGNING_OR_SUBMISSION",
+  "prerequisiteRepair": "WAKE_STATE_ACCESS_REPAIR_INSTALLED_2026_11_30.json",
+  "unsignedQualification": {
+    "observedUtc": "2026-11-30T11:25:08.638114+00:00",
+    "state": "FRESH_FIRST_SELECTION_UNSIGNED_INPUTS_QUALIFIED_NOT_AUTHORIZED_OR_SUBMITTED",
+    "approvalId": "wake-first-selection-recovery-nov29-1796037804",
+    "packetSha256": "b6adf38b1dc2328043cb4aafcd32326886ce508a8cfc885936e5cc23c38cea7d",
+    "payloadSha256": "59a6f5581aae971c4ca6bb68a8309d4952b64dad0cfe135726876101768056c0",
+    "preimageSha256": "192fdc221fc5608f2d5592a3203e6dbbe1941afc2594b79943f7b07899cdca70",
+    "signerSha256": "8e954f3035772d7a1d32998d3bb007c5e21f249d8d005b645e3f220a323c20c5",
+    "signerLogicUnchangedOnlyFrozenHashesAndPurposeIdRebound": true,
+    "onlyPayloadChanges": [
+      "approvalId",
+      "issuedUtcSeconds",
+      "expiresUtcSeconds"
+    ],
+    "candidateFallbackStateSnapshotAndReleaseAuthorityUnchanged": true,
+    "retainedFilesVerifiedBeforeInitialMetadataReaderFailure": 16,
+    "protectedIntakeFreshRead": "EXISTING_ELEVATED_OPERATOR_PREFLIGHT_REQUIRED_NOT_ASSUMED",
+    "expiresUtc": "2026-12-01T11:23:24+00:00",
+    "privateKeyReads": 0,
+    "signatures": 0,
+    "serviceStarts": 0,
+    "submissionCalls": 0,
+    "closedEarlierRequestsReused": false,
+    "diagnosticCorrection": "Reused the successful captured native reply using its actual signingPreimageSha256 field; no native request was repeated to repair this private reader.",
+    "newSignatureReason": "The installed native source rejects LOCAL_USER_POLICY when rollbackAuthority is REVIEWED_SOURCE_RECONSTRUCTION. The selected legacy pointer has no verified completed generation-one selection. Closed signed requests cannot be reused or replayed."
+  },
+  "existingNativeRequirement": {
+    "sourceCommit": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+    "path": "wake/src/install_broker_same_state_approval.rs",
+    "blobSha": "c9c7b1d999683a71d034cf3898c72c3ca5ad5693",
+    "hostSha256": "95c312ce9432afafae7bcda138e4282be7cf1ed63c1af5b555156318bdedb830",
+    "unsignedReconstructionError": "WAKE_LOCAL_USER_SELECTION_RECONSTRUCTION_REFUSED",
+    "reason": "The existing native local-user wire encoder and verifier reject REVIEWED_SOURCE_RECONSTRUCTION. The current raw legacy pointer lacks a completed managed selection; its retained fallback differs from the old legacy package. The signed initial reconstruction is separate from routine local-user updates.",
+    "guardRelaxed": false
+  },
+  "currentProcedure": {
+    "script": "scripts/continue-reviewed-wake-first-selection.ps1",
+    "scriptSha256": "78a4a066e05fda50e32fa962bf53a8dc17ca871ecb2f4277a155e6db2a945552",
+    "usesExistingQualifiedImplementation": true,
+    "newReleaseSpecificPowerShellWrapper": false,
+    "packetSha256": "b6adf38b1dc2328043cb4aafcd32326886ce508a8cfc885936e5cc23c38cea7d",
+    "candidateSourceCommit": "56aa9912fe790bc50084329aa4932b02c0bbfc4e",
+    "fallbackSourceCommit": "5a939df267719322758df0598fd46532f07b8126",
+    "expiresUtc": "2026-12-01T11:23:24+00:00",
+    "fullSourcePrefixReachedExistingElevatedGuard": true,
+    "readOnlyPrefixRefusal": "V3_ELEVATED_ENROLLED_INTAKE_VIEW_REQUIRED",
+    "protectedIntakeFreshRead": "Required inside existing elevated procedure before the key prompt; not inferred from retained copies",
+    "newSignatureCreated": false,
+    "attemptDirectoryPresent": false,
+    "sourceReviewOrCandidateRebuildRepeated": false
+  },
+  "operatorAction": {
+    "required": true,
+    "reason": "Existing elevated enrolled-operator protected-intake check and local purpose-bound product signature for the first legacy reconstruction.",
+    "key": "Original raw 32-byte product Ed25519 key file; supply its path only in the local operator prompt, never key material in chat.",
+    "singleCombinedOperation": "Existing checked script verifies inputs and protected intake, obtains genuine local confirmation/signature, performs signed native preflight, starts the existing broker once, submits the fresh request once, verifies COMPLETE and leaves broker/Wake stopped.",
+    "expectedSuccess": "V3_WAKE_SELECTION_COMPLETE_STOPPED",
+    "onFailure": "Preserve exact output and journal; do not rerun."
+  },
+  "unrelatedProductionOrConnectionChanges": false,
+  "closedSignedRequestsResubmitted": false,
+  "sourceAuthorityInvented": false,
+  "installedWebAcceptance": false
+}

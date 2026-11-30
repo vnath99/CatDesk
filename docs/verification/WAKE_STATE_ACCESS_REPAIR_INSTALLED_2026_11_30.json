@@ -1,0 +1,244 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T11:28:24.919490+00:00",
+  "localOperatingDate": "2026-11-30",
+  "scope": "EXACT_USER_APPROVED_INSTALLED_RESOURCE_ACL_REPAIR_AND_ACTUAL_SYSTEM_TOKEN_ACCESS_EVALUATION_NOT_WAKE_RELEASE_SELECTION_OR_WEB_ACCEPTANCE",
+  "reviewedSourceCommit": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+  "developmentCheckpoint": "780b31be156920e05a6f6fa8cd8824a4ff245dc5",
+  "approvedPlanSha256": "fcadce52f39f09330697d21bd8ea8f9e28209ea9e74d56787fb5caeb38dd3c12",
+  "authorization": {
+    "source": "Explicit user approval of the exact six-resource plan in this chat",
+    "consentReceiptSha256": "ca61ad59a41207e599048d02a21999fe97ba4e85ba477e88a214a606c8fdba26",
+    "scopeMateriallyChanged": false,
+    "installerCodeOrModuleChanged": false
+  },
+  "execution": {
+    "result": {
+      "state": "WAKE_STATE_ACCESS_REPAIRED_BROKER_STOPPED",
+      "planSha256": "fcadce52f39f09330697d21bd8ea8f9e28209ea9e74d56787fb5caeb38dd3c12",
+      "resources": 6,
+      "preservedTopLevelDescriptors": 17,
+      "stateBytesUnchanged": true,
+      "brokerStarted": false,
+      "selectionChanged": false,
+      "signatures": 0,
+      "submissionCalls": 0
+    },
+    "finishedUtc": "2026-11-30T11:11:12.958800+00:00",
+    "exitCode": 0,
+    "elapsedSeconds": 5.328,
+    "timedOut": false,
+    "executionCalls": 1,
+    "administratorRequired": false,
+    "privateKeyReads": 0,
+    "signatures": 0,
+    "submissionCalls": 0,
+    "newInstallerBrokerOrAuthorityCreated": false
+  },
+  "independentVerification": {
+    "observedUtc": "2026-11-30T11:12:55.6287421+00:00",
+    "state": "INDEPENDENT_APPROVED_RESOURCE_ACCESS_REPAIR_VERIFIED",
+    "verifier": "QUALIFIED_NATIVE_FILE_IDENTITY_PLUS_DOTNET_RAW_DACL_READBACK_NOT_INSTALLER_SETTER",
+    "resources": [
+      {
+        "role": "install-lock",
+        "originalIdentityMatches": true,
+        "plannedDaclOwnerGroupFlagsMatch": true
+      },
+      {
+        "role": "host-lock",
+        "originalIdentityMatches": true,
+        "plannedDaclOwnerGroupFlagsMatch": true
+      },
+      {
+        "role": "transaction-lock",
+        "originalIdentityMatches": true,
+        "plannedDaclOwnerGroupFlagsMatch": true
+      },
+      {
+        "role": "selection",
+        "originalIdentityMatches": true,
+        "plannedDaclOwnerGroupFlagsMatch": true
+      },
+      {
+        "role": "versions",
+        "originalIdentityMatches": true,
+        "plannedDaclOwnerGroupFlagsMatch": true
+      },
+      {
+        "role": "state-root",
+        "originalIdentityMatches": true,
+        "plannedDaclOwnerGroupFlagsMatch": true
+      }
+    ],
+    "unrelatedDescriptorWitnesses": 17,
+    "stateHashesVerified": 4,
+    "journalRecords": 14,
+    "journalComplete": true,
+    "policyAndBrokerImageUnchanged": true,
+    "brokerStopped": true,
+    "nativeSubmissionCalls": 0,
+    "signatures": 0,
+    "readerAclWrites": 0
+  },
+  "actualRestrictedBrokerQualification": {
+    "purpose": "After the material authorized ACL correction, check the real fixed broker token's permissions without opening its request pipe or supplying an approval.",
+    "existingLocalUserStartCalls": 1,
+    "nativeAuthorization": "LOCAL_USER_POLICY",
+    "newServiceOrPolicy": false,
+    "tokenAccess": "TOKEN_QUERY_ONLY",
+    "privilegedTokenDuplicated": false,
+    "impersonationPerformed": false,
+    "systemUserVerified": true,
+    "fixedServiceSidRestricted": true,
+    "checks": [
+      {
+        "role": "root-required-access",
+        "result": {
+          "desiredMask": 1179819,
+          "grantedMask": 1179819,
+          "win32Error": 0,
+          "allowed": true
+        }
+      },
+      {
+        "role": "versions-required-access",
+        "result": {
+          "desiredMask": 1179821,
+          "grantedMask": 1179821,
+          "win32Error": 0,
+          "allowed": true
+        }
+      },
+      {
+        "role": "install-lock-read-write",
+        "result": {
+          "desiredMask": 1180063,
+          "grantedMask": 1180063,
+          "win32Error": 0,
+          "allowed": true
+        }
+      },
+      {
+        "role": "host-lock-read-write",
+        "result": {
+          "desiredMask": 1180063,
+          "grantedMask": 1180063,
+          "win32Error": 0,
+          "allowed": true
+        }
+      },
+      {
+        "role": "transaction-lock-read-write",
+        "result": {
+          "desiredMask": 1180063,
+          "grantedMask": 1180063,
+          "win32Error": 0,
+          "allowed": true
+        }
+      },
+      {
+        "role": "current-read-write-delete",
+        "result": {
+          "desiredMask": 1245599,
+          "grantedMask": 1245599,
+          "win32Error": 0,
+          "allowed": true
+        }
+      },
+      {
+        "role": "root-create-directory-denied",
+        "result": {
+          "desiredMask": 4,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "root-delete-child-denied",
+        "result": {
+          "desiredMask": 64,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "root-write-dacl-denied",
+        "result": {
+          "desiredMask": 262144,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "root-write-owner-denied",
+        "result": {
+          "desiredMask": 524288,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "config-write-denied",
+        "result": {
+          "desiredMask": 2,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      },
+      {
+        "role": "profile-create-file-denied",
+        "result": {
+          "desiredMask": 2,
+          "grantedMask": 0,
+          "win32Error": 5,
+          "allowed": false
+        }
+      }
+    ],
+    "requiredAccessChecksAllowed": 6,
+    "requiredDenialsRetained": 6,
+    "actualSystemFileWritesExercised": false,
+    "actualInstalledReleaseTransactionQualified": false,
+    "queryReaderSha256": "1bf2dd98a2b1c2f3f795a8ce206ba7cff84a29cd8fe97620f3e392ae333f9419",
+    "exactProcessExitedNaturally": true,
+    "brokerStoppedAfterward": true,
+    "elapsedSeconds": 120.715,
+    "forceStops": 0,
+    "submissionCalls": 0,
+    "additionalResourceAclWrites": 0
+  },
+  "finalPreservation": {
+    "observedUtc": "2026-11-30T11:26:53.3202454+00:00",
+    "state": "POST_APPROVED_REPAIR_PRESERVATION_AND_OWNERS_VERIFIED",
+    "originalAttemptFilesVerified": 12,
+    "statePolicyImageBytePinsVerified": 6,
+    "expectedResourceAclDeltaAccepted": true,
+    "canonicalBackendHashAndOwnerMatch": true,
+    "canonicalPortOwnerMatch": true,
+    "existingNativeMcpOwnerPresent": true,
+    "brokerStopped": true,
+    "wakeHostCount": 0,
+    "guiOwnerCount": 0,
+    "recurringAutomationEnabled": false,
+    "newSignatures": 0,
+    "submissionCalls": 0
+  },
+  "diagnosticOnlyCorrection": {
+    "firstIndependentReader": "A bounded content-hashing convenience method rejected an unrelated large top-level witness. The corrected reader uses metadata-only identity and ACL observation for unrelated witnesses. The repair was not repeated.",
+    "originalSelectionInternalExceptionRecovered": false
+  },
+  "remaining": {
+    "wakeSelectedVersion": "LEGACY_DEV84_UNCHANGED",
+    "firstManagedSelection": "REQUIRES_GENUINE_INITIAL_RECONSTRUCTION_AUTHORITY",
+    "closedSignedRequestsRetried": false,
+    "freshWebV5CallVerified": false,
+    "installedWebEditCheckpointSelfWakeCycleAccepted": false,
+    "nativeCodexModelCalls": 0
+  }
+}
