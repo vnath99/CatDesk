@@ -1,8 +1,7 @@
 # Handle-bound resource ACL primitives used by the existing installer.
 # Loading this file only defines code; it opens or changes no resource.
 function Initialize-WakeBrokerStateAccessNative {
-    if ('CatDesk.WakeStateAccess.ResourcePin' -as [type]) { return }
-    Add-Type -TypeDefinition @'
+    $definition = @'
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -27,6 +26,7 @@ namespace CatDesk.WakeStateAccess {
     }
 
     public sealed class ResourcePin : IDisposable {
+        public const string TemplateSha256 = "__WAKE_STATE_ACCESS_NATIVE_SHA256__";
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
         static extern SafeFileHandle CreateFileW(string path, uint access, uint share,
             IntPtr security, uint disposition, uint flags, IntPtr template);
@@ -61,8 +61,9 @@ namespace CatDesk.WakeStateAccess {
         readonly List<SafeFileHandle> parents = new List<SafeFileHandle>();
         readonly List<string> parentIds = new List<string>();
         SafeFileHandle leaf;
+        ResourcePin anchor;
         string path;
-        bool directory, writable;
+        bool directory, writable, evidence;
         bool disposed;
         const int DaclFlags = 0x150c; // present/defaulted/auto-inherit-request/auto-inherited/protected
         const uint MaximumAllowed = 0x02000000;
@@ -135,12 +136,29 @@ namespace CatDesk.WakeStateAccess {
                     throw Refuse("CANONICAL_PATH_REQUIRED");
             return full;
         }
-        static SafeFileHandle Open(string value, bool isDirectory, bool write, bool exclusive) {
+        public static string ValidateEvidencePath(string evidenceDirectory, string planPath, string stateRoot) {
+            string admitted = Full(evidenceDirectory), plan = Full(planPath), state = Full(stateRoot);
+            foreach (string forbidden in new[] { state, @"C:\ProgramData", @"C:\Program Files", @"C:\Program Files (x86)", Environment.GetFolderPath(Environment.SpecialFolder.Windows) }) {
+                if (String.Equals(admitted, forbidden, StringComparison.OrdinalIgnoreCase)
+                    || admitted.StartsWith(forbidden + "\\", StringComparison.OrdinalIgnoreCase)) throw Refuse("PROTECTED_EVIDENCE_DESTINATION_REFUSED");
+            }
+            if (!String.Equals(Path.GetDirectoryName(plan), admitted, StringComparison.OrdinalIgnoreCase)
+                || !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(plan), @"\A[a-z0-9][a-z0-9._-]{0,80}\.private\.json\z"))
+                throw Refuse("ADMITTED_EVIDENCE_DIRECTORY_REQUIRED");
+            return plan;
+        }
+        public static string AttemptFileName(string planSha256) {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(planSha256 ?? "", @"\A[a-f0-9]{64}\z")) throw Refuse("PLAN_DIGEST_REQUIRED");
+            return planSha256 + ".attempt.private.jsonl";
+        }
+        static SafeFileHandle Open(string value, bool isDirectory, bool write, bool exclusive, bool evidenceDirectory = false) {
             // MAXIMUM_ALLOWED is intentional: Microsoft's SetSecurityInfo contract then
             // suppresses propagation to EXISTING children. The private handle is used only
             // for metadata/ACL operations, never content mutation, ownership or SACL writes.
-            var file = CreateFileW(value, write ? MaximumAllowed : (isDirectory ? 0x20080u : 0x80020080u),
-                exclusive ? 0u : (!isDirectory ? 1u : 3u), IntPtr.Zero, 3, 0x00300000u | (isDirectory ? 0x02000000u : 0u), IntPtr.Zero);
+            // LIST_DIRECTORY makes ancestor no-delete sharing effective. The
+            // dedicated evidence leaf additionally excludes other write opens.
+            var file = CreateFileW(value, evidenceDirectory ? 0x120083u : (write ? MaximumAllowed : (isDirectory ? 0x20081u : 0x80020080u)),
+                exclusive ? 0u : (!isDirectory || evidenceDirectory ? 1u : 3u), IntPtr.Zero, 3, 0x00300000u | (isDirectory ? 0x02000000u : 0u), IntPtr.Zero);
             if (file.IsInvalid) { file.Dispose(); throw Refuse("RESOURCE_OPEN_REFUSED"); }
             try { Inspect(file, value, isDirectory); return file; } catch { file.Dispose(); throw; }
         }
@@ -161,7 +179,20 @@ namespace CatDesk.WakeStateAccess {
             return Convert.ToHexString(id).ToLowerInvariant();
         }
         public static ResourcePin Capture(string value, bool isDirectory, bool write, bool exclusive) {
-            var pin = new ResourcePin { path = Full(value), directory = isDirectory, writable = write };
+            return CaptureCore(value, isDirectory, write, exclusive, false);
+        }
+        public static ResourcePin CaptureEvidence(string value) { return CaptureCore(value, true, false, false, true); }
+        public static ResourcePin CaptureChild(ResourcePin root, string name, bool isDirectory, bool write, bool exclusive) {
+            if (root == null || !root.directory || String.IsNullOrEmpty(name) || name.IndexOfAny(new[] { '\\', '/', ':' }) >= 0)
+                throw Refuse("DIRECT_CHILD_REQUIRED");
+            root.Read();
+            string child = Full(Path.Combine(root.path, name));
+            var pin = new ResourcePin { path = child, directory = isDirectory, writable = write, anchor = root };
+            try { pin.leaf = Open(child, isDirectory, write, exclusive); root.Read(); return pin; }
+            catch { pin.Dispose(); throw; }
+        }
+        static ResourcePin CaptureCore(string value, bool isDirectory, bool write, bool exclusive, bool evidenceDirectory) {
+            var pin = new ResourcePin { path = Full(value), directory = isDirectory, writable = write, evidence = evidenceDirectory };
             try {
                 string current = Path.GetPathRoot(pin.path);
                 string[] components = pin.path.Substring(current.Length).Split('\\');
@@ -172,7 +203,7 @@ namespace CatDesk.WakeStateAccess {
                     parent = Open(current, true, false, false);
                     pin.parents.Add(parent); pin.parentIds.Add(Inspect(parent, current, true));
                 }
-                pin.leaf = Open(pin.path, isDirectory, write, exclusive);
+                pin.leaf = Open(pin.path, isDirectory, write, exclusive, evidenceDirectory);
                 return pin;
             } catch { pin.Dispose(); throw; }
         }
@@ -188,6 +219,7 @@ namespace CatDesk.WakeStateAccess {
             } finally { if (descriptor != IntPtr.Zero) LocalFree(descriptor); }
         }
         public Snapshot Read() {
+            if (anchor != null) anchor.Read();
             string current = Path.GetPathRoot(path);
             string[] parts = path.Substring(current.Length).Split('\\');
             for (int i = 0; i < parents.Count; i++) {
@@ -211,6 +243,15 @@ namespace CatDesk.WakeStateAccess {
                 stream.Position = 0; stream.ReadExactly(bytes);
             }
             Read(); return bytes;
+        }
+        public FileStream NewEvidenceFile(string name) {
+            if (!evidence || name == null || !System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[a-z0-9][a-z0-9._-]{0,159}\z"))
+                throw Refuse("EVIDENCE_LEAF_REFUSED");
+            // Pinned LIST_DIRECTORY ancestors and this READ|ADD_FILE leaf deny
+            // rename, deletion and reparse-write opens throughout publication.
+            Read();
+            var stream = new FileStream(Path.Combine(path, name), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            try { Read(); return stream; } catch { stream.Dispose(); throw; }
         }
         public void Apply(string expectedIdentity, string expectedBeforeSddl, string role, string serviceSid) {
             if (!writable) throw Refuse("READ_ONLY_PIN");
@@ -238,6 +279,12 @@ namespace CatDesk.WakeStateAccess {
 }
 
 '@
+    $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($definition))).ToLowerInvariant()
+    if ('CatDesk.WakeStateAccess.ResourcePin' -as [type]) {
+        if ([CatDesk.WakeStateAccess.ResourcePin]::TemplateSha256 -cne $digest) { throw 'WAKE_STATE_ACCESS_NATIVE_VERSION_CHANGED' }
+        return
+    }
+    Add-Type -TypeDefinition $definition.Replace('__WAKE_STATE_ACCESS_NATIVE_SHA256__',$digest)
 }
 
 # This is a resource repair in the existing installer, not release selection,
@@ -246,7 +293,7 @@ namespace CatDesk.WakeStateAccess {
 function Invoke-WakeBrokerStateAccessRepair {
     param([string]$PlanPath, [string]$ExpectedPolicySha256,
           [string]$ExpectedPlanSha256, [string]$QualifiedHost,
-          [string]$ExpectedHostSha256, [switch]$Execute)
+          [string]$ExpectedHostSha256, [string]$EvidenceDirectory, [switch]$Execute)
     Initialize-WakeBrokerStateAccessNative
     if ($ExpectedPolicySha256 -cnotmatch '^[a-f0-9]{64}$' -or $ExpectedHostSha256 -cnotmatch '^[a-f0-9]{64}$' -or
         ![IO.Path]::IsPathFullyQualified($PlanPath) -or
@@ -266,8 +313,8 @@ function Invoke-WakeBrokerStateAccessRepair {
         $stream.ReadExactly($bytes)
         return ,$bytes
     }
-    function Save-New([string]$path,[byte[]]$bytes) {
-        $stream = [IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+    function Save-New([string]$name,[byte[]]$bytes) {
+        $stream = $evidencePin.NewEvidenceFile($name)
         try { $stream.Write($bytes); $stream.Flush($true) } finally { $stream.Dispose() }
     }
     function Assert-Stopped {
@@ -330,10 +377,12 @@ function Invoke-WakeBrokerStateAccessRepair {
         }
         Assert-Stopped
         $rootPath = [string]$policy.sameStateRoot.path
-        if ([IO.Path]::GetFullPath($rootPath).TrimEnd('\') -ine $rootPath -or
-            $PlanPath.StartsWith($rootPath + '\',[StringComparison]::OrdinalIgnoreCase)) {
-            throw 'WAKE_STATE_ACCESS_PLAN_OUTSIDE_STATE_REQUIRED'
-        }
+        if ($QualifiedHost.StartsWith($rootPath + '\',[StringComparison]::OrdinalIgnoreCase)) { throw 'WAKE_STATE_ACCESS_QUALIFIED_NATIVE_OUTSIDE_STATE_REQUIRED' }
+        $PlanPath=[CatDesk.WakeStateAccess.ResourcePin]::ValidateEvidencePath($EvidenceDirectory,$PlanPath,$rootPath)
+        $evidencePin=[CatDesk.WakeStateAccess.ResourcePin]::CaptureEvidence($EvidenceDirectory)
+        $pins.Add($evidencePin)
+        $evidenceIdentity=$evidencePin.Read()
+        if ($evidenceIdentity.Owner -cne $policy.operatorSid) { throw 'WAKE_STATE_ACCESS_ENROLLED_EVIDENCE_OWNER_REQUIRED' }
         # All existing files FIRST. Root inheritance is committed LAST: Windows
         # otherwise recalculates new parent inheritance during a child ACL set.
         $roles = @(
@@ -348,20 +397,19 @@ function Invoke-WakeBrokerStateAccessRepair {
         $roles += ,@('state-root','',$true)
         $observed = [Collections.Generic.List[object]]::new()
         $witness = [Collections.Generic.List[object]]::new()
-        $rootIdentity = $null
+        # Acquire the root's MAXIMUM_ALLOWED handle BEFORE its children. Child
+        # pins borrow this exact retained ancestor instead of opening a second
+        # incompatible no-delete ancestor handle over the same writable root.
+        $rootPin=[CatDesk.WakeStateAccess.ResourcePin]::Capture($rootPath,$true,$Execute,$false)
+        $pins.Add($rootPin)
+        $rootIdentity=$rootPin.Read()
+        if ([Convert]::ToUInt64($rootIdentity.VolumeSerial,16) -ne $policy.sameStateRoot.identity.volumeSerial -or
+            $rootIdentity.FileId -cne $policy.sameStateRoot.identity.fileIdHex) { throw 'WAKE_STATE_ACCESS_ENROLLED_ROOT_IDENTITY_CHANGED' }
         foreach ($role in $roles) {
-            $path = if ($role[1]) { Join-Path $rootPath $role[1] } else { $rootPath }
             $exclusive = $Execute -and $role[0].EndsWith('-lock')
-            $pin = [CatDesk.WakeStateAccess.ResourcePin]::Capture($path,$role[2],$Execute,$exclusive)
-            $pins.Add($pin)
+            $pin = if ($role[1]) { [CatDesk.WakeStateAccess.ResourcePin]::CaptureChild($rootPin,$role[1],$role[2],$Execute,$exclusive) } else { $rootPin }
+            if ($role[1]) { $pins.Add($pin) }
             $snapshot = $pin.Read()
-            if ($role[0] -ceq 'state-root') {
-                $rootIdentity = $snapshot
-                if ([Convert]::ToUInt64($snapshot.VolumeSerial,16) -ne $policy.sameStateRoot.identity.volumeSerial -or
-                    $snapshot.FileId -cne $policy.sameStateRoot.identity.fileIdHex) {
-                    throw 'WAKE_STATE_ACCESS_ENROLLED_ROOT_IDENTITY_CHANGED'
-                }
-            }
             $observed.Add([pscustomobject]@{role=$role[0];relativePath=$role[1];directory=$role[2];snapshot=$snapshot;pin=$pin})
         }
         # Snapshot TOP-LEVEL descriptors only, never conversation/profile contents.
@@ -371,7 +419,7 @@ function Invoke-WakeBrokerStateAccessRepair {
         if ($children.Count -gt 256) { throw 'WAKE_STATE_ACCESS_WITNESS_BOUNDS' }
         foreach ($child in $children) {
             if ($targetNames -ccontains $child.Name) { continue }
-            $pin = [CatDesk.WakeStateAccess.ResourcePin]::Capture($child.FullName,$child.PSIsContainer,$false,$false)
+            $pin = [CatDesk.WakeStateAccess.ResourcePin]::CaptureChild($rootPin,$child.Name,$child.PSIsContainer,$false,$false)
             $pins.Add($pin)
             $witness.Add([pscustomobject]@{name=$child.Name;snapshot=$pin.Read();pin=$pin})
         }
@@ -396,15 +444,18 @@ function Invoke-WakeBrokerStateAccessRepair {
             $plan = [ordered]@{schemaVersion=1;purpose='EXACT_EXISTING_WAKE_BROKER_STATE_ACCESS';createdUtc=[DateTimeOffset]::UtcNow.ToString('o');
                 expiresUtc=[DateTimeOffset]::UtcNow.AddDays(3).ToString('o');policySha256=$ExpectedPolicySha256;
                 qualifiedHostSha256=$ExpectedHostSha256;nativeBrokerSnapshot=$nativeBefore;
+                evidenceDirectory=$EvidenceDirectory;evidenceIdentity=$evidenceIdentity.Identity;
                 operatorSid=$policy.operatorSid;serviceSid=$policy.serviceSid;rootPath=$rootPath;rootIdentity=$rootIdentity.Identity;
                 stateHashes=$stateHashes;entries=$entries;witnesses=@($witness | ForEach-Object { [ordered]@{name=$_.name;snapshot=$_.snapshot} });
                 releaseSelectionAuthorized=$false;signatureAuthorized=$false;submissionAuthorized=$false}
             $bytes = [Text.UTF8Encoding]::new($false).GetBytes(($plan | ConvertTo-Json -Depth 12) + [Environment]::NewLine)
-            Save-New $PlanPath $bytes
+            Save-New ([IO.Path]::GetFileName($PlanPath)) $bytes
             [ordered]@{state='WAKE_STATE_ACCESS_PLAN_PREPARED_NOT_APPROVED';planSha256=(Hash-Bytes $bytes);resources=$entries.Count;
                 preservedTopLevelDescriptors=$witness.Count;rootIdentityMatches=$true;protectedWrites=0;aclWrites=0;signatures=0;submissionCalls=0} | ConvertTo-Json -Compress
             return
         }
+        $planPin=[CatDesk.WakeStateAccess.ResourcePin]::Capture($PlanPath,$false,$false,$false)
+        $pins.Add($planPin)
         $planStream = Open-Read $PlanPath
         $planBytes = Read-Bytes $planStream
         $planHash = Hash-Bytes $planBytes
@@ -413,6 +464,7 @@ function Invoke-WakeBrokerStateAccessRepair {
         if ($plan.schemaVersion -ne 1 -or $plan.purpose -cne 'EXACT_EXISTING_WAKE_BROKER_STATE_ACCESS' -or
             $plan.policySha256 -cne $ExpectedPolicySha256 -or $plan.operatorSid -cne $policy.operatorSid -or
             $plan.qualifiedHostSha256 -cne $ExpectedHostSha256 -or
+            $plan.evidenceDirectory -cne $EvidenceDirectory -or $plan.evidenceIdentity -cne $evidenceIdentity.Identity -or
             ($plan.nativeBrokerSnapshot|ConvertTo-Json -Depth 8 -Compress) -cne ($nativeBefore|ConvertTo-Json -Depth 8 -Compress) -or
             $plan.serviceSid -cne $policy.serviceSid -or $plan.rootPath -cne $rootPath -or $plan.rootIdentity -cne $rootIdentity.Identity -or
             [DateTimeOffset]::Parse($plan.expiresUtc) -le [DateTimeOffset]::UtcNow -or $plan.entries.Count -ne $observed.Count -or
@@ -437,7 +489,10 @@ function Invoke-WakeBrokerStateAccessRepair {
                      else { 'UNEXPECTED' }
             $states.Add($state)
         }
-        $attemptPath = $PlanPath + '.attempt.private.jsonl'
+        # One authoritative fence per frozen plan digest in its admitted,
+        # identity-bound namespace, regardless of a copied plan's basename.
+        $attemptName=[CatDesk.WakeStateAccess.ResourcePin]::AttemptFileName($planHash)
+        $attemptPath=Join-Path $EvidenceDirectory $attemptName
         if (!$Execute) {
             [ordered]@{state='WAKE_STATE_ACCESS_PLAN_OBSERVED';resourceStates=$states.ToArray();originalAttemptPresent=(Test-Path -LiteralPath $attemptPath);
                 protectedWrites=0;aclWrites=0;signatures=0;submissionCalls=0} | ConvertTo-Json -Compress
@@ -446,7 +501,7 @@ function Invoke-WakeBrokerStateAccessRepair {
         if (@($states | Where-Object { $_ -cne 'BEFORE' }).Count -or (Test-Path -LiteralPath $attemptPath)) {
             throw 'WAKE_STATE_ACCESS_ORIGINAL_ATTEMPT_RECONCILIATION_REQUIRED'
         }
-        $journal = [IO.File]::Open($attemptPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+        $journal = $evidencePin.NewEvidenceFile($attemptName)
         function Record([string]$phase,[string]$role) {
             $record=[ordered]@{observedUtc=[DateTimeOffset]::UtcNow.ToString('o');planSha256=$planHash;phase=$phase;role=$role}
             $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Compress)+[Environment]::NewLine)
@@ -465,6 +520,22 @@ function Invoke-WakeBrokerStateAccessRepair {
             if ($after.Identity -cne $item.snapshot.Identity -or
                 ![CatDesk.WakeStateAccess.ResourcePin]::EquivalentSecurity($after.Sddl,$item.snapshot.Sddl)) { throw 'WAKE_STATE_ACCESS_UNRELATED_READBACK_CHANGED' }
         }
+        # Recheck the ENTIRE finished target set after the root-last operation,
+        # not just each target at the earlier individual setter boundary.
+        for ($i=0; $i -lt $observed.Count; $i++) {
+            $after=$observed[$i].pin.Read(); $entry=$plan.entries[$i]
+            if ($after.Identity -cne $entry.before.Identity -or
+                ![CatDesk.WakeStateAccess.ResourcePin]::EquivalentSecurity($after.Sddl,$entry.afterSddl)) {
+                throw 'WAKE_STATE_ACCESS_FINAL_RESOURCE_CHANGED'
+            }
+        }
+        foreach ($name in $stateHashes.Keys) {
+            $contentPin=if ($name -ceq 'current.json') { @($observed | Where-Object { $_.role -ceq 'selection' })[0].pin }
+                        else { @($witness | Where-Object { $_.name -ceq $name })[0].pin }
+            if ((Hash-Bytes $contentPin.ReadContent()) -cne $stateHashes[$name]) { throw 'WAKE_STATE_ACCESS_FINAL_STATE_BYTES_CHANGED' }
+        }
+        if ((Hash-Bytes (Read-Bytes $policyStream)) -cne $ExpectedPolicySha256) { throw 'WAKE_STATE_ACCESS_FINAL_POLICY_CHANGED' }
+        $null=$policyPin.Read(); $null=$evidencePin.Read()
         Assert-Stopped
         Record 'COMPLETE' ''
         [ordered]@{state='WAKE_STATE_ACCESS_REPAIRED_BROKER_STOPPED';planSha256=$planHash;resources=$observed.Count;

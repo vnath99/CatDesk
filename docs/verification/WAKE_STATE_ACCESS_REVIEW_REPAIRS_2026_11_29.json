@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T03:01:43.109791+00:00",
+  "scope": "REPAIR_OF_THREE_GENUINE_SOURCE_REVIEW_FINDINGS_NOT_PRODUCTION_ACL_AUTHORITY",
+  "originalSourceCommit": "0573c9d5ce9d3dfd731acbefd7d6aeeb5274e1c7",
+  "originalSourceReview": {
+    "verdict": "FAIL",
+    "reportSha256": "aaee077b1f67d0ddd09e7d35358500c84ad8a7e001ca8d98ebe26c25005f82e0",
+    "findings": [
+      {
+        "id": "WAKE-STATE-ACCESS-PLAN-LOCATION-01",
+        "severity": "HIGH",
+        "classification": "CONCRETE_PROTECTED_PATH_ADMISSION_DEFECT",
+        "location": "installer-resource-plan.txt; PlanPath admission, Save-New and attempt journal creation",
+        "reason": "PlanPath admission checks whether the supplied string begins with the state-root pathname, but does not canonicalize PlanPath before that containment comparison. It also does not retain the plan destination's ancestor identities or refuse reparse-point ancestors. Unlike the native ResourcePin path admission, the plan and journal destinations are opened directly by pathname.",
+        "consequence": "A noncanonical absolute pathname containing parent-directory traversal, or an alternate pathname through an existing directory alias, can evade the intended requirement that the plan reside outside the protected state root. Save-New and journal CreateNew can consequently create files within a namespace that the installer claims to preserve. The plan can also be placed inside other protected namespaces because the location check excludes only the state-root string prefix.",
+        "requiredCorrection": "Require canonical drive-qualified plan and journal paths, retain and validate their ancestor identities, refuse reparse/cloud/alternate-path resolution, and restrict both evidence destinations to an explicitly admitted evidence namespace outside all applicable protected state and policy directories. Add negative tests for traversal, directory aliases and protected destination collisions before any evidence publication."
+      },
+      {
+        "id": "WAKE-STATE-ACCESS-JOURNAL-IDENTITY-02",
+        "severity": "MEDIUM",
+        "classification": "CONCRETE_ATTEMPT_BINDING_DEFECT",
+        "location": "installer-resource-plan.txt; attemptPath derivation and execution admission",
+        "reason": "The durable attempt fence is derived solely from PlanPath plus a filename suffix. The actual approved plan is bound by its SHA256, but that digest is not used to locate a stable authoritative attempt record. The plan pathname is not included in the frozen plan's contents or otherwise bound as the unique execution evidence location.",
+        "consequence": "The same approved plan bytes can be presented from a different pathname, causing the installer to inspect a different attempt fence. If an interrupted attempt published its journal but failed before changing the first resource, all resource baselines can still be BEFORE. The copied plan can then satisfy the execution predicates despite an existing original attempt at its previous location. This contradicts the requirement that an interrupted original attempt must undergo read-only reconciliation rather than another execution.",
+        "requiredCorrection": "Bind the exact plan digest to one canonical authoritative attempt location, independently of a movable or copied plan filename. Preserve the original journal, and refuse execution whenever its digest-bound attempt record exists, including an interruption before the first ACL mutation. Add a fixture that copies identical approved plan bytes after a pre-write interruption and verifies that execution remains refused."
+      },
+      {
+        "id": "WAKE-STATE-ACCESS-FINAL-READBACK-03",
+        "severity": "MEDIUM",
+        "classification": "CONCRETE_COMPLETION_EVIDENCE_GAP",
+        "location": "installer-resource-plan.txt; resource application loop and final COMPLETE publication",
+        "reason": "Each individual Apply call verifies its immediate post-write DACL, and the installer subsequently rechecks unrelated top-level witnesses. However, the final settlement does not reread every modified resource against its planned after-state following the last root ACL change. It also does not recompute the four state-content hashes before publishing stateBytesUnchanged=true.",
+        "consequence": "The final COMPLETE result asserts preservation without directly verifying the complete final resource and content state. Root-last ordering reduces known inheritance side effects, and retained file handles constrain concurrent content writes, but those controls do not replace final cumulative readback. The final assertion is stronger than the evidence actually collected at settlement.",
+        "requiredCorrection": "Before COMPLETE, reread all retained target resources and require exact identity and planned after-DACL equality, recompute current.json, previous.json, control.json and config.json hashes, revalidate the policy and required stopped-state witnesses, and only then publish the final preservation claims. If any readback fails, retain the existing partial-attempt journal and require reconciliation."
+      }
+    ],
+    "verifiedCitedBlobs": 6,
+    "messagesSentOnce": 2,
+    "automaticallyReadAndClosed": true
+  },
+  "corrections": [
+    {
+      "finding": "WAKE-STATE-ACCESS-PLAN-LOCATION-01",
+      "change": "Canonical exact direct-child evidence path under the checkout's dedicated existing target namespace. Fixed protected roots and traversal refused. Native directory pins retain LIST_DIRECTORY sharing and exclude reparse/cloud resolution. Evidence leaf excludes rename/reparse write opens. All create-only publications go through that retained evidence scope."
+    },
+    {
+      "finding": "WAKE-STATE-ACCESS-JOURNAL-IDENTITY-02",
+      "change": "One attempt filename derived from the frozen plan SHA-256, under the canonical evidence directory and physical identity frozen inside the plan. Copying identical plan bytes cannot select a different fence. Existing attempt requires read-only reconciliation, including pre-write interruption."
+    },
+    {
+      "finding": "WAKE-STATE-ACCESS-FINAL-READBACK-03",
+      "change": "Final complete-target identities and planned after-DACLs, all four state-content hashes, policy bytes, policy/evidence pins and stopped-owner checks precede COMPLETE."
+    },
+    {
+      "finding": "LOCAL_STALE_NATIVE_HELPER",
+      "change": "Reuse existing template-hash pattern; a preloaded different native class version refuses rather than silently using stale code."
+    }
+  ],
+  "rootPinOrdering": "Acquire one authoritative root pin before children; children retain that root as an anchor. Only ACL application is root-last. This preserves real LIST_DIRECTORY no-delete sharing without incompatible duplicate root MAXIMUM_ALLOWED opens.",
+  "qualification": {
+    "actualWindowsFixture": {
+      "state": "PASS",
+      "checks": 40,
+      "actualWindowsAclUpdates": 6,
+      "reducedCallerTokenFileLifecycle": true,
+      "existingProfileAndConfigAclBytesUnchanged": true,
+      "newProfileDoesNotInheritServiceAce": true,
+      "productionAclWrites": 0,
+      "brokerStarts": 0,
+      "submissionCalls": 0,
+      "signatures": 0
+    },
+    "unchangedBootstrapRegression": {
+      "passed": true,
+      "totalPassCount": 19,
+      "assertionCount": 70,
+      "retainedOutputUnits": "UTF16_CHARACTERS",
+      "largeDrainAllocatedBytes": 903168,
+      "hashRefusalScope": "ACTUAL_WRAPPER_ADMISSION",
+      "processStarts": 0,
+      "builds": 0,
+      "systemQueries": 0,
+      "temporaryCleanupVerified": true,
+      "nativeBootstrapCalls": 0,
+      "serviceChanges": 0,
+      "nativePathPinCases": 4,
+      "nativePathPinScope": "OWNED_TEMP_INERT_FILES_ONLY"
+    },
+    "newReadOnlyPlanPrepared": true,
+    "planSha256": "fcadce52f39f09330697d21bd8ea8f9e28209ea9e74d56787fb5caeb38dd3c12",
+    "resources": 6,
+    "unrelatedTopLevelWitnesses": 17,
+    "expiresUtc": "2026-12-03T03:00:56.4112411+00:00",
+    "earlierUnapprovedDraftRetainedSupersededNotExecuted": true,
+    "actualCallerHandleRights": {
+      "state": "EXISTING_CALLER_WRITE_DACL_HANDLES_VERIFIED_NO_MUTATION",
+      "resources": [
+        {
+          "role": "install-lock",
+          "result": {
+            "readControlGranted": true,
+            "writeDaclGranted": true,
+            "securityOrDataWrites": 0
+          }
+        },
+        {
+          "role": "host-lock",
+          "result": {
+            "readControlGranted": true,
+            "writeDaclGranted": true,
+            "securityOrDataWrites": 0
+          }
+        },
+        {
+          "role": "transaction-lock",
+          "result": {
+            "readControlGranted": true,
+            "writeDaclGranted": true,
+            "securityOrDataWrites": 0
+          }
+        },
+        {
+          "role": "selection",
+          "result": {
+            "readControlGranted": true,
+            "writeDaclGranted": true,
+            "securityOrDataWrites": 0
+          }
+        },
+        {
+          "role": "versions",
+          "result": {
+            "readControlGranted": true,
+            "writeDaclGranted": true,
+            "securityOrDataWrites": 0
+          }
+        },
+        {
+          "role": "state-root",
+          "result": {
+            "readControlGranted": true,
+            "writeDaclGranted": true,
+            "securityOrDataWrites": 0
+          }
+        }
+      ],
+      "elevationMeasuredSeparately": true,
+      "administratorRoleEnabled": false,
+      "securityWrites": 0,
+      "dataWrites": 0
+    },
+    "actualProductionExecuteRun": false,
+    "actualServiceAccessAfterRepairProved": false,
+    "newNegativeCoverage": [
+      "Canonical traversal refusal before publication",
+      "Protected destination collision refusal",
+      "Actual Windows junction alias refusal",
+      "Evidence directory rename refusal while pinned",
+      "Copied identical plan after durable pre-write fence refused",
+      "Stale compiled native template refused"
+    ]
+  },
+  "remainingSecurityDecision": {
+    "status": "NOT_REQUESTED_PENDING_INDEPENDENT_REPAIR_REVIEW",
+    "materialScope": "Service grants on exactly six policy-bound state resources; an inherit-only no-propagate ACE covers all NEW immediate root files. No existing unrelated file/profile grants, root directory creation, DELETE_CHILD, service WRITE_DAC or WRITE_OWNER."
+  },
+  "productionAclWrites": 0,
+  "serviceStarts": 0,
+  "signatures": 0,
+  "submissionCalls": 0,
+  "releaseSelectionChanged": false,
+  "backendOrCanonicalTunnelChanged": false,
+  "newOwnerCreated": false,
+  "nativeCodexModelCalls": 0,
+  "independentRepairedSourceReview": "PENDING",
+  "installedWebAcceptance": false,
+  "references": [
+    "https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-setsecurityinfo",
+    "https://learn.microsoft.com/en-us/windows/win32/secauthz/ace-inheritance-rules"
+  ]
+}

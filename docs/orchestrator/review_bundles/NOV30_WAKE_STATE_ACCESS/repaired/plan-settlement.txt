@@ -1,0 +1,113 @@
+        if (!(Test-Path -LiteralPath $PlanPath)) {
+            if ($Execute -or $ExpectedPlanSha256) { throw 'WAKE_STATE_ACCESS_PREPARED_PLAN_REQUIRED' }
+            $entries = @($observed | ForEach-Object {
+                [ordered]@{role=$_.role;relativePath=$_.relativePath;directory=$_.directory;before=$_.snapshot;
+                    afterSddl=[CatDesk.WakeStateAccess.ResourcePin]::PlannedSddl($_.snapshot.Sddl,$_.role,$policy.serviceSid)}
+            })
+            $plan = [ordered]@{schemaVersion=1;purpose='EXACT_EXISTING_WAKE_BROKER_STATE_ACCESS';createdUtc=[DateTimeOffset]::UtcNow.ToString('o');
+                expiresUtc=[DateTimeOffset]::UtcNow.AddDays(3).ToString('o');policySha256=$ExpectedPolicySha256;
+                qualifiedHostSha256=$ExpectedHostSha256;nativeBrokerSnapshot=$nativeBefore;
+                evidenceDirectory=$EvidenceDirectory;evidenceIdentity=$evidenceIdentity.Identity;
+                operatorSid=$policy.operatorSid;serviceSid=$policy.serviceSid;rootPath=$rootPath;rootIdentity=$rootIdentity.Identity;
+                stateHashes=$stateHashes;entries=$entries;witnesses=@($witness | ForEach-Object { [ordered]@{name=$_.name;snapshot=$_.snapshot} });
+                releaseSelectionAuthorized=$false;signatureAuthorized=$false;submissionAuthorized=$false}
+            $bytes = [Text.UTF8Encoding]::new($false).GetBytes(($plan | ConvertTo-Json -Depth 12) + [Environment]::NewLine)
+            Save-New ([IO.Path]::GetFileName($PlanPath)) $bytes
+            [ordered]@{state='WAKE_STATE_ACCESS_PLAN_PREPARED_NOT_APPROVED';planSha256=(Hash-Bytes $bytes);resources=$entries.Count;
+                preservedTopLevelDescriptors=$witness.Count;rootIdentityMatches=$true;protectedWrites=0;aclWrites=0;signatures=0;submissionCalls=0} | ConvertTo-Json -Compress
+            return
+        }
+        $planPin=[CatDesk.WakeStateAccess.ResourcePin]::Capture($PlanPath,$false,$false,$false)
+        $pins.Add($planPin)
+        $planStream = Open-Read $PlanPath
+        $planBytes = Read-Bytes $planStream
+        $planHash = Hash-Bytes $planBytes
+        if ($ExpectedPlanSha256 -cnotmatch '^[a-f0-9]{64}$' -or $planHash -cne $ExpectedPlanSha256) { throw 'WAKE_STATE_ACCESS_APPROVED_PLAN_HASH_REQUIRED' }
+        $plan = [Text.UTF8Encoding]::new($false,$true).GetString($planBytes) | ConvertFrom-Json -DateKind String
+        if ($plan.schemaVersion -ne 1 -or $plan.purpose -cne 'EXACT_EXISTING_WAKE_BROKER_STATE_ACCESS' -or
+            $plan.policySha256 -cne $ExpectedPolicySha256 -or $plan.operatorSid -cne $policy.operatorSid -or
+            $plan.qualifiedHostSha256 -cne $ExpectedHostSha256 -or
+            $plan.evidenceDirectory -cne $EvidenceDirectory -or $plan.evidenceIdentity -cne $evidenceIdentity.Identity -or
+            ($plan.nativeBrokerSnapshot|ConvertTo-Json -Depth 8 -Compress) -cne ($nativeBefore|ConvertTo-Json -Depth 8 -Compress) -or
+            $plan.serviceSid -cne $policy.serviceSid -or $plan.rootPath -cne $rootPath -or $plan.rootIdentity -cne $rootIdentity.Identity -or
+            [DateTimeOffset]::Parse($plan.expiresUtc) -le [DateTimeOffset]::UtcNow -or $plan.entries.Count -ne $observed.Count -or
+            $plan.witnesses.Count -ne $witness.Count) { throw 'WAKE_STATE_ACCESS_PLAN_BINDING_OR_EXPIRY_CHANGED' }
+        foreach ($name in $stateHashes.Keys) { if ($stateHashes[$name] -cne $plan.stateHashes.$name) { throw 'WAKE_STATE_ACCESS_STATE_BYTES_CHANGED' } }
+        for ($i=0; $i -lt $witness.Count; $i++) {
+            if ($witness[$i].name -cne $plan.witnesses[$i].name -or
+                $witness[$i].snapshot.Identity -cne $plan.witnesses[$i].snapshot.Identity -or
+                ![CatDesk.WakeStateAccess.ResourcePin]::EquivalentSecurity($witness[$i].snapshot.Sddl,$plan.witnesses[$i].snapshot.Sddl)) {
+                throw 'WAKE_STATE_ACCESS_UNRELATED_WITNESS_CHANGED'
+            }
+        }
+        $states = [Collections.Generic.List[string]]::new()
+        for ($i=0; $i -lt $observed.Count; $i++) {
+            $entry=$plan.entries[$i]; $actual=$observed[$i]
+            if ($entry.role -cne $actual.role -or $entry.relativePath -cne $actual.relativePath -or $entry.directory -ne $actual.directory -or
+                $actual.snapshot.Identity -cne $entry.before.Identity -or
+                ![CatDesk.WakeStateAccess.ResourcePin]::EquivalentSecurity($entry.afterSddl,
+                    [CatDesk.WakeStateAccess.ResourcePin]::PlannedSddl($entry.before.Sddl,$entry.role,$policy.serviceSid))) { throw 'WAKE_STATE_ACCESS_EXACT_RESOURCE_CHANGED' }
+            $state = if ([CatDesk.WakeStateAccess.ResourcePin]::EquivalentSecurity($actual.snapshot.Sddl,$entry.before.Sddl)) { 'BEFORE' }
+                     elseif ([CatDesk.WakeStateAccess.ResourcePin]::EquivalentSecurity($actual.snapshot.Sddl,$entry.afterSddl)) { 'AFTER' }
+                     else { 'UNEXPECTED' }
+            $states.Add($state)
+        }
+        # One authoritative fence per frozen plan digest in its admitted,
+        # identity-bound namespace, regardless of a copied plan's basename.
+        $attemptName=[CatDesk.WakeStateAccess.ResourcePin]::AttemptFileName($planHash)
+        $attemptPath=Join-Path $EvidenceDirectory $attemptName
+        if (!$Execute) {
+            [ordered]@{state='WAKE_STATE_ACCESS_PLAN_OBSERVED';resourceStates=$states.ToArray();originalAttemptPresent=(Test-Path -LiteralPath $attemptPath);
+                protectedWrites=0;aclWrites=0;signatures=0;submissionCalls=0} | ConvertTo-Json -Compress
+            return
+        }
+        if (@($states | Where-Object { $_ -cne 'BEFORE' }).Count -or (Test-Path -LiteralPath $attemptPath)) {
+            throw 'WAKE_STATE_ACCESS_ORIGINAL_ATTEMPT_RECONCILIATION_REQUIRED'
+        }
+        $journal = $evidencePin.NewEvidenceFile($attemptName)
+        function Record([string]$phase,[string]$role) {
+            $record=[ordered]@{observedUtc=[DateTimeOffset]::UtcNow.ToString('o');planSha256=$planHash;phase=$phase;role=$role}
+            $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Compress)+[Environment]::NewLine)
+            $journal.Write($bytes); $journal.Flush($true)
+        }
+        Record 'STARTED' ''
+        for ($i=0; $i -lt $observed.Count; $i++) {
+            Assert-Stopped
+            $entry=$plan.entries[$i]; $actual=$observed[$i]
+            Record 'APPLYING' $entry.role
+            $actual.pin.Apply($entry.before.Identity,$entry.before.Sddl,$entry.role,$policy.serviceSid)
+            Record 'VERIFIED' $entry.role
+        }
+        foreach ($item in $witness) {
+            $after=$item.pin.Read()
+            if ($after.Identity -cne $item.snapshot.Identity -or
+                ![CatDesk.WakeStateAccess.ResourcePin]::EquivalentSecurity($after.Sddl,$item.snapshot.Sddl)) { throw 'WAKE_STATE_ACCESS_UNRELATED_READBACK_CHANGED' }
+        }
+        # Recheck the ENTIRE finished target set after the root-last operation,
+        # not just each target at the earlier individual setter boundary.
+        for ($i=0; $i -lt $observed.Count; $i++) {
+            $after=$observed[$i].pin.Read(); $entry=$plan.entries[$i]
+            if ($after.Identity -cne $entry.before.Identity -or
+                ![CatDesk.WakeStateAccess.ResourcePin]::EquivalentSecurity($after.Sddl,$entry.afterSddl)) {
+                throw 'WAKE_STATE_ACCESS_FINAL_RESOURCE_CHANGED'
+            }
+        }
+        foreach ($name in $stateHashes.Keys) {
+            $contentPin=if ($name -ceq 'current.json') { @($observed | Where-Object { $_.role -ceq 'selection' })[0].pin }
+                        else { @($witness | Where-Object { $_.name -ceq $name })[0].pin }
+            if ((Hash-Bytes $contentPin.ReadContent()) -cne $stateHashes[$name]) { throw 'WAKE_STATE_ACCESS_FINAL_STATE_BYTES_CHANGED' }
+        }
+        if ((Hash-Bytes (Read-Bytes $policyStream)) -cne $ExpectedPolicySha256) { throw 'WAKE_STATE_ACCESS_FINAL_POLICY_CHANGED' }
+        $null=$policyPin.Read(); $null=$evidencePin.Read()
+        Assert-Stopped
+        Record 'COMPLETE' ''
+        [ordered]@{state='WAKE_STATE_ACCESS_REPAIRED_BROKER_STOPPED';planSha256=$planHash;resources=$observed.Count;
+            preservedTopLevelDescriptors=$witness.Count;stateBytesUnchanged=$true;brokerStarted=$false;selectionChanged=$false;
+            signatures=0;submissionCalls=0} | ConvertTo-Json -Compress
+    } finally {
+        if ($journal) { $journal.Dispose() }
+        if ($planStream) { $planStream.Dispose() }
+        if ($policyStream) { $policyStream.Dispose() }
+        for ($i=$pins.Count-1; $i -ge 0; $i--) { $pins[$i].Dispose() }
+    }
+}

@@ -64,7 +64,46 @@ function Refused([scriptblock]$code,[string]$expectedCode) {
     Need ($caught -ceq $expectedCode) ('EXPECTED_REFUSAL_' + $expectedCode)
 }
 try {
+    Initialize-WakeBrokerStateAccessNative
+    $checks++
+    $initializer = (Get-Command Initialize-WakeBrokerStateAccessNative).ScriptBlock.ToString()
+    $staleInitializer = $initializer.Replace('// read/traverse + add file;','// fixture changed template;')
+    Need ($staleInitializer -cne $initializer) 'STALE_TEMPLATE_TEST_NOT_CHANGED'
+    try {
+        . ([scriptblock]::Create('function Initialize-WakeBrokerStateAccessNative {' + $staleInitializer + '}'))
+        Refused { Initialize-WakeBrokerStateAccessNative } 'WAKE_STATE_ACCESS_NATIVE_VERSION_CHANGED'
+    } finally { . ([scriptblock]::Create('function Initialize-WakeBrokerStateAccessNative {' + $initializer + '}')) }
     $null = [IO.Directory]::CreateDirectory($fixture)
+    $evidencePath = Join-Path $fixture 'evidence'
+    $null = [IO.Directory]::CreateDirectory($evidencePath)
+    $validPlan = Join-Path $evidencePath 'plan.private.json'
+    Need ([CatDesk.WakeStateAccess.ResourcePin]::ValidateEvidencePath($evidencePath,$validPlan,(Join-Path $fixture 'state')) -ceq $validPlan) 'EVIDENCE_PATH_NOT_ADMITTED'
+    Refused { [CatDesk.WakeStateAccess.ResourcePin]::ValidateEvidencePath($evidencePath,($evidencePath+'\..\state\attack.private.json'),(Join-Path $fixture 'state')) } 'WAKE_STATE_ACCESS_CANONICAL_PATH_REQUIRED'
+    Refused { [CatDesk.WakeStateAccess.ResourcePin]::ValidateEvidencePath((Join-Path $fixture 'state'),(Join-Path $fixture 'state/plan.private.json'),(Join-Path $fixture 'state')) } 'WAKE_STATE_ACCESS_PROTECTED_EVIDENCE_DESTINATION_REFUSED'
+    Refused { [CatDesk.WakeStateAccess.ResourcePin]::ValidateEvidencePath('C:\ProgramData\CatDesk','C:\ProgramData\CatDesk\plan.private.json',(Join-Path $fixture 'state')) } 'WAKE_STATE_ACCESS_PROTECTED_EVIDENCE_DESTINATION_REFUSED'
+    $evidence = [CatDesk.WakeStateAccess.ResourcePin]::CaptureEvidence($evidencePath)
+    try {
+        $frozen = [Text.Encoding]::UTF8.GetBytes('same approved fixture plan')
+        foreach ($name in @('plan.private.json','copied-plan.private.json')) {
+            $file=$evidence.NewEvidenceFile($name)
+            try { $file.Write($frozen); $file.Flush($true) } finally { $file.Dispose() }
+        }
+        $originalHash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($validPlan))).ToLowerInvariant()
+        $copyHash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes((Join-Path $evidencePath 'copied-plan.private.json')))).ToLowerInvariant()
+        Need ($originalHash -ceq $copyHash) 'COPIED_PLAN_BYTES_CHANGED'
+        $fence=$evidence.NewEvidenceFile([CatDesk.WakeStateAccess.ResourcePin]::AttemptFileName($originalHash))
+        try { $fence.Write([Text.Encoding]::UTF8.GetBytes('STARTED before any ACL mutation')); $fence.Flush($true) } finally { $fence.Dispose() }
+        $duplicateRefused=$false
+        try { $unexpected=$evidence.NewEvidenceFile([CatDesk.WakeStateAccess.ResourcePin]::AttemptFileName($copyHash)); $unexpected.Dispose() } catch [IO.IOException] { $duplicateRefused=$true }
+        Need $duplicateRefused 'COPIED_PLAN_EVADED_PREWRITE_ATTEMPT_FENCE'
+        $renameRefused=$false
+        try { [IO.Directory]::Move($evidencePath,($evidencePath+'-moved')) } catch [IO.IOException] { $renameRefused=$true }
+        Need $renameRefused 'EVIDENCE_PARENT_RENAME_ALLOWED'
+    } finally { $evidence.Dispose() }
+    $alias=Join-Path $fixture 'evidence-alias'
+    $null=New-Item -Path $alias -ItemType Junction -Target $evidencePath
+    try { Refused { $unexpected=[CatDesk.WakeStateAccess.ResourcePin]::CaptureEvidence($alias); $unexpected.Dispose() } 'WAKE_STATE_ACCESS_REPARSE_CLOUD_OR_KIND_REFUSED' }
+    finally { [IO.Directory]::Delete($alias) }
     foreach ($name in @('browser-profile','versions')) { $null = [IO.Directory]::CreateDirectory((Join-Path $fixture $name)) }
     foreach ($name in @('current.json','config.json','install.lock','host.lock','transaction.lock','browser-profile/Cookies')) {
         [IO.File]::WriteAllText((Join-Path $fixture $name),'fixture sentinel',[Text.UTF8Encoding]::new($false))
@@ -81,9 +120,10 @@ try {
     Refused { & $installer -RepairBrokerStateAccess -ExpectedStateAccessModuleSha256 ('0'*64) } 'WAKE_STATE_ACCESS_REVIEWED_MODULE_CHANGED'
     Refused { Invoke-WakeBrokerStateAccessRepair -PlanPath (Join-Path $fixture 'plan.json') -ExpectedPolicySha256 ('0'*64) -ExpectedHostSha256 ('0'*64) -Execute } 'WAKE_STATE_ACCESS_APPROVED_PLAN_HASH_REQUIRED'
     $held = [Collections.Generic.List[object]]::new()
+    $root = [CatDesk.WakeStateAccess.ResourcePin]::Capture($fixture,$true,$true,$false)
     try {
         foreach ($item in @(@('install.lock','install-lock',$false),@('host.lock','host-lock',$false),@('transaction.lock','transaction-lock',$false),@('current.json','selection',$false),@('versions','versions',$true))) {
-            $pin = [CatDesk.WakeStateAccess.ResourcePin]::Capture((Join-Path $fixture $item[0]),$item[2],$true,$item[1].EndsWith('-lock'))
+            $pin = [CatDesk.WakeStateAccess.ResourcePin]::CaptureChild($root,$item[0],$item[2],$true,$item[1].EndsWith('-lock'))
             $held.Add([pscustomobject]@{pin=$pin;role=$item[1];before=$pin.Read()})
         }
         Need ([Text.Encoding]::UTF8.GetString($held[3].pin.ReadContent()) -ceq 'fixture sentinel') 'PINNED_CONTENT_READ_FAILED'
@@ -92,8 +132,6 @@ try {
         try { $write = [IO.File]::Open((Join-Path $fixture 'current.json'),[IO.FileMode]::Open,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite); $write.Dispose() } catch [IO.IOException] { $writeRefused = $true }
         Need $writeRefused 'SELECTION_PIN_ALLOWED_CONCURRENT_DATA_WRITE'
     # Existing files first; root inheritance is committed LAST to avoid Windows re-inheritance.
-    $root = [CatDesk.WakeStateAccess.ResourcePin]::Capture($fixture,$true,$true,$false)
-    try {
         $before = $root.Read()
         Refused { $root.Apply('changed',$before.Sddl,'state-root',$sid) } 'WAKE_STATE_ACCESS_BASELINE_CHANGED'
         Refused { $root.Apply($before.Identity,$before.Sddl,'selection',$sid) } 'WAKE_STATE_ACCESS_ROLE_KIND_REFUSED'
@@ -102,8 +140,7 @@ try {
         $root.Apply($before.Identity,$before.Sddl,'state-root',$sid)
         Need ([CatDesk.WakeStateAccess.ResourcePin]::EquivalentSecurity($root.Read().Sddl,[CatDesk.WakeStateAccess.ResourcePin]::PlannedSddl($before.Sddl,'state-root',$sid))) 'ROOT_ACL_READBACK'
         Refused { $root.Apply($before.Identity,$before.Sddl,'state-root',$sid) } 'WAKE_STATE_ACCESS_BASELINE_CHANGED'
-    } finally { $root.Dispose() }
-    } finally { for ($i=$held.Count-1; $i -ge 0; $i--) { $held[$i].pin.Dispose() } }
+    } finally { for ($i=$held.Count-1; $i -ge 0; $i--) { $held[$i].pin.Dispose() }; $root.Dispose() }
     foreach ($item in @(@('browser-profile',$true,$profileBefore),@('browser-profile/Cookies',$false,$cookieBefore),@('config.json',$false,$configBefore))) {
         $after = Observe $item[0] $item[1]
         Need ($after.Identity -ceq $item[2].Identity -and $after.Sddl -ceq $item[2].Sddl) 'EXISTING_CHILD_SECURITY_CHANGED'

@@ -34,7 +34,10 @@ if ($RepairBrokerStateAccess) {
         $reader=[IO.StreamReader]::new($module,[Text.UTF8Encoding]::new($false,$true),$false,4096,$true)
         try { $code=$reader.ReadToEnd() } finally { $reader.Dispose() }
         . ([scriptblock]::Create($code))
-        Invoke-WakeBrokerStateAccessRepair -PlanPath $StateAccessPlan -ExpectedPolicySha256 $ExpectedBrokerPolicySha256 -ExpectedPlanSha256 $ExpectedStateAccessPlanSha256 -QualifiedHost $QualifiedHost -ExpectedHostSha256 $ExpectedHostSha256 -Execute:$Execute
+        # The evidence namespace belongs to this source checkout, not to a
+        # caller-selected protected or project workspace. It must already exist.
+        $evidenceDirectory = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../target/wake-broker-state-access'))
+        Invoke-WakeBrokerStateAccessRepair -PlanPath $StateAccessPlan -ExpectedPolicySha256 $ExpectedBrokerPolicySha256 -ExpectedPlanSha256 $ExpectedStateAccessPlanSha256 -QualifiedHost $QualifiedHost -ExpectedHostSha256 $ExpectedHostSha256 -EvidenceDirectory $evidenceDirectory -Execute:$Execute
     } finally { $module.Dispose() }
     return
 }

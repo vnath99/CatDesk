@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "baseCommit": "0573c9d5ce9d3dfd731acbefd7d6aeeb5274e1c7",
+  "fullSourceGroups": [
+    {
+      "path": "native-pins.txt",
+      "sourcePath": "wake/broker-state-access-native.ps1",
+      "sha256": "c9b039979e7afbb3c389a8b8f748b1fff9f12b4b795ab4e94b93ddb7457f1347",
+      "bytes": 18484
+    },
+    {
+      "path": "plan-admission.txt",
+      "sourcePath": "wake/broker-state-access-native.ps1",
+      "sha256": "048e65c1a44695326ae5daccdb2a84567be6500f56f37f8582ac1f22564122cb",
+      "bytes": 10053
+    },
+    {
+      "path": "plan-settlement.txt",
+      "sourcePath": "wake/broker-state-access-native.ps1",
+      "sha256": "02f2257650bf57bcc73530a21e5ceec8a760f2bba570d358afbe3c93dd88369b",
+      "bytes": 8572
+    },
+    {
+      "path": "windows-fixture.txt",
+      "sourcePath": "scripts/test-wake-broker-state-access.ps1",
+      "sha256": "b208edf600c0c8b3ec6afe2f08c07158d6b36a811b28245743fb78a1ad8471cd",
+      "bytes": 15208
+    },
+    {
+      "path": "entry.txt",
+      "sourcePath": "wake/install.ps1",
+      "sha256": "5aaff2695e717ffd08cd8be74c2c756ec8f499bac17ade4b3978a3dfebb589fd",
+      "bytes": 2785
+    }
+  ],
+  "deltaSha256": "d50c26f799401cdcb27c3d7fbca67cbe5c32c7f1862cf7013a4fcbcda584c655",
+  "trailingBlankLinesOnlyNormalized": true,
+  "deltaContextTrailingWhitespaceNormalized": true
+}
