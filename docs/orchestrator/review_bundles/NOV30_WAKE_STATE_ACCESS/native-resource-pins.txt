@@ -1,0 +1,241 @@
+# Handle-bound resource ACL primitives used by the existing installer.
+# Loading this file only defines code; it opens or changes no resource.
+function Initialize-WakeBrokerStateAccessNative {
+    if ('CatDesk.WakeStateAccess.ResourcePin' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Text;
+using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
+
+namespace CatDesk.WakeStateAccess {
+    public sealed class Snapshot {
+        public string Identity;
+        public string VolumeSerial;
+        public string FileId;
+        public string Owner;
+        public string Group;
+        public int DaclControlFlags;
+        public string DaclSha256;
+        public string Sddl;
+    }
+
+    public sealed class ResourcePin : IDisposable {
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        static extern SafeFileHandle CreateFileW(string path, uint access, uint share,
+            IntPtr security, uint disposition, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", SetLastError=true)]
+        static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int kind, byte[] data, uint size);
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, StringBuilder path, uint size, uint flags);
+        [DllImport("advapi32.dll")]
+        static extern uint GetSecurityInfo(SafeFileHandle file, int type, uint information,
+            out IntPtr owner, out IntPtr group, out IntPtr dacl, out IntPtr sacl, out IntPtr descriptor);
+        [DllImport("advapi32.dll")]
+        static extern uint GetSecurityDescriptorLength(IntPtr descriptor);
+        [DllImport("advapi32.dll")]
+        static extern uint SetSecurityInfo(SafeFileHandle file, int type, uint information,
+            IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
+        [DllImport("kernel32.dll")]
+        static extern IntPtr LocalFree(IntPtr value);
+        [DllImport("kernel32.dll", SetLastError=true)]
+        static extern bool GetFileSizeEx(SafeFileHandle file, out long size);
+
+        public static async Task<string> Drain(TextReader reader, int limit) {
+            var text = new StringBuilder(); var buffer = new char[1024]; int count; bool overflow = false;
+            while ((count = await reader.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) != 0) {
+                int keep = Math.Min(count, limit - text.Length);
+                if (keep > 0) text.Append(buffer, 0, keep);
+                if (keep < count) overflow = true;
+            }
+            if (overflow) throw Refuse("NATIVE_OUTPUT_BOUNDS");
+            return text.ToString();
+        }
+
+        readonly List<SafeFileHandle> parents = new List<SafeFileHandle>();
+        readonly List<string> parentIds = new List<string>();
+        SafeFileHandle leaf;
+        string path;
+        bool directory, writable;
+        bool disposed;
+        const int DaclFlags = 0x150c; // present/defaulted/auto-inherit-request/auto-inherited/protected
+        const uint MaximumAllowed = 0x02000000;
+
+        static Exception Refuse(string reason) { return new InvalidOperationException("WAKE_STATE_ACCESS_" + reason); }
+        static string Hash(byte[] bytes) { return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(); }
+        static byte[] AclBytes(RawAcl acl) {
+            if (acl == null || acl.Count == 0 || acl.BinaryLength > 65535) throw Refuse("DACL_REQUIRED");
+            byte[] bytes = new byte[acl.BinaryLength]; acl.GetBinaryForm(bytes, 0); return bytes;
+        }
+        static RawSecurityDescriptor Descriptor(byte[] bytes) {
+            var sd = new RawSecurityDescriptor(bytes, 0);
+            if (sd.Owner == null || sd.Group == null) throw Refuse("OWNER_GROUP_REQUIRED");
+            AclBytes(sd.DiscretionaryAcl);
+            return sd;
+        }
+        static RawSecurityDescriptor Descriptor(string sddl) {
+            var sd = new RawSecurityDescriptor(sddl);
+            if (sd.Owner == null || sd.Group == null) throw Refuse("OWNER_GROUP_REQUIRED");
+            AclBytes(sd.DiscretionaryAcl);
+            return sd;
+        }
+        static bool SameSecurity(RawSecurityDescriptor a, RawSecurityDescriptor b) {
+            return a.Owner.Equals(b.Owner) && a.Group.Equals(b.Group)
+                && ((int)a.ControlFlags & DaclFlags) == ((int)b.ControlFlags & DaclFlags)
+                && Hash(AclBytes(a.DiscretionaryAcl)) == Hash(AclBytes(b.DiscretionaryAcl));
+        }
+        static SecurityIdentifier ServiceSid(string text) {
+            var sid = new SecurityIdentifier(text);
+            if (!sid.Value.StartsWith("S-1-5-80-", StringComparison.Ordinal) || sid.Value.Split('-').Length != 9)
+                throw Refuse("SERVICE_SID_REQUIRED");
+            return sid;
+        }
+        public static string PlannedSddl(string baseline, string role, string serviceSid) {
+            var original = Descriptor(baseline);
+            var sid = ServiceSid(serviceSid);
+            foreach (GenericAce entry in original.DiscretionaryAcl) {
+                var known = entry as KnownAce;
+                if (known != null && known.SecurityIdentifier.Equals(sid)) throw Refuse("EXISTING_SERVICE_ACE_REQUIRES_RECONCILIATION");
+            }
+            int mask;
+            switch (role) {
+                case "state-root": mask = 0x1200ab; break; // read/traverse + add file; no DELETE_CHILD/add directory
+                case "versions": mask = 0x1200ad; break; // read/traverse + add directory; no DELETE_CHILD
+                case "selection": case "handoff": mask = 0x13019f; break; // read/write/delete exact state file
+                case "install-lock": case "host-lock": case "transaction-lock": case "browser-lock": mask = 0x12019f; break;
+                default: throw Refuse("ROLE_REFUSED");
+            }
+            var acl = original.DiscretionaryAcl;
+            int insert = 0;
+            while (insert < acl.Count && (acl[insert].AceFlags & AceFlags.Inherited) == 0) insert++;
+            acl.InsertAce(insert++, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, mask, sid, false, null));
+            if (role == "state-root") {
+                // Only immediate NEW files inherit. No container inheritance and no propagation
+                // through new directories into profiles. Existing children are NOT rewritten.
+                acl.InsertAce(insert, new CommonAce(AceFlags.ObjectInherit | AceFlags.InheritOnly | AceFlags.NoPropagateInherit,
+                    AceQualifier.AccessAllowed, 0x13019f, sid, false, null));
+            }
+            return original.GetSddlForm(AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access);
+        }
+        public static bool EquivalentSecurity(string a, string b) { return SameSecurity(Descriptor(a), Descriptor(b)); }
+        static string Full(string value) {
+            if (String.IsNullOrEmpty(value) || value.Length > 2048 || value.Length < 4 || !Char.IsLetter(value[0])
+                || value[1] != ':' || value[2] != '\\' || value.IndexOf(':', 2) >= 0) throw Refuse("LOCAL_PATH_REQUIRED");
+            foreach (char c in value) if (Char.IsControl(c)) throw Refuse("LOCAL_PATH_REQUIRED");
+            string full = Path.GetFullPath(value);
+            if (!String.Equals(value, full, StringComparison.OrdinalIgnoreCase)) throw Refuse("CANONICAL_PATH_REQUIRED");
+            foreach (string part in full.Substring(3).Split('\\'))
+                if (part.Length == 0 || part.EndsWith(".", StringComparison.Ordinal) || part.EndsWith(" ", StringComparison.Ordinal))
+                    throw Refuse("CANONICAL_PATH_REQUIRED");
+            return full;
+        }
+        static SafeFileHandle Open(string value, bool isDirectory, bool write, bool exclusive) {
+            // MAXIMUM_ALLOWED is intentional: Microsoft's SetSecurityInfo contract then
+            // suppresses propagation to EXISTING children. The private handle is used only
+            // for metadata/ACL operations, never content mutation, ownership or SACL writes.
+            var file = CreateFileW(value, write ? MaximumAllowed : (isDirectory ? 0x20080u : 0x80020080u),
+                exclusive ? 0u : (!isDirectory ? 1u : 3u), IntPtr.Zero, 3, 0x00300000u | (isDirectory ? 0x02000000u : 0u), IntPtr.Zero);
+            if (file.IsInvalid) { file.Dispose(); throw Refuse("RESOURCE_OPEN_REFUSED"); }
+            try { Inspect(file, value, isDirectory); return file; } catch { file.Dispose(); throw; }
+        }
+        static string Inspect(SafeFileHandle file, string value, bool isDirectory) {
+            byte[] attributes = new byte[8];
+            if (!GetFileInformationByHandleEx(file, 9, attributes, 8)) throw Refuse("ATTRIBUTES_UNPROVEN");
+            uint flags = BitConverter.ToUInt32(attributes, 0);
+            if ((flags & 0x541400) != 0 || ((flags & 0x10) != 0) != isDirectory) throw Refuse("REPARSE_CLOUD_OR_KIND_REFUSED");
+            byte[] standard = new byte[24];
+            if (!GetFileInformationByHandleEx(file, 1, standard, 24) || (!isDirectory && BitConverter.ToUInt32(standard, 16) != 1))
+                throw Refuse("FILE_LINK_OR_INFO_REFUSED");
+            var final = new StringBuilder(32768);
+            uint length = GetFinalPathNameByHandleW(file, final, 32768, 0);
+            if (length == 0 || length >= 32768 || !String.Equals(final.ToString(), "\\\\?\\" + value, StringComparison.OrdinalIgnoreCase))
+                throw Refuse("PATH_ALIAS_REFUSED");
+            byte[] id = new byte[24];
+            if (!GetFileInformationByHandleEx(file, 18, id, 24)) throw Refuse("IDENTITY_UNPROVEN");
+            return Convert.ToHexString(id).ToLowerInvariant();
+        }
+        public static ResourcePin Capture(string value, bool isDirectory, bool write, bool exclusive) {
+            var pin = new ResourcePin { path = Full(value), directory = isDirectory, writable = write };
+            try {
+                string current = Path.GetPathRoot(pin.path);
+                string[] components = pin.path.Substring(current.Length).Split('\\');
+                var parent = Open(current, true, false, false);
+                pin.parents.Add(parent); pin.parentIds.Add(Inspect(parent, current, true));
+                for (int i = 0; i < components.Length - 1; i++) {
+                    current = Path.Combine(current, components[i]);
+                    parent = Open(current, true, false, false);
+                    pin.parents.Add(parent); pin.parentIds.Add(Inspect(parent, current, true));
+                }
+                pin.leaf = Open(pin.path, isDirectory, write, exclusive);
+                return pin;
+            } catch { pin.Dispose(); throw; }
+        }
+        byte[] SecurityBytes() {
+            if (disposed) throw new ObjectDisposedException("ResourcePin");
+            IntPtr owner, group, dacl, sacl, descriptor;
+            uint result = GetSecurityInfo(leaf, 1, 7, out owner, out group, out dacl, out sacl, out descriptor);
+            if (result != 0) throw Refuse("DESCRIPTOR_UNAVAILABLE");
+            try {
+                uint length = GetSecurityDescriptorLength(descriptor);
+                if (length < 20 || length > 131072) throw Refuse("DESCRIPTOR_BOUNDS");
+                var bytes = new byte[length]; Marshal.Copy(descriptor, bytes, 0, (int)length); return bytes;
+            } finally { if (descriptor != IntPtr.Zero) LocalFree(descriptor); }
+        }
+        public Snapshot Read() {
+            string current = Path.GetPathRoot(path);
+            string[] parts = path.Substring(current.Length).Split('\\');
+            for (int i = 0; i < parents.Count; i++) {
+                if (i > 0) current = Path.Combine(current, parts[i - 1]);
+                if (Inspect(parents[i], current, true) != parentIds[i]) throw Refuse("ANCESTOR_CHANGED");
+            }
+            string id = Inspect(leaf, path, directory);
+            var sd = Descriptor(SecurityBytes());
+            return new Snapshot { Identity = id, VolumeSerial = BitConverter.ToUInt64(Convert.FromHexString(id), 0).ToString("x16"),
+                FileId = id.Substring(16), Owner = sd.Owner.Value, Group = sd.Group.Value,
+                DaclControlFlags = (int)sd.ControlFlags & DaclFlags,
+                DaclSha256 = Hash(AclBytes(sd.DiscretionaryAcl)),
+                Sddl = sd.GetSddlForm(AccessControlSections.Owner | AccessControlSections.Group | AccessControlSections.Access) };
+        }
+        public byte[] ReadContent() {
+            Read(); long length;
+            if (directory || !GetFileSizeEx(leaf, out length) || length < 0 || length > 131072) throw Refuse("CONTENT_BOUNDS");
+            var bytes = new byte[length];
+            using (var borrowed = new SafeFileHandle(leaf.DangerousGetHandle(), false))
+            using (var stream = new FileStream(borrowed, FileAccess.Read)) {
+                stream.Position = 0; stream.ReadExactly(bytes);
+            }
+            Read(); return bytes;
+        }
+        public void Apply(string expectedIdentity, string expectedBeforeSddl, string role, string serviceSid) {
+            if (!writable) throw Refuse("READ_ONLY_PIN");
+            bool directoryRole = role == "state-root" || role == "versions";
+            if (directoryRole != directory) throw Refuse("ROLE_KIND_REFUSED");
+            var before = Read();
+            if (before.Identity != expectedIdentity || !EquivalentSecurity(before.Sddl, expectedBeforeSddl)) throw Refuse("BASELINE_CHANGED");
+            string desired = PlannedSddl(expectedBeforeSddl, role, serviceSid);
+            byte[] acl = AclBytes(Descriptor(desired).DiscretionaryAcl);
+            var memory = GCHandle.Alloc(acl, GCHandleType.Pinned);
+            try {
+                // Only DACL_SECURITY_INFORMATION; never owner/group, protection or SACL flags.
+                uint result = SetSecurityInfo(leaf, 1, 4, IntPtr.Zero, IntPtr.Zero, memory.AddrOfPinnedObject(), IntPtr.Zero);
+                if (result != 0) throw Refuse("DACL_WRITE_REFUSED");
+            } finally { memory.Free(); }
+            var after = Read();
+            if (after.Identity != expectedIdentity || !EquivalentSecurity(after.Sddl, desired)) throw Refuse("DACL_READBACK_UNPROVEN");
+        }
+        public void Dispose() {
+            if (disposed) return; disposed = true;
+            if (leaf != null) leaf.Dispose();
+            for (int i = parents.Count - 1; i >= 0; i--) parents[i].Dispose();
+        }
+    }
+}
+
+'@
+}

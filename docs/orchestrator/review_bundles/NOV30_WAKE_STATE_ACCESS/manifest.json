@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Source-only exact-resource access correction; not installation or operator authority.",
+  "baseCommit": "a3583c4a9b2857480bfc01fecd74064db4cfda75",
+  "parts": [
+    {
+      "path": "native-resource-pins.txt",
+      "sourcePath": "wake/broker-state-access-native.ps1",
+      "sha256": "d7835891ce1317c9a2006dd89de8bb8f2c334e3bd58c0a29fdcbd3936db2778c",
+      "bytes": 14726,
+      "coverage": "Full function group; only trailing blank lines normalized."
+    },
+    {
+      "path": "installer-resource-plan.txt",
+      "sourcePath": "wake/broker-state-access-native.ps1",
+      "sha256": "321105a4b9229fd05e55bd2c8b3f325df4c6f9751e302eb0dd89a0ab1c8f21d1",
+      "bytes": 16411,
+      "coverage": "Full function group; only trailing blank lines normalized."
+    },
+    {
+      "path": "installer-entry.txt",
+      "sourcePath": "wake/install.ps1",
+      "sha256": "842232f91562dfb096f69c7796080e9cf9eb8ae88a0d5dd787b8f95f9d93ee79",
+      "bytes": 2457,
+      "coverage": "Full function group; only trailing blank lines normalized."
+    },
+    {
+      "path": "windows-fixture.txt",
+      "sourcePath": "scripts/test-wake-broker-state-access.ps1",
+      "sha256": "a112f0a4c729679da2e032a13ff6aa24684c679aee1327af70ffd8797a2769f3",
+      "bytes": 11580,
+      "coverage": "Full function group; only trailing blank lines normalized."
+    }
+  ]
+}

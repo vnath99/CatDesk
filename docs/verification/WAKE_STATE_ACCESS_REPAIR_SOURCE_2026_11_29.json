@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T02:47:17.129009+00:00",
+  "localOperatingDate": "2026-11-29",
+  "scope": "EXISTING_INSTALLER_SOURCE_AND_DISPOSABLE_WINDOWS_ACL_QUALIFICATION_PLUS_INSTALLED_READONLY_PLAN_NOT_PRODUCTION_PERMISSION_CHANGE",
+  "baseCommit": "a3583c4a9b2857480bfc01fecd74064db4cfda75",
+  "preservedFailure": "The corrected signed V3 submission remains consumed and unproved. Its discarded internal exception is not recovered and no submission is retried.",
+  "demonstratedCurrentBlocker": "The actual installed restricted SYSTEM broker is denied state writes, independently recorded in WAKE_BROKER_STATE_ACCESS_ACTUAL_2026_11_29.json.",
+  "implementation": {
+    "entry": "wake/install.ps1 -RepairBrokerStateAccess",
+    "module": "wake/broker-state-access-native.ps1",
+    "tests": "scripts/test-wake-broker-state-access.ps1",
+    "notANewPrivilegedOwner": true,
+    "readOnlyDefault": true,
+    "existingFixedProtectedPolicyAndQualifiedNativePreflightReused": true,
+    "sameEnrolledOperatorRequired": true,
+    "exactRootIdentityRequired": true,
+    "exactPlanHashRequiredForExecution": true,
+    "boundedExistingNativePreflightOnly": true,
+    "roleBeforeAclAndObjectIdentityCompared": true,
+    "ownerGroupDaclControlFlagsPreserved": true,
+    "existingUnrelatedTopLevelDescriptorsWitnessed": true,
+    "fileAndLockResourcesFirstRootInheritanceLast": true,
+    "exclusiveKnownLockPins": true,
+    "selectionDataWritersExcluded": true,
+    "persistentAttemptJournalBeforeEachWrite": true,
+    "partialOrUnexpectedAttemptRequiresReadOnlyReconciliationNotAutomaticRetry": true,
+    "existingServiceSidAceRequiresReconciliation": true,
+    "rootGrant": {
+      "mask": "0x1200ab",
+      "directoryCreation": false,
+      "deleteChild": false,
+      "inheritOnlyImmediateNewFiles": {
+        "aceFlags": 13,
+        "mask": "0x13019f",
+        "containerInheritance": false,
+        "propagateToGrandchildren": false
+      }
+    },
+    "versionsGrant": {
+      "mask": "0x1200ad",
+      "directoryCreation": true,
+      "deleteChild": false
+    },
+    "selectionGrant": "0x13019f",
+    "lockGrant": "0x12019f",
+    "serviceSidPermissionToChangeAclsOrOwnersGranted": false,
+    "existingProfileOrConfigAclEdits": false,
+    "nativeWrite": "SetSecurityInfo on a privately held MAXIMUM_ALLOWED file handle, DACL_SECURITY_INFORMATION only; suppress existing-child propagation under the documented Windows API contract.",
+    "newImmediateFilesScopeLimitation": "The inheritance grant covers every newly created immediate state-root file, including future file names. It does not apply to existing unrelated files or nested profile directories. This finite scope must be included in the security decision.",
+    "sourceFiles": [
+      {
+        "path": "wake/install.ps1",
+        "sha256": "bdb1110c9acf3b09f410ff57cfb885d1c723845634faba2cf3c32b653d5cd5f3"
+      },
+      {
+        "path": "wake/broker-state-access-native.ps1",
+        "sha256": "fe09182485837619b5bb7e8a7a36cff51c6b6615d1ce4a837b5e9347ef231b25"
+      },
+      {
+        "path": "scripts/test-wake-broker-state-access.ps1",
+        "sha256": "3ed3a0d2218eaae31eabdd3258be130422dbb085921e09e0b46e71c64e2e905f"
+      }
+    ]
+  },
+  "qualification": {
+    "actualWindowsFixture": {
+      "state": "PASS",
+      "checks": 29,
+      "actualWindowsAclUpdates": 6,
+      "reducedCallerTokenFileLifecycle": true,
+      "existingProfileAndConfigAclBytesUnchanged": true,
+      "newProfileDoesNotInheritServiceAce": true,
+      "productionAclWrites": 0,
+      "brokerStarts": 0,
+      "submissionCalls": 0,
+      "signatures": 0
+    },
+    "bootstrapWrapperRegression": {
+      "passed": true,
+      "totalPassCount": 19,
+      "assertionCount": 70,
+      "retainedOutputUnits": "UTF16_CHARACTERS",
+      "largeDrainAllocatedBytes": 903128,
+      "hashRefusalScope": "ACTUAL_WRAPPER_ADMISSION",
+      "processStarts": 0,
+      "builds": 0,
+      "systemQueries": 0,
+      "temporaryCleanupVerified": true,
+      "nativeBootstrapCalls": 0,
+      "serviceChanges": 0,
+      "nativePathPinCases": 4,
+      "nativePathPinScope": "OWNED_TEMP_INERT_FILES_ONLY"
+    },
+    "actualReadOnlyInstalledPreview": {
+      "state": "WAKE_STATE_ACCESS_PLAN_OBSERVED",
+      "resourceStates": [
+        "BEFORE",
+        "BEFORE",
+        "BEFORE",
+        "BEFORE",
+        "BEFORE",
+        "BEFORE"
+      ],
+      "originalAttemptPresent": false,
+      "protectedWrites": 0,
+      "aclWrites": 0,
+      "signatures": 0,
+      "submissionCalls": 0
+    },
+    "actualPlanCreatedOnce": true,
+    "planSha256": "9e164f75ebcd3b51b82324fa13a43fe9ed73171ceed7eca71d80cf027bafca21",
+    "resources": 6,
+    "preservedTopLevelDescriptorWitnesses": 17,
+    "planExpiresUtc": "2026-12-03T02:43:45.1198506+00:00",
+    "disposableFixtureFoundAndFixedOrderingDefect": "Setting the root's inheritable ACE first made Windows recompute inheritance during subsequent child ACL updates. The qualified sequence repairs existing files first and commits the nonpropagating root ACL last.",
+    "fullProductionExecuteBranchRun": false,
+    "productionRoleAccessAfterRepairProved": false
+  },
+  "independentSourceReview": {
+    "status": "PENDING",
+    "noPassVerdictOrOperatorAuthorityInferred": true
+  },
+  "preservation": {
+    "productionAclWrites": 0,
+    "brokerStartsByThisQualification": 0,
+    "signatures": 0,
+    "submissions": 0,
+    "selectedWakeChanged": false,
+    "backendOrTunnelRestarted": false,
+    "browserStarted": false,
+    "nativeCodexModelCalls": 0
+  },
+  "remaining": [
+    "Independent review of the frozen correction.",
+    "One exact security-setting authorization before applying the qualified six-resource access plan.",
+    "Actual restricted broker access recheck after a material permission change; root directory creation should remain denied.",
+    "Fresh legitimate release admission through existing authority; do not reuse closed signed attempts.",
+    "Installed Web edit, verification, Git checkpoint, self-Wake and next turn remain unaccepted."
+  ],
+  "references": [
+    "https://learn.microsoft.com/en-us/windows/win32/api/aclapi/nf-aclapi-setsecurityinfo",
+    "https://learn.microsoft.com/en-us/windows/win32/secauthz/ace-inheritance-rules"
+  ]
+}

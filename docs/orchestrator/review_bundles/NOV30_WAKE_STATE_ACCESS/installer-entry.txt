@@ -1,0 +1,48 @@
+param(
+    [switch]$BuildOnly,
+    [switch]$RebuildGui,
+    [switch]$Bootstrap,
+    [switch]$Execute,
+    [string]$QualifiedHost,
+    [string]$ExpectedHostSha256,
+    [string]$ApprovalFile,
+    [string]$ExpectedApprovalSha256,
+    [string]$ExpectedPublicKeySha256,
+    [switch]$RepairBrokerStateAccess,
+    [string]$StateAccessPlan,
+    [string]$ExpectedStateAccessPlanSha256,
+    [string]$ExpectedBrokerPolicySha256,
+    [string]$ExpectedStateAccessModuleSha256
+)
+$ErrorActionPreference = 'Stop'
+
+if ($RepairBrokerStateAccess) {
+    if ($Bootstrap -or $BuildOnly -or $RebuildGui -or
+        $ApprovalFile -or $ExpectedApprovalSha256 -or $ExpectedPublicKeySha256 -or
+        $PSVersionTable.PSVersion -lt [Version]'7.5' -or $ExpectedStateAccessModuleSha256 -cnotmatch '^[a-f0-9]{64}$') {
+        throw 'WAKE_STATE_ACCESS_EXCLUSIVE_FROZEN_MODE_REQUIRED'
+    }
+    # Pin exact reviewed helper bytes while defining and consuming its code.
+    $modulePath = Join-Path $PSScriptRoot 'broker-state-access-native.ps1'
+    $module = [IO.File]::Open($modulePath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    try {
+        if ($module.Length -le 0 -or $module.Length -gt 64KB -or
+            [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($module)).ToLowerInvariant() -cne $ExpectedStateAccessModuleSha256) {
+            throw 'WAKE_STATE_ACCESS_REVIEWED_MODULE_CHANGED'
+        }
+        $module.Position=0
+        $reader=[IO.StreamReader]::new($module,[Text.UTF8Encoding]::new($false,$true),$false,4096,$true)
+        try { $code=$reader.ReadToEnd() } finally { $reader.Dispose() }
+        . ([scriptblock]::Create($code))
+        Invoke-WakeBrokerStateAccessRepair -PlanPath $StateAccessPlan -ExpectedPolicySha256 $ExpectedBrokerPolicySha256 -ExpectedPlanSha256 $ExpectedStateAccessPlanSha256 -QualifiedHost $QualifiedHost -ExpectedHostSha256 $ExpectedHostSha256 -Execute:$Execute
+    } finally { $module.Dispose() }
+    return
+}
+if ($StateAccessPlan -or $ExpectedStateAccessPlanSha256 -or $ExpectedBrokerPolicySha256 -or $ExpectedStateAccessModuleSha256) {
+    throw 'WAKE_STATE_ACCESS_EXPLICIT_MODE_REQUIRED'
+}
+
+# First enrollment remains an explicit operator operation. The frozen native
+# binary performs signature, elevated-owner, existing-state, create-only and
+# security checks. This wrapper neither creates trust nor edits protected data.
+# Without -Execute it invokes only the bounded, read-only native preflight.
