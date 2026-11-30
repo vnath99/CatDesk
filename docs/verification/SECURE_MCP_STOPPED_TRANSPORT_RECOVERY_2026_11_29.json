@@ -89,11 +89,13 @@
     "projectBindingAndWorkLedgerFilesUnchanged": 10
   },
   "sourceReview": "PENDING",
-  "newOwnerWindowsQualification": "PENDING_FOR_REVISED_ADAPTER",
+  "newOwnerWindowsQualification": "PASS_ACTUAL_INERT_ONLY_NOT_NATIVE_START",
   "liveRecoveryExecuted": false,
   "connectorCheckAttempted": false,
   "productionExeModified": false,
   "protectedWakeModified": false,
   "nativeCodexModelCalls": 0,
-  "installedWebAcceptance": false
+  "installedWebAcceptance": false,
+  "actualOwnerQualificationEvidence": "docs/verification/SECURE_MCP_STOPPED_TRANSPORT_OWNER_QUALIFICATION_2026_11_29.json",
+  "actualOwnerQualificationUtc": "2026-11-30T00:33:55.354569+00:00"
 }

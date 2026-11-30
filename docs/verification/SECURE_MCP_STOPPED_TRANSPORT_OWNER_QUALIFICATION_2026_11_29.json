@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-11-30T00:33:55.354569+00:00",
+  "scope": "ACTUAL_INERT_WINDOWS_OWNER_QUALIFICATION_ONLY_NOT_RUNTIME_RESTART_OR_INSTALLED_WEB_ACCEPTANCE",
+  "sourceCommit": "04c2f8e8791902ec29f36fb3f41f19d8f23aba50",
+  "adapterSha256": "a5ee7fc0a84e49372cfe723eac7ea7f1d965b55e60cd1df2c649b2a2d15190e6",
+  "state": "OWNER_ADAPTER_QUALIFICATION_COMPLETE",
+  "frozenRecoveryFlagPresent": true,
+  "frozenPurpose": "QUALIFY_INDEPENDENT_OWNER_ONCE",
+  "scheduledTaskCompletionVerified": true,
+  "exactTaskRemoved": true,
+  "coordinatorExited": true,
+  "hostProof": {
+    "Verified": true,
+    "ReconnectEligible": false,
+    "proofPurpose": "Qualification",
+    "processInJob": true,
+    "outerJobChainProven": false,
+    "engineRelationship": "OWNER_PROCESS"
+  },
+  "controllerEntered": false,
+  "credentialReads": 0,
+  "nativeStops": 0,
+  "nativeStarts": 0,
+  "newRecoveryIntentCreated": false,
+  "originalTransactionFilesUnchanged": 5,
+  "sourceReview": "PENDING",
+  "installedWebAcceptance": false,
+  "productionExeModified": false,
+  "protectedWakeModified": false,
+  "nativeCodexModelCalls": 0
+}
