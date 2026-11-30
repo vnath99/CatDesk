@@ -1,0 +1,214 @@
+diff --git a/scripts/test-reviewed-secure-mcp-owner-once.ps1 b/scripts/test-reviewed-secure-mcp-owner-once.ps1
+index 952522e..c147c99 100644
+--- a/scripts/test-reviewed-secure-mcp-owner-once.ps1
++++ b/scripts/test-reviewed-secure-mcp-owner-once.ps1
+@@ -104 +104 @@ Check ((Get-OwnerFinalState $f 'EXACT_READY_TASK_REMOVED' '') -ceq 'OWNER_ADAPTE
+-foreach($state in @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){
++foreach($state in @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY','SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY')){
+@@ -106,0 +107 @@ foreach($state in @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNE
++ if($state -ceq 'SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY'){$f.stopInvoked=$false;$f.connectInvoked=$true}
+@@ -110,0 +112,7 @@ foreach($state in @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNE
++$cold=New-Facts;$cold.state='SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY';$cold.stopInvoked=$false
++Check ((Get-OwnerFinalState $cold 'EXACT_READY_TASK_REMOVED' '') -ceq 'OWNER_ADAPTER_COMPLETE') 'RECOVERY_READY_WITH_NO_NEW_STOP'
++foreach($field in @('stopInvoked','connectInvoked')){
++ $bad=$cold.PSObject.Copy();$bad.$field=!$bad.$field;$refused=$false
++ try{Assert-OwnerControllerFacts $bad}catch{$refused=$true}
++ Check $refused ('RECOVERY_CONTRADICTORY_EFFECT_'+$field)
++}
+diff --git a/scripts/test-secure-mcp-bearer-forwarding.ps1 b/scripts/test-secure-mcp-bearer-forwarding.ps1
+index 77d131f..7b05770 100644
+--- a/scripts/test-secure-mcp-bearer-forwarding.ps1
++++ b/scripts/test-secure-mcp-bearer-forwarding.ps1
+@@ -2,0 +3 @@ Set-StrictMode -Version Latest
++$RecoverStoppedSameAlias=$false;$ExpectedReconnectResultSha256=''
+@@ -157,2 +158,5 @@ route_id = "other-other-other-other-other"
+-param($ConfigPath)
+-. $bootstrap -Workspace $root -ConfigPath $ConfigPath
++param($ConfigPath,[string]$Workspace='')
++if([string]::IsNullOrWhiteSpace($Workspace)){
++    $Workspace=if($fixtureRelocated){Join-Path $root 'relocated-controller'}else{$root}
++}
++. $bootstrap -Workspace $Workspace -ConfigPath $ConfigPath
+@@ -167,0 +172 @@ $script:BootstrapSeams.Listener = {
++    $fixtureRelocated = $false
+@@ -176,0 +182,9 @@ $script:BootstrapSeams.Listener = {
++    # A frozen helper package is not the installed release root. Exercise the
++    # actual module/parser/fingerprint path with these roots deliberately apart.
++    $fixtureRelocated=$true
++    try {
++        Refuses {Connect-Runtime -ClientPath $fixtureClient} 'LOCAL_MCP_AUTH_SCOPE_INVALID';$checks++
++        Refuses {Connect-Runtime -ClientPath $fixtureClient -CanonicalWorkspace (Join-Path $root 'wrong-release')} 'LOCAL_MCP_AUTH_SCOPE_INVALID';$checks++
++        $relocatedReceipt=Connect-Runtime -ClientPath $fixtureClient -CanonicalWorkspace $root -ExistingProfileDirectory $root -ExistingAdminProfile 'fixture-admin' -ReturnNativeReceipt
++        Need ($relocatedReceipt.ExitCode -eq 0 -and $script:connectCalls -eq 4) 'EXPLICIT_RELEASE_ROOT_NOT_FORWARDED';$checks++
++    }finally{$fixtureRelocated=$false}
+@@ -196 +210 @@ $script:BootstrapSeams.Listener = {
+-    Need ($script:connectCalls -eq 3) 'INVALID_AUTH_STARTED_RUNTIME';$checks++
++    Need ($script:connectCalls -eq 4) 'INVALID_AUTH_STARTED_RUNTIME';$checks++
+@@ -247 +261 @@ $script:BootstrapSeams.Listener = {
+-    Need ($script:connectCalls -eq 3) 'INVALID_TARGET_STARTED_RUNTIME'
++    Need ($script:connectCalls -eq 4) 'INVALID_TARGET_STARTED_RUNTIME'
+diff --git a/scripts/test-secure-mcp-public-admission.ps1 b/scripts/test-secure-mcp-public-admission.ps1
+index d838d68..e489509 100644
+--- a/scripts/test-secure-mcp-public-admission.ps1
++++ b/scripts/test-secure-mcp-public-admission.ps1
+@@ -17 +17,2 @@ $ReconnectWorkspace='fixture-root';$ConfigPath='fixture-config';$ForwardLocalMcp
+-function Test-IndependentBackendHandoffHost { $script:case -cnotin @('contained-host','qualification-proof','truthy-proof','rejected-task-proof','valid-task-proof') }
++$RecoverStoppedSameAlias=$false;$ExpectedReconnectResultSha256=''
++function Test-IndependentBackendHandoffHost { $script:case -cnotin @('contained-host','qualification-proof','truthy-proof','rejected-task-proof','valid-task-proof','stopped-recovery','recovery-wrong-stop','recovery-unknown') }
+@@ -36,0 +38 @@ function Invoke-SecureMcpSameAliasHandoff {
++    $script:handoffCalls++
+@@ -48,0 +51,7 @@ function Invoke-SecureMcpSameAliasHandoff {
++function Invoke-SecureMcpStoppedRuntimeRecovery {
++    param($Root,$LifecycleLease,$Canonical,$Local,$Backend,$ClientPath,$PriorResultSha256)
++    $script:transactionCalls++;$script:recoveryCalls++
++    Need (!$LifecycleLease.SafeFileHandle.IsClosed -and $PriorResultSha256 -ceq ('d'*64)) 'RECOVERY_ADMISSION_NOT_BOUND'
++    if($script:case -ceq 'recovery-unknown'){throw 'synthetic unclassified recovery exception'}
++    [pscustomobject]@{state='SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY';originalOwnerExitVerified=$true;stopInvoked=($script:case -ceq 'recovery-wrong-stop');connectInvoked=$true;replayAllowed=$false;webDiscoveryVerified=$false}
++}
+@@ -54,0 +64,3 @@ $checks=0;$cases=@(
++ @('stopped-recovery','RECOVERED_RUNTIME_READY',1,1,$false,$true),
++ @('recovery-wrong-stop','HANDOFF_UNPROVEN_NO_RETRY',1,1,$null,$null),
++ @('recovery-unknown','HANDOFF_UNPROVEN_NO_RETRY',1,1,$null,$null),
+@@ -70 +82,2 @@ try{
+-  $ScheduledOwnerPacketPath=if($script:case -cin @('qualification-proof','truthy-proof','rejected-task-proof','valid-task-proof')){'fixture-packet'}else{''}
++  $script:handoffCalls=0;$script:recoveryCalls=0;$RecoverStoppedSameAlias=$script:case.StartsWith('recovery-') -or $script:case -ceq 'stopped-recovery';$ExpectedReconnectResultSha256=if($RecoverStoppedSameAlias){'d'*64}else{''}
++  $ScheduledOwnerPacketPath=if($script:case -cin @('qualification-proof','truthy-proof','rejected-task-proof','valid-task-proof','stopped-recovery','recovery-wrong-stop','recovery-unknown')){'fixture-packet'}else{''}
+@@ -76,0 +90 @@ try{
++  Need (($RecoverStoppedSameAlias -and $script:handoffCalls -eq 0) -or (!$RecoverStoppedSameAlias -and $script:recoveryCalls -eq 0)) 'WRONG_LIFECYCLE_ENTERED';$checks++
+diff --git a/scripts/test-secure-mcp-qualified-scheduled-host.ps1 b/scripts/test-secure-mcp-qualified-scheduled-host.ps1
+index f5adab5..213e40d 100644
+--- a/scripts/test-secure-mcp-qualified-scheduled-host.ps1
++++ b/scripts/test-secure-mcp-qualified-scheduled-host.ps1
+@@ -29,0 +30,18 @@ Check $refused 'UNKNOWN_INVOCATION_FIELD'
++# Recovery is a material frozen invocation field, not an ambient mode toggle.
++$changed=$actual.Clone();$changed.RecoverStoppedSameAlias=$true;$refused=$false
++try{Assert-SecureMcpFrozenReconnectInvocation $frozen $changed 'fixture-packet' ('c'*64)}catch{$refused=$true}
++Check $refused 'UNFROZEN_RECOVERY_FLAG'
++$recoveryFrozen=$frozen.PSObject.Copy()
++$recoveryFrozen|Add-Member NoteProperty RecoverStoppedSameAlias $true
++$recoveryFrozen|Add-Member NoteProperty ExpectedReconnectResultSha256 ('d'*64)
++$recoveryActual=$actual.Clone();$recoveryActual.RecoverStoppedSameAlias=$true;$recoveryActual.ExpectedReconnectResultSha256='d'*64
++Assert-SecureMcpFrozenReconnectInvocation $recoveryFrozen $recoveryActual 'fixture-packet' ('c'*64)
++Check $true 'EXACT_FROZEN_RECOVERY_IDENTITY'
++foreach($field in @('RecoverStoppedSameAlias','ExpectedReconnectResultSha256')){
++    $changed=$recoveryActual.Clone();$changed[$field]=if($field -ceq 'RecoverStoppedSameAlias'){$false}else{'e'*64}
++    $refused=$false;try{Assert-SecureMcpFrozenReconnectInvocation $recoveryFrozen $changed 'fixture-packet' ('c'*64)}catch{$refused=$true}
++    Check $refused ('RECOVERY_FIELD_CHANGED_'+$field)
++}
++$badRecovery=$recoveryFrozen.PSObject.Copy();$badRecovery.ExpectedReconnectResultSha256='not-a-digest';$badActual=$recoveryActual.Clone();$badActual.ExpectedReconnectResultSha256='not-a-digest';$refused=$false
++try{Assert-SecureMcpFrozenReconnectInvocation $badRecovery $badActual 'fixture-packet' ('c'*64)}catch{$refused=$true}
++Check $refused 'RECOVERY_REFERENCE_NOT_A_DIGEST'
+diff --git a/scripts/test-secure-mcp-same-alias-handoff.ps1 b/scripts/test-secure-mcp-same-alias-handoff.ps1
+index 2f9e591..77d2022 100644
+--- a/scripts/test-secure-mcp-same-alias-handoff.ps1
++++ b/scripts/test-secure-mcp-same-alias-handoff.ps1
+@@ -8 +8 @@ if($astErrors.Count){throw 'SETUP_PARSE_FAILED'}
+-foreach($name in @('Initialize-SecureMcpRetainedOwnerType','Invoke-SecureMcpRetainedOwnerStop','Get-SecureMcpReconnectIdentityDigest','Get-SecureMcpNativeProfilePreimage','Assert-SecureMcpExistingRuntimeProfile','Assert-SecureMcpAdminProfileBinding','Invoke-SecureMcpSameAliasHandoff','Read-ReconnectRuntimeStatus','Get-ReconnectRuntimeOwner','Get-ReconnectMcpProbeState','Get-LocalMcpRuntimeAuthorization','Open-LocalMcpBearerFile')){
++foreach($name in @('Initialize-SecureMcpRetainedOwnerType','Invoke-SecureMcpRetainedOwnerStop','Get-SecureMcpReconnectIdentityDigest','Get-SecureMcpNativeProfilePreimage','Assert-SecureMcpExistingRuntimeProfile','Assert-SecureMcpAdminProfileBinding','Invoke-SecureMcpSameAliasHandoff','Read-ReconnectRuntimeStatus','Get-ReconnectRuntimeOwner','Get-ReconnectMcpProbeState','Get-LocalMcpRuntimeAuthorization','Open-LocalMcpBearerFile','Assert-SecureMcpClientQuiescent','Invoke-SecureMcpStoppedRuntimeRecovery')){
+@@ -56,0 +57,11 @@ function Open-LocalMcpBearerClient([string]$Path) {
++function Open-LocalMcpBearerConfig([string]$Path,[switch]$RequireCanonicalListener,[string]$CanonicalWorkspace) {
++    Need ($RequireCanonicalListener -and $CanonicalWorkspace -ceq $script:caseRoot) 'CONNECT_CANONICAL_ROOT_NOT_BOUND'
++    if($script:caseName -ceq 'connect-admission-refused'){throw 'LOCAL_MCP_AUTH_SCOPE_INVALID'}
++    return [pscustomobject]@{File=[IO.File]::Open($ConfigPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);Endpoint=$script:local}
++}
++function Assert-SecureMcpClientQuiescent([string]$ClientPath) {
++    Need ($ClientPath -ceq $hostExe) 'RECOVERY_CLIENT_SCOPE_CHANGED'
++    if($script:clientQuiescentBlocked -or ($null -ne $script:newOwner -and !$script:newOwner.HasExited)){
++        throw 'SECURE_MCP_RECONNECT_RECOVERY_OWNER_PRESENT'
++    }
++}
+@@ -90 +101 @@ function Connect-Runtime {
+-    param($ClientPath,$McpConfig,$ExistingProfileDirectory,$ExistingAdminProfile,[switch]$ReturnNativeReceipt)
++    param($ClientPath,$McpConfig,$ExistingProfileDirectory,$ExistingAdminProfile,[switch]$ReturnNativeReceipt,[string]$CanonicalWorkspace)
+@@ -91,0 +103 @@ function Connect-Runtime {
++    Need ($CanonicalWorkspace -ceq $script:caseRoot) 'CONNECT_RELEASE_ROOT_NOT_FORWARDED'
+@@ -92,0 +105 @@ function Connect-Runtime {
++    if($script:caseName.StartsWith('connect-helper-refused')){throw 'LOCAL_MCP_AUTH_SCOPE_INVALID'}
+@@ -107,0 +121,3 @@ $cases=@(
++ @('connect-admission-refused','LOCAL_MCP_AUTH_SCOPE_INVALID',0,$false),
++ @('connect-helper-refused','SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY',0,$true),
++ @('connect-helper-refused-cold-timeout','SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY',0,$true),
+@@ -133,0 +150,3 @@ try {
++    $ConfigPath=Join-Path $fixture 'synthetic-config.toml'
++    [IO.File]::WriteAllText($ConfigPath,'synthetic fixture config')
++    $script:clientQuiescentBlocked=$false;$recoveryChecks=0
+@@ -180,0 +200,76 @@ try {
++            if($script:caseName.StartsWith('connect-helper-refused')){
++                $coldTimeout=$script:caseName.EndsWith('-cold-timeout')
++                $script:caseName='cold-recovery'
++                $base=Join-Path $caseRoot ('.catdesk\recovery-evidence\secure-mcp-reconnect-'+$digest)
++                $oldSuffixes=@('.json','.owner-exit.json','.connect.json','.result.json','.profile.original')
++                $oldBytes=@{};foreach($suffix in $oldSuffixes){$oldBytes[$suffix]=[IO.File]::ReadAllBytes($base+$suffix)}
++                $priorHash=(Get-FileHash -LiteralPath ($base+'.result.json') -Algorithm SHA256).Hash.ToLowerInvariant()
++                foreach($negative in @('wrong-hash','owner-present','bad-prior-claim','bad-exit','changed-profile','wrong-client','admission','fence')){
++                    $expected='';$givenHash=$priorHash
++                    try{
++                        switch($negative){
++                            'wrong-hash'{$givenHash='f'*64;$expected='SECURE_MCP_RECONNECT_RECOVERY_REFERENCE_UNPROVEN'}
++                            'owner-present'{$script:clientQuiescentBlocked=$true;$expected='SECURE_MCP_RECONNECT_RECOVERY_OWNER_PRESENT'}
++                            'bad-prior-claim'{
++                                $record=ConvertFrom-CatDeskLiteralJson ([Text.Encoding]::UTF8.GetString($oldBytes['.result.json']))
++                                $record.webDiscoveryVerified=$true
++                                [IO.File]::WriteAllText($base+'.result.json',($record|ConvertTo-Json -Depth 8))
++                                $givenHash=(Get-FileHash -LiteralPath ($base+'.result.json')).Hash.ToLowerInvariant()
++                                $expected='SECURE_MCP_RECONNECT_RECOVERY_REFERENCE_UNPROVEN'
++                            }
++                            'bad-exit'{
++                                $record=ConvertFrom-CatDeskLiteralJson ([Text.Encoding]::UTF8.GetString($oldBytes['.owner-exit.json']))
++                                $record.originalOwnerExitVerified=$false
++                                [IO.File]::WriteAllText($base+'.owner-exit.json',($record|ConvertTo-Json -Depth 8))
++                                $expected='SECURE_MCP_RECONNECT_RECOVERY_REFERENCE_UNPROVEN'
++                            }
++                            'changed-profile'{
++                                [IO.File]::AppendAllText($script:profilePath,' ')
++                                $expected='SECURE_MCP_RECONNECT_PROFILE_REGENERATION_UNPROVEN'
++                            }
++                            'wrong-client'{$ExpectedTunnelClientSha256='f'*64;$expected='SECURE_MCP_RECONNECT_CLIENT_CHANGED'}
++                            'admission'{$script:caseName='connect-admission-refused';$expected='LOCAL_MCP_AUTH_SCOPE_INVALID'}
++                            'fence'{[IO.File]::WriteAllText($base+'.recovery.intent.json','preserved fixture fence');$expected='SECURE_MCP_RECONNECT_RECOVERY_EXISTS_NO_RETRY'}
++                        }
++                        $reason=''
++                        try{
++                            $null=Invoke-SecureMcpStoppedRuntimeRecovery -Root $caseRoot -LifecycleLease $lease -Canonical $canonical -Local $script:local -Backend $backend -ClientPath $hostExe -PriorResultSha256 $givenHash
++                            throw 'RECOVERY_NEGATIVE_ACCEPTED'
++                        }catch{$reason=Reason $_}
++                        Need ($reason -ceq $expected) ('RECOVERY_WRONG '+$negative+' expected='+$expected+' actual='+$reason)
++                        Need ($script:connectCalls -eq 0 -and $null -eq $script:newOwner) 'RECOVERY_NEGATIVE_STARTED_PROCESS'
++                        if($negative -ceq 'fence'){Need ([IO.File]::ReadAllText($base+'.recovery.intent.json') -ceq 'preserved fixture fence') 'RECOVERY_FENCE_REWRITTEN'}
++                        else{Need (!(Test-Path -LiteralPath ($base+'.recovery.intent.json'))) 'RECOVERY_NEGATIVE_PUBLISHED_INTENT'}
++                        $recoveryChecks+=3
++                    }finally{
++                        $script:caseName='cold-recovery';$script:clientQuiescentBlocked=$false;$ExpectedTunnelClientSha256=$hostHash
++                        foreach($suffix in $oldSuffixes){[IO.File]::WriteAllBytes($base+$suffix,$oldBytes[$suffix])}
++                        [IO.File]::WriteAllBytes($script:profilePath,$oldBytes['.profile.original'])
++                        if($negative -ceq 'fence'){[IO.File]::Delete($base+'.recovery.intent.json')}
++                    }
++                }
++                $script:caseName=if($coldTimeout){'ambiguous-connect'}else{'cold-recovery'}
++                $recovered=Invoke-SecureMcpStoppedRuntimeRecovery -Root $caseRoot -LifecycleLease $lease -Canonical $canonical -Local $script:local -Backend $backend -ClientPath $hostExe -PriorResultSha256 $priorHash
++                $expectedRecovery=if($coldTimeout){'SECURE_MCP_RECONNECT_CONNECT_UNPROVEN_NO_RETRY'}else{'SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY'}
++                if($recovered.state -cne $expectedRecovery){
++                    [Console]::Error.WriteLine((@{scope='SYNTHETIC_RECOVERY_FIXTURE_ONLY';phase=$recovered.phase;category=$recovered.failureCategory;exceptionType=$Error[0].Exception.GetType().Name}|ConvertTo-Json -Compress))
++                }
++                Need ($recovered.state -ceq $expectedRecovery -and !$recovered.stopInvoked -and $recovered.connectInvoked) ('RECOVERY_POSITIVE_FAILED '+$recovered.state)
++                Need ($script:connectCalls -eq 1 -and $null -ne $script:newOwner -and !$script:newOwner.HasExited) 'RECOVERY_NEW_OWNER_UNPROVEN'
++                Need ((ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText($base+'.recovery.result.json'))).priorResultSha256 -ceq $priorHash) 'RECOVERY_RESULT_NOT_LINKED'
++                foreach($suffix in $oldSuffixes){
++                    Need ([Convert]::ToBase64String([IO.File]::ReadAllBytes($base+$suffix)) -ceq [Convert]::ToBase64String($oldBytes[$suffix])) 'ORIGINAL_RECOVERY_EVIDENCE_CHANGED'
++                }
++                if($coldTimeout){
++                    $retained=ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText($base+'.recovery.result.json'))
++                    Need ($retained.native.timedOut -is [bool] -and $retained.native.timedOut -and $null -eq $retained.replacementOwner -and !$retained.replayAllowed) 'AMBIGUOUS_RECOVERY_WAS_PROMOTED'
++                    $recoveryChecks++
++                }
++                $recoveryChecks+=8
++                try{
++                    $null=Invoke-SecureMcpStoppedRuntimeRecovery -Root $caseRoot -LifecycleLease $lease -Canonical $canonical -Local $script:local -Backend $backend -ClientPath $hostExe -PriorResultSha256 $priorHash
++                    throw 'RECOVERY_REPLAY_ACCEPTED'
++                }catch{Need ((Reason $_) -ceq 'SECURE_MCP_RECONNECT_RECOVERY_EXISTS_NO_RETRY') 'RECOVERY_DUPLICATE_NOT_FENCED'}
++                Need ($script:connectCalls -eq 1 -and !$script:newOwner.HasExited) 'RECOVERY_DUPLICATE_CHANGED_OWNER'
++                $recoveryChecks+=2
++            }
+@@ -187 +282 @@ try {
+-    $facts=[ordered]@{state='PASS';cases=$cases.Count;checks=$checks;realWindowsOwnerProcesses=$allChildren.Count;nativeStatusAndConnectSimulated=$true;realLeaseAndDurableFiles=$true;realOriginalHandleStop=$true;officialRuntimeStarts=0;productionActions=0;codexModelCalls=0;parentEnvironmentRestored=$true}
++    $facts=[ordered]@{state='PASS';cases=$cases.Count;checks=$checks;realWindowsOwnerProcesses=$allChildren.Count;stoppedTransportRecoveryChecks=$recoveryChecks;nativeStatusAndConnectSimulated=$true;realLeaseAndDurableFiles=$true;realOriginalHandleStop=$true;officialRuntimeStarts=0;productionActions=0;codexModelCalls=0;parentEnvironmentRestored=$true}

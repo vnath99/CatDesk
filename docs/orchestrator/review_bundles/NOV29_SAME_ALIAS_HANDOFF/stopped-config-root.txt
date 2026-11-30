@@ -1,0 +1,58 @@
+function Open-LocalMcpBearerConfig {
+    param([string]$Path, [switch]$RequireCanonicalListener, [string]$CanonicalWorkspace = '')
+    $pin = $null
+    try {
+        $fixedConfig = Join-Path $UserProfile '.catdesk\config.toml'
+        $pin = Open-LocalMcpBearerFile $Path $fixedConfig
+        $endpoint = & {
+            . $lifecycleEngine -Workspace $CanonicalWorkspace -ConfigPath $fixedConfig
+            $local = Get-ConfiguredLocalMcp -Path $fixedConfig -PinnedFile $pin
+            if ($RequireCanonicalListener) {
+                $canonical = Get-CanonicalCatDeskIdentity -Root $Workspace -FingerprintPath $BuildFingerprintPath
+                $listener = Get-LoopbackCatDeskListener -Port $local.Port -Canonical $canonical
+                if ($null -eq $listener -or -not $listener.MatchesCanonical -or
+                    $listener.OwnerMode -cnotin @('BACKEND_ONLY','FULL_STACK') -or
+                    $listener.ListenAddresses -cnotcontains '127.0.0.1') {
+                    throw 'LOCAL_MCP_AUTH_SCOPE_INVALID'
+                }
+            }
+            $local
+        }
+        return [pscustomobject]@{ File = $pin; Endpoint = $endpoint }
+    } catch {
+        if ($null -ne $pin) { $pin.Dispose() }
+        throw 'LOCAL_MCP_AUTH_SCOPE_INVALID'
+    }
+}
+
+function Connect-Runtime {
+    param([string]$ClientPath, $McpConfig, [string]$ExistingProfileDirectory = '', [string]$ExistingAdminProfile = '', [switch]$ReturnNativeReceipt, [string]$CanonicalWorkspace = '')
+    $pinned = $null
+    $clientPin = $null
+    try {
+        if ($ForwardLocalMcpBearer) {
+            $clientPin = Open-LocalMcpBearerClient -Path $ClientPath
+            $pinned = Open-LocalMcpBearerConfig -Path $ConfigPath -RequireCanonicalListener -CanonicalWorkspace $CanonicalWorkspace
+            $localMcpUrl = $pinned.Endpoint.Uri
+        } else {
+            $localMcpUrl = Get-LocalMcpRuntimeUrl -McpConfig $McpConfig
+        }
+        $mcpAuthorization = Get-LocalMcpRuntimeAuthorization -ForwardBearer ([bool]$ForwardLocalMcpBearer)
+        if (-not $TunnelId) { throw "TunnelId is required for runtime connect" }
+        if (-not [Environment]::GetEnvironmentVariable("CONTROL_PLANE_API_KEY")) {
+            throw "CONTROL_PLANE_API_KEY must be present in the process environment for runtime connect"
+        }
+        $arguments = @("runtimes", "connect", "--alias", $RuntimeAlias, "--tunnel-id", $TunnelId, "--runtime-api-key", "env:CONTROL_PLANE_API_KEY", "--mcp-server-url", $localMcpUrl)
+        if ($ExistingProfileDirectory) { $arguments += @('--profile', $ProfileName, '--profile-dir', $ExistingProfileDirectory) }
+        if ($ExistingAdminProfile) { $arguments += @('--admin-profile', $ExistingAdminProfile) }
+        if ($ReturnNativeReceipt) {
+            $arguments += '--json'
+            return Invoke-BoundedTunnelClient -Path $ClientPath -CommandArgs $arguments -TimeoutSeconds $RuntimeCommandTimeoutSeconds -McpAuthorization $mcpAuthorization -MaxOutputBytes 1048576 -ReturnNativeReceipt
+        }
+        Invoke-BoundedTunnelClient -Path $ClientPath -CommandArgs $arguments -TimeoutSeconds $RuntimeCommandTimeoutSeconds -McpAuthorization $mcpAuthorization | Out-Null
+        return "connect invoked"
+    } finally {
+        if ($null -ne $pinned) { $pinned.File.Dispose() }
+        if ($null -ne $clientPin) { $clientPin.Dispose() }
+    }
+}

@@ -101,12 +101,20 @@ function New-Facts {
 }
 $f=New-Facts;Assert-OwnerControllerFacts $f
 Check ((Get-OwnerFinalState $f 'EXACT_READY_TASK_REMOVED' '') -ceq 'OWNER_ADAPTER_COMPLETE') 'READY_CLEANUP_SETTLED'
-foreach($state in @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){
+foreach($state in @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY','SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY')){
  $f=New-Facts;$f.state=$state
  if($state -ceq 'SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY'){$f.stopInvoked=$false;$f.connectInvoked=$false}
+ if($state -ceq 'SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY'){$f.stopInvoked=$false;$f.connectInvoked=$true}
  foreach($cleanup in @('TASK_CLEANUP_UNPROVEN_NO_RETRY','TASK_PRESERVED_STATE_OR_IDENTITY_UNPROVEN','NOT_CREATED')){
   Check ((Get-OwnerFinalState $f $cleanup '') -ceq 'OWNER_ADAPTER_SETTLEMENT_UNPROVEN_NO_RETRY') 'ANY_SUCCESS_REQUIRES_CLEANUP'
  }
+}
+$cold=New-Facts;$cold.state='SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY';$cold.stopInvoked=$false
+Check ((Get-OwnerFinalState $cold 'EXACT_READY_TASK_REMOVED' '') -ceq 'OWNER_ADAPTER_COMPLETE') 'RECOVERY_READY_WITH_NO_NEW_STOP'
+foreach($field in @('stopInvoked','connectInvoked')){
+ $bad=$cold.PSObject.Copy();$bad.$field=!$bad.$field;$refused=$false
+ try{Assert-OwnerControllerFacts $bad}catch{$refused=$true}
+ Check $refused ('RECOVERY_CONTRADICTORY_EFFECT_'+$field)
 }
 foreach($case in @('STOP_STRING','CONNECT_NULL','WEB_TRUE','REPLAY_TRUE','ENTRY_FALSE','EXECUTION_NULL','HOST_FALSE','EXTRA_FIELD','CONTRADICTORY_EFFECTS')){
  $f=New-Facts

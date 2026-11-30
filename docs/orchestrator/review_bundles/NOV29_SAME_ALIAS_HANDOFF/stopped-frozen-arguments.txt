@@ -1,0 +1,35 @@
+function Assert-SecureMcpFrozenReconnectInvocation {
+    param($Frozen,[Collections.IDictionary]$Actual,[string]$PacketPath,[string]$PacketSha256)
+    $required=@('Mode','RuntimeAlias','ProfileName','TunnelId','TunnelClientPath','ExpectedTunnelClientSha256','ExpectedBackendSha256','ExpectedRuntimeOwnerPid','ExpectedRuntimeOwnerCreatedUtc','ReconnectWorkspace','ConfigPath','ForwardLocalMcpBearer')
+    $optional=@('RuntimeCommandTimeoutSeconds','LegacyDirectManaged','RecoverStoppedSameAlias','ExpectedReconnectResultSha256')
+    $names=@($Frozen.PSObject.Properties.Name)
+    if(@($required|Where-Object{$_ -cnotin $names}).Count -ne 0 -or @($names|Where-Object{$_ -cnotin ($required+$optional)}).Count -ne 0){throw 'SECURE_MCP_RECONNECT_TASK_FROZEN_SCHEMA_INVALID'}
+    if($null -eq $Actual -or @($Actual.Keys|Where-Object{$_ -cnotin ($names+$optional+@('ExecuteReconnect','ScheduledOwnerPacketPath','ScheduledOwnerPacketSha256'))}).Count -ne 0){throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'}
+    foreach($name in $names){
+        if(!$Actual.Contains($name)){throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'}
+        $expected=$Frozen.$name;$observed=$Actual[$name];$same=$false
+        if($expected -is [string]){$same=$observed -is [string] -and $expected -ceq $observed}
+        elseif($expected -is [bool]){$same=$observed -is [bool] -and $expected -eq $observed}
+        elseif($expected -is [int] -or $expected -is [long]){$same=($observed -is [int] -or $observed -is [long]) -and [long]$expected -eq [long]$observed}
+        if(!$same){throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'}
+    }
+    if($Frozen.Mode -cne 'reconnect' -or $Actual['ExecuteReconnect'] -isnot [bool] -or !$Actual['ExecuteReconnect'] -or
+        $Actual['ScheduledOwnerPacketPath'] -cne $PacketPath -or $Actual['ScheduledOwnerPacketSha256'] -cne $PacketSha256 -or
+        $Actual['LegacyDirectManaged'] -isnot [bool] -or $Actual['LegacyDirectManaged'] -or
+        $Actual['RuntimeCommandTimeoutSeconds'] -isnot [int] -and $Actual['RuntimeCommandTimeoutSeconds'] -isnot [long]){
+        throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'
+    }
+    if('RuntimeCommandTimeoutSeconds' -cnotin $names -and [long]$Actual['RuntimeCommandTimeoutSeconds'] -ne 15){throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'}
+    $recovery=$Frozen.PSObject.Properties['RecoverStoppedSameAlias']
+    if($null -ne $recovery -and $recovery.Value -isnot [bool]){throw 'SECURE_MCP_RECONNECT_TASK_FROZEN_SCHEMA_INVALID'}
+    if($null -ne $recovery -and $recovery.Value){
+        if('ExpectedReconnectResultSha256' -cnotin $names -or $Frozen.ExpectedReconnectResultSha256 -cnotmatch '\A[a-f0-9]{64}\z'){
+            throw 'SECURE_MCP_RECONNECT_TASK_FROZEN_SCHEMA_INVALID'
+        }
+    }else{
+        if(($Actual.Contains('RecoverStoppedSameAlias') -and ($Actual['RecoverStoppedSameAlias'] -isnot [bool] -or $Actual['RecoverStoppedSameAlias'])) -or
+            ($Actual.Contains('ExpectedReconnectResultSha256') -and $Actual['ExpectedReconnectResultSha256'] -cne '')){
+            throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'
+        }
+    }
+}

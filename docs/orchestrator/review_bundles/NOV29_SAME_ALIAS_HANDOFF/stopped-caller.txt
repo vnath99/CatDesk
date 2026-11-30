@@ -1,0 +1,68 @@
+function Invoke-SecureMcpGuardedExecution {
+    # Reuse the existing host proof and release lease. This does not create a
+    # persistent owner or treat membership in an arbitrary caller's Job as safe.
+    param([string]$Root,[Diagnostics.Process]$Original,$Canonical,$Local,$Backend,[string]$ClientPath)
+    $lease=$null;$hostVerified=$false;$transactionEntered=$false
+    $emit={param($State,$StopInvoked,$ConnectInvoked,$Entered,$HostVerified)
+        [pscustomobject][ordered]@{
+            mode='reconnect';state=$State;scope='GUARDED_SAME_ALIAS_EXECUTION'
+            executionAttempted=$Entered;independentHostVerified=$HostVerified
+            stopInvoked=$StopInvoked;connectInvoked=$ConnectInvoked
+            replayAllowed=$false;webDiscoveryVerified=$false
+        }
+    }
+    try {
+        if (-not (Test-IndependentBackendHandoffHost)) {
+            if([string]::IsNullOrWhiteSpace($ScheduledOwnerPacketPath) -or [string]::IsNullOrWhiteSpace($ScheduledOwnerPacketSha256)){
+                return & $emit 'SECURE_MCP_RECONNECT_INDEPENDENT_HOST_REQUIRED' $false $false $false $false
+            }
+            $actual=@{Mode=$Mode;RuntimeAlias=$RuntimeAlias;ProfileName=$ProfileName;TunnelId=$TunnelId;TunnelClientPath=$TunnelClientPath;ExpectedTunnelClientSha256=$ExpectedTunnelClientSha256;ExpectedBackendSha256=$ExpectedBackendSha256;ExpectedRuntimeOwnerPid=$ExpectedRuntimeOwnerPid;ExpectedRuntimeOwnerCreatedUtc=$ExpectedRuntimeOwnerCreatedUtc;ReconnectWorkspace=$ReconnectWorkspace;ConfigPath=$ConfigPath;ForwardLocalMcpBearer=[bool]$ForwardLocalMcpBearer;ExecuteReconnect=[bool]$ExecuteReconnect;ScheduledOwnerPacketPath=$ScheduledOwnerPacketPath;ScheduledOwnerPacketSha256=$ScheduledOwnerPacketSha256;RuntimeCommandTimeoutSeconds=$RuntimeCommandTimeoutSeconds;LegacyDirectManaged=[bool]$LegacyDirectManaged;RecoverStoppedSameAlias=[bool]$RecoverStoppedSameAlias;ExpectedReconnectResultSha256=$ExpectedReconnectResultSha256}
+            $scheduled=Test-SecureMcpQualifiedScheduledHost -PacketPath $ScheduledOwnerPacketPath -PacketSha256 $ScheduledOwnerPacketSha256 -ControllerPath $script:SecureMcpControllerScriptPath -RequiredPurpose Reconnect -ActualInvocation $actual
+            if($scheduled.Verified -isnot [bool] -or !$scheduled.Verified){
+                return & $emit $scheduled.state $false $false $false $false
+            }
+            if($scheduled.ReconnectEligible -isnot [bool] -or !$scheduled.ReconnectEligible){
+                return & $emit 'SECURE_MCP_RECONNECT_TASK_PURPOSE_NOT_AUTHORIZED' $false $false $false $false
+            }
+        }
+        $hostVerified=$true
+        if ($null -eq $Backend -or $Backend.OwnerMode -cne 'BACKEND_ONLY') {
+            return & $emit 'SECURE_MCP_RECONNECT_BACKEND_ONLY_REQUIRED' $false $false $false $hostVerified
+        }
+        try { $lease=Enter-CatDeskStoppedLifecycleLease -Root $Root }
+        catch { return & $emit 'SECURE_MCP_RECONNECT_LIFECYCLE_BUSY' $false $false $false $hostVerified }
+        if ((Get-CatDeskReleaseStartupGate -Root $Root -HeldLifecycleLease $lease) -cne 'READY') {
+            return & $emit 'SECURE_MCP_RECONNECT_RELEASE_UNAVAILABLE' $false $false $false $hostVerified
+        }
+        $transactionEntered=$true
+        if($RecoverStoppedSameAlias){
+            $result=Invoke-SecureMcpStoppedRuntimeRecovery -Root $Root -LifecycleLease $lease -Canonical $Canonical -Local $Local -Backend $Backend -ClientPath $ClientPath -PriorResultSha256 $ExpectedReconnectResultSha256
+        }else{
+            $result=Invoke-SecureMcpSameAliasHandoff -Root $Root -LifecycleLease $lease -Original $Original -Canonical $Canonical -Local $Local -Backend $Backend -ClientPath $ClientPath
+        }
+        if ($result.state -ceq 'SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY' -and
+            $result.stopInvoked -is [bool] -and -not $result.stopInvoked -and
+            $result.connectInvoked -is [bool] -and -not $result.connectInvoked) {
+            return & $emit $result.state $false $false $true $hostVerified
+        }
+        if ($result.state -cnotmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z' -or
+            $result.originalOwnerExitVerified -isnot [bool] -or -not $result.originalOwnerExitVerified -or
+            $result.connectInvoked -isnot [bool] -or $result.replayAllowed -isnot [bool] -or $result.replayAllowed -or
+            $result.webDiscoveryVerified -isnot [bool] -or $result.webDiscoveryVerified) {
+            throw 'SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY'
+        }
+        if($RecoverStoppedSameAlias -and ($result.stopInvoked -isnot [bool] -or $result.stopInvoked)){
+            throw 'SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY'
+        }
+        return & $emit $result.state (![bool]$RecoverStoppedSameAlias) $result.connectInvoked $true $hostVerified
+    } catch {
+        $state=$_.Exception.GetBaseException().Message
+        if ($state -cnotmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z') {
+            $state='SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY'
+        }
+        # An exception after entering the transaction cannot prove zero effects.
+        # Its immutable original journals remain authoritative; never retry it.
+        $knownFalse=if($transactionEntered){$null}else{$false}
+        return & $emit $state $knownFalse $knownFalse $transactionEntered $hostVerified
+    } finally { if($null -ne $lease){$lease.Dispose()} }
+}

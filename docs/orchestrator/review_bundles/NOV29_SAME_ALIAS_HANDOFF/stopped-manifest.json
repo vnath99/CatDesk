@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "scope": "CANONICAL_CONFIG_ROOT_AND_ONE_LINKED_STOPPED_TRANSPORT_RECOVERY_ONLY",
+  "sourceParentCommit": "d14cbbfd31c9bcab4789df8c39947e26c998ee52",
+  "priorCursorDeltaSourcePassSha256": "3db88a1b76d0aefb9f7d564933f959a5d89344eeccaa2c66cc5967a131233e81",
+  "priorBoundarySourcePassSha256": "d73deae7709326440fb50b51e12fb9e044006061d4de2666509073cb68c18ec3",
+  "sourceGitBlobs": {
+    "scripts/setup-secure-mcp.ps1": "447bd8289a102d07d8cd53a87ad074892a000695",
+    "scripts/invoke-reviewed-secure-mcp-owner-once.ps1": "5d515fa27fb0e2f7cfc6cc89007dd21477d54186",
+    "scripts/test-secure-mcp-same-alias-handoff.ps1": "77d2022c0272b79f0ca8405e0f61a7d4fd88ba33",
+    "scripts/test-secure-mcp-bearer-forwarding.ps1": "7b0577078b5be6be919bf348d06e5e1cca51c723",
+    "scripts/test-secure-mcp-public-admission.ps1": "e489509a1522f360be45f49e002c0df509b4682f",
+    "scripts/test-secure-mcp-qualified-scheduled-host.ps1": "213e40d21902f16b48a06e767bcaa48a6ce77db6",
+    "scripts/test-reviewed-secure-mcp-owner-once.ps1": "c147c99925378368034f2993a8b31f67dba79091"
+  },
+  "adapterSha256": "a5ee7fc0a84e49372cfe723eac7ea7f1d965b55e60cd1df2c649b2a2d15190e6",
+  "reviewParts": {
+    "stopped-caller.txt": {
+      "sha256": "9f6f22da5e457906eaeb20cf8e7a4bc12fc383a0854036eb475c90aae09fb148",
+      "bytes": 5397
+    },
+    "stopped-cli.txt": {
+      "sha256": "9cf385ecec06f1ab3b916a183db1bdc0efcb6ab67f785b77ceee27b7439865f9",
+      "bytes": 9270
+    },
+    "stopped-config-root.txt": {
+      "sha256": "11d5eda0fd1b1c160bcd5cbcc66ad2a90b9672b6aeb42774848eee9a4d67ff37",
+      "bytes": 3356
+    },
+    "stopped-core-01.txt": {
+      "sha256": "5e347c69a1b8e2effa1cea536f29aaa765c214072c67456700d17b6ce7728d26",
+      "bytes": 6949
+    },
+    "stopped-core-02.txt": {
+      "sha256": "9bc64dfefdd650164aaa6095f9e3df1d1d9007844910376d3f682ed1f152ef01",
+      "bytes": 7723
+    },
+    "stopped-frozen-arguments.txt": {
+      "sha256": "1bc372de6f5df464302c152e41cb16ac86d98027150285fe89279248be57bd8e",
+      "bytes": 3137
+    },
+    "stopped-owner-delta.patch": {
+      "sha256": "3671c77b711358ab8d74661ff6946a3bbc3c649cc84b83048da3df51bb99b4bd",
+      "bytes": 2758
+    },
+    "stopped-production-delta.patch": {
+      "sha256": "ea1c95f9fa474bddbb10d5435d9c055549391316f30e1a2016254937f2474c92",
+      "bytes": 27817
+    },
+    "stopped-test-delta.patch": {
+      "sha256": "b6145e2668fc69afa5aafa40872c1f898e384b3b49b8c11ea217d5f760c64fd1",
+      "bytes": 19092
+    }
+  },
+  "preservationContract": "The old result remains unknown and immutable. A new local transport lifecycle requires its exact CAS hash, verified prior owner exit, no live canonical client, stable current native status, byte-preserved runtime/admin profiles, backend-only ownership, lease and release recheck, exact frozen scheduled-host proof and a distinct CreateNew recovery fence. It never replays any project task or browser submission.",
+  "deltaFormat": "COMPLETE_GIT_ZERO_CONTEXT_HUNKS; apply only with explicit --unidiff-zero against the pinned parent"
+}

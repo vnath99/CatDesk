@@ -133,12 +133,12 @@ function Assert-OwnerControllerFacts($Result){
             $Result.stopInvoked -is [bool] -and !$Result.stopInvoked -and
             $Result.connectInvoked -is [bool] -and !$Result.connectInvoked) 'OWNER_INERT_QUALIFICATION_FACTS_INVALID'
     }
-    if($Result.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){
+    if($Result.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY','SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY')){
         Need ($Result.controllerEntered -and $Result.executionAttempted -is [bool] -and $Result.executionAttempted -and
             $Result.independentHostVerified -is [bool] -and $Result.independentHostVerified -and
             $Result.stopInvoked -is [bool] -and $Result.connectInvoked -is [bool]) 'OWNER_CONTROLLER_READY_FACTS_UNPROVEN'
         $replacement=$Result.state -ceq 'SECURE_MCP_RECONNECT_REPLACEMENT_READY'
-        Need ($Result.stopInvoked -eq $replacement -and $Result.connectInvoked -eq $replacement) 'OWNER_CONTROLLER_READY_FACTS_UNPROVEN'
+        Need ($Result.stopInvoked -eq $replacement -and $Result.connectInvoked -eq ($Result.state -cne 'SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')) 'OWNER_CONTROLLER_READY_FACTS_UNPROVEN'
     }
 }
 function Get-OwnerFinalState($Facts,[string]$Cleanup,[string]$Failure){
@@ -147,7 +147,7 @@ function Get-OwnerFinalState($Facts,[string]$Cleanup,[string]$Failure){
     if($null -eq $Facts){return 'OWNER_ADAPTER_RESULT_UNPROVEN_NO_RETRY'}
     Assert-OwnerControllerFacts $Facts
     if($Facts.state -ceq 'OWNER_INDEPENDENT_HOST_QUALIFIED'){return 'OWNER_ADAPTER_QUALIFICATION_COMPLETE'}
-    if($Facts.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){return 'OWNER_ADAPTER_COMPLETE'}
+    if($Facts.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY','SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY')){return 'OWNER_ADAPTER_COMPLETE'}
     return 'OWNER_ADAPTER_CONTROLLER_REFUSED_NO_RETRY'
 }
 $pins=[Collections.Generic.List[IO.FileStream]]::new()
@@ -387,11 +387,19 @@ try{
             [Guid]::Parse($entry.value.taskInstanceGuid) -ne [Guid]::Empty) 'OWNER_ENTRY_IDENTITY_UNPROVEN'
         $result=$envelope.value.controllerResult
         Assert-OwnerControllerFacts $result
-        if($result.state -ceq 'SECURE_MCP_RECONNECT_REPLACEMENT_READY'){
+        if($result.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY')){
             $digest=Get-SecureMcpReconnectIdentityDigest $parameters.RuntimeAlias $parameters.TunnelId $parameters.ExpectedRuntimeOwnerPid $parameters.ExpectedRuntimeOwnerCreatedUtc
-            $receiptPath=Join-Path $parameters.ReconnectWorkspace ('.catdesk/recovery-evidence/secure-mcp-reconnect-'+$digest+'.result.json')
+            $recovering=$parameters.ContainsKey('RecoverStoppedSameAlias') -and $parameters['RecoverStoppedSameAlias'] -is [bool] -and $parameters['RecoverStoppedSameAlias']
+            Need (($result.state -ceq 'SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY') -eq $recovering) 'OWNER_RECOVERY_SCOPE_UNPROVEN'
+            $receiptSuffix=if($recovering){'.recovery.result.json'}else{'.result.json'}
+            $receiptPath=Join-Path $parameters.ReconnectWorkspace ('.catdesk/recovery-evidence/secure-mcp-reconnect-'+$digest+$receiptSuffix)
             $receipt=ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText($receiptPath))
             Need ($receipt.state -ceq $result.state -and $receipt.identityDigest -ceq $digest -and $receipt.connectInvoked -is [bool] -and $receipt.connectInvoked -and $receipt.webDiscoveryVerified -is [bool] -and !$receipt.webDiscoveryVerified -and $receipt.originalOwnerExitVerified -is [bool] -and $receipt.originalOwnerExitVerified -and $receipt.replayAllowed -is [bool] -and !$receipt.replayAllowed) 'OWNER_CONTROLLER_RECEIPT_UNPROVEN_NO_RETRY'
+            if($recovering){
+                Need ($receipt.priorResultSha256 -ceq $parameters.ExpectedReconnectResultSha256 -and
+                    $receipt.originalOutcomePreserved -is [bool] -and $receipt.originalOutcomePreserved -and
+                    $receipt.stopInvoked -is [bool] -and !$receipt.stopInvoked) 'OWNER_RECOVERY_RECEIPT_UNPROVEN'
+            }
             $process=Get-Process -Id $receipt.replacementOwner.pid -ErrorAction Stop
             $created=[DateTimeOffset]::Parse($receipt.replacementOwner.createdUtc).UtcDateTime
             Initialize-SecureMcpRetainedOwnerType

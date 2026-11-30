@@ -1,5 +1,6 @@
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+$RecoverStoppedSameAlias=$false;$ExpectedReconnectResultSha256=''
 # Reproduce the ordinary lifecycle-first load order without running any
 # lifecycle command. Its four-argument native helper must not shadow the
 # Secure MCP helper's child-only bearer forwarding overload.
@@ -154,8 +155,11 @@ route_id = "other-other-other-other-other"
     # Retain the real endpoint parser, canonical executable and fingerprint reader.
     # Only the Windows listener inventory and the native client hash are synthetic.
     $fixtureLifecycle = @'
-param($ConfigPath)
-. $bootstrap -Workspace $root -ConfigPath $ConfigPath
+param($ConfigPath,[string]$Workspace='')
+if([string]::IsNullOrWhiteSpace($Workspace)){
+    $Workspace=if($fixtureRelocated){Join-Path $root 'relocated-controller'}else{$root}
+}
+. $bootstrap -Workspace $Workspace -ConfigPath $ConfigPath
 $script:BootstrapSeams.Listener = {
     param($port,$canonical)
     if ($port -ne 43123) { return $null }
@@ -165,6 +169,7 @@ $script:BootstrapSeams.Listener = {
     [IO.File]::WriteAllText($fixtureEngine,$fixtureLifecycle)
     $lifecycleEngine = $fixtureEngine
     $fixtureMatches = $true
+    $fixtureRelocated = $false
     $fixtureAddress = '127.0.0.1'
     $expectedTarget = 'http://127.0.0.1:43123/abcdefghijklmnopqrstuvwxyz012345/mcp'
     [IO.File]::WriteAllText($ConfigPath, $validConfig)
@@ -174,6 +179,15 @@ $script:BootstrapSeams.Listener = {
     Need ($script:connectCalls -eq 2) 'CONNECT_COUNT_WRONG'
     $nativeReceipt=Connect-Runtime -ClientPath $fixtureClient -ExistingProfileDirectory $root -ExistingAdminProfile 'fixture-admin' -ReturnNativeReceipt
     Need ($nativeReceipt.ExitCode -eq 0 -and ($nativeReceipt.Stdout|ConvertFrom-Json).syntheticReceipt -and $script:connectCalls -eq 3) 'CONNECT_NATIVE_RECEIPT_DISCARDED';$checks+=2
+    # A frozen helper package is not the installed release root. Exercise the
+    # actual module/parser/fingerprint path with these roots deliberately apart.
+    $fixtureRelocated=$true
+    try {
+        Refuses {Connect-Runtime -ClientPath $fixtureClient} 'LOCAL_MCP_AUTH_SCOPE_INVALID';$checks++
+        Refuses {Connect-Runtime -ClientPath $fixtureClient -CanonicalWorkspace (Join-Path $root 'wrong-release')} 'LOCAL_MCP_AUTH_SCOPE_INVALID';$checks++
+        $relocatedReceipt=Connect-Runtime -ClientPath $fixtureClient -CanonicalWorkspace $root -ExistingProfileDirectory $root -ExistingAdminProfile 'fixture-admin' -ReturnNativeReceipt
+        Need ($relocatedReceipt.ExitCode -eq 0 -and $script:connectCalls -eq 4) 'EXPLICIT_RELEASE_ROOT_NOT_FORWARDED';$checks++
+    }finally{$fixtureRelocated=$false}
     # Exercise the actual production module export list, rather than making the
     # helper globally available in a fixture when the real caller cannot see it.
     $callerNode=$ast.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Invoke-ExistingRuntimeReconnect'},$true)
@@ -193,7 +207,7 @@ $script:BootstrapSeams.Listener = {
 
     [Environment]::SetEnvironmentVariable('CATDESK_MCP_AUTH_TOKEN','invalid','Process')
     Refuses {Connect-Runtime -ClientPath $fixtureClient -McpConfig $config} 'LOCAL_MCP_AUTH_TOKEN_INVALID'
-    Need ($script:connectCalls -eq 3) 'INVALID_AUTH_STARTED_RUNTIME';$checks++
+    Need ($script:connectCalls -eq 4) 'INVALID_AUTH_STARTED_RUNTIME';$checks++
     [Environment]::SetEnvironmentVariable('CATDESK_MCP_AUTH_TOKEN',$token,'Process')
     Refuses { Connect-Runtime -ClientPath $hostImage } 'LOCAL_MCP_AUTH_SCOPE_INVALID'
     [IO.File]::WriteAllText($alternateConfig,$validConfig)
@@ -244,7 +258,7 @@ $script:BootstrapSeams.Listener = {
     }
     [IO.File]::Delete($ConfigPath)
     Refuses { Connect-Runtime -ClientPath $fixtureClient -McpConfig $config } 'LOCAL_MCP_AUTH_SCOPE_INVALID'
-    Need ($script:connectCalls -eq 3) 'INVALID_TARGET_STARTED_RUNTIME'
+    Need ($script:connectCalls -eq 4) 'INVALID_TARGET_STARTED_RUNTIME'
     $checks += 2
     } finally {
         foreach ($path in $fixtureFiles) { [IO.File]::Delete($path) }

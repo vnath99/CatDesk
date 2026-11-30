@@ -28,6 +28,8 @@ param(
     [int]$ExpectedRuntimeOwnerPid,
     [string]$ExpectedRuntimeOwnerCreatedUtc,
     [switch]$ExecuteReconnect,
+    [switch]$RecoverStoppedSameAlias,
+    [string]$ExpectedReconnectResultSha256 = '',
     [string]$ScheduledOwnerPacketPath = '',
     [string]$ScheduledOwnerPacketSha256 = '',
     [switch]$LegacyDirectManaged
@@ -456,13 +458,13 @@ function Open-LocalMcpBearerClient {
 }
 
 function Open-LocalMcpBearerConfig {
-    param([string]$Path, [switch]$RequireCanonicalListener)
+    param([string]$Path, [switch]$RequireCanonicalListener, [string]$CanonicalWorkspace = '')
     $pin = $null
     try {
         $fixedConfig = Join-Path $UserProfile '.catdesk\config.toml'
         $pin = Open-LocalMcpBearerFile $Path $fixedConfig
         $endpoint = & {
-            . $lifecycleEngine -ConfigPath $fixedConfig
+            . $lifecycleEngine -Workspace $CanonicalWorkspace -ConfigPath $fixedConfig
             $local = Get-ConfiguredLocalMcp -Path $fixedConfig -PinnedFile $pin
             if ($RequireCanonicalListener) {
                 $canonical = Get-CanonicalCatDeskIdentity -Root $Workspace -FingerprintPath $BuildFingerprintPath
@@ -483,13 +485,13 @@ function Open-LocalMcpBearerConfig {
 }
 
 function Connect-Runtime {
-    param([string]$ClientPath, $McpConfig, [string]$ExistingProfileDirectory = '', [string]$ExistingAdminProfile = '', [switch]$ReturnNativeReceipt)
+    param([string]$ClientPath, $McpConfig, [string]$ExistingProfileDirectory = '', [string]$ExistingAdminProfile = '', [switch]$ReturnNativeReceipt, [string]$CanonicalWorkspace = '')
     $pinned = $null
     $clientPin = $null
     try {
         if ($ForwardLocalMcpBearer) {
             $clientPin = Open-LocalMcpBearerClient -Path $ClientPath
-            $pinned = Open-LocalMcpBearerConfig -Path $ConfigPath -RequireCanonicalListener
+            $pinned = Open-LocalMcpBearerConfig -Path $ConfigPath -RequireCanonicalListener -CanonicalWorkspace $CanonicalWorkspace
             $localMcpUrl = $pinned.Endpoint.Uri
         } else {
             $localMcpUrl = Get-LocalMcpRuntimeUrl -McpConfig $McpConfig
@@ -945,6 +947,12 @@ function Invoke-SecureMcpSameAliasHandoff {
         Assert-SecureMcpAdminProfileBinding -File $adminPin -Status $status -ProfileBinding $profileBinding
         $adminHash=(Get-FileHash -Algorithm SHA256 -InputStream $adminPin).Hash
         $adminPin.Position=0
+        # Frozen controller files can reside outside the verified installation.
+        # Establish the actual connect admission before stopping its old owner.
+        $connectAdmission=Open-LocalMcpBearerConfig -Path $ConfigPath -RequireCanonicalListener -CanonicalWorkspace $rootPath
+        try {
+            if($connectAdmission.Endpoint.Uri -cne $Local.Uri){throw 'SECURE_MCP_RECONNECT_BEARER_MISMATCH'}
+        }finally{$connectAdmission.File.Dispose()}
         Write-CatDeskDurableBytes ($base+'.profile.original') ([IO.File]::ReadAllBytes($runtimeProfilePath))
         $stop=Invoke-SecureMcpRetainedOwnerStop -Root $rootPath -LifecycleLease $LifecycleLease -Original $Original -ExpectedPid $ExpectedRuntimeOwnerPid -ExpectedCreatedUtcTicks $Original.StartTime.ToUniversalTime().Ticks -ExpectedImage $ClientPath -IdentityDigest $digest
         if (-not $stop.originalOwnerExitVerified -or $stop.phase -cne 'ORIGINAL_OWNER_EXIT_VERIFIED') {
@@ -972,7 +980,7 @@ function Invoke-SecureMcpSameAliasHandoff {
             Write-CatDeskDurableBytes ($base+'.connect.json') ([Text.Encoding]::UTF8.GetBytes(($intent|ConvertTo-Json -Compress)))
             $profilePin.Dispose();$profilePin=$null
             $connectInvoked=$true
-            $native=Connect-Runtime -ClientPath $ClientPath -McpConfig $null -ExistingProfileDirectory $status.profile_dir -ExistingAdminProfile $status.admin_profile -ReturnNativeReceipt
+            $native=Connect-Runtime -ClientPath $ClientPath -McpConfig $null -ExistingProfileDirectory $status.profile_dir -ExistingAdminProfile $status.admin_profile -ReturnNativeReceipt -CanonicalWorkspace $rootPath
             # These are private bounded forensic files, never public tool output.
             Write-CatDeskDurableBytes ($base+'.native.stdout') ([Text.Encoding]::UTF8.GetBytes($native.Stdout))
             Write-CatDeskDurableBytes ($base+'.native.stderr') ([Text.Encoding]::UTF8.GetBytes($native.Stderr))
@@ -1031,6 +1039,188 @@ function Invoke-SecureMcpSameAliasHandoff {
         if($null -ne $profilePin){$profilePin.Dispose()}
         if($null -ne $adminPin){$adminPin.Dispose()}
         if($null -ne $clientPin){$clientPin.Dispose()}
+        if($leaseReferenced){$leaseHandle.DangerousRelease()}
+    }
+}
+
+function Assert-SecureMcpClientQuiescent {
+    param([string]$ClientPath)
+    # The one canonical native client may not have an unaccounted live owner.
+    $name=[IO.Path]::GetFileName($ClientPath).Replace("'","''")
+    foreach($process in @(Get-CimInstance Win32_Process -Filter ("Name='"+$name+"'") -ErrorAction Stop)){
+        if([string]::IsNullOrWhiteSpace([string]$process.ExecutablePath) -or
+            [string]$process.ExecutablePath -ieq $ClientPath){
+            throw 'SECURE_MCP_RECONNECT_RECOVERY_OWNER_PRESENT'
+        }
+    }
+}
+
+function Invoke-SecureMcpStoppedRuntimeRecovery {
+    # A new stopped-transport lifecycle, not replay of the old stop/connect.
+    # The exact old terminal record stays immutable; one linked recovery fence
+    # is published before the sole new native start. No project task is resent.
+    param([string]$Root,[IO.FileStream]$LifecycleLease,$Canonical,$Local,$Backend,
+        [string]$ClientPath,[string]$PriorResultSha256)
+    $rootPath=Resolve-CatDeskRecoveryRoot $Root
+    $digest=Get-SecureMcpReconnectIdentityDigest $RuntimeAlias $TunnelId $ExpectedRuntimeOwnerPid $ExpectedRuntimeOwnerCreatedUtc
+    $base=Join-Path $rootPath ('.catdesk\recovery-evidence\secure-mcp-reconnect-'+$digest)
+    $pins=[Collections.Generic.List[IO.FileStream]]::new()
+    $leaseReferenced=$false;$leaseHandle=$null;$replacement=$null;$replacementPin=$null
+    $profilePin=$null;$native=$null;$replacementIdentity=$null;$probe=$null
+    $connectInvoked=$false;$failureCategory=$null;$phase='PREFLIGHT'
+    try {
+        $leasePath=Join-Path $rootPath '.catdesk\release-pair-control\stopped-owner.lock'
+        if($null -eq $LifecycleLease -or !$LifecycleLease.CanRead -or !$LifecycleLease.CanWrite -or
+            $LifecycleLease.SafeFileHandle.IsClosed -or
+            ![IO.Path]::GetFullPath($LifecycleLease.Name).Equals([IO.Path]::GetFullPath($leasePath),[StringComparison]::OrdinalIgnoreCase)){
+            throw 'SECURE_MCP_RECONNECT_LIFECYCLE_LEASE_REQUIRED'
+        }
+        $leaseHandle=$LifecycleLease.SafeFileHandle;$leaseHandle.DangerousAddRef([ref]$leaseReferenced)
+        foreach($suffix in @('.recovery.intent.json','.recovery.result.json','.recovery.native.stdout','.recovery.native.stderr')){
+            $leaf=Assert-CatDeskRecoveryContainedPath $rootPath ($base+$suffix) 'stopped transport recovery' -AllowMissingLeaf
+            if(Test-Path -LiteralPath $leaf){throw 'SECURE_MCP_RECONNECT_RECOVERY_EXISTS_NO_RETRY'}
+        }
+        $read={
+            param([string]$Suffix)
+            $path=Assert-CatDeskRecoveryContainedPath $rootPath ($base+$Suffix) 'original reconnect evidence'
+            $pin=Open-LocalMcpBearerFile -Path $path -RequiredPath $path;$pins.Add($pin)
+            if($pin.Length -lt 2 -or $pin.Length -gt 65536){throw 'SECURE_MCP_RECONNECT_RECOVERY_REFERENCE_UNPROVEN'}
+            $hash=(Get-FileHash -InputStream $pin -Algorithm SHA256).Hash.ToLowerInvariant();$pin.Position=0
+            $reader=[IO.StreamReader]::new($pin,[Text.UTF8Encoding]::new($false,$true),$false,4096,$true)
+            try{$value=ConvertFrom-CatDeskLiteralJson ($reader.ReadToEnd())}finally{$reader.Dispose();$pin.Position=0}
+            [pscustomobject]@{value=$value;sha256=$hash;file=$pin}
+        }
+        $intent=& $read '.json';$exit=& $read '.owner-exit.json';$previous=& $read '.result.json';$armed=& $read '.connect.json'
+        if($PriorResultSha256 -cnotmatch '\A[a-f0-9]{64}\z' -or $previous.sha256 -cne $PriorResultSha256 -or
+            $intent.value.schemaVersion -ne 1 -or $intent.value.identityDigest -cne $digest -or
+            $intent.value.phase -cne 'ORIGINAL_OWNER_STOP_ARMED' -or $intent.value.scope -cne 'EXACT_RETAINED_PROCESS_ONLY' -or
+            [long]$intent.value.originalOwner.pid -ne $ExpectedRuntimeOwnerPid -or
+            [long]$intent.value.originalOwner.createdUtcTicks -ne [DateTimeOffset]::Parse($ExpectedRuntimeOwnerCreatedUtc).UtcTicks -or
+            $intent.value.originalOwner.image -ine $ClientPath -or
+            $exit.value.identityDigest -cne $digest -or $exit.value.phase -cne 'ORIGINAL_OWNER_EXIT_VERIFIED' -or
+            $exit.value.originalOwnerExitVerified -isnot [bool] -or !$exit.value.originalOwnerExitVerified -or
+            $previous.value.schemaVersion -ne 1 -or $previous.value.identityDigest -cne $digest -or
+            $previous.value.state -cne 'SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY' -or
+            $previous.value.originalOwnerExitVerified -isnot [bool] -or !$previous.value.originalOwnerExitVerified -or
+            $previous.value.connectInvoked -isnot [bool] -or !$previous.value.connectInvoked -or
+            $null -ne $previous.value.native -or $null -ne $previous.value.replacementOwner -or
+            $armed.value.identityDigest -cne $digest -or $armed.value.phase -cne 'SAME_ALIAS_CONNECT_ARMED'){
+            throw 'SECURE_MCP_RECONNECT_RECOVERY_REFERENCE_UNPROVEN'
+        }
+        foreach($record in @($intent.value,$exit.value,$previous.value,$armed.value)){
+            if(($record.schemaVersion -isnot [int] -and $record.schemaVersion -isnot [long]) -or $record.schemaVersion -ne 1){throw 'SECURE_MCP_RECONNECT_RECOVERY_REFERENCE_UNPROVEN'}
+            if($record.replayAllowed -isnot [bool] -or $record.replayAllowed){throw 'SECURE_MCP_RECONNECT_RECOVERY_REFERENCE_UNPROVEN'}
+        }
+        if($previous.value.webDiscoveryVerified -isnot [bool] -or $previous.value.webDiscoveryVerified){
+            throw 'SECURE_MCP_RECONNECT_RECOVERY_REFERENCE_UNPROVEN'
+        }
+        $clientPin=Open-LocalMcpBearerClient -Path $ClientPath;$pins.Add($clientPin);$clientPin.Position=0
+        if((Get-FileHash -InputStream $clientPin -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ExpectedTunnelClientSha256){
+            throw 'SECURE_MCP_RECONNECT_CLIENT_CHANGED'
+        }
+        $admission=Open-LocalMcpBearerConfig -Path $ConfigPath -RequireCanonicalListener -CanonicalWorkspace $rootPath
+        $pins.Add($admission.File)
+        if($admission.Endpoint.Uri -cne $Local.Uri -or !$ForwardLocalMcpBearer -or
+            $Canonical.Sha256 -cne $ExpectedBackendSha256 -or
+            !(Test-ReconnectBackendOwner $Local $Canonical $Backend -OwnerMode 'BACKEND_ONLY')){
+            throw 'SECURE_MCP_RECONNECT_BACKEND_OWNER_UNPROVEN'
+        }
+        if([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable('CONTROL_PLANE_API_KEY','Process'))){
+            throw 'SECURE_MCP_RECONNECT_RUNTIME_KEY_UNAVAILABLE'
+        }
+        $authorization=Get-LocalMcpRuntimeAuthorization -ForwardBearer $true
+        $headers=Get-LocalMcpProbeHeaders -LocalMcp $Local
+        if($headers.Authorization -cne $authorization){throw 'SECURE_MCP_RECONNECT_BEARER_MISMATCH'}
+        Assert-SecureMcpClientQuiescent $ClientPath
+        $status=Read-ReconnectRuntimeStatus -ClientPath $ClientPath -Target $Local.Uri
+        if($status.process_running){throw 'SECURE_MCP_RECONNECT_RECOVERY_OWNER_PRESENT'}
+        $expectedProfile=Join-Path $status.profile_dir ($ProfileName+'.yaml')
+        if([IO.Path]::GetFullPath($status.profile_path) -ine [IO.Path]::GetFullPath($expectedProfile)){
+            throw 'SECURE_MCP_RECONNECT_PROFILE_UNSUPPORTED'
+        }
+        $profilePin=Open-LocalMcpBearerFile -Path $status.profile_path -RequiredPath $expectedProfile
+        $binding=Assert-SecureMcpExistingRuntimeProfile -File $profilePin -Status $status -Target $Local.Uri
+        $profileHash=(Get-FileHash -InputStream $profilePin -Algorithm SHA256).Hash.ToLowerInvariant();$profilePin.Position=0
+        $archivePath=Assert-CatDeskRecoveryContainedPath $rootPath ($base+'.profile.original') 'original profile archive'
+        $archive=Open-LocalMcpBearerFile $archivePath $archivePath;$pins.Add($archive)
+        if($archive.Length -ne $profilePin.Length -or (Get-FileHash -InputStream $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $profileHash -or
+            $armed.value.profileSha256 -cne $profileHash){throw 'SECURE_MCP_RECONNECT_RECOVERY_PROFILE_CHANGED'}
+        $admin=Open-LocalMcpBearerFile $status.admin_profile_path $status.admin_profile_path;$pins.Add($admin)
+        Assert-SecureMcpAdminProfileBinding -File $admin -Status $status -ProfileBinding $binding
+        $adminHash=(Get-FileHash -InputStream $admin -Algorithm SHA256).Hash
+        # Recheck under the same lifecycle lease immediately before one new start.
+        Assert-SecureMcpClientQuiescent $ClientPath
+        $check=Read-ReconnectRuntimeStatus -ClientPath $ClientPath -Target $Local.Uri
+        if($check.process_running -or $check.profile_path -cne $status.profile_path -or
+            $check.profile_dir -cne $status.profile_dir -or $check.admin_profile -cne $status.admin_profile -or
+            $check.admin_profile_path -cne $status.admin_profile_path){
+            throw 'SECURE_MCP_RECONNECT_RECOVERY_OWNER_PRESENT'
+        }
+        $started=[DateTime]::UtcNow
+        $recoveryIntent=[ordered]@{schemaVersion=1;phase='STOPPED_TRANSPORT_RECOVERY_ARMED';identityDigest=$digest;
+            priorResultSha256=$PriorResultSha256;observedUtc=$started.ToString('o');
+            scope='NEW_STOPPED_TRANSPORT_START_ORIGINAL_OUTCOME_PRESERVED';stopInvoked=$false;replayAllowed=$false}
+        Write-CatDeskDurableBytes ($base+'.recovery.intent.json') ([Text.Encoding]::UTF8.GetBytes(($recoveryIntent|ConvertTo-Json -Compress)))
+        try {
+            $phase='CONNECT_FUNCTION_ENTERED';$connectInvoked=$true;$profilePin.Dispose();$profilePin=$null
+            $native=Connect-Runtime -ClientPath $ClientPath -McpConfig $null -ExistingProfileDirectory $status.profile_dir -ExistingAdminProfile $status.admin_profile -ReturnNativeReceipt -CanonicalWorkspace $rootPath
+            $phase='NATIVE_RETURNED'
+            Write-CatDeskDurableBytes ($base+'.recovery.native.stdout') ([Text.Encoding]::UTF8.GetBytes($native.Stdout))
+            Write-CatDeskDurableBytes ($base+'.recovery.native.stderr') ([Text.Encoding]::UTF8.GetBytes($native.Stderr))
+            if($native.TimedOut -or $native.TerminationFailed -or $native.OutputDrainTimedOut -or $native.Overflow -or $native.ExitCode -ne 0){
+                throw 'SECURE_MCP_RECONNECT_CONNECT_UNPROVEN_NO_RETRY'
+            }
+            $receipt=ConvertFrom-CatDeskLiteralJson $native.Stdout
+            if($receipt.alias -cne $RuntimeAlias -or $receipt.tunnel.id -cne $TunnelId -or
+                $receipt.profile_name -cne $ProfileName -or $receipt.profile_path -cne $status.profile_path -or
+                $receipt.profile_dir -cne $status.profile_dir -or $receipt.admin_profile -cne $status.admin_profile -or
+                $receipt.admin_profile_path -cne $status.admin_profile_path -or $receipt.mode -cne 'process' -or
+                $receipt.launched -isnot [bool] -or !$receipt.launched -or
+                $receipt.already_running -isnot [bool] -or $receipt.already_running -or
+                $receipt.started -isnot [bool] -or !$receipt.started -or $receipt.pid -le 0 -or $receipt.process.pid -ne $receipt.pid){
+                throw 'SECURE_MCP_RECONNECT_NATIVE_RECEIPT_UNPROVEN_NO_RETRY'
+            }
+            $after=Read-ReconnectRuntimeStatus -ClientPath $ClientPath -Target $Local.Uri
+            if(!$after.process_running -or $after.process.pid -ne $receipt.pid -or
+                $after.profile_path -cne $status.profile_path -or $after.profile_dir -cne $status.profile_dir -or
+                $after.admin_profile -cne $status.admin_profile -or $after.admin_profile_path -cne $status.admin_profile_path){
+                throw 'SECURE_MCP_RECONNECT_NEW_OWNER_CHANGED_NO_RETRY'
+            }
+            $replacement=Get-ReconnectRuntimeOwner -Status $after -ClientPath $ClientPath
+            $created=$replacement.StartTime.ToUniversalTime()
+            if($created -lt $started -or $created -gt [DateTime]::UtcNow){throw 'SECURE_MCP_RECONNECT_NEW_OWNER_UNPROVEN_NO_RETRY'}
+            Initialize-SecureMcpRetainedOwnerType
+            $replacementPin=[CatDesk.SecureMcp.RetainedOwnerV1]::Pin($replacement,$replacement.Id,$created.Ticks,$ClientPath)
+            $replacementIdentity=@{pid=$replacement.Id;createdUtc=$created.ToString('o')}
+            if($replacementPin.VerifyExit() -or
+                (Get-FileHash -LiteralPath $status.profile_path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $profileHash -or
+                (Get-FileHash -LiteralPath $status.admin_profile_path -Algorithm SHA256).Hash -cne $adminHash -or
+                !(Test-ReconnectBackendOwner $Local $Canonical $Backend -OwnerMode 'BACKEND_ONLY')){
+                throw 'SECURE_MCP_RECONNECT_POST_CONNECT_STATE_CHANGED_NO_RETRY'
+            }
+            $probe=Get-ReconnectMcpProbeState $after
+            if($after.healthy -isnot [bool] -or !$after.healthy -or $after.ready -isnot [bool] -or !$after.ready -or
+                $probe -cne 'SECURE_MCP_RECONNECT_RUNTIME_READY'){
+                throw 'SECURE_MCP_RECONNECT_NEW_OWNER_MCP_UNVERIFIED_NO_RETRY'
+            }
+            $phase='REPLACEMENT_VERIFIED';$state='SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY'
+        }catch{
+            $failureCategory=$_.Exception.GetBaseException().Message
+            if($failureCategory -cnotmatch '\A(?:SECURE_MCP_RECONNECT_|LOCAL_MCP_)[A-Z0-9_]{1,100}\z'){$failureCategory='UNCLASSIFIED_PRIVATE_EXCEPTION'}
+            $state=if($failureCategory -cmatch '\ASECURE_MCP_RECONNECT_'){$failureCategory}else{'SECURE_MCP_RECONNECT_RECOVERY_UNPROVEN_NO_RETRY'}
+        }
+        $facts=if($null -eq $native){$null}else{@{exitCode=$native.ExitCode;timedOut=$native.TimedOut;terminationFailed=$native.TerminationFailed;outputDrainTimedOut=$native.OutputDrainTimedOut;overflow=$native.Overflow}}
+        $result=[ordered]@{schemaVersion=1;observedUtc=[DateTimeOffset]::UtcNow.ToString('o');identityDigest=$digest;
+            priorResultSha256=$PriorResultSha256;originalOutcomePreserved=$true;state=$state;phase=$phase;failureCategory=$failureCategory;
+            originalOwnerExitVerified=$true;stopInvoked=$false;connectInvoked=$connectInvoked;native=$facts;mcpProbeState=$probe;
+            replacementOwner=$replacementIdentity;replayAllowed=$false;webDiscoveryVerified=$false}
+        Write-CatDeskDurableBytes ($base+'.recovery.result.json') ([Text.Encoding]::UTF8.GetBytes(($result|ConvertTo-Json -Depth 5 -Compress)))
+        return [pscustomobject]$result
+    }finally{
+        if($null -ne $replacementPin){$replacementPin.Dispose()}
+        if($null -ne $replacement){$replacement.Dispose()}
+        if($null -ne $profilePin){$profilePin.Dispose()}
+        foreach($pin in $pins){$pin.Dispose()}
         if($leaseReferenced){$leaseHandle.DangerousRelease()}
     }
 }
@@ -1105,6 +1295,10 @@ function New-ReconnectPreflightResult {
         'SECURE_MCP_RECONNECT_MCP_PROBE_UNVERIFIED_NO_RETRY' { $layer='RUNTIME_MCP_PROBE'; $next='INSPECT_RETAINED_PROBE_FAILURE' }
         'SECURE_MCP_RECONNECT_BACKEND_OWNER_UNPROVEN' { $layer='LOCAL_BACKEND_OWNERSHIP'; $next='QUALIFY_LOCAL_BACKEND_OWNER' }
         'SECURE_MCP_RECONNECT_ATTEMPT_EXISTS_NO_RETRY' { $layer='RETAINED_RECONNECT_TRANSACTION'; $next='RECONCILE_ORIGINAL_ATTEMPT_NO_REPLAY' }
+        'SECURE_MCP_RECONNECT_RECOVERY_REQUIRES_EXECUTION_ADMISSION' { $layer='STOPPED_NATIVE_RUNTIME_WITH_PRESERVED_FAILURE'; $next='QUALIFY_EXACT_LINKED_RECOVERY_THROUGH_EXISTING_OWNER' }
+        'SECURE_MCP_RECONNECT_RECOVERY_REFERENCE_UNPROVEN' { $layer='RETAINED_RECONNECT_TRANSACTION'; $next='VERIFY_EXACT_TERMINAL_RESULT_WITHOUT_WRITES' }
+        'SECURE_MCP_RECONNECT_RECOVERY_OWNER_PRESENT' { $layer='RUNTIME_OWNERSHIP'; $next='PRESERVE_ACTIVE_OWNER_AND_INSPECT_READ_ONLY' }
+        'SECURE_MCP_RECONNECT_RECOVERY_EXISTS_NO_RETRY' { $layer='RETAINED_RECOVERY_TRANSACTION'; $next='RECONCILE_LINKED_RECOVERY_WITHOUT_RETRY' }
         'SECURE_MCP_RECONNECT_NATIVE_STATE_UNAVAILABLE' { $layer='RUNTIME_LOCAL_STATE'; $next='VERIFY_EXISTING_NATIVE_STATE_ROOT' }
         'SECURE_MCP_RECONNECT_NATIVE_STATE_CHANGED' { $layer='RUNTIME_BINDING'; $next='RECONCILE_EXISTING_NATIVE_BINDING' }
         'SECURE_MCP_RECONNECT_ADMIN_PROFILE_UNSUPPORTED' { $layer='RUNTIME_BINDING'; $next='RECONCILE_EXISTING_NATIVE_BINDING' }
@@ -1127,7 +1321,7 @@ function New-ReconnectPreflightResult {
 function Assert-SecureMcpFrozenReconnectInvocation {
     param($Frozen,[Collections.IDictionary]$Actual,[string]$PacketPath,[string]$PacketSha256)
     $required=@('Mode','RuntimeAlias','ProfileName','TunnelId','TunnelClientPath','ExpectedTunnelClientSha256','ExpectedBackendSha256','ExpectedRuntimeOwnerPid','ExpectedRuntimeOwnerCreatedUtc','ReconnectWorkspace','ConfigPath','ForwardLocalMcpBearer')
-    $optional=@('RuntimeCommandTimeoutSeconds','LegacyDirectManaged')
+    $optional=@('RuntimeCommandTimeoutSeconds','LegacyDirectManaged','RecoverStoppedSameAlias','ExpectedReconnectResultSha256')
     $names=@($Frozen.PSObject.Properties.Name)
     if(@($required|Where-Object{$_ -cnotin $names}).Count -ne 0 -or @($names|Where-Object{$_ -cnotin ($required+$optional)}).Count -ne 0){throw 'SECURE_MCP_RECONNECT_TASK_FROZEN_SCHEMA_INVALID'}
     if($null -eq $Actual -or @($Actual.Keys|Where-Object{$_ -cnotin ($names+$optional+@('ExecuteReconnect','ScheduledOwnerPacketPath','ScheduledOwnerPacketSha256'))}).Count -ne 0){throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'}
@@ -1146,6 +1340,18 @@ function Assert-SecureMcpFrozenReconnectInvocation {
         throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'
     }
     if('RuntimeCommandTimeoutSeconds' -cnotin $names -and [long]$Actual['RuntimeCommandTimeoutSeconds'] -ne 15){throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'}
+    $recovery=$Frozen.PSObject.Properties['RecoverStoppedSameAlias']
+    if($null -ne $recovery -and $recovery.Value -isnot [bool]){throw 'SECURE_MCP_RECONNECT_TASK_FROZEN_SCHEMA_INVALID'}
+    if($null -ne $recovery -and $recovery.Value){
+        if('ExpectedReconnectResultSha256' -cnotin $names -or $Frozen.ExpectedReconnectResultSha256 -cnotmatch '\A[a-f0-9]{64}\z'){
+            throw 'SECURE_MCP_RECONNECT_TASK_FROZEN_SCHEMA_INVALID'
+        }
+    }else{
+        if(($Actual.Contains('RecoverStoppedSameAlias') -and ($Actual['RecoverStoppedSameAlias'] -isnot [bool] -or $Actual['RecoverStoppedSameAlias'])) -or
+            ($Actual.Contains('ExpectedReconnectResultSha256') -and $Actual['ExpectedReconnectResultSha256'] -cne '')){
+            throw 'SECURE_MCP_RECONNECT_TASK_INVOCATION_MISMATCH'
+        }
+    }
 }
 
 function Assert-SecureMcpOwnerInvocationEntry {
@@ -1187,8 +1393,8 @@ function Test-SecureMcpQualifiedScheduledHost {
             [long]$packet.expiresUtc -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -and
             $packet.taskName -cmatch '\ACatDesk\.SecureMcp\.Once\.[a-f0-9]{16}\z') 'SECURE_MCP_RECONNECT_TASK_PROOF_SCOPE_INVALID'
         $wrapper=Join-Path $package 'invoke-reviewed-secure-mcp-owner-once.ps1'
-        & $require ($packet.wrapperSha256 -ceq 'dd1bd7aeeb3dbaf9822cf9f79f1556c0afb4c01255924aaf509586648e60f4ca') 'SECURE_MCP_RECONNECT_TASK_ADAPTER_UNREVIEWED'
-        & $open $wrapper 'dd1bd7aeeb3dbaf9822cf9f79f1556c0afb4c01255924aaf509586648e60f4ca'
+        & $require ($packet.wrapperSha256 -ceq 'a5ee7fc0a84e49372cfe723eac7ea7f1d965b55e60cd1df2c649b2a2d15190e6') 'SECURE_MCP_RECONNECT_TASK_ADAPTER_UNREVIEWED'
+        & $open $wrapper 'a5ee7fc0a84e49372cfe723eac7ea7f1d965b55e60cd1df2c649b2a2d15190e6'
         & $require ($packet.ownedTaskLifetimeReceiptSha256 -ceq '91d0fff48cfd2736a97dfcbbd4af8ef86b5f0cf2f26184682e234fcf53279c9b') 'SECURE_MCP_RECONNECT_TASK_LIFETIME_UNQUALIFIED'
         $lifetimePath=Join-Path $package 'ordinary-child-qualification.private.json'
         & $open $lifetimePath '91d0fff48cfd2736a97dfcbbd4af8ef86b5f0cf2f26184682e234fcf53279c9b'
@@ -1278,7 +1484,7 @@ function Invoke-SecureMcpGuardedExecution {
             if([string]::IsNullOrWhiteSpace($ScheduledOwnerPacketPath) -or [string]::IsNullOrWhiteSpace($ScheduledOwnerPacketSha256)){
                 return & $emit 'SECURE_MCP_RECONNECT_INDEPENDENT_HOST_REQUIRED' $false $false $false $false
             }
-            $actual=@{Mode=$Mode;RuntimeAlias=$RuntimeAlias;ProfileName=$ProfileName;TunnelId=$TunnelId;TunnelClientPath=$TunnelClientPath;ExpectedTunnelClientSha256=$ExpectedTunnelClientSha256;ExpectedBackendSha256=$ExpectedBackendSha256;ExpectedRuntimeOwnerPid=$ExpectedRuntimeOwnerPid;ExpectedRuntimeOwnerCreatedUtc=$ExpectedRuntimeOwnerCreatedUtc;ReconnectWorkspace=$ReconnectWorkspace;ConfigPath=$ConfigPath;ForwardLocalMcpBearer=[bool]$ForwardLocalMcpBearer;ExecuteReconnect=[bool]$ExecuteReconnect;ScheduledOwnerPacketPath=$ScheduledOwnerPacketPath;ScheduledOwnerPacketSha256=$ScheduledOwnerPacketSha256;RuntimeCommandTimeoutSeconds=$RuntimeCommandTimeoutSeconds;LegacyDirectManaged=[bool]$LegacyDirectManaged}
+            $actual=@{Mode=$Mode;RuntimeAlias=$RuntimeAlias;ProfileName=$ProfileName;TunnelId=$TunnelId;TunnelClientPath=$TunnelClientPath;ExpectedTunnelClientSha256=$ExpectedTunnelClientSha256;ExpectedBackendSha256=$ExpectedBackendSha256;ExpectedRuntimeOwnerPid=$ExpectedRuntimeOwnerPid;ExpectedRuntimeOwnerCreatedUtc=$ExpectedRuntimeOwnerCreatedUtc;ReconnectWorkspace=$ReconnectWorkspace;ConfigPath=$ConfigPath;ForwardLocalMcpBearer=[bool]$ForwardLocalMcpBearer;ExecuteReconnect=[bool]$ExecuteReconnect;ScheduledOwnerPacketPath=$ScheduledOwnerPacketPath;ScheduledOwnerPacketSha256=$ScheduledOwnerPacketSha256;RuntimeCommandTimeoutSeconds=$RuntimeCommandTimeoutSeconds;LegacyDirectManaged=[bool]$LegacyDirectManaged;RecoverStoppedSameAlias=[bool]$RecoverStoppedSameAlias;ExpectedReconnectResultSha256=$ExpectedReconnectResultSha256}
             $scheduled=Test-SecureMcpQualifiedScheduledHost -PacketPath $ScheduledOwnerPacketPath -PacketSha256 $ScheduledOwnerPacketSha256 -ControllerPath $script:SecureMcpControllerScriptPath -RequiredPurpose Reconnect -ActualInvocation $actual
             if($scheduled.Verified -isnot [bool] -or !$scheduled.Verified){
                 return & $emit $scheduled.state $false $false $false $false
@@ -1297,7 +1503,11 @@ function Invoke-SecureMcpGuardedExecution {
             return & $emit 'SECURE_MCP_RECONNECT_RELEASE_UNAVAILABLE' $false $false $false $hostVerified
         }
         $transactionEntered=$true
-        $result=Invoke-SecureMcpSameAliasHandoff -Root $Root -LifecycleLease $lease -Original $Original -Canonical $Canonical -Local $Local -Backend $Backend -ClientPath $ClientPath
+        if($RecoverStoppedSameAlias){
+            $result=Invoke-SecureMcpStoppedRuntimeRecovery -Root $Root -LifecycleLease $lease -Canonical $Canonical -Local $Local -Backend $Backend -ClientPath $ClientPath -PriorResultSha256 $ExpectedReconnectResultSha256
+        }else{
+            $result=Invoke-SecureMcpSameAliasHandoff -Root $Root -LifecycleLease $lease -Original $Original -Canonical $Canonical -Local $Local -Backend $Backend -ClientPath $ClientPath
+        }
         if ($result.state -ceq 'SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY' -and
             $result.stopInvoked -is [bool] -and -not $result.stopInvoked -and
             $result.connectInvoked -is [bool] -and -not $result.connectInvoked) {
@@ -1309,7 +1519,10 @@ function Invoke-SecureMcpGuardedExecution {
             $result.webDiscoveryVerified -isnot [bool] -or $result.webDiscoveryVerified) {
             throw 'SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY'
         }
-        return & $emit $result.state $true $result.connectInvoked $true $hostVerified
+        if($RecoverStoppedSameAlias -and ($result.stopInvoked -isnot [bool] -or $result.stopInvoked)){
+            throw 'SECURE_MCP_RECONNECT_HANDOFF_UNPROVEN_NO_RETRY'
+        }
+        return & $emit $result.state (![bool]$RecoverStoppedSameAlias) $result.connectInvoked $true $hostVerified
     } catch {
         $state=$_.Exception.GetBaseException().Message
         if ($state -cnotmatch '\ASECURE_MCP_RECONNECT_[A-Z0-9_]{1,100}\z') {
@@ -1334,6 +1547,10 @@ function Invoke-ExistingRuntimeReconnect {
             $ExpectedRuntimeOwnerPid -le 0 -or $ExpectedRuntimeOwnerCreatedUtc -cnotmatch '\A[0-9TZ+:.\-]{20,33}\z' -or
             [string]::IsNullOrWhiteSpace($ReconnectWorkspace) -or
             -not [IO.Path]::IsPathRooted($ReconnectWorkspace)) { return 'SECURE_MCP_RECONNECT_EXPECTED_IDENTITY_REQUIRED' }
+        if(($RecoverStoppedSameAlias -and $ExpectedReconnectResultSha256 -cnotmatch '\A[a-f0-9]{64}\z') -or
+            (!$RecoverStoppedSameAlias -and ![string]::IsNullOrEmpty($ExpectedReconnectResultSha256))){
+            return 'SECURE_MCP_RECONNECT_EXPECTED_IDENTITY_REQUIRED'
+        }
         $fixedConfig = Join-Path $UserProfile '.catdesk\config.toml'
         if ([IO.Path]::GetFullPath($ConfigPath) -ine [IO.Path]::GetFullPath($fixedConfig)) { return 'SECURE_MCP_RECONNECT_CONFIG_UNAVAILABLE' }
         $fixedClient = Join-Path $UserProfile '.catdesk\tools\tunnel-client\current\tunnel-client.exe'
@@ -1368,12 +1585,19 @@ function Invoke-ExistingRuntimeReconnect {
         $resultPath = Assert-CatDeskRecoveryContainedPath -Root $root -Path (Join-Path $evidenceDirectory "secure-mcp-reconnect-$digest.result.json") -Label 'reconnect result' -AllowMissingLeaf
         # An ambiguous stop can end the very process named by its immutable journal.
         # Consult that record even if its owner or executable is no longer available.
-        if ((Test-Path -LiteralPath $attempt) -or (Test-Path -LiteralPath $resultPath)) {
-            return 'SECURE_MCP_RECONNECT_ATTEMPT_EXISTS_NO_RETRY'
-        }
-        foreach($suffix in @('.owner-exit.json','.connect.json','.native.stdout','.native.stderr','.profile.original')) {
-            $retained=Assert-CatDeskRecoveryContainedPath -Root $root -Path (Join-Path $evidenceDirectory ("secure-mcp-reconnect-$digest"+$suffix)) -Label 'retained reconnect evidence' -AllowMissingLeaf
-            if(Test-Path -LiteralPath $retained){return 'SECURE_MCP_RECONNECT_ATTEMPT_EXISTS_NO_RETRY'}
+        if($RecoverStoppedSameAlias){
+            if(!(Test-Path -LiteralPath $attempt) -or !(Test-Path -LiteralPath $resultPath) -or
+                (Get-FileHash -LiteralPath $resultPath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ExpectedReconnectResultSha256){
+                return 'SECURE_MCP_RECONNECT_RECOVERY_REFERENCE_UNPROVEN'
+            }
+        }else{
+            if ((Test-Path -LiteralPath $attempt) -or (Test-Path -LiteralPath $resultPath)) {
+                return 'SECURE_MCP_RECONNECT_ATTEMPT_EXISTS_NO_RETRY'
+            }
+            foreach($suffix in @('.owner-exit.json','.connect.json','.native.stdout','.native.stderr','.profile.original')) {
+                $retained=Assert-CatDeskRecoveryContainedPath -Root $root -Path (Join-Path $evidenceDirectory ("secure-mcp-reconnect-$digest"+$suffix)) -Label 'retained reconnect evidence' -AllowMissingLeaf
+                if(Test-Path -LiteralPath $retained){return 'SECURE_MCP_RECONNECT_ATTEMPT_EXISTS_NO_RETRY'}
+            }
         }
         $pinnedClient = Resolve-TrustedBootstrapHelperPath -Path $fixedClient -FailureMessage 'client identity unproven'
         $clientPin = [IO.File]::Open($pinnedClient, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
@@ -1391,6 +1615,13 @@ function Invoke-ExistingRuntimeReconnect {
         }
         $target = $local.Uri
         $status = Read-ReconnectRuntimeStatus -ClientPath $pinnedClient -Target $target
+        if($RecoverStoppedSameAlias){
+            if($status.process_running){return 'SECURE_MCP_RECONNECT_RECOVERY_OWNER_PRESENT'}
+            if($ExecuteReconnect){
+                return Invoke-SecureMcpGuardedExecution -Root $root -Original $null -Canonical $canonical -Local $local -Backend $backend -ClientPath $pinnedClient
+            }
+            return 'SECURE_MCP_RECONNECT_RECOVERY_REQUIRES_EXECUTION_ADMISSION'
+        }
         $original = Get-ReconnectRuntimeOwner -Status $status -ClientPath $pinnedClient
         if ($original.Id -ne $ExpectedRuntimeOwnerPid -or
             $original.StartTime.ToUniversalTime().ToString('o') -cne $ExpectedRuntimeOwnerCreatedUtc) { return 'SECURE_MCP_RECONNECT_OWNER_CHANGED' }

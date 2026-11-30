@@ -1,0 +1,28 @@
+diff --git a/scripts/invoke-reviewed-secure-mcp-owner-once.ps1 b/scripts/invoke-reviewed-secure-mcp-owner-once.ps1
+index bc25633..5d515fa 100644
+--- a/scripts/invoke-reviewed-secure-mcp-owner-once.ps1
++++ b/scripts/invoke-reviewed-secure-mcp-owner-once.ps1
+@@ -136 +136 @@ function Assert-OwnerControllerFacts($Result){
+-    if($Result.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){
++    if($Result.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY','SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY')){
+@@ -141 +141 @@ function Assert-OwnerControllerFacts($Result){
+-        Need ($Result.stopInvoked -eq $replacement -and $Result.connectInvoked -eq $replacement) 'OWNER_CONTROLLER_READY_FACTS_UNPROVEN'
++        Need ($Result.stopInvoked -eq $replacement -and $Result.connectInvoked -eq ($Result.state -cne 'SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')) 'OWNER_CONTROLLER_READY_FACTS_UNPROVEN'
+@@ -150 +150 @@ function Get-OwnerFinalState($Facts,[string]$Cleanup,[string]$Failure){
+-    if($Facts.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY')){return 'OWNER_ADAPTER_COMPLETE'}
++    if($Facts.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_EXISTING_RUNTIME_READY','SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY')){return 'OWNER_ADAPTER_COMPLETE'}
+@@ -390 +390 @@ try{
+-        if($result.state -ceq 'SECURE_MCP_RECONNECT_REPLACEMENT_READY'){
++        if($result.state -cin @('SECURE_MCP_RECONNECT_REPLACEMENT_READY','SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY')){
+@@ -392 +392,4 @@ try{
+-            $receiptPath=Join-Path $parameters.ReconnectWorkspace ('.catdesk/recovery-evidence/secure-mcp-reconnect-'+$digest+'.result.json')
++            $recovering=$parameters.ContainsKey('RecoverStoppedSameAlias') -and $parameters['RecoverStoppedSameAlias'] -is [bool] -and $parameters['RecoverStoppedSameAlias']
++            Need (($result.state -ceq 'SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY') -eq $recovering) 'OWNER_RECOVERY_SCOPE_UNPROVEN'
++            $receiptSuffix=if($recovering){'.recovery.result.json'}else{'.result.json'}
++            $receiptPath=Join-Path $parameters.ReconnectWorkspace ('.catdesk/recovery-evidence/secure-mcp-reconnect-'+$digest+$receiptSuffix)
+@@ -394,0 +398,5 @@ try{
++            if($recovering){
++                Need ($receipt.priorResultSha256 -ceq $parameters.ExpectedReconnectResultSha256 -and
++                    $receipt.originalOutcomePreserved -is [bool] -and $receipt.originalOutcomePreserved -and
++                    $receipt.stopInvoked -is [bool] -and !$receipt.stopInvoked) 'OWNER_RECOVERY_RECEIPT_UNPROVEN'
++            }

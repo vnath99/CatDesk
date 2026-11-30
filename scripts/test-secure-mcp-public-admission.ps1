@@ -14,7 +14,8 @@ $script:leases=[Collections.Generic.List[IO.FileStream]]::new()
 $Mode='reconnect';$RuntimeAlias='fixture';$ProfileName='fixture';$TunnelId='fixture-id';$TunnelClientPath='fixture-client'
 $ExpectedTunnelClientSha256='a'*64;$ExpectedBackendSha256='b'*64;$ExpectedRuntimeOwnerPid=123;$ExpectedRuntimeOwnerCreatedUtc='2026-11-29T20:00:00.1234567Z'
 $ReconnectWorkspace='fixture-root';$ConfigPath='fixture-config';$ForwardLocalMcpBearer=$true;$ExecuteReconnect=$true;$RuntimeCommandTimeoutSeconds=15;$LegacyDirectManaged=$false
-function Test-IndependentBackendHandoffHost { $script:case -cnotin @('contained-host','qualification-proof','truthy-proof','rejected-task-proof','valid-task-proof') }
+$RecoverStoppedSameAlias=$false;$ExpectedReconnectResultSha256=''
+function Test-IndependentBackendHandoffHost { $script:case -cnotin @('contained-host','qualification-proof','truthy-proof','rejected-task-proof','valid-task-proof','stopped-recovery','recovery-wrong-stop','recovery-unknown') }
 function Test-SecureMcpQualifiedScheduledHost {
  param($PacketPath,$PacketSha256,$ControllerPath,$RequiredPurpose,$ActualInvocation)
  Need ($RequiredPurpose -ceq 'Reconnect' -and $ActualInvocation.Mode -ceq 'reconnect' -and $ActualInvocation.ExecuteReconnect -is [bool] -and $ActualInvocation.ExecuteReconnect) 'MUTATION_PROOF_PURPOSE_OR_INVOCATION_NOT_BOUND'
@@ -34,6 +35,7 @@ function Get-CatDeskReleaseStartupGate([string]$Root,[IO.FileStream]$HeldLifecyc
 }
 function Invoke-SecureMcpSameAliasHandoff {
     param($Root,$LifecycleLease,$Original,$Canonical,$Local,$Backend,$ClientPath)
+    $script:handoffCalls++
     $script:transactionCalls++
     Need (!$LifecycleLease.SafeFileHandle.IsClosed) 'LEASE_NOT_HELD_AT_HANDOFF'
     if($script:case -ceq 'exception-unknown'){throw 'synthetic endpoint sensitive text'}
@@ -46,12 +48,22 @@ function Invoke-SecureMcpSameAliasHandoff {
     if($script:case -ceq 'web-overclaim'){$result.webDiscoveryVerified=$true}
     return $result
 }
+function Invoke-SecureMcpStoppedRuntimeRecovery {
+    param($Root,$LifecycleLease,$Canonical,$Local,$Backend,$ClientPath,$PriorResultSha256)
+    $script:transactionCalls++;$script:recoveryCalls++
+    Need (!$LifecycleLease.SafeFileHandle.IsClosed -and $PriorResultSha256 -ceq ('d'*64)) 'RECOVERY_ADMISSION_NOT_BOUND'
+    if($script:case -ceq 'recovery-unknown'){throw 'synthetic unclassified recovery exception'}
+    [pscustomobject]@{state='SECURE_MCP_RECONNECT_RECOVERED_RUNTIME_READY';originalOwnerExitVerified=$true;stopInvoked=($script:case -ceq 'recovery-wrong-stop');connectInvoked=$true;replayAllowed=$false;webDiscoveryVerified=$false}
+}
 $checks=0;$cases=@(
  @('contained-host','INDEPENDENT_HOST_REQUIRED',0,0,$false,$false),
  @('qualification-proof','TASK_PURPOSE_NOT_AUTHORIZED',0,0,$false,$false),
  @('truthy-proof','TASK_PURPOSE_NOT_AUTHORIZED',0,0,$false,$false),
  @('rejected-task-proof','TASK_PROOF_UNPROVEN',0,0,$false,$false),
  @('valid-task-proof','REPLACEMENT_READY',1,1,$true,$true),
+ @('stopped-recovery','RECOVERED_RUNTIME_READY',1,1,$false,$true),
+ @('recovery-wrong-stop','HANDOFF_UNPROVEN_NO_RETRY',1,1,$null,$null),
+ @('recovery-unknown','HANDOFF_UNPROVEN_NO_RETRY',1,1,$null,$null),
  @('full-stack-backend','BACKEND_ONLY_REQUIRED',0,0,$false,$false),
  @('busy-lease','LIFECYCLE_BUSY',1,0,$false,$false),
  @('release-changed','RELEASE_UNAVAILABLE',1,0,$false,$false),
@@ -67,13 +79,15 @@ $checks=0;$cases=@(
 try{
  foreach($entry in $cases){
   $script:case=$entry[0];$script:leaseCalls=0;$script:transactionCalls=0
-  $ScheduledOwnerPacketPath=if($script:case -cin @('qualification-proof','truthy-proof','rejected-task-proof','valid-task-proof')){'fixture-packet'}else{''}
+  $script:handoffCalls=0;$script:recoveryCalls=0;$RecoverStoppedSameAlias=$script:case.StartsWith('recovery-') -or $script:case -ceq 'stopped-recovery';$ExpectedReconnectResultSha256=if($RecoverStoppedSameAlias){'d'*64}else{''}
+  $ScheduledOwnerPacketPath=if($script:case -cin @('qualification-proof','truthy-proof','rejected-task-proof','valid-task-proof','stopped-recovery','recovery-wrong-stop','recovery-unknown')){'fixture-packet'}else{''}
   $ScheduledOwnerPacketSha256=if($ScheduledOwnerPacketPath){'c'*64}else{''}
   $backend=[pscustomobject]@{OwnerMode=if($script:case -ceq 'full-stack-backend'){'FULL_STACK'}else{'BACKEND_ONLY'}}
   $r=Invoke-SecureMcpGuardedExecution -Root $fixture -Original $null -Canonical $null -Local $null -Backend $backend -ClientPath 'synthetic-client'
   Need ($r.state -ceq ('SECURE_MCP_RECONNECT_'+$entry[1])) ('WRONG_STATE '+$entry[0]);$checks++
   Need ($script:leaseCalls -eq $entry[2] -and $script:transactionCalls -eq $entry[3]) ('WRONG_ACTION_COUNT '+$entry[0]);$checks++
   Need ($r.stopInvoked -ceq $entry[4] -and $r.connectInvoked -ceq $entry[5]) ('UNSUPPORTED_ZERO_EFFECT_CLAIM '+$entry[0]);$checks++
+  Need (($RecoverStoppedSameAlias -and $script:handoffCalls -eq 0) -or (!$RecoverStoppedSameAlias -and $script:recoveryCalls -eq 0)) 'WRONG_LIFECYCLE_ENTERED';$checks++
   Need (!$r.replayAllowed -and !$r.webDiscoveryVerified -and $r.scope -ceq 'GUARDED_SAME_ALIAS_EXECUTION') 'PUBLIC_AUTHORITY_OVERCLAIM';$checks++
   foreach($lease in $script:leases){Need $lease.SafeFileHandle.IsClosed 'LEASE_LEAKED'};$checks++
  }

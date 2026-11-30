@@ -68,5 +68,22 @@
   "newTunnels": 0,
   "protectedWakeChanges": 0,
   "nativeCodexModelCalls": 0,
-  "installedWebAcceptance": false
+  "installedWebAcceptance": false,
+  "latestCursorDeltaReview": {
+    "sourceCommit": "d14cbbfd31c9bcab4789df8c39947e26c998ee52",
+    "verdict": "PASS",
+    "reportSha256": "3db88a1b76d0aefb9f7d564933f959a5d89344eeccaa2c66cc5967a131233e81",
+    "citedBlobsVerified": 6,
+    "responseCompleteAndRequestClosed": true,
+    "sourceOnly": true
+  },
+  "latestRuntimeRecoveryOutcome": {
+    "observedUtc": "2026-11-30T00:29:06.973424+00:00",
+    "state": "PRESERVED_TERMINAL_HANDOFF_WITHOUT_NATIVE_RETURN",
+    "originalOwnerExitVerified": true,
+    "originalSubmissionUncertaintyPreserved": true,
+    "backendPreserved": true,
+    "tunnelStoppedAtRecordedObservation": true,
+    "next": "REVIEW_AND_QUALIFY_LINKED_STOPPED_TRANSPORT_RECOVERY"
+  }
 }

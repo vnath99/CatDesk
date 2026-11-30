@@ -27,6 +27,24 @@ foreach($name in @($actual.Keys)){
 $changed=$actual.Clone();$changed['unapproved']='extra';$refused=$false
 try{Assert-SecureMcpFrozenReconnectInvocation $frozen $changed 'fixture-packet' ('c'*64)}catch{$refused=$true}
 Check $refused 'UNKNOWN_INVOCATION_FIELD'
+# Recovery is a material frozen invocation field, not an ambient mode toggle.
+$changed=$actual.Clone();$changed.RecoverStoppedSameAlias=$true;$refused=$false
+try{Assert-SecureMcpFrozenReconnectInvocation $frozen $changed 'fixture-packet' ('c'*64)}catch{$refused=$true}
+Check $refused 'UNFROZEN_RECOVERY_FLAG'
+$recoveryFrozen=$frozen.PSObject.Copy()
+$recoveryFrozen|Add-Member NoteProperty RecoverStoppedSameAlias $true
+$recoveryFrozen|Add-Member NoteProperty ExpectedReconnectResultSha256 ('d'*64)
+$recoveryActual=$actual.Clone();$recoveryActual.RecoverStoppedSameAlias=$true;$recoveryActual.ExpectedReconnectResultSha256='d'*64
+Assert-SecureMcpFrozenReconnectInvocation $recoveryFrozen $recoveryActual 'fixture-packet' ('c'*64)
+Check $true 'EXACT_FROZEN_RECOVERY_IDENTITY'
+foreach($field in @('RecoverStoppedSameAlias','ExpectedReconnectResultSha256')){
+    $changed=$recoveryActual.Clone();$changed[$field]=if($field -ceq 'RecoverStoppedSameAlias'){$false}else{'e'*64}
+    $refused=$false;try{Assert-SecureMcpFrozenReconnectInvocation $recoveryFrozen $changed 'fixture-packet' ('c'*64)}catch{$refused=$true}
+    Check $refused ('RECOVERY_FIELD_CHANGED_'+$field)
+}
+$badRecovery=$recoveryFrozen.PSObject.Copy();$badRecovery.ExpectedReconnectResultSha256='not-a-digest';$badActual=$recoveryActual.Clone();$badActual.ExpectedReconnectResultSha256='not-a-digest';$refused=$false
+try{Assert-SecureMcpFrozenReconnectInvocation $badRecovery $badActual 'fixture-packet' ('c'*64)}catch{$refused=$true}
+Check $refused 'RECOVERY_REFERENCE_NOT_A_DIGEST'
 $stamp='2026-11-29T20:00:00.1234567Z';$guid=[Guid]::NewGuid()
 $expected=@{packetSha256=('a'*64);intentSha256=('b'*64);startRequestSha256=('c'*64);taskDefinitionSha256=('d'*64);pid=123;createdTicks=[DateTimeOffset]::Parse($stamp).UtcTicks;instanceGuid=$guid;enginePid=123;engineRelationship='OWNER_PROCESS'}
 $entry=[pscustomobject]@{scope='EXACT_FROZEN_OWNER_TASK';packetSha256=('a'*64);intentSha256=('b'*64);startRequestSha256=('c'*64);taskDefinitionSha256=('d'*64);pid=123;createdUtc=$stamp;taskInstanceGuid=$guid.ToString('D');taskEngineIdentityVerified=$true;enginePid=123;engineRelationship='OWNER_PROCESS'}
