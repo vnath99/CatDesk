@@ -37,7 +37,7 @@ function Get-DevLaneLocalBinding([object]$State,[object]$Journal,[string]$Key,[s
     }
     return [pscustomobject]@{startVerified=$startVerified;terminalVerified=$terminalVerified}
 }
-function Invoke-DevLaneLocalEngine([string]$Command,[string]$SourceRoot,[long]$WarningFreeBytes,[object]$Backend,[string]$LocalTargetBase='') {
+function Invoke-DevLaneLocalEngine([string]$Command,[string]$SourceRoot,[long]$WarningFreeBytes,[object]$Backend,[string]$LocalTargetBase='',[hashtable]$StorageBudget) {
     if ($Command -cnotin @('build','verify')) {throw 'LOCAL_TARGET_OPERATION_REFUSED'}
     $session=$null;$facts=$null;$locationPushed=$false
     $prior=Get-Item Env:CARGO_INCREMENTAL -ErrorAction SilentlyContinue
@@ -47,6 +47,9 @@ function Invoke-DevLaneLocalEngine([string]$Command,[string]$SourceRoot,[long]$W
     try {
         $facts=& $Backend.Facts $SourceRoot $LocalTargetBase
         $key=Get-DevLaneLocalKey $facts.owner $facts.workspaceIdentity
+        # Admission precedes even target/lease/journal creation. A refusal has
+        # no operation START to reconcile and closes the read-only facts scope.
+        & $Backend.Admission $SourceRoot $facts $key $StorageBudget
         $session=& $Backend.Begin $facts $key
         Assert-DevLaneLocalState $session.state $key $session.targetIdentity
         $binary=Join-Path $session.target 'debug\catdesk.exe'
@@ -513,6 +516,9 @@ function Complete-DevLaneLocalGuard([object]$Session) {$Session.guard.FinalizeOw
 function New-DevLaneLocalBackend {
     return @{
         Facts={param($root,$base) Get-DevLaneLocalFacts $root $base}
+        Admission={param($root,$facts,$key,$budget)
+            $target=Join-Path $facts.local ('CatDeskDev\ordinary-targets-v2\'+$key+'\target')
+            Invoke-DevLaneStoragePreflight -Budget $budget -SourceRoot $root -TargetRoot $target}
         Begin={param($facts,$key) Open-DevLaneLocalSession $facts $key}
         Start={param($session,$id,$facts,$command) Start-DevLaneLocalOperation $session $id $facts $command}
         Run={param($program,$arguments,$result) $PSNativeCommandUseErrorActionPreference=$false;& $program @arguments;$result.exitCode=[int]$LASTEXITCODE;$result.returned=$true}
@@ -523,6 +529,6 @@ function New-DevLaneLocalBackend {
         Close={param($session) if($null -ne $session.guard){$session.guard.Dispose()};$session.marker.Dispose();$session.namespaceFile.Dispose();$session.lease.Dispose();$session.scope.Dispose()}
     }
 }
-function Invoke-DevLaneLocalTarget([string]$Command,[string]$SourceRoot,[long]$WarningFreeBytes,[string]$LocalTargetBase='') {
-    Invoke-DevLaneLocalEngine $Command $SourceRoot $WarningFreeBytes (New-DevLaneLocalBackend) $LocalTargetBase
+function Invoke-DevLaneLocalTarget([string]$Command,[string]$SourceRoot,[long]$WarningFreeBytes,[string]$LocalTargetBase='',[hashtable]$StorageBudget) {
+    Invoke-DevLaneLocalEngine $Command $SourceRoot $WarningFreeBytes (New-DevLaneLocalBackend) $LocalTargetBase $StorageBudget
 }

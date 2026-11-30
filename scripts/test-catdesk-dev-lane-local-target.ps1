@@ -352,6 +352,7 @@ function New-Fixture {
 }
 function New-MockBackend {
     return @{
+        Admission={param($root,$facts,$key,$budget)}
         Facts={param($source)
             if($localFixture.UnsafeMetadata){throw 'MOCK_METADATA_REFUSED'}
             [pscustomobject]@{owner=$localFixture.Owner;workspaceIdentity=$localFixture.Identity;sourceCommit=$localFixture.Commit;cargoPath='synthetic-cargo.exe';cargoSha256=('3'*64);rustcPath='C:\synthetic toolchain\bin\rustc.exe';rustcSha256=('4'*64);lockSha256=$localFixture.Lock;scope=$null}}
@@ -542,6 +543,22 @@ foreach($variant in @('valid','missing_pair','missing_start','missing_outcome','
 }
 # Exact added shape removal must reconstruct the actual published fbc facade.
 $facade=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'catdesk-dev-lane.ps1')).Replace([string][char]13,'')
+foreach($region in @('PARAMETER','FUNCTIONS','DEFAULT')){
+    $facade=[regex]::Replace($facade,('(?ms)^[ \t]*# BEGIN_STORAGE_ADMISSION_'+$region+'\n.*?^[ \t]*# END_STORAGE_ADMISSION_'+$region+'\n(?:\n)?'),'')
+}
+$facade=$facade.Replace(' -StorageBudget $StorageBudget','')
+$runtimeComment=@'
+# runtime execution is already provided separately by operator web-dev-runtime
+# run-backend/run-project-backend; use that existing isolated owner, not a
+# duplicate 'run' action or protected production promotion.
+'@
+$facade=$facade.Replace($runtimeComment.Replace([string][char]13,''),"# a separately reviewed isolated instance is required before adding 'run'.")
+$docsAddition=@'
+        # Documentation continuity is source-only and works with CatDesk down.
+        # It cannot grant installation, review, or runtime acceptance authority.
+        Invoke-FixedCommand 'python' @('-I', '-B', 'scripts/catdesk_docs.py', 'check')
+'@
+$facade=$facade.Replace(($docsAddition.Replace([string][char]13,'')+[char]10),'')
 $branch=@'
 # Opt-in cache placement; the default path below is preserved byte-for-byte.
 if ($LocalTargetBase -and -not $UseLocalTarget) { throw 'LOCAL_TARGET_BASE_REQUIRES_OPT_IN' }

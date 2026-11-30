@@ -631,10 +631,12 @@ The explicit commit additionally requires `--expected-root-view-sha256 <prefligh
 | Command | Availability / prerequisites / effect | Expected result and failure |
 | --- | --- | --- |
 | `.\scripts\catdesk-dev-lane.ps1 status` | Source-only developer facade; read-only | Source/debug identity; not runtime selection or installation |
-| `.\scripts\catdesk-dev-lane.ps1 build` | State-changing local compilation; reviewed workspace/toolchain/offline cache | Debug artifact SHA; never production promotion |
+| `.\scripts\catdesk-dev-lane.ps1 build -StorageBudget $budget` | State-changing local compilation; reviewed workspace/toolchain/offline cache; explicit task/peak/retained/rollback budget and mandatory shared storage preflight | Debug artifact SHA; storage refusal before compilation; never production promotion |
 | `cargo fmt --all -- --check` | Source formatting; no daemon | Pass/fail for current source only |
 | `cargo test --locked --offline --bin catdesk <exact_test_filter>` | Bounded task-specific tests; use real eligible filter and existing process owner | Actual test evidence, not installed acceptance |
 | `.\scripts\promote-reviewed-catdesk-build.ps1 -BuildPath $candidate -Workspace $canonical` | Read-only plan is default; set exact already-qualified paths first | Current promotion prerequisites/plan; does not approve candidate |
+
+November 30 source update: build and verify require a four-field numeric storage budget with `taskId`, `peakGiB`, `retainedGiB` and `rollbackGiB`; peak must be positive and retained output no greater than peak. Declare honest task-specific estimates before invocation. Both default and local-target routes run mandatory shared preflight, and disabling the advisory does not disable admission. Read-only status stays available without a budget. [Workflow, failure states and remaining integration holds](docs/orchestrator/DEVELOPMENT_STORAGE_ADVISORY.md).
 
 Protected promotion `-Execute`, rollback and interrupted promotion use the [existing production lifecycle](docs/orchestrator/CATDESK_PRODUCTION_RELEASE_LIFECYCLE.md). Exact artifact review, producer, signature/authority, fingerprint, independent process ownership and rollback checks remain mandatory. No protected action is performed by this documentation change. Do not rewrite a fingerprint, self-sign, copy development bytes into production or discard an unresolved transaction.
 

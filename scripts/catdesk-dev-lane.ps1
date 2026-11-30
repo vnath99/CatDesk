@@ -3,6 +3,9 @@ param(
     [Parameter(Mandatory = $true, Position = 0)]
     [ValidateSet('status', 'build', 'verify', 'storage-status')]
     [string]$Command,
+    # BEGIN_STORAGE_ADMISSION_PARAMETER
+    [hashtable]$StorageBudget,
+    # END_STORAGE_ADMISSION_PARAMETER
     [ValidateRange(0, [long]::MaxValue)]
     [long]$StorageWarningFreeBytes = 64GB,
     [switch]$UseLocalTarget,
@@ -34,6 +37,104 @@ function Invoke-FixedCommand([string]$Program, [string[]]$Arguments) {
         throw 'DEVELOPMENT_COMMAND_FAILED'
     }
 }
+
+# BEGIN_STORAGE_ADMISSION_FUNCTIONS
+function Invoke-DevLaneStoragePreflight([hashtable]$Budget,[string]$SourceRoot,[string]$TargetRoot,[switch]$DefaultTarget) {
+    # Ordinary development only. Never supply a lightweight/reserve/approval
+    # override for a compiler workload, or reinterpret a nonzero tool result.
+    if ($null -eq $Budget -or $Budget.Count -ne 4 -or
+        @('taskId','peakGiB','retainedGiB','rollbackGiB' | Where-Object { !$Budget.ContainsKey($_) }).Count) {
+        throw 'DEVELOPMENT_STORAGE_BUDGET_REQUIRED'
+    }
+    if ($Budget.taskId -isnot [string] -or $Budget.taskId -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z') {
+        throw 'DEVELOPMENT_STORAGE_BUDGET_INVALID'
+    }
+    $numbers=@{}
+    foreach ($key in @('peakGiB','retainedGiB','rollbackGiB')) {
+        $value=$Budget[$key]
+        if ($value -isnot [int] -and $value -isnot [long] -and $value -isnot [double] -and
+            $value -isnot [single] -and $value -isnot [decimal]) { throw 'DEVELOPMENT_STORAGE_BUDGET_INVALID' }
+        $value=[double]$value
+        if ([double]::IsNaN($value) -or [double]::IsInfinity($value) -or $value -lt 0 -or $value -gt 1048576) {
+            throw 'DEVELOPMENT_STORAGE_BUDGET_INVALID'
+        }
+        $numbers[$key]=$value
+    }
+    if ($numbers.peakGiB -le 0 -or $numbers.retainedGiB -gt $numbers.peakGiB) {
+        throw 'DEVELOPMENT_STORAGE_BUDGET_INVALID'
+    }
+    $roots=@([IO.Path]::GetFullPath($SourceRoot),[IO.Path]::GetFullPath($TargetRoot))
+    if (@($roots | Where-Object { [IO.Path]::GetPathRoot($_) -ine 'C:\' }).Count) {
+        throw 'DEVELOPMENT_STORAGE_VOLUME_UNQUALIFIED'
+    }
+    $profile=[Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
+    if ($DefaultTarget) {
+        # Reuse the existing redirect policy instead of assuming that Cargo's
+        # inherited environment/config still writes to source/target.
+        Assert-DevLaneLocalEnvironment @(Get-ChildItem Env:)
+        $cursor=$roots[0]
+        while ($cursor) {
+            foreach ($name in @('config','config.toml')) {
+                if (Test-Path -LiteralPath (Join-Path $cursor ('.cargo\'+$name))) { throw 'DEVELOPMENT_STORAGE_TARGET_UNQUALIFIED' }
+            }
+            $parent=[IO.Directory]::GetParent($cursor);$cursor=if($null -eq $parent){$null}else{$parent.FullName}
+        }
+        foreach ($name in @('config','config.toml')) {
+            if (Test-Path -LiteralPath (Join-Path $profile ('.cargo\'+$name))) { throw 'DEVELOPMENT_STORAGE_TARGET_UNQUALIFIED' }
+        }
+    }
+    $governance=Join-Path $profile 'Documents\Codex\StorageGovernance'
+    $guard=Join-Path $governance 'storage_guard.py'
+    try {
+        $null=Assert-RegularFile $guard
+        $null=Assert-RegularFile (Join-Path $governance 'STORAGE_POLICY.md')
+    } catch { throw 'DEVELOPMENT_STORAGE_GUARD_UNAVAILABLE' }
+    $culture=[Globalization.CultureInfo]::InvariantCulture
+    $arguments=@('-I','-B',$guard,'preflight','--owner','CatDesk','--task-id',$Budget.taskId,
+        '--peak-gib',$numbers.peakGiB.ToString('R',$culture),
+        '--retained-gib',$numbers.retainedGiB.ToString('R',$culture),
+        '--rollback-gib',$numbers.rollbackGiB.ToString('R',$culture),
+        '--write-root',$roots[0],'--write-root',$roots[1],'--reuse-root',$roots[1])
+    try {
+        $PSNativeCommandUseErrorActionPreference=$false
+        $raw=@(& python @arguments 2>$null)
+        $code=$LASTEXITCODE
+        if ($code -notin @(0,2) -or $raw.Count -ne 1 -or ([string]$raw[0]).Length -gt 32768) { throw 'INVALID_RECEIPT' }
+        $receipt=[string]$raw[0] | ConvertFrom-Json -ErrorAction Stop
+        $observed=[DateTimeOffset]::MinValue
+        # Core can deserialize ISO JSON timestamps as DateTime; Desktop leaves
+        # strings. Never round-trip either through the caller's locale.
+        if ($receipt.observed_at -is [DateTimeOffset]) { $observed=$receipt.observed_at }
+        elseif ($receipt.observed_at -is [DateTime]) { $observed=[DateTimeOffset]$receipt.observed_at }
+        elseif (![DateTimeOffset]::TryParse([string]$receipt.observed_at,$culture,[Globalization.DateTimeStyles]::None,[ref]$observed)) {
+            throw 'INVALID_RECEIPT'
+        }
+        if ($receipt.admitted -isnot [bool] -or $receipt.heavy -isnot [bool] -or !$receipt.heavy -or
+            $receipt.owner -cne 'CatDesk' -or $receipt.task_id -cne $Budget.taskId -or
+            $receipt.reserve_bytes -ne 50GB -or $receipt.authorization_reference -or
+            @($receipt.write_roots).Count -ne 2 -or
+            $receipt.write_roots[0] -cne $roots[0] -or $receipt.write_roots[1] -cne $roots[1] -or
+            (($code -eq 0) -ne $receipt.admitted)) { throw 'INVALID_RECEIPT' }
+        foreach ($pair in @(@('peakGiB','peak_additional_bytes'),@('retainedGiB','expected_retained_bytes'),@('rollbackGiB','rollback_bytes'))) {
+            if ($receipt.($pair[1]) -ne [long][Math]::Truncate($numbers[$pair[0]]*1GB)) { throw 'INVALID_RECEIPT' }
+        }
+        $reasons=@($receipt.reasons)
+        if ($reasons.Count -gt 8 -or ($receipt.admitted -and $reasons.Count) -or (!$receipt.admitted -and !$reasons.Count) -or
+            @($reasons | Where-Object { $_ -isnot [string] -or $_ -cnotmatch '\A[A-Z_]{1,96}\z' }).Count -or
+            ($receipt.free_bytes -isnot [long] -and $receipt.free_bytes -isnot [int]) -or $receipt.free_bytes -lt 0) {
+            throw 'INVALID_RECEIPT'
+        }
+        # A bounded receipt remains available to a caller's private stderr log.
+        # Never export tool exceptions or the private workspace/write-root paths.
+        [Console]::Error.WriteLine((([ordered]@{schemaVersion=1;mode='DEVELOPMENT_STORAGE_ADMISSION';
+            observedUtc=$observed.ToUniversalTime().ToString('o');taskId=$Budget.taskId;admitted=$receipt.admitted;freeBytes=$receipt.free_bytes;
+            peakAdditionalBytes=$receipt.peak_additional_bytes;retainedBytes=$receipt.expected_retained_bytes;
+            rollbackBytes=$receipt.rollback_bytes;reserveBytes=$receipt.reserve_bytes;
+            reasons=$reasons;automaticCleanupAuthorized=$false}) | ConvertTo-Json -Compress))
+    } catch { throw 'DEVELOPMENT_STORAGE_ADMISSION_UNAVAILABLE' }
+    if (!$receipt.admitted) { throw 'DEVELOPMENT_STORAGE_ADMISSION_REFUSED' }
+}
+# END_STORAGE_ADMISSION_FUNCTIONS
 
 function Invoke-VerificationCommands {
     # Verification explicitly disables incremental object generation.
@@ -146,7 +247,7 @@ if ($UseLocalTarget) {
     $localHelper = Join-Path $PSScriptRoot 'catdesk-dev-lane-local-target.ps1'
     $null = Assert-RegularFile $localHelper
     . $localHelper
-    Invoke-DevLaneLocalTarget -Command $Command -SourceRoot ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))) -WarningFreeBytes $StorageWarningFreeBytes -LocalTargetBase $LocalTargetBase
+    Invoke-DevLaneLocalTarget -Command $Command -SourceRoot ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))) -WarningFreeBytes $StorageWarningFreeBytes -LocalTargetBase $LocalTargetBase -StorageBudget $StorageBudget
     return
 }
 
@@ -182,6 +283,14 @@ try {
         throw 'DEVELOPMENT_COMMIT_ID_UNAVAILABLE'
     }
     $head = ([string]$head).ToLowerInvariant()
+    # BEGIN_STORAGE_ADMISSION_DEFAULT
+    if ($Command -cin @('build','verify')) {
+        $localHelper=Join-Path $PSScriptRoot 'catdesk-dev-lane-local-target.ps1'
+        $null=Assert-RegularFile $localHelper
+        . $localHelper
+        Invoke-DevLaneStoragePreflight -Budget $StorageBudget -SourceRoot $root -TargetRoot (Join-Path $root 'target') -DefaultTarget
+    }
+    # END_STORAGE_ADMISSION_DEFAULT
     $binary = Join-Path $root 'target\debug\catdesk.exe'
     $digest = $null
     if (Test-Path -LiteralPath $binary -PathType Leaf) {

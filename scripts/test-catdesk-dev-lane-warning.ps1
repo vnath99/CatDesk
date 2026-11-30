@@ -26,6 +26,24 @@ function cargo {
     $warningFixtureState.Incremental.Add([string]$env:CARGO_INCREMENTAL)
     $global:LASTEXITCODE=if($warningFixtureState.Cargo.Count -eq $warningFixtureState.FailAt){77}else{0}
 }
+function python {
+    # Admission and documentation checks remain mocked; this compatibility
+    # suite isolates the advisory after a separately accepted admission.
+    $global:LASTEXITCODE=0
+    if($args -notcontains 'preflight'){return}
+    $argv=@($args)
+    $get={param($name) return $argv[[Array]::IndexOf($argv,$name)+1]}
+    $roots=@(for($i=0;$i -lt $argv.Count;$i++){if($argv[$i] -ceq '--write-root'){$argv[$i+1]}})
+    [ordered]@{observed_at='2026-11-30T00:00:00+00:00';admitted=$true;heavy=$true;owner='CatDesk';task_id=(& $get '--task-id');
+        reserve_bytes=[long](50GB);authorization_reference=$null;write_roots=$roots;
+        peak_additional_bytes=[long](2GB);expected_retained_bytes=[long](1GB);rollback_bytes=0;
+        free_bytes=[long](200GB);reasons=@()}|ConvertTo-Json -Compress
+}
+function Get-ChildItem {
+    [CmdletBinding()]param([Parameter(Position=0)][string]$Path)
+    if($Path -ceq 'Env:'){return @()}
+    throw 'UNEXPECTED_DIRECTORY_ENUMERATION'
+}
 function Get-CimInstance {
     param($ClassName,$Filter,$OperationTimeoutSec,$ErrorAction)
     $warningFixtureState.Queries++
@@ -34,16 +52,18 @@ function Get-CimInstance {
         $warningFixtureState.UnexpectedQuery=$true;throw 'UNEXPECTED_COUNTER_QUERY'
     }
     if($warningFixtureState.CounterFailure){throw 'PRIVATE_PROVIDER_FAILURE_WITH_CREDENTIAL'}
+    if($warningFixtureState.StderrFailure){$warningFixtureState.Writer.Dispose()}
     return [pscustomobject]@{FreeSpace=[uint64]$warningFixtureState.Free;Capacity=[uint64](128GB);DeviceID='\\?\Volume{00000000-0000-0000-0000-000000000001}\'}
 }
 function Get-Item {
     [CmdletBinding()]param([string]$LiteralPath,[switch]$Force)
-    if($LiteralPath -ceq $binary){return $manifest}
+    if($LiteralPath -ceq $binary -or [IO.Path]::GetFileName($LiteralPath) -cin @('storage_guard.py','STORAGE_POLICY.md')){return $manifest}
     Microsoft.PowerShell.Management\Get-Item @PSBoundParameters
 }
 function Test-Path {
     [CmdletBinding()]param([string]$LiteralPath,[string]$PathType)
     if($LiteralPath -ceq $binary){return $false}
+    if($LiteralPath -match '\\.cargo\\config(?:\.toml)?$'){return $false}
     Microsoft.PowerShell.Management\Test-Path @PSBoundParameters
 }
 function Get-FileHash {
@@ -53,7 +73,7 @@ function Get-FileHash {
 }
 
 function Invoke-Fixture([string]$Operation,[long]$Free,[long]$Threshold,[bool]$CounterFailure=$false,[bool]$StderrFailure=$false,[int]$FailAt=0,[bool]$UseDefault=$false){
-    $warningFixtureState=@{Cargo=[Collections.Generic.List[string]]::new();Events=[Collections.Generic.List[string]]::new();Incremental=[Collections.Generic.List[string]]::new();Queries=0;UnexpectedQuery=$false;Free=$Free;CounterFailure=$CounterFailure;FailAt=$FailAt}
+    $warningFixtureState=@{Cargo=[Collections.Generic.List[string]]::new();Events=[Collections.Generic.List[string]]::new();Incremental=[Collections.Generic.List[string]]::new();Queries=0;UnexpectedQuery=$false;Free=$Free;CounterFailure=$CounterFailure;FailAt=$FailAt;StderrFailure=$StderrFailure;Writer=$null}
     $beforeLocation=(Get-Location).Path;$beforeOs=[Environment]::CurrentDirectory
     $prior=Microsoft.PowerShell.Management\Get-Item Env:CARGO_INCREMENTAL -ErrorAction SilentlyContinue
     $hadPrior=$null -ne $prior;$priorValue=if($hadPrior){[string]$prior.Value}else{$null}
@@ -61,9 +81,10 @@ function Invoke-Fixture([string]$Operation,[long]$Free,[long]$Threshold,[bool]$C
     $output=@();$errorText=$null;$exitCode=$null;$restored=$false
     try{
         $env:CARGO_INCREMENTAL='caller-value'
-        if($StderrFailure){$writer.Dispose()}
+        $warningFixtureState.Writer=$writer
         [Console]::SetError($writer)
         $parameters=@{Command=$Operation}
+        if($Operation -cin @('build','verify')){$parameters.StorageBudget=@{taskId='warning-unit-test';peakGiB=2;retainedGiB=1;rollbackGiB=0}}
         if(!$UseDefault){$parameters.StorageWarningFreeBytes=$Threshold}
         try{$output=@(& $facade @parameters)}catch{$errorText=$_.Exception.Message}
         $exitCode=$global:LASTEXITCODE
@@ -72,7 +93,11 @@ function Invoke-Fixture([string]$Operation,[long]$Free,[long]$Threshold,[bool]$C
         [Console]::SetError($priorStderr)
         if($hadPrior){$env:CARGO_INCREMENTAL=$priorValue}else{$env:CARGO_INCREMENTAL=$null}
     }
-    $stderr=if($StderrFailure){''}else{$writer.ToString()};$writer.Dispose()
+    $stderr=if($StderrFailure){''}else{$writer.ToString()}
+    # The mandatory gate has its own receipt. Compare only the unchanged
+    # advisory in this suite; admission has dedicated fail-closed coverage.
+    $stderr=(@($stderr -split "\r?\n" | Where-Object {$_ -and $_ -notmatch '"mode":"DEVELOPMENT_STORAGE_ADMISSION"'}) -join [Environment]::NewLine)
+    $writer.Dispose()
     [pscustomobject]@{Output=$output;ErrorText=$errorText;ExitCode=$exitCode;Stderr=$stderr;Cargo=@($warningFixtureState.Cargo);Events=@($warningFixtureState.Events);Incremental=@($warningFixtureState.Incremental);Queries=$warningFixtureState.Queries;UnexpectedQuery=$warningFixtureState.UnexpectedQuery;IncrementalRestored=$restored;LocationRestored=((Get-Location).Path -ceq $beforeLocation -and [Environment]::CurrentDirectory -ceq $beforeOs)}
 }
 $keys=@('schemaVersion','mode','operation','sourceCommit','workingTreeClean','debugImageSha256','productionInstallationChanged','daemonOrBrowserStarted','isolatedRuntimeReady')|Sort-Object

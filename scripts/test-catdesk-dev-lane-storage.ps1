@@ -2,6 +2,17 @@
 param()
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'catdesk-dev-lane.ps1')).Replace([string][char]13,'')
+# Normalize only the separately tested November 30 admission additions.
+foreach($region in @('PARAMETER','FUNCTIONS','DEFAULT')){
+ $source=[regex]::Replace($source,('(?ms)^[ \t]*# BEGIN_STORAGE_ADMISSION_'+$region+'\n.*?^[ \t]*# END_STORAGE_ADMISSION_'+$region+'\n(?:\n)?'),'')
+}
+$source=$source.Replace(' -StorageBudget $StorageBudget','')
+$runtimeComment=@'
+# runtime execution is already provided separately by operator web-dev-runtime
+# run-backend/run-project-backend; use that existing isolated owner, not a
+# duplicate 'run' action or protected production promotion.
+'@
+$source=$source.Replace($runtimeComment.Replace([string][char]13,''),"# a separately reviewed isolated instance is required before adding 'run'.")
 # BEGIN_LOCAL_TARGET_OPTIN_NORMALIZATION
 $optInBranch=@'
 # Opt-in cache placement; the default path below is preserved byte-for-byte.
@@ -54,8 +65,14 @@ foreach($t in @(
  @{name='invalid_identity';value=@([pscustomobject]@{FreeSpace=1;Capacity=2;DeviceID='unknown'})}
 )){$script:Volume=$t.value;$r=Get-DevLaneStorageStatus 'C:\synthetic-project' 64GB;Check ($r.state -ceq 'UNAVAILABLE' -and $null -eq $r.warning) $t.name}
 $roundTrip=$source
+$docsAddition=@'
+        # Documentation continuity is source-only and works with CatDesk down.
+        # It cannot grant installation, review, or runtime acceptance authority.
+        Invoke-FixedCommand 'python' @('-I', '-B', 'scripts/catdesk_docs.py', 'check')
+'@
 $added=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -cin @('Read-DevLaneVolume','Get-DevLaneStorageStatus','Write-DevLaneStorageAdvisory')},$true)|Sort-Object {$_.Extent.StartOffset} -Descending)
 foreach($f in $added){$roundTrip=$roundTrip.Remove($f.Extent.StartOffset,$f.Extent.EndOffset-$f.Extent.StartOffset+2)}
+$roundTrip=$roundTrip.Replace(($docsAddition.Replace([string][char]13,'')+[char]10),'')
 $roundTrip=$roundTrip.Replace('        Write-DevLaneStorageAdvisory -SourceRoot $root -WarningFreeBytes $StorageWarningFreeBytes' + [char]10,'')
 $branch=@'
 if ($Command -eq 'storage-status') {
@@ -90,15 +107,15 @@ try{
  $emptySupported=$null -ne (Get-Item Env:CARGO_INCREMENTAL -ErrorAction SilentlyContinue)
  $configs=@(@{set=$false;value=$null},@{set=$true;value='0'},@{set=$true;value='1'},@{set=$true;value='custom'})
  if($emptySupported){$configs+=@{set=$true;value=''}}
- foreach($config in $configs){foreach($failAt in @(0,1,2,3)){
+ foreach($config in $configs){foreach($failAt in @(0,1,2,3,4)){
   $env:CARGO_INCREMENTAL=$null;if($config.set){Set-Item Env:CARGO_INCREMENTAL $config.value}
   $script:Calls=[Collections.Generic.List[object]]::new();$script:FailAt=$failAt;$caught=$false
   try{Invoke-VerificationCommands}catch{if($_.Exception.Message -cne 'EXPECTED_COMMAND_FAILURE'){throw};$caught=$true}
-  $after=Get-Item Env:CARGO_INCREMENTAL -ErrorAction SilentlyContinue;$count=if($failAt){$failAt}else{3}
+  $after=Get-Item Env:CARGO_INCREMENTAL -ErrorAction SilentlyContinue;$count=if($failAt){$failAt}else{4}
   $ok=$caught -eq ($failAt -gt 0) -and $script:Calls.Count -eq $count -and (($null -ne $after) -eq $config.set)
   if($config.set){$ok=$ok -and ([string]$after.Value -ceq $config.value)}
-  $argv=@('fmt --all -- --check','clippy --locked --offline --workspace --all-targets --all-features -- -D warnings','test --locked --offline --bin catdesk')
-  for($i=0;$i -lt $script:Calls.Count;$i++){$ok=$ok -and $script:Calls[$i].program -ceq 'cargo' -and $script:Calls[$i].incremental -ceq '0' -and $script:Calls[$i].args -ceq $argv[$i]}
+  $argv=@('-I -B scripts/catdesk_docs.py check','fmt --all -- --check','clippy --locked --offline --workspace --all-targets --all-features -- -D warnings','test --locked --offline --bin catdesk')
+  for($i=0;$i -lt $script:Calls.Count;$i++){$ok=$ok -and $script:Calls[$i].program -ceq $(if($i -eq 0){'python'}else{'cargo'}) -and $script:Calls[$i].incremental -ceq '0' -and $script:Calls[$i].args -ceq $argv[$i]}
   Check $ok ('restoration_set_'+$config.set+'_value_'+$config.value+'_failure_'+$failAt)
  }}
 }finally{if($priorSet){Set-Item Env:CARGO_INCREMENTAL $priorValue}else{$env:CARGO_INCREMENTAL=$null}}
