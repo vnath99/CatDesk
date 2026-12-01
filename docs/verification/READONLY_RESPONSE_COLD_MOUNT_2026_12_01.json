@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-01T14:39:04.974166+00:00",
+  "scope": "GENUINE_PUBLIC_SOURCE_REVIEW_AND_ISOLATED_RESPONSE_OBSERVER_REPAIR_PREPARATION_NOT_INSTALLED_WEB_ACCEPTANCE",
+  "expiryDeltaReview": {
+    "sourceCommit": "dd5d85e59e8098461c8a6dd60b24cc43d312aa4e",
+    "verdict": "PASS",
+    "findings": [],
+    "remainingCriticalReads": [],
+    "reportSha256": "fe9322a711606676ce014cd65ecd15cac276822e160cee5636a650e1c42d2c9e",
+    "verifiedCitedGitBlobs": [
+      {
+        "path": "scripts/continue-reviewed-wake-first-selection.ps1",
+        "ref": "dd5d85e59e8098461c8a6dd60b24cc43d312aa4e",
+        "blobSha": "18eab6f231bd689a6e7eaa8f9e0f74b8f005d8f9"
+      },
+      {
+        "path": "scripts/test-reviewed-wake-first-selection.ps1",
+        "ref": "dd5d85e59e8098461c8a6dd60b24cc43d312aa4e",
+        "blobSha": "8d260f87e5a11002486772451c51755b5ae6cf79"
+      },
+      {
+        "path": "docs/verification/WAKE_FIRST_SELECTION_EXPIRY_PREFLIGHT_2026_12_01.json",
+        "ref": "dd5d85e59e8098461c8a6dd60b24cc43d312aa4e",
+        "blobSha": "4d2ede72338f38c40ef6a751784d221303e4ff3f"
+      }
+    ],
+    "reviewOwner": "Existing registered independent ChatGPT reviewer through the qualified local CatDesk review workflow",
+    "standingAuthorizationReused": true,
+    "newNativeReviewContractOrIndividualApproval": false,
+    "oneMessageLimit": 1,
+    "perMessageSeconds": 180
+  },
+  "actualOriginalDelivery": {
+    "initialRunExitCode": 2,
+    "initialError": "SCOPED_REVIEW_TIMEOUT",
+    "initialPhase": "SUBMITTING",
+    "initialReceiptPresent": false,
+    "lastAdapterStage": "RESPONSE_COMPLETED",
+    "outerProcessExitedNaturally": true,
+    "sameEventReconciliation": "SENT",
+    "receiptEvidence": "EXACT_USER_MESSAGE_APPENDED",
+    "messageSha256": "19e1a37da835a9fff09a4678281af4cbc4a21f32b166d8f2c99884ac77510b8e",
+    "targetGeneration": 1,
+    "resubmissions": 0,
+    "receiptBoundResponseRead": "PASS_EVENT_VERIFIED",
+    "completionReobservationErrors": [
+      "RESPONSE_USER_DOCUMENT_NOT_HYDRATED",
+      "RESPONSE_USER_DOCUMENT_NOT_HYDRATED"
+    ],
+    "reviewWorkResolved": false,
+    "durableResponseCompletion": "OPEN_NOT_INFERRED_FROM_BODY_OR_SOURCE_PASS"
+  },
+  "demonstratedSourceDiscrepancy": {
+    "affectedPath": "wake/adapter.py observe_response",
+    "previousMountWindowSeconds": 10,
+    "existingSinkReadinessBudgetSeconds": 30,
+    "nativeOuterReobservationBudgetSeconds": 90,
+    "successfulSnapshotReader": "Uses existing page-readiness and idle gates before receipt-bound snapshot. Completion observer must remain strictly read-only; its pre-submit reload recovery is not reused.",
+    "liveRootCauseClaim": "A ten-second observer mismatch is established in source and deterministic regression. It is a candidate cause of the two live hydration failures; actual recovery still requires qualification."
+  },
+  "sourceFix": {
+    "reuseExistingSinkUiTimeout": true,
+    "exactReceiptTargetMessageAndGenerationChecksPreserved": true,
+    "twoSeparatedCompleteSamplesPreserved": true,
+    "missingDocumentNeverCompletionEvidence": true,
+    "newReloadNavigationClickSendOrAssistantRetry": false,
+    "scope": "Only the existing read-only observe_response entry uses its existing sink budget; other helper callers retain their existing defaults."
+  },
+  "regressionEvidence": {
+    "beforeFix": "Two new tests fail:12-second mount is refused at10; permanent-empty case demonstrates10-second cutoff.",
+    "afterFix": "PASS50adapter unit tests in13.987seconds, including both new cases.",
+    "browserOrProfileCallsDuringTests": 0,
+    "coverage": "Late mount completion plus separated second proof; fixed30-second permanent-empty refusal; existing wrong-chat/receipt/body/route/duplicate/error/isolation cases retained."
+  },
+  "nextQualification": {
+    "controllerRebuildReason": "The existing unprotected package admission compares both Python script hashes against controller-compiled bytes. A source change requires a matching development controller; do not bypass that comparison or replace protected scripts.",
+    "approvedResources": "Existing development cached target and unprotected serving-control workspace, subject to fresh storage/RAM admission.",
+    "protectedWakeMigrationRequiredForThisReaderTest": false,
+    "originalReviewRecovery": "Only no-send reobservation of the original proven SENT event, then supported resolution if durable COMPLETE is established.",
+    "repeatSendAllowed": false
+  },
+  "production": {
+    "backendReviewAndPromotionAlreadyComplete": true,
+    "initialManagedWakeSelection": "OPEN_EXISTING_ENROLLED_OPERATOR_SIGNATURE_REQUIRED",
+    "expiredPacket": "PRESERVED_NOT_EXECUTED_OR_RENEWED",
+    "installedWebEditVerifyCheckpointSelfWakeNextTurn": "OPEN",
+    "productionExeWakeBindingsTunnelCredentialsChanged": false
+  },
+  "storageCoordinationHold": {
+    "historicalCodexCwd": "App metadata still identifies the historical root. All current operations explicitly use the canonical development root. No rebind is performed.",
+    "retainedHistoricalMaterial": "Coordinator reports about86MB of source/Git/private/test evidence remains; preserved with no cleanup grant. Missing old administrative metadata is not a new prerequisite."
+  }
+}

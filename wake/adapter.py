@@ -1221,7 +1221,12 @@ def observe_response(bridge, sb, request):
         raise bridge.Attention("RESPONSE_PROBE_RECEIPT_INVALID")
     sink = bridge.CdpSink(url, ROOT / "browser-profile", 30, 20)
     cdp = prepare_cdp_target(bridge, sb, url)
-    stage = bounded_response_observation(bridge, sink, cdp, message, expected)
+    # A fresh authenticated document can mount after the helper's ten-second
+    # default. Reuse this sink's existing readiness budget; never reload, send
+    # or accept an unmounted document as response evidence.
+    stage = bounded_response_observation(
+        bridge, sink, cdp, message, expected, timeout=sink.ui_timeout,
+    )
     if stage not in {"RESPONSE_PENDING", "RESPONSE_COMPLETE"}:
         raise bridge.Attention("RESPONSE_PROBE_STATE_INVALID")
     frame = {"stage": stage, "eventId": event_id, "targetGeneration": generation,

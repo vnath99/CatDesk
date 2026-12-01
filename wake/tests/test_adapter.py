@@ -89,7 +89,8 @@ class FakeSink:
 
 
 class FakeProbeSink:
-    def __init__(self, url, profile, ready, submit): self.url = url
+    def __init__(self, url, profile, ready, submit):
+        self.url, self.ui_timeout = url, ready
     def observe_cooperative_response(self, cdp, message, expected_digest):
         cdp.timeline.append("observe")
         if cdp.get_current_url() != self.url:
@@ -1026,6 +1027,56 @@ class AdapterTests(unittest.TestCase):
                          [("project-a", "RESPONSE_PENDING"), ("project-b", "RESPONSE_COMPLETE")])
         self.assertTrue(all(set(item) == {"stage", "eventId", "targetGeneration",
                                               "targetDigest", "messageDigest"} for item in terminal))
+
+    def test_response_probe_uses_existing_sink_budget_for_late_mount(self):
+        now = [0.0]
+        cdp = FakeCdp()
+        cdp.probe_stage = "RESPONSE_COMPLETE"
+        sb = types.SimpleNamespace(cdp=cdp, activate_cdp_mode=lambda url: None)
+        frames = []
+
+        class LateMount(FakeProbeSink):
+            def observe_cooperative_response(self, browser, message, expected_digest):
+                if now[0] < 12:
+                    raise bridge.Attention("RESPONSE_USER_DOCUMENT_NOT_HYDRATED")
+                return super().observe_cooperative_response(browser, message, expected_digest)
+
+        def pause(seconds): now[0] += seconds
+
+        with patch.object(bridge, "CdpSink", LateMount), \
+                patch.object(adapter.time, "monotonic", side_effect=lambda: now[0]), \
+                patch.object(adapter.time, "sleep", side_effect=pause), \
+                patch.object(adapter, "emit", frames.append):
+            adapter.observe_response(bridge, sb, self.probe_request())
+        self.assertGreaterEqual(now[0], 12.25)
+        self.assertLessEqual(now[0], 30)
+        self.assertEqual(frames[-1]["stage"], "RESPONSE_COMPLETE")
+        self.assertEqual(frames[-1]["eventId"], "review-1")
+        self.assertFalse(cdp.sent)
+        self.assertEqual(cdp.keys, [])
+
+    def test_response_probe_existing_sink_budget_never_proves_an_empty_document(self):
+        now = [0.0]
+        cdp = FakeCdp()
+        sb = types.SimpleNamespace(cdp=cdp, activate_cdp_mode=lambda url: None)
+
+        class Unmounted(FakeProbeSink):
+            def observe_cooperative_response(self, *_):
+                raise bridge.Attention("RESPONSE_USER_DOCUMENT_NOT_HYDRATED")
+
+        def pause(seconds): now[0] += seconds
+
+        with patch.object(bridge, "CdpSink", Unmounted), \
+                patch.object(adapter.time, "monotonic", side_effect=lambda: now[0]), \
+                patch.object(adapter.time, "sleep", side_effect=pause), \
+                patch.object(adapter, "emit") as emitted:
+            with self.assertRaisesRegex(bridge.Attention, "RESPONSE_USER_DOCUMENT_NOT_HYDRATED"):
+                adapter.observe_response(bridge, sb, self.probe_request())
+        self.assertEqual(now[0], 30)
+        self.assertFalse(any(call.args[0].get("stage") == "RESPONSE_COMPLETE"
+                             for call in emitted.call_args_list))
+        self.assertFalse(cdp.sent)
+        self.assertEqual(cdp.keys, [])
 
     def test_probe_rejects_wrong_chat_and_mismatched_receipt_before_any_write(self):
         class StuckCdp(FakeCdp):
