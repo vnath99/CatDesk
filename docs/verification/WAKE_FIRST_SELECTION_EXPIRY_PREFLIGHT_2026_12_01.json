@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-01T14:07:28.885828+00:00",
+  "scope": "DEVELOPMENT_EARLY_PACKET_EXPIRY_PREFLIGHT_WITH_ACTUAL_INERT_WINDOWS_PREFIX_NOT_INSTALLED_SELECTION_OR_WEB_ACCEPTANCE",
+  "sourceBaseCommit": "edf8f302eafb875397fa6473a45b24b0a1ba4db6",
+  "demonstratedProblem": {
+    "originalPendingPacketSha256": "b6adf38b1dc2328043cb4aafcd32326886ce508a8cfc885936e5cc23c38cea7d",
+    "expiresUtc": "2026-12-01T11:23:24+00:00",
+    "signatureOrExecutionAttemptPresent": false,
+    "legacySelectionSha256": "25b8430dc25fdb7cf2be3465d5f6c5431f6ff274d0dfcf3e09f9c2aa3cb50185",
+    "originalValidationOrder": "Expiry was first checked after native unsigned schema inspection, enrolled Administrator gate and protected-intake inspection. An already-expired packet could therefore present the wrong next prerequisite.",
+    "oldCommandDisposition": "EXPIRED_PRESERVE_DO_NOT_EXECUTE_OR_REDATE"
+  },
+  "change": {
+    "script": "scripts/continue-reviewed-wake-first-selection.ps1",
+    "qualifiedWorkingFileSha256": "b716ebac6ea132543f352dd9a124603ff698d33864147f0f8e2dacb8daa7eccc",
+    "earlyHashBoundPacketWindowCheck": true,
+    "payloadWindowRecheckedBeforeExecution": true,
+    "expiredError": "V3_PACKET_EXPIRED_NO_SIGN",
+    "safetyMarginError": "V3_VALIDITY_TOO_SHORT",
+    "malformedExpiryError": "WAKE_PACKET_EXPIRY_INVALID",
+    "existingSafetyMarginSeconds": 300,
+    "scopeReleaseSignatureOwnershipAndNoReplayGuardsChanged": false,
+    "newPacketOrSigningAuthorityCreated": false
+  },
+  "sourceTests": {
+    "command": "pwsh -NoProfile -File scripts/test-reviewed-wake-first-selection.ps1 -PacketWindowOnly",
+    "exitCode": 0,
+    "checks": 20,
+    "cases": "Valid int/long; expired boundary; all300-second margin boundaries; missing/null/boolean/string/fractional/nonpositive expiry; actual top-level call order before Pin/native/service/operator/filesystem effects.",
+    "newTestCorrections": "Corrected PowerShell arithmetic grouping in fixture array; the missing-key case exposed StrictMode property access, now guarded by explicit field presence. These were development-test refusals, with no production action.",
+    "fullPreviouslyCompletedCanariesRepeated": false
+  },
+  "actualWindowsScriptPrefix": {
+    "state": "PASS",
+    "sourceSha256": "b716ebac6ea132543f352dd9a124603ff698d33864147f0f8e2dacb8daa7eccc",
+    "cases": [
+      {
+        "case": "expired",
+        "expectedCode": "V3_PACKET_EXPIRED_NO_SIGN",
+        "passed": true,
+        "exitCode": 1,
+        "elapsedSeconds": 0.609,
+        "naturalProcessExit": true,
+        "timedOut": false,
+        "attemptDirectoryCreated": false,
+        "nativeImageExists": false,
+        "retainedInputDirectoryExists": false
+      },
+      {
+        "case": "safety-margin",
+        "expectedCode": "V3_VALIDITY_TOO_SHORT",
+        "passed": true,
+        "exitCode": 1,
+        "elapsedSeconds": 0.391,
+        "naturalProcessExit": true,
+        "timedOut": false,
+        "attemptDirectoryCreated": false,
+        "nativeImageExists": false,
+        "retainedInputDirectoryExists": false
+      }
+    ],
+    "ownedPowerShellChildren": 2,
+    "allOwnedChildrenExited": true,
+    "usesInertSyntheticPacketsOnly": true,
+    "realPendingPacketExecuted": false,
+    "legacySelectionPreserved": true
+  },
+  "completedWorkPreserved": {
+    "gitReconstruction": "COMPLETE; both current source and installed-control repository are independent of the deleted historical directory.",
+    "backendReviewProducerPromotion": "COMPLETE at installed source78 release; no56aa review reopened.",
+    "installedBackendSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "rollbackSha256": "0c19770e1a73101a260778a19b8d4c8d94f7c44bfa24eb04b9b1207787b5e901",
+    "ur4TerminalCleanup": {
+      "exactPdbFilesRemoved": 1033,
+      "directoriesRemoved": 0,
+      "selectedAllocationBytes": 40296771584,
+      "observedCampaignFreeIncreaseBytes": 40297050112,
+      "concurrentActivityIncluded": true,
+      "ownerPostflight": "PASS:14source/selection references,12original-attempt files,6protected pins,48image identities,131excluded symbols, runtime and Git anchors preserved.",
+      "repeatOrExpansionAuthorized": false
+    },
+    "nr1RestartPlanning": "Planning only; canonical full-stack HKCU logon registration exists, monitor is stopped, backend-only automatic postboot serving remains unverified. No restart is authorized or performed."
+  },
+  "remainingInstalledGate": {
+    "code": "INITIAL_LEGACY_SELECTION_OPERATOR_SIGNATURE_REQUIRED",
+    "scope": "First legacy-to-managed reconstruction only; routine eligible managed updates retain their existing local-user broker route.",
+    "nextAction": "Retain expired inputs. Complete source-only delta review independently. Create no additional signing packet until a real operator execution window; fresh initial purpose and protected-intake checks then remain required.",
+    "newDiscretionaryRoutineReviewApprovalRequired": false,
+    "privateKeyReadByAgent": false
+  },
+  "acceptance": {
+    "sourceTests": "PASS",
+    "controlledInertWindowsPrefix": "PASS",
+    "independentDeltaReview": "OPEN",
+    "protectedInstallOrSelection": "NOT_RUN",
+    "authenticatedInstalledWebEditVerifyGitCheckpointSelfWakeNextTurn": "OPEN",
+    "zeroNativeCodexModelCallsRequiredForFinalWebCycle": true
+  },
+  "effects": {
+    "candidateRebuilds": 0,
+    "signatures": 0,
+    "serviceChanges": 0,
+    "submissionCalls": 0,
+    "browserOrWakeStarts": 0,
+    "remoteConnectorRetries": 0,
+    "projectOrJournalMutations": 0,
+    "newTunnelOrPlugin": 0
+  }
+}

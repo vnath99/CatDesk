@@ -65,6 +65,15 @@ function Need-ExplicitMode([string]$parameterSet,[bool]$inspect,[bool]$select) {
     Need (($parameterSet -ceq 'Inspect' -and $inspect -and !$select) -or
         ($parameterSet -ceq 'Select' -and $select -and !$inspect)) 'V3_EXPLICIT_TRUE_MODE_REQUIRED'
 }
+function Assert-SelectionPacketWindow([Collections.IDictionary]$packet,[long]$nowUtcSeconds) {
+    # Check the already hash-bound packet before inspecting any protected input
+    # or launching the native schema reader. Payload equality is checked later.
+    Need ($null -ne $packet -and $packet.Contains('expiresUtcSeconds')) 'WAKE_PACKET_EXPIRY_INVALID'
+    $expires=$packet.expiresUtcSeconds
+    Need (($expires -is [int] -or $expires -is [long]) -and $expires -gt 0) 'WAKE_PACKET_EXPIRY_INVALID'
+    Need ($expires -gt $nowUtcSeconds) 'V3_PACKET_EXPIRED_NO_SIGN'
+    Need (($expires - $nowUtcSeconds) -gt 300) 'V3_VALIDITY_TOO_SHORT'
+}
 function Hash([string]$path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
 function Pin([string]$path,[string]$expected) {
     $full=[IO.Path]::GetFullPath($path)
@@ -115,7 +124,7 @@ function Wait-NaturalBrokerStop([int]$seconds) {
     return $s
 }
 function Need-CurrentState {
-    Need (([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + 300) -lt $payload.expiresUtcSeconds) 'V3_VALIDITY_TOO_SHORT'
+    Assert-SelectionPacketWindow $payload ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
     Pin $policyPath $policySha
     $s = Read-Service
     Need ($s.State -ceq 'Stopped' -and $s.ProcessId -eq 0) 'V3_BROKER_OWNER_NOT_STOPPED'
@@ -266,6 +275,7 @@ Need (($payload.stateSnapshot.root|ConvertTo-Json -Compress) -ceq ($original.sta
 }
 
 Need-ExplicitMode $PSCmdlet.ParameterSetName ([bool]$VerifyInputsOnly) ([bool]$Execute)
+Assert-SelectionPacketWindow $plan ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
 Pin $metadata 'a4d76f5c97df0e9b21b04ec7677a9912be8bb9044a22b3cbbdc385d918f416ed'
 Pin $signer $plan.signerSha256
 Pin $readOnlyImage $plan.readOnlyPreflightSha256

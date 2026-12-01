@@ -1,11 +1,13 @@
 #Requires -Version 7.5
+[CmdletBinding()]
+param([switch]$PacketWindowOnly)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $source=Join-Path $PSScriptRoot 'continue-reviewed-wake-first-selection.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($source,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'CONTINUATION_PARSE_FAILED'}
-foreach($name in @('Need','Need-ExplicitMode','Assert-FreshReviewedProposal','Invoke-Native','Pin','Read-PinnedText','Assert-UnsignedSigningPreflight','Assert-SelectionSubmission')){
+foreach($name in @('Need','Need-ExplicitMode','Assert-SelectionPacketWindow','Assert-FreshReviewedProposal','Invoke-Native','Pin','Read-PinnedText','Assert-UnsignedSigningPreflight','Assert-SelectionSubmission')){
     $nodes=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
     if($nodes.Count -ne 1){throw 'CONTINUATION_HELPER_IDENTITY_INVALID'}
     . ([scriptblock]::Create($nodes[0].Extent.Text))
@@ -15,6 +17,40 @@ function Refuses([scriptblock]$action,[string]$code){
 }
 function Clone($value){($value|ConvertTo-Json -Depth 50 -Compress)|ConvertFrom-Json -AsHashtable -DateKind String}
 $checks=0
+$now=[long]1800000000
+Assert-SelectionPacketWindow @{expiresUtcSeconds=$now+301} $now;$checks++
+Assert-SelectionPacketWindow @{expiresUtcSeconds=[int]1800000400} $now;$checks++
+foreach($expires in @(($now-1),$now)) {
+    Refuses {Assert-SelectionPacketWindow @{expiresUtcSeconds=$expires} $now} 'V3_PACKET_EXPIRED_NO_SIGN';$checks++
+}
+foreach($expires in @(($now+1),($now+299),($now+300))) {
+    Refuses {Assert-SelectionPacketWindow @{expiresUtcSeconds=$expires} $now} 'V3_VALIDITY_TOO_SHORT';$checks++
+}
+foreach($expires in @($null,$false,'1800000400',1800000400.5,0,-1)) {
+    Refuses {Assert-SelectionPacketWindow @{expiresUtcSeconds=$expires} $now} 'WAKE_PACKET_EXPIRY_INVALID';$checks++
+}
+Refuses {Assert-SelectionPacketWindow @{} $now} 'WAKE_PACKET_EXPIRY_INVALID';$checks++
+# Verify the guard's real call site precedes input/native/operator effects.
+$topCommands=@($ast.FindAll({param($node)
+    if($node -isnot [Management.Automation.Language.CommandAst]){return $false}
+    $parent=$node.Parent
+    while($null -ne $parent){
+        if($parent -is [Management.Automation.Language.FunctionDefinitionAst]){return $false}
+        $parent=$parent.Parent
+    }
+    return $true
+},$true))
+$window=@($topCommands|Where-Object {$_.GetCommandName() -ceq 'Assert-SelectionPacketWindow'})
+Need ($window.Count -eq 1) 'EARLY_PACKET_WINDOW_GUARD_MISSING';$checks++
+foreach($name in @('Pin','Invoke-Native','Read-Service','Read-Host','New-Item')) {
+    $effects=@($topCommands|Where-Object {$_.GetCommandName() -ceq $name})
+    Need ($effects.Count -gt 0 -and @($effects|Where-Object {$_.Extent.StartOffset -le $window[0].Extent.StartOffset}).Count -eq 0) 'PACKET_WINDOW_GUARD_AFTER_EFFECT'
+    $checks++
+}
+if($PacketWindowOnly){
+    @{state='PASS';checks=$checks;scope='PACKET_WINDOW_AND_REAL_CALL_ORDER_ONLY';nativeChildren=0;profileReads=0;privateKeyReads=0;signatures=0;brokerStarts=0;submissions=0;protectedWrites=0}|ConvertTo-Json -Compress
+    return
+}
 $original=[ordered]@{approvalId='old-approval';expiresUtcSeconds=100;issuedUtcSeconds=1;installGeneration=1
     operation='SELECT_SAME_STATE_RELEASE';policySha256=('a'*64)
     candidate=[ordered]@{sourceCommit=('b'*40);manifest=[ordered]@{packageId='candidate'};independentReview=[ordered]@{receiptSha256=('c'*64)}}
