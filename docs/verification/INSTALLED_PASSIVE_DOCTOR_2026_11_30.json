@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-30T19:32:12.501672-05:00",
+  "observedUtc": "2026-12-01T00:27:30.7852083+00:00",
+  "state": "ACTUAL_INSTALLED_PASSIVE_DOCTOR_QUALIFIED_WITH_RETAINED_CONNECTOR_OBSERVATION",
+  "sourceDocumentationBaseCommit": "98c11972113445202421c31c728a8e2205431acc",
+  "procedure": {
+    "publicEntry": "catdesk.ps1 doctor",
+    "observationFlag": "-ObservationFile with an absolute redacted retained-report path",
+    "explicitCanonicalWorkspaceAndEnrolledWakeRootUsed": true,
+    "installedFacadeSha256": "a2a7f64a65377e9d4d75231bf969ec729f071dbc7dfbbac874027a80000cf632",
+    "installedDoctorHelperSha256": "3df6dd8f79825d3c645e5245ba2ffe973249242ea4232fa9317944a99b680963",
+    "installedLifecycleEngineSha256": "5e41d805fda408b2878dfca6e4049db68c506329c95400bf908ec294ac41b5d6",
+    "testSeamsSupplied": false,
+    "developmentHelperSubstituted": false,
+    "maximumMilliseconds": 60000,
+    "naturalExitCode": 0,
+    "ownedProcessExited": true,
+    "timedOut": false,
+    "stderrBytes": 0
+  },
+  "actualResult": {
+    "readOnly": true,
+    "networkRequests": 0,
+    "runtimeStarts": 0,
+    "repairs": 0,
+    "installedWebAcceptance": "UNVERIFIED",
+    "layers": [
+      {
+        "layer": "RELEASE_PAIR",
+        "status": "PASS",
+        "code": "RELEASE_PAIR_VERIFIED",
+        "provenance": "CURRENT_PASSIVE_METADATA",
+        "nextDiagnostic": "catdesk.ps1 diagnose"
+      },
+      {
+        "layer": "LOCAL_DAEMON",
+        "status": "PASS",
+        "code": "CANONICAL_LISTENER_PRESENT",
+        "provenance": "CURRENT_PASSIVE_METADATA",
+        "nextDiagnostic": "catdesk.ps1 diagnose"
+      },
+      {
+        "layer": "LOCAL_MCP",
+        "status": "NOT_RUN",
+        "code": "LOCAL_MCP_NOT_PROBED",
+        "provenance": "NOT_RUN",
+        "nextDiagnostic": "catdesk.ps1 diagnose"
+      },
+      {
+        "layer": "MCP_AUTH_CONFIGURATION",
+        "status": "UNVERIFIED",
+        "code": "MCP_BEARER_PROCESS_CONFIGURED",
+        "provenance": "CURRENT_PASSIVE_METADATA",
+        "nextDiagnostic": "VERIFY_AUTHENTICATED_CATALOG_WITH_EXISTING_OWNER"
+      },
+      {
+        "layer": "PERSISTENT_SUPERVISOR",
+        "status": "FAIL",
+        "code": "SUPERVISOR_REGISTERED_MONITOR_STOPPED",
+        "provenance": "CURRENT_PASSIVE_METADATA",
+        "nextDiagnostic": "QUALIFY_EXISTING_SUPERVISOR_RESTART_WITHOUT_STARTING_WAKE"
+      },
+      {
+        "layer": "CONNECTOR",
+        "status": "UNVERIFIED",
+        "code": "CONNECTOR_TRANSPORT_NO_HTTP_STATUS",
+        "provenance": "IMPORTED_ADVISORY",
+        "nextDiagnostic": "WAIT_FOR_CHANGED_CONNECTOR_EVIDENCE"
+      },
+      {
+        "layer": "PROJECT_REGISTRY",
+        "status": "FAIL",
+        "code": "PROJECT_WAKE_TARGET_MISMATCH",
+        "provenance": "CURRENT_PASSIVE_METADATA",
+        "nextDiagnostic": "operator web projects"
+      },
+      {
+        "layer": "WAKE_QUEUE",
+        "status": "UNVERIFIED",
+        "code": "WAKE_UNKNOWN_OUTCOME",
+        "provenance": "CURRENT_PASSIVE_METADATA",
+        "nextDiagnostic": "operator web projects"
+      },
+      {
+        "layer": "OBSERVATIONS",
+        "status": "UNVERIFIED",
+        "code": "OBSERVATIONS_IMPORTED_ADVISORY",
+        "provenance": "CURRENT_PASSIVE_METADATA",
+        "nextDiagnostic": "SUPPLY_VALID_REDACTED_OBSERVATIONS"
+      }
+    ]
+  },
+  "scopeInterpretation": {
+    "localReleaseAndListener": "PASS for current passive identity/listener metadata only. This command did not perform fresh authenticated MCP initialization.",
+    "connector": "The retained real v5 failure is imported advisory evidence, correctly kept separate from live local observations and from an unknown target HTTP status. No fresh connector availability is established.",
+    "supervisor": "Existing registration metadata reports its monitor stopped. Automatic restart/logon/reboot and independent ownership are not accepted by this passive result; no registration or owner was changed.",
+    "projectRegistry": "Eight projects, seven Web bindings, five paired and two unpaired bindings are reported by passive metadata. This is not project execution authority, native owner liveness or a reason to stall independent eligible projects.",
+    "wakeQueue": "The bounded existing queue/delivery sample contains uncertain submission records. File or intent metadata is not a live worker or a delivery receipt; preserve the original journals and never replay to repair a diagnostic."
+  },
+  "preservation": {
+    "installedProcedureScriptHashesUnchanged": true,
+    "originalAttemptFilesVerified": 12,
+    "protectedStatePolicyImagePinsVerified": 6,
+    "canonicalBackendHashListenerAndOwnerUnchanged": true,
+    "existingNativeMcpOwnerUnchanged": true,
+    "brokerStopped": true,
+    "wakeHostOrGuiStarted": false,
+    "taskGrantBindingCredentialOrSelectionChanges": false,
+    "oldUnknownDeliveriesReplayed": false,
+    "nativeCodexModelCalls": 0
+  },
+  "verificationEvidence": {
+    "privateDoctorStdoutSha256": "ce1eeca8b01678134a224d45ad2774efe95123661ff37678ce095f9eaa15d3ea",
+    "privateProcessReceiptSha256": "1e1dd8c891744ad7f8a4929cc32224e1aa17acf59034f82d1809db1b862eaebb",
+    "privatePreservationReceiptSha256": "37d612a888b72ce2a8243fa7f3105dfc8e5c8a5ea10353649807ab128008bac5",
+    "outputValidatedAgainstActualInstalledContract": true
+  },
+  "remainingInstalledAcceptance": {
+    "existingInitialWakeSelectionOperatorGate": "Unchanged; the already prepared exact command and purpose-bound local signature remain required. No attempt directory was present on resumed read-only inspection.",
+    "freshActualChatGPTWebProjectToolCall": false,
+    "webEditVerificationScopedGitCheckpointSelfWakeNextTurn": false,
+    "twoProjectWebIndependence": false,
+    "sourceTestsSubstitutedForInstalledWebCycle": false
+  },
+  "priorCurrentReference": "CURRENT_INSTALLED_WEB_DEPENDENCIES_2026_11_30.json",
+  "newBackendPromotionOrProtectedUpgrade": false,
+  "testsOrCanariesRepeated": false
+}
