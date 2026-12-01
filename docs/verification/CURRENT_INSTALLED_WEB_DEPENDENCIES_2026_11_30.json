@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-11-30T19:01:18.128603-05:00",
+  "recordedUtc": "2026-12-01T00:01:18.128603+00:00",
+  "scope": "CURRENT_INSTALLED_WEB_RELEASE_GATE_RECONCILIATION_FROM_VERIFIED_TERMINAL_STORAGE_AND_OWNER_EVIDENCE_NOT_NEW_LIVE_ACCEPTANCE",
+  "developmentBaseCommit": "4ce83b85853a2582a36c7a30eafa01b64fe3eb51",
+  "supersedesCurrentReferences": [
+    "CURRENT_INSTALLED_WEB_DEPENDENCIES_2026_11_29.json"
+  ],
+  "acceptedPrerequisites": {
+    "reconstructedSourceAndControlRepositories": "Distinct valid Git histories; no deleted historical administrative-store recovery is required.",
+    "developmentSourceCommit": "4ce83b85853a2582a36c7a30eafa01b64fe3eb51",
+    "installedControlSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "sourceBoundBackendReviewAndProducer": "The repaired source78 has genuine independent review, producer attestation and completed installed promotion. Do not restart the obsolete baseline review.",
+    "installedBackendSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "retainedRollbackSha256": "0c19770e1a73101a260778a19b8d4c8d94f7c44bfa24eb04b9b1207787b5e901",
+    "brokerBootstrap": "Completed; do not repeat provisioning.",
+    "sixResourcePermissionRepair": "Completed with independent installed readback and restricted-token access qualification; original signed failures remain preserved.",
+    "runtimeAndAuthorityPostflightObservedUtc": "2026-11-30T23:38:14.916813+00:00"
+  },
+  "ur3StorageRetirement": {
+    "state": "COMPLETED_DO_NOT_REPEAT",
+    "finishedUtc": "2026-11-30T23:35:03.041953+00:00",
+    "filesRemoved": 5998,
+    "directoriesRemoved": 0,
+    "allocatedFileBytesRemoved": 13800423424,
+    "campaignFreeBeforeBytes": 40955506688,
+    "campaignFreeAfterBytes": 54762668032,
+    "campaignMeasuredFreeIncreaseBytes": 13807161344,
+    "unknownDispositions": 0,
+    "fiveRootNativePostflightsReportedPassed": true,
+    "pairedIntentResultCount": 5998,
+    "sourceBoundaryCorrection": "The initial preflight compared the outer installed-control checkout with the nested development source. It refused before disposition. The corrected executor separately pinned both repository heads and passed nine coordinator-reported focused checks. The exact approved files and manifests were unchanged.",
+    "ownerIndexSha256": "041a30aff12dcecdaf81a9609b13eeeefd7d9d5782ab6d69d47e39165893b816",
+    "executorSha256": "36e644abaeb84a1cc968e26699764fed55ab1417633af2d452b6cfaeedc8ac48",
+    "terminalReceiptSha256": "17ffeb9a31fc581ff241e23a70c42560be022c66d92cd535f9db9e222dc25668",
+    "ownerPostflightSha256": "24351225b76fadf79b79140ab13bd10834dba1e86c7ee184539cabdd917dd820",
+    "temporaryWriterHoldReleased": true,
+    "measurementCaveat": "Each volume readback includes concurrent activity and audit writes. Campaign interval includes between-root activity; do not add it to sum of root intervals.",
+    "newBuildBudgetOrAdditionalCleanupGranted": false,
+    "sourceOrProductionChangedByCleanup": false
+  },
+  "ownerPreservation": {
+    "sourceTrackedWorktreeClean": true,
+    "retainedSourceLockAuthorityWitnessesMatched": 10,
+    "originalAttemptFilesVerified": 12,
+    "protectedStatePolicyImagePinsVerified": 6,
+    "backendAndTunnelRuntimeIdentitiesUnchanged": true,
+    "canonicalListenerOwnerUnchanged": true,
+    "brokerAndWakeStopped": true,
+    "scope": "Fresh supported preservation checks and runtime image hashes/identities. Cleanup file absence/root/cargo-lock checks are attributed to the retained cleanup-owner native postflight receipts, not a repeated owner scan."
+  },
+  "canonicalV5Observation": {
+    "observedUtc": "2026-11-30T23:36:09.0296743+00:00",
+    "caller": "CODEX_CONNECTED_V5_NOT_CHATGPT_WEB",
+    "tool": "catdesk_transport_status",
+    "attempts": 1,
+    "result": "CLIENT_TRANSPORT_SEND_ERROR_BEFORE_STRUCTURED_CATDESK_RESPONSE",
+    "exactReportedError": "Client error: HTTP request failed: http/request failed: error sending request for url (https://chatgpt.com/backend-api/ps/mcp)",
+    "httpStatusEstablished": false,
+    "structuredCatDeskResponseReceived": false,
+    "new429Or401Claimed": false,
+    "localBackendFailureEstablished": false,
+    "causeEstablished": false,
+    "cleanupCausalityEstablished": false,
+    "retryRestartOrReconnectPerformed": false,
+    "previousSuccessfulRpcEvidencePreserved": true,
+    "previousTransportHealthRemains": "CONFIGURED_UNVERIFIED",
+    "actualChatGPTWebProjectCallAccepted": false
+  },
+  "wakeReleaseGate": {
+    "state": "INITIAL_LEGACY_SELECTION_OPERATOR_SIGNATURE_REQUIRED",
+    "installedScopedDeliveryAdmission": "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED",
+    "selectedVersionLastVerified": "1.0.0-dev.84-02431feba5ed-1c6bcdfcedf0",
+    "qualifiedCandidateSourceCommit": "56aa9912fe790bc50084329aa4932b02c0bbfc4e",
+    "qualifiedFallbackSourceCommit": "5a939df267719322758df0598fd46532f07b8126",
+    "existingNativeUnsignedReconstructionRefusal": "WAKE_LOCAL_USER_SELECTION_RECONSTRUCTION_REFUSED",
+    "preparedPacketSha256": "b6adf38b1dc2328043cb4aafcd32326886ce508a8cfc885936e5cc23c38cea7d",
+    "existingScript": "scripts/continue-reviewed-wake-first-selection.ps1",
+    "existingScriptSha256": "78a4a066e05fda50e32fa962bf53a8dc17ca871ecb2f4277a155e6db2a945552",
+    "expiresUtc": "2026-12-01T11:23:24+00:00",
+    "expiresLocal": "2026-12-01T06:23:24-05:00",
+    "originalFreshAttemptDirectoryAbsentOnResume": true,
+    "newSignatureOrSubmissionThisReconciliation": false,
+    "operatorRequirement": "Existing elevated enrolled-operator intake verification and a genuine local purpose signature with the existing product key. Supply only its local file path at the existing prompt; no key material in chat.",
+    "expectedSuccess": "V3_WAKE_SELECTION_COMPLETE_STOPPED",
+    "onFailure": "Preserve the exact output and journal. Do not rerun or resend an unknown outcome.",
+    "sourceReviewOrCandidateRebuildNeededNow": false,
+    "historicalClosedSelectionsReplayed": false
+  },
+  "retainedWebTaskPreparation": {
+    "projectId": "catdesk-web-reconstructed-nov22",
+    "requestId": "nov29-fresh-v5-readiness-once",
+    "taskId": "web-installed-nov29-docs-cycle-1",
+    "assignmentSha256": "7981ce4c163e0e84c06fa81871a56de91fa54c3c6733dbfb951d7e61ad7952b2",
+    "lastPreparedExecutionHead": "ac112e8c05c29566163dce8f6fb1f77f06a26a51",
+    "admissionEvidence": "POST_PROMOTION_WEB_ADMISSION_AND_WAKE_GATE_2026_11_29.json",
+    "scope": "Retained preparation only. A current exact grant, task ownership, receipt state and target generation must pass existing admission before any delivery or edit.",
+    "taskGrantCreatedOrTaskSentThisReconciliation": false
+  },
+  "nextExecutableOperations": [
+    {
+      "owner": "ENROLLED_OPERATOR",
+      "operation": "Run the already prepared hash-checked first-selection command once before expiry; return its actual result. This is the existing pending action, not a renewed request for general approval."
+    },
+    {
+      "owner": "CATDESK_AFTER_VERIFIED_SELECTION",
+      "operation": "Reconcile the existing known pre-submit readiness request using installed admission and exact target/generation. Deliver once only if the original no-replay state permits it, then observe the full response automatically."
+    },
+    {
+      "owner": "CATDESK_AFTER_SERVING_AND_TASK_ADMISSION",
+      "operation": "Use the retained frozen coding assignment and a valid scoped grant for Web edit, independent fixed verification, scoped Git checkpoint, delivered self-Wake and next-turn continuation, with zero native Codex model calls."
+    },
+    {
+      "owner": "ORDINARY_DEVELOPMENT",
+      "operation": "Continue a demonstrated independently eligible source gap if one is identified. Do not invent a rebuild, reviewer cycle, signing packet or unchanged dependency poll."
+    }
+  ],
+  "acceptance": {
+    "installedBackendAndLocalAuthPreviouslyAccepted": true,
+    "actualInstalledWebEditVerificationCheckpointSelfWakeNextTurn": false,
+    "twoProjectWebIndependence": false,
+    "routineLogonSupervisorAndActualRollbackDrillStillSeparate": true,
+    "sourceTestsSubstitutedForInstalledAcceptance": false,
+    "nativeCodexModelCallsThisReconciliation": 0
+  },
+  "actionsThisReconciliation": {
+    "newRuntimeOrConnectorCalls": 0,
+    "testsRepeated": 0,
+    "browserMessages": 0,
+    "builds": 0,
+    "productionBindingsCredentialsOrSelectionWrites": 0,
+    "historicalFilesRemoved": 0,
+    "newReviewOrPromotionAuthorityInvented": false
+  },
+  "evidenceReferences": [
+    "INSTALLED_REVIEWED_BACKEND_78_PROMOTION_2026_11_29.json",
+    "POST_PROMOTION_WEB_ADMISSION_AND_WAKE_GATE_2026_11_29.json",
+    "WAKE_STATE_ACCESS_REPAIR_INSTALLED_2026_11_30.json",
+    "WAKE_FIRST_SELECTION_AFTER_ACCESS_REPAIR_2026_11_30.json"
+  ]
+}
