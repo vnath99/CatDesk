@@ -26,7 +26,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 const PURPOSE: &str = "CATDESK_WAKE_DEVELOPMENT_UNPROTECTED_V1";
@@ -2637,6 +2637,7 @@ mod tests {
         cleanup_login_child, login_remaining, read_login_token, wait_login_enter,
     };
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Instant;
     use std::{io::BufReader, sync::mpsc};
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
