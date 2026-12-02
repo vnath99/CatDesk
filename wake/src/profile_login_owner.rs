@@ -248,7 +248,8 @@ mod tests {
                 NEXT.fetch_add(1, Ordering::SeqCst)
             ));
             fs::create_dir(&root).unwrap();
-            let marker = root.join("login-active.json");
+            fs::create_dir(root.join("logs")).unwrap();
+            let marker = root.join("logs/profile-login-active.json");
             write_json_new(&marker, &json!({"fixture":true})).unwrap();
             Self { root, marker }
         }
@@ -268,6 +269,7 @@ mod tests {
             if self.marker.exists() {
                 let _ = fs::remove_file(&self.marker);
             }
+            let _ = fs::remove_dir(self.root.join("logs"));
             if let Err(error) = fs::remove_dir(&self.root) {
                 eprintln!("login fixture retained: {error}");
             }
@@ -302,6 +304,12 @@ mod tests {
         assert_eq!(job.active_processes().unwrap(), 0);
         assert!(f.marker.exists());
         drop(held);
+        assert_eq!(fs::read(&f.marker).unwrap(), before);
+        assert_eq!(
+            crate::runtime::browser_session_lock(&f.root, Duration::ZERO).unwrap_err(),
+            "BROWSER_PROFILE_LOGIN_OWNER_RECONCILIATION_REQUIRED"
+        );
+        assert!(!f.root.join("browser-session.lock").exists());
         assert_eq!(fs::read(&f.marker).unwrap(), before);
     }
 }

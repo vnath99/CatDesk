@@ -1732,12 +1732,23 @@ pub fn acquire_browser_quiescence(store: &Store) -> Result<File> {
     browser_session_lock(store.root(), Duration::ZERO)
 }
 
+fn require_no_interrupted_profile_login(root: &Path) -> Result<()> {
+    // An unproved login cleanup is a profile-wide fence, not merely a refusal
+    // of another login. No content read, inferred PID, expiry or automatic
+    // deletion can turn this marker into permission to open another browser.
+    match std::fs::symlink_metadata(root.join("logs/profile-login-active.json")) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        _ => Err("BROWSER_PROFILE_LOGIN_OWNER_RECONCILIATION_REQUIRED".into()),
+    }
+}
+
 fn browser_session_lock_guarded(
     root: &Path,
     wait: Duration,
     keep_running: &dyn Fn() -> Result<()>,
 ) -> Result<File> {
     keep_running()?;
+    require_no_interrupted_profile_login(root)?;
     let path = root.join("browser-session.lock");
     if let Ok(metadata) = std::fs::symlink_metadata(&path) {
         #[cfg(windows)]
@@ -1773,9 +1784,11 @@ fn browser_session_lock_guarded(
     let deadline = Instant::now() + wait;
     loop {
         keep_running()?;
+        require_no_interrupted_profile_login(root)?;
         match file.try_lock() {
             Ok(()) => {
                 keep_running()?;
+                require_no_interrupted_profile_login(root)?;
                 return Ok(file);
             }
             Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {

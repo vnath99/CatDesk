@@ -996,6 +996,60 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn unresolved_registered_login_blocks_ordinary_browser_owners_but_not_project_metadata() {
+        let (store, host) = super::super::scheduler::tests::fixture("login-interrupted");
+        drop(host);
+        let root = store.root().parent().unwrap().to_path_buf();
+        atomic(
+            &store.root().join("control.json"),
+            &Control {
+                schema_version: 1,
+                desired: "STOPPED".into(),
+            },
+        )
+        .unwrap();
+        let target = store.config().unwrap().targets["alpha"].clone();
+        let marker = store.root().join("logs/profile-login-active.json");
+        let marker_bytes = b"unknown interrupted owner must not be adopted";
+        std::fs::write(&marker, marker_bytes).unwrap();
+        let config = std::fs::read(store.root().join("config.json")).unwrap();
+        for error in [
+            acquire_browser_quiescence(&store).unwrap_err(),
+            inspect_registered_readiness(&store, "alpha", &target, &|| Ok(())).unwrap_err(),
+            login_registered_profile(&store, "alpha", &target, true, &|| Ok(())).unwrap_err(),
+        ] {
+            assert_eq!(error, "BROWSER_PROFILE_LOGIN_OWNER_RECONCILIATION_REQUIRED");
+        }
+        assert_eq!(std::fs::read(&marker).unwrap(), marker_bytes);
+        assert_eq!(
+            std::fs::read(store.root().join("config.json")).unwrap(),
+            config
+        );
+        assert!(!store.root().join("browser-session.lock").exists());
+        let independent = store
+            .produce(
+                "independent-login-metadata",
+                "beta",
+                "review_ready",
+                "Fixture work",
+            )
+            .unwrap();
+        assert_eq!(independent.project_id, "beta");
+        drop(store.host_lock().unwrap());
+        let resolved = root.canonicalize().unwrap();
+        assert!(resolved.starts_with(std::env::temp_dir().canonicalize().unwrap()));
+        assert!(
+            resolved
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("catdesk-cooperative-login-interrupted-")
+        );
+        std::fs::remove_dir_all(resolved).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn registered_login_refuses_changed_or_busy_scope_before_browser_and_releases_its_leases() {
         use std::cell::Cell;
         for case in [
