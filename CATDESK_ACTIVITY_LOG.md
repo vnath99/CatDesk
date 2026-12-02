@@ -1616,3 +1616,11 @@ Evidence: [docs/verification/WAKE_MAINTENANCE_REVIEW_AND_RECOVERY_READY_2026_12_
 Agent: Codex. Source: 12bb9439d876e8d431e66d5452f6829214266495. Outcome: partial. Operator first managed Wake selection is COMPLETE and independently verified with eight current/fallback artifact hashes. The exact installed browser owner exited cleanly after observing Home without history/editor; authentication remains unverified. No coding task was sent.. Next: Qualify the shared bounded installed-profile login entry, authenticate only the existing profile when needed, then observe the exact paired conversation and deliver the original never-submitted readiness request before the frozen Web coding cycle..
 
 Evidence: [docs/verification/WAKE_FIRST_MANAGED_SELECTION_INSTALLED_2026_12_02.json](docs/verification/WAKE_FIRST_MANAGED_SELECTION_INSTALLED_2026_12_02.json); command: native install-broker result and bounded exact installed browser observation; exit 0; SHA-256 5981e42f652292200fd2701a7611406f8c5eb234f3d5596dc26ecc92f9dd50d5.
+
+<!-- catdesk-activity:dec02-installed-profile-login-review-and-native-tests sha256:6ea57b6b23c7fcd35081061e36b519e6de086395839669fca1ea4565bad4daf4 -->
+
+## 2026-12-02T15:36:23.906476+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 79b15ab5fddae04fd24f50030914b044c2c5b741. Outcome: partial. Automatic independent review found and verified the profile-wide interrupted-login fence repair. All 22 focused native login tests pass, including actual Windows cleanup. A later import-only correction preserves all function/test bodies; remaining Clippy, CLI and build qualification await the unchanged RAM gate.. Next: Finish the remaining existing qualification stages when actual free RAM reaches 3 GiB, then freeze and verify the bounded installed-profile login controller. Resume the original readiness request and installed Web edit, verification, checkpoint, self-Wake and next-turn cycle only after exact profile readiness..
+
+Evidence: [docs/verification/WAKE_INSTALLED_PROFILE_LOGIN_REVIEW_2026_12_02.json](docs/verification/WAKE_INSTALLED_PROFILE_LOGIN_REVIEW_2026_12_02.json); command: Exact automatic read-only review response verification and native Windows login tests; exit 0; SHA-256 24ad11f716a16561189b6d3c31dd5549544f32897368de2d6a125b0f7e808f10.

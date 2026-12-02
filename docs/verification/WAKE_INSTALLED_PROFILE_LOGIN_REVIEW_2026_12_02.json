@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "recordedUtc": "2026-12-02T15:36:23.906476+00:00",
+  "state": "REPAIR_INDEPENDENTLY_REVIEWED_NATIVE_LOGIN_TESTS_PASSED_REMAINING_QUALIFICATION_RAM_GATED",
+  "currentCodeCommit": "79b15ab5fddae04fd24f50030914b044c2c5b741",
+  "originalReviewFinding": {
+    "sourceCommit": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+    "path": "wake/src/runtime_readiness.rs",
+    "line": 270,
+    "reason": "Interrupted installed login kept its own marker but ordinary browser entry did not check it after host/browser leases were released.",
+    "verdict": "FAIL_PRESERVED_NOT_RELABELED"
+  },
+  "repair": {
+    "sourceCommit": "cc3cc549ecaf9329497b2daa5aac270816b2f8db",
+    "scope": "Existing common browser_session_lock_guarded entry; marker checked before file creation, during bounded wait and after lock acquisition.",
+    "refusal": "BROWSER_PROFILE_LOGIN_OWNER_RECONCILIATION_REQUIRED",
+    "readOnlyReconciliationBoundary": "login-preflight and browser inspection refuse without reading private marker contents, clearing a fence, assuming an expired PID or opening Chrome.",
+    "noAutomaticMarkerRecovery": true,
+    "oldInstalledBinariesUpdated": false,
+    "uncertainCleanupPolicy": "Stop further browser operations; retain marker and original evidence for supported explicit reconciliation. Do not call older browser owners to evade the new refusal."
+  },
+  "reviews": [
+    {
+      "sourceCommit": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+      "verdict": "PASS",
+      "eventId": "web-work-11ee2e4f84f585cdf6cc4322d28d1e937f55dbc400cfd1c4b2729e6161fdf976",
+      "messageSha256": "6a3099efe2734590c47f91b69be37ddea3819fc1528a4dcddf5532a84c50094c",
+      "targetGeneration": 1,
+      "targetDigest": "a4580e115dc12290362d82302a6366e09c769f67b68043773f0df4947bad37e0",
+      "responseState": "COMPLETE",
+      "reviewWorkPhase": "CLOSED",
+      "taskCompletionVerified": false,
+      "actualReportFileSha256": "ae38c0d9c3cbeaccc9f479e30c2c5ad004869d932c3baa625ffdbcab1d048175",
+      "canonicalLfJsonSha256": "408bb6b08909aeec17279e07e9e8615e7bc1d037274949060ba6ed7a7c8b98b4",
+      "verifiedGitBlobs": [
+        {
+          "path": "wake/src/profile_login_owner.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "4b39a130cbfa39adbc541a8d3df92c5cc004a2e8"
+        },
+        {
+          "path": "scripts/wake_development_login.py",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "96eb6410763bd2f690f5c198ba9ed1f51fe2069d"
+        },
+        {
+          "path": "wake/src/development_runtime.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "811d0c88a49d6e22f2de448776974927e83c04b6"
+        },
+        {
+          "path": "wake/src/development_runtime.rs",
+          "ref": "12bb943",
+          "blobSha": "ce3768bef2c83c98b6e3494d1c5c84c17cdc3b75"
+        },
+        {
+          "path": "scripts/wake_development_login.py",
+          "ref": "12bb943",
+          "blobSha": "96eb6410763bd2f690f5c198ba9ed1f51fe2069d"
+        }
+      ],
+      "installationOrProducerAuthority": false
+    },
+    {
+      "sourceCommit": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+      "verdict": "FAIL",
+      "eventId": "web-work-55d3b3b1d5a5d39184efc3a04577d92914686c687349424c4131c05e470711bf",
+      "messageSha256": "fa1f7fc4cc5bbbbfb5b353f7aece6ed4f6060ad69234709edf21edd149c5fba1",
+      "targetGeneration": 1,
+      "targetDigest": "a4580e115dc12290362d82302a6366e09c769f67b68043773f0df4947bad37e0",
+      "responseState": "COMPLETE",
+      "reviewWorkPhase": "CLOSED",
+      "taskCompletionVerified": false,
+      "actualReportFileSha256": "a37e8f15ec088850d2e4c925fe2daa507eba4220e3036960c91adf6a52f7b0e9",
+      "canonicalLfJsonSha256": "8ce6b10edb5697e2280acdb245a3477a3b4aaf6e9b39f11ff042196148aeff05",
+      "verifiedGitBlobs": [
+        {
+          "path": "wake/src/runtime_readiness.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "bf267ea2c9cb98b74ef7b8eff7000f3166f3e5d7"
+        },
+        {
+          "path": "src/operator_web_cli.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "bc6a19b86f72933f8fbc92bfacbdffda87910b05"
+        },
+        {
+          "path": "wake/src/runtime.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "5c0a5426db310a31bf057cf21c3ad1360042cf2e"
+        },
+        {
+          "path": "wake/src/store.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "68216ff6215b27a09dcc655dfc47976829cadd34"
+        },
+        {
+          "path": "wake/src/profile_login_owner.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "4b39a130cbfa39adbc541a8d3df92c5cc004a2e8"
+        },
+        {
+          "path": "scripts/wake_development_login.py",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "96eb6410763bd2f690f5c198ba9ed1f51fe2069d"
+        },
+        {
+          "path": "wake/src/development_runtime.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "811d0c88a49d6e22f2de448776974927e83c04b6"
+        },
+        {
+          "path": "wake/src/development_runtime.rs",
+          "ref": "12bb943",
+          "blobSha": "ce3768bef2c83c98b6e3494d1c5c84c17cdc3b75"
+        },
+        {
+          "path": "scripts/wake_development_login.py",
+          "ref": "12bb943",
+          "blobSha": "96eb6410763bd2f690f5c198ba9ed1f51fe2069d"
+        }
+      ],
+      "installationOrProducerAuthority": false
+    },
+    {
+      "sourceCommit": "cc3cc549ecaf9329497b2daa5aac270816b2f8db",
+      "verdict": "PASS",
+      "eventId": "web-work-dbb0819595e2123eded765d3784f5de19b1f45e2a7d68628d3ecf7f6290ee609",
+      "messageSha256": "2f185869efb3f98906b0592f7cf078d6e93eafed4ded37d6f733c0e09f7b1818",
+      "targetGeneration": 1,
+      "targetDigest": "a4580e115dc12290362d82302a6366e09c769f67b68043773f0df4947bad37e0",
+      "responseState": "COMPLETE",
+      "reviewWorkPhase": "CLOSED",
+      "taskCompletionVerified": false,
+      "actualReportFileSha256": "d1abbf76e7b5011112eacdeefe190fd699cc66fee6b0322b17b7e926f3be2384",
+      "canonicalLfJsonSha256": "95633d96c00b1943a502b4cddd7b2f42a66468894fcde70671db85d271a69fe4",
+      "verifiedGitBlobs": [
+        {
+          "path": "wake/src/runtime.rs",
+          "ref": "cc3cc549ecaf9329497b2daa5aac270816b2f8db",
+          "blobSha": "22a693fa6ba3f836018343f9eb0e05a826837477"
+        },
+        {
+          "path": "wake/src/profile_login_owner.rs",
+          "ref": "cc3cc549ecaf9329497b2daa5aac270816b2f8db",
+          "blobSha": "27cc6dbeb08dea18023b4a2c1b6742486e8cc34d"
+        },
+        {
+          "path": "wake/src/runtime_readiness.rs",
+          "ref": "cc3cc549ecaf9329497b2daa5aac270816b2f8db",
+          "blobSha": "cb23d33ad6f094644601252e253f62f9760559fa"
+        },
+        {
+          "path": "src/operator_web_cli.rs",
+          "ref": "cc3cc549ecaf9329497b2daa5aac270816b2f8db",
+          "blobSha": "bc6a19b86f72933f8fbc92bfacbdffda87910b05"
+        },
+        {
+          "path": "wake/src/runtime.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "5c0a5426db310a31bf057cf21c3ad1360042cf2e"
+        },
+        {
+          "path": "wake/src/profile_login_owner.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "4b39a130cbfa39adbc541a8d3df92c5cc004a2e8"
+        },
+        {
+          "path": "wake/src/runtime_readiness.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "bf267ea2c9cb98b74ef7b8eff7000f3166f3e5d7"
+        },
+        {
+          "path": "src/operator_web_cli.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "bc6a19b86f72933f8fbc92bfacbdffda87910b05"
+        },
+        {
+          "path": "wake/src/store.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "68216ff6215b27a09dcc655dfc47976829cadd34"
+        },
+        {
+          "path": "scripts/wake_development_login.py",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "96eb6410763bd2f690f5c198ba9ed1f51fe2069d"
+        },
+        {
+          "path": "wake/src/development_runtime.rs",
+          "ref": "531a6eda9cc195f471ed8f431e543f5d50a52755",
+          "blobSha": "811d0c88a49d6e22f2de448776974927e83c04b6"
+        },
+        {
+          "path": "wake/src/development_runtime.rs",
+          "ref": "12bb943",
+          "blobSha": "ce3768bef2c83c98b6e3494d1c5c84c17cdc3b75"
+        }
+      ],
+      "installationOrProducerAuthority": false
+    }
+  ],
+  "reviewApplicability": {
+    "exactRepairReviewedCommit": "cc3cc549ecaf9329497b2daa5aac270816b2f8db",
+    "laterCommit": "79b15ab5fddae04fd24f50030914b044c2c5b741",
+    "onlyDelta": "Instant import moved from ordinary module scope to test scope.",
+    "allFunctionAndTestBodiesByteIdentical": true,
+    "evidence": "Exact Git name and transformed-byte comparison; retained private reuse receipt.",
+    "newIndependentVerdictForLaterCommitClaimed": false
+  },
+  "nativeQualification": {
+    "executedLoginTests": 22,
+    "failedTests": 0,
+    "executedTestSource": "cc3cc549ecaf9329497b2daa5aac270816b2f8db",
+    "testExitReceiptSha256": "fe954fd0d62bcd6dafb5f399b627825697ece7922ca2c20d5068697d11d19fc6",
+    "testOutputSha256": "a21fb0c0cb09dfcbcf22f5b57f466223f826901ecbb3849e1847b3599bd02272",
+    "actualWindowsControls": [
+      "Owned child and empty Job before marker retirement",
+      "Failed marker removal preserves exact marker and refuses ordinary browser entry",
+      "Existing timed-out native login helper uses retained Job cleanup"
+    ],
+    "scopeMatrix": [
+      "RUNNING Wake",
+      "changed target",
+      "first and second registration guard",
+      "busy host lease",
+      "busy browser lease",
+      "unresolved marker",
+      "independent project metadata"
+    ],
+    "firstWakeClippy": {
+      "exitCode": 101,
+      "reason": "UNUSED_INSTANT_IMPORT_AFTER_EXTRACTION",
+      "sourceFix": "79b15ab5fddae04fd24f50030914b044c2c5b741"
+    },
+    "remainingClippy": "NOT_RUN_AFTER_IMPORT_FIX_RAM_ADMISSION_REFUSED",
+    "rootClosedCliTest": "NOT_RUN",
+    "maintenanceControllerBuild": "NOT_RUN",
+    "installedLoginPreflight": "NOT_RUN",
+    "nonInteractiveRefusal": "NOT_RUN",
+    "liveProfileLogin": "NOT_RUN"
+  },
+  "lastCompilationAdmission": {
+    "observedUtc": "2026-12-02T15:34:27.174397Z",
+    "availableRamBytes": 3119558656,
+    "requiredRamBytes": 3221225472,
+    "admitted": false,
+    "resourceGuardWeakened": false
+  },
+  "currentCanonicalV5Interface": {
+    "clientMetadataToolCount": 101,
+    "metadataScope": "THIS_CODEX_CLIENT_NOT_CHATGPT_WEB_LIVE_SERVER_CATALOG",
+    "supportedInstalledSource": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "existingTransport": "run_command with exact CATDESK_WEB_TASK= JSON envelope through the authenticated central dispatcher; no shell execution of envelope.",
+    "outerContract": "Omit cwd/timeout including null; dry_run/include_full_output false or absent; no unknown fields.",
+    "newPluginTunnelOrConnectionRequiredByMissingToolName": false,
+    "actualWebExecutionProvedByThisSourceInspection": false
+  },
+  "preservation": {
+    "successfulFirstManagedSelection": "COMPLETE_NO_RETRY",
+    "signaturesBootstrapOrServiceRepairsRepeated": false,
+    "productionBinaryReplaced": false,
+    "profileCopiedOrBindingsChanged": false,
+    "originalReadinessOrCodingAssignmentSent": false,
+    "historicalUnknownSubmissionsReplayed": false,
+    "nativeCodexModelCalls": 0
+  },
+  "installedWebCodingCycleAccepted": false,
+  "nextOperation": "Resume remaining qualification after fresh 3 GiB RAM/storage admission; build/freeze a separate maintenance controller, qualify installed no-browser preflight/non-TTY and development-scope refusals, then interactively authenticate only the existing profile before original readiness delivery."
+}
