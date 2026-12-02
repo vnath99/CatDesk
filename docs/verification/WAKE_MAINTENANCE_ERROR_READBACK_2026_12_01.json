@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-02T02:00:20Z",
+  "localDate": "2026-12-01",
+  "scope": "DEMONSTRATED_ACTUAL_CLI_DIAGNOSTIC_REPAIR_NOT_BROKER_SUBMISSION",
+  "baseSourceCommit": "84742a65e1ac6d66385a79d4064364a5742d957e",
+  "priorEvidence": "docs/verification/WAKE_MAINTENANCE_CLIENT_ROLE_2026_12_01.json",
+  "initialActualArtifact": {
+    "sourceCommit": "84742a65e1ac6d66385a79d4064364a5742d957e",
+    "sha256": "8ac751cdc92deef056b76ee1e626b2ce896cb3841e999c83c3a69d312b1e59fd",
+    "readOnlyPreflightExitCode": 0,
+    "contract": "CATDESK_WAKE_BROKER_MAINTENANCE_V1",
+    "installedBrokerImageAndPolicyMatched": true,
+    "serviceStarted": false,
+    "stateStoreOpened": false,
+    "approvalSubmitted": false,
+    "installationAttempted": false,
+    "invalidRelativePathCommandExitCode": 2,
+    "invalidArgumentsReply": {"status": "attention"},
+    "demonstratedGap": "The generic root operator error branch discarded the new maintenance error category. No native transport was reached.",
+    "artifactRetained": true,
+    "artifactApprovedForSubmission": false
+  },
+  "minimalDiagnosticDelta": {
+    "sourcePaths": ["src/main.rs", "src/operator_facade.rs", "src/operator_wake_broker.rs"],
+    "behavior": "Both parse and execution refusals produce a single error field. Only bounded uppercase WAKE_/HOST_INSTALL_ categories and the exact development-isolation refusal are forwarded. Arbitrary path, body, malformed and oversized strings map to WAKE_MAINTENANCE_REFUSED_INSPECT_RECORDS.",
+    "nativeUnknownResultCategoryPreserved": "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY",
+    "nativeTransportChanged": false,
+    "retryOrReleaseAuthorityAdded": false
+  },
+  "changedSourceQualification": {
+    "maintenanceTestsPassed": 7,
+    "testExitCode": 0,
+    "strictClippyExitCode": 0,
+    "lockedOffline": true,
+    "jobs": 1,
+    "incremental": false,
+    "existingExternalTargetReused": true,
+    "ownedFixtureCleanupVerified": true,
+    "existingActualNativeInventoryCoverageRetained": true,
+    "sourceAndBothLockfilesStableThroughout": true,
+    "protectedActions": 0,
+    "submissions": 0,
+    "privateKeyReads": 0
+  },
+  "signedBrokerCompatibilitySourceInspection": {
+    "installedBrokerSourceCommit": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+    "installedSignedSelectionReply": "Existing schema-3 signed SELECT COMPLETE reply has the same eleven bound fields accepted by the current native client. Added local-user and refusal support does not replace that signed path.",
+    "liveSignedTransactionClaimed": false
+  },
+  "nextOperation": "Build and freeze this corrected source, test actual read-only success and both actual parse/execution error branches, then integrate and independently review the existing wrapper before fresh signing inputs.",
+  "originalSignedRequestReplayAuthorized": false,
+  "installedWebLifecycleAcceptance": "OPEN"
+}

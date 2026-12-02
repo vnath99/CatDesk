@@ -23,6 +23,10 @@ mod development_backend;
 mod installed_backend;
 #[path = "operator_wake_broker.rs"]
 mod wake_broker;
+
+pub(crate) fn wake_broker_refusal(error: &str) -> serde_json::Value {
+    wake_broker::refusal(error)
+}
 #[cfg(windows)]
 #[path = "operator_review_observation.rs"]
 mod review_observation;

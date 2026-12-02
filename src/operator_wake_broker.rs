@@ -14,6 +14,23 @@ use std::{fs::File, io::Read, path::PathBuf};
 const MAX_ENVELOPE: usize = 16 * 1024;
 const ARGUMENTS: &str = "WAKE_MAINTENANCE_ARGUMENTS_INVALID";
 
+pub(crate) fn refusal(error: &str) -> Value {
+    // Forward only native category tokens, never an arbitrary OS/path/body.
+    let code = if (error.starts_with("WAKE_")
+        || error.starts_with("HOST_INSTALL_")
+        || error == "WEB_DEVELOPMENT_INSTALLED_OPERATION_UNAVAILABLE")
+        && (3..=96).contains(&error.len())
+        && error
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+    {
+        error
+    } else {
+        "WAKE_MAINTENANCE_REFUSED_INSPECT_RECORDS"
+    };
+    serde_json::json!({"error":code})
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Action {
     Preflight,
@@ -285,6 +302,30 @@ mod tests {
             require_controller_role(std::path::Path::new(r"C:\qualified\CatDeskWakeHost.exe"))
                 .is_err()
         );
+    }
+    #[test]
+    fn refusal_preserves_native_categories_without_arbitrary_diagnostics() {
+        for code in [
+            ARGUMENTS,
+            "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY",
+            "WAKE_BROKER_CLIENT_TOKEN_UNPROVEN",
+            "HOST_INSTALL_ACCESS_DENIED",
+            "WEB_DEVELOPMENT_INSTALLED_OPERATION_UNAVAILABLE",
+        ] {
+            assert_eq!(refusal(code), serde_json::json!({"error":code}));
+        }
+        for private in [
+            r"WAKE_REFUSED: C:\private\path",
+            "WAKE_REFUSED\nPRIVATE_BODY",
+            "PRIVATE_EXECUTION_KEY",
+            "WAKE_lowercase",
+            &format!("WAKE_{}", "X".repeat(96)),
+        ] {
+            assert_eq!(
+                refusal(private),
+                serde_json::json!({"error":"WAKE_MAINTENANCE_REFUSED_INSPECT_RECORDS"})
+            );
+        }
     }
     #[test]
     fn other_operations_and_invalid_signatures_refuse_before_transport() {

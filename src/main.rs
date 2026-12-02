@@ -3022,6 +3022,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         && args.get(1).is_some_and(|arg| arg == "web-dev-runtime");
     let operator_web = args.first().is_some_and(|arg| arg == "operator")
         && args.get(1).is_some_and(|arg| arg == "web");
+    let operator_wake_broker = args.first().is_some_and(|arg| arg == "operator")
+        && args.get(1).is_some_and(|arg| arg == "wake-broker");
     let operator_project = args.first().is_some_and(|arg| arg == "operator")
         && args.get(1).is_some_and(|arg| arg == "project");
     let operator_installed_backend = args.first().is_some_and(|arg| arg == "operator")
@@ -3050,7 +3052,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     return Ok(());
                 }
                 Err(error) => {
-                    if operator_codex || operator_web_development {
+                    if operator_wake_broker {
+                        println!("{}", operator_facade::wake_broker_refusal(&error));
+                    } else if operator_codex || operator_web_development {
                         println!(
                             "{}",
                             serde_json::json!({"status":"attention","error":error})
@@ -3089,7 +3093,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Ok(None) => {}
         Err(error) => {
-            if operator_codex || operator_web_development {
+            if operator_wake_broker {
+                println!("{}", operator_facade::wake_broker_refusal(&error));
+            } else if operator_codex || operator_web_development {
                 println!(
                     "{}",
                     serde_json::json!({"status":"attention","error":error})
