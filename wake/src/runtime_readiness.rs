@@ -238,6 +238,92 @@ pub fn inspect_registered_readiness(
     inspect_readiness(store, project, target, None, Mode::Advisory, keep_current)
 }
 
+/// Manual authentication uses the same stopped-host/profile leases and the
+/// existing bounded native login owner. A paired target supplies navigation
+/// only; this operation cannot enter text, deliver work or certify login.
+#[cfg(windows)]
+pub fn login_registered_profile(
+    store: &Store,
+    project: &str,
+    target: &Target,
+    preflight_only: bool,
+    keep_current: &dyn Fn() -> Result<()>,
+) -> Result<serde_json::Value> {
+    if !crate::protocol::valid_id(project) {
+        return Err("READINESS_PROJECT_INVALID".into());
+    }
+    require_selection(store, project, target)?;
+    keep_current()?;
+    let host = store.host_lock()?;
+    let browser = acquire_browser_quiescence(store)?;
+    require_selection(store, project, target)?;
+    keep_current()?;
+    installed_browser_directory(store)?;
+    require_plain_install_directory(&store.root().join("runtime"))?;
+    require_plain_install_directory(&store.root().join("logs"))?;
+    let python = crate::development_runtime::browser_child_path(
+        &store.root().join("runtime/python.exe"),
+        false,
+    )?;
+    let profile = crate::development_runtime::browser_child_path(
+        &store.root().join("browser-profile"),
+        true,
+    )?;
+    let marker = store.root().join("logs/profile-login-active.json");
+    match std::fs::symlink_metadata(&marker) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return Err("WEB_BROWSER_LOGIN_OWNER_RECONCILIATION_REQUIRED".into()),
+    }
+    if preflight_only {
+        return Ok(serde_json::json!({
+            "action":"web_browser_login_preflight", "status":"READY_FOR_INTERACTIVE_LOGIN_ONLY",
+            "projectId":project,"targetGeneration":target.generation,"targetDigest":target.digest,
+            "existingProfile":true,"authenticationVerified":false,"browserStarted":false,
+            "sendAttempted":false,"hostStarted":false,"schedulerStarted":false,
+            "maximumInteractionSeconds":120,"markerCreated":false
+        }));
+    }
+    let owner = serde_json::json!({"schemaVersion":1,"purpose":"REGISTERED_INSTALLED_PROFILE_LOGIN_V1",
+        "projectId":project,"targetGeneration":target.generation,"targetDigest":target.digest,
+        "startedUtc":now(),"controllerPid":std::process::id(),"sendAllowed":false});
+    let result = crate::profile_login_owner::run(
+        crate::profile_login_owner::Resources {
+            root: store.root().to_path_buf(),
+            python,
+            profile,
+            marker,
+            mode: "INSTALLED_PROFILE_ONLY",
+            _host: host,
+            _browser: browser,
+        },
+        &target.url,
+        owner,
+    )
+    .map_err(|error| match error.strip_prefix("DEV_LOGIN_") {
+        Some(code) => format!("WEB_BROWSER_LOGIN_{code}"),
+        None => error,
+    })?;
+    require_selection(store, project, target)?;
+    keep_current()?;
+    Ok(
+        serde_json::json!({"action":"web_browser_login","projectId":project,
+        "targetGeneration":target.generation,"targetDigest":target.digest,
+        "result":result,"authenticationVerified":false,"sendAttempted":false,
+        "hostStarted":false,"schedulerStarted":false,"ownedTreeExited":true}),
+    )
+}
+
+#[cfg(not(windows))]
+pub fn login_registered_profile(
+    _: &Store,
+    _: &str,
+    _: &Target,
+    _: bool,
+    _: &dyn Fn() -> Result<()>,
+) -> Result<serde_json::Value> {
+    Err("WEB_BROWSER_LOGIN_WINDOWS_REQUIRED".into())
+}
+
 pub fn inspect_registered_delivery_readiness(
     store: &Store,
     project: &str,
@@ -907,6 +993,109 @@ fn inspect_readiness(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn registered_login_refuses_changed_or_busy_scope_before_browser_and_releases_its_leases() {
+        use std::cell::Cell;
+        for case in [
+            "running",
+            "target",
+            "guard",
+            "second-guard",
+            "host",
+            "browser",
+        ] {
+            let (store, host) = super::super::scheduler::tests::fixture("login-admission");
+            let root = store.root().parent().unwrap().to_path_buf();
+            atomic(
+                &store.root().join("control.json"),
+                &Control {
+                    schema_version: 1,
+                    desired: "STOPPED".into(),
+                },
+            )
+            .unwrap();
+            let mut held_host = Some(host);
+            if case != "host" {
+                drop(held_host.take());
+            }
+            let mut target = store.config().unwrap().targets["alpha"].clone();
+            let expected = match case {
+                "running" => {
+                    atomic(
+                        &store.root().join("control.json"),
+                        &Control {
+                            schema_version: 1,
+                            desired: "RUNNING".into(),
+                        },
+                    )
+                    .unwrap();
+                    "READINESS_REQUIRES_STOPPED_WAKE"
+                }
+                "target" => {
+                    target = Target::new(target.generation + 1, target.url.clone()).unwrap();
+                    "READINESS_REGISTERED_TARGET_CHANGED"
+                }
+                "host" => "HOST_ALREADY_RUNNING",
+                "browser" => "BROWSER_SESSION_BUSY",
+                _ => "FIXTURE_PAIR_CHANGED",
+            };
+            let browser = (case == "browser").then(|| acquire_browser_quiescence(&store).unwrap());
+            let config_before = std::fs::read(store.root().join("config.json")).unwrap();
+            let control_before = std::fs::read(store.root().join("control.json")).unwrap();
+            let checks = Cell::new(0);
+            let guard = || {
+                checks.set(checks.get() + 1);
+                if case == "guard" || (case == "second-guard" && checks.get() == 2) {
+                    Err("FIXTURE_PAIR_CHANGED".into())
+                } else {
+                    Ok(())
+                }
+            };
+            assert_eq!(
+                login_registered_profile(&store, "alpha", &target, false, &guard).unwrap_err(),
+                expected,
+                "{case}"
+            );
+            assert!(!store.root().join("logs/profile-login-active.json").exists());
+            assert!(!store.root().join("runtime").exists());
+            assert_eq!(
+                std::fs::read(store.root().join("config.json")).unwrap(),
+                config_before
+            );
+            assert_eq!(
+                std::fs::read(store.root().join("control.json")).unwrap(),
+                control_before
+            );
+            if case == "second-guard" {
+                assert_eq!(checks.get(), 2);
+            }
+            drop(held_host);
+            drop(browser);
+            drop(store.host_lock().unwrap());
+            drop(acquire_browser_quiescence(&store).unwrap());
+            let event = store
+                .produce(
+                    "independent-login-beta",
+                    "beta",
+                    "review_ready",
+                    "Fixture work",
+                )
+                .unwrap();
+            assert_eq!(event.project_id, "beta");
+            let resolved = root.canonicalize().unwrap();
+            assert!(resolved.starts_with(std::env::temp_dir().canonicalize().unwrap()));
+            assert!(
+                resolved
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("catdesk-cooperative-login-admission-")
+            );
+            std::fs::remove_dir_all(resolved).unwrap();
+        }
+    }
 
     #[cfg(windows)]
     #[test]

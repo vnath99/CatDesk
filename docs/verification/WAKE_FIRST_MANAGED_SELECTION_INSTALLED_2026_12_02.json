@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "recordedUtc": "2026-12-02T15:04:31.836587+00:00",
+  "state": "FIRST_MANAGED_WAKE_SELECTION_INDEPENDENTLY_VERIFIED",
+  "operatorOutcome": "V3_WAKE_SELECTION_COMPLETE_STOPPED",
+  "sourceQualification": {
+    "maintenanceControllerCommit": "78eef2a7837a53192172ac2e3d4014fba0441b0d",
+    "maintenanceControllerSha256": "49db9ac748a582c453293d1dda8a4654baefc14154e64a0c962dc1899d3d2c7f",
+    "wrapperSha256": "a93bad26d88d889012358d974d60801a11746f7f892188df706a595504ca7068",
+    "packetSha256": "336bce29763eec9b10a7876894632dda62cda8a72581c744356b1401472299c1",
+    "independentReview": "TWO_GENUINE_PUBLIC_SOURCE_PASS_REPORTS_PREVIOUSLY_VERIFIED",
+    "priorQualification": "docs/verification/WAKE_MAINTENANCE_REVIEW_AND_RECOVERY_READY_2026_12_01.json"
+  },
+  "installedSelection": {
+    "state": "INSTALLED_MANAGED_CURRENT_AND_FALLBACK_EIGHT_ARTIFACT_HASHES_VERIFIED",
+    "observedUtc": "2026-12-02T14:27:39.1849725+00:00",
+    "selectionSha256": "7364bc02c335c53aa972f405706e9eb1fc3de5aafb0c22f782b906f725b3540f",
+    "generation": 1,
+    "files": [
+      {
+        "packageId": "1.0.0-dev.85-5dcbc92ce367-eeacab849df8",
+        "bytes": 5472768,
+        "sha256": "5dcbc92ce367771acaba0f550717c3778e96e6b663355a988b352479cfa10d78",
+        "name": "CatDeskWakeHost.exe",
+        "role": "current"
+      },
+      {
+        "packageId": "1.0.0-dev.85-5dcbc92ce367-eeacab849df8",
+        "bytes": 77893120,
+        "sha256": "eeacab849df818d08ebdf948ca0d3b7b5e83923b0cc475c798f613cbad71a465",
+        "name": "CatDeskBinagotchy.exe",
+        "role": "current"
+      },
+      {
+        "packageId": "1.0.0-dev.85-5dcbc92ce367-eeacab849df8",
+        "bytes": 75704,
+        "sha256": "d9e1e68a6e48ccb45d132e287d2f13cdbef9c75d252ad64123ef73eb5d0ee118",
+        "name": "adapter.py",
+        "role": "current"
+      },
+      {
+        "packageId": "1.0.0-dev.85-5dcbc92ce367-eeacab849df8",
+        "bytes": 313218,
+        "sha256": "eea29aff3cb6518a2c03e97bbb361d3e52357b5e47a81ca63fdaaa69da890f5d",
+        "name": "wake_bridge.py",
+        "role": "current"
+      },
+      {
+        "packageId": "1.0.0-dev.85-ccc8e62fcf69-6efc11e337e6",
+        "bytes": 5050880,
+        "sha256": "ccc8e62fcf69fdd36bdbb1a5276dca0625d822a0d3166893559ec672047ce6e9",
+        "name": "CatDeskWakeHost.exe",
+        "role": "previous"
+      },
+      {
+        "packageId": "1.0.0-dev.85-ccc8e62fcf69-6efc11e337e6",
+        "bytes": 71837696,
+        "sha256": "6efc11e337e61fef914123fb9ef09fa245ac2f5fba7c110c3b337d3464d3c050",
+        "name": "CatDeskBinagotchy.exe",
+        "role": "previous"
+      },
+      {
+        "packageId": "1.0.0-dev.85-ccc8e62fcf69-6efc11e337e6",
+        "bytes": 75704,
+        "sha256": "d9e1e68a6e48ccb45d132e287d2f13cdbef9c75d252ad64123ef73eb5d0ee118",
+        "name": "adapter.py",
+        "role": "previous"
+      },
+      {
+        "packageId": "1.0.0-dev.85-ccc8e62fcf69-6efc11e337e6",
+        "bytes": 313218,
+        "sha256": "eea29aff3cb6518a2c03e97bbb361d3e52357b5e47a81ca63fdaaa69da890f5d",
+        "name": "wake_bridge.py",
+        "role": "previous"
+      }
+    ],
+    "signatureOrSubmissionCalls": 0
+  },
+  "nativeCompletion": {
+    "action": "install_broker_result",
+    "installGeneration": 1,
+    "lastRecordSha256": "00e6cf30cae558b5674ce4d2a2196e799e973e22a670a17f761c0afdff2cb7ed",
+    "latestPhase": "complete",
+    "liveAcceptanceVerified": false,
+    "plannedSelectionSha256": "7364bc02c335c53aa972f405706e9eb1fc3de5aafb0c22f782b906f725b3540f",
+    "replayAuthorized": false,
+    "requestSha256": "7b1bb14fe7190fc2de02bad40fe5e7b550313321961a58392e9f017cfca842ce",
+    "state": "COMPLETE"
+  },
+  "brokerStoppedAtCompletion": true,
+  "brokerPidAtCompletion": 0,
+  "wakeStartedBySelection": false,
+  "originalFailedRequests": "PRESERVED_CLOSED_NOT_REPLAYED",
+  "furtherSignatureOrBootstrapRequiredForThisCompletedSelection": false,
+  "browserObservation": {
+    "observedUtc": "2026-12-02T14:33:43.8553987+00:00",
+    "controllerSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "originalControllerHandleExited": true,
+    "exitCode": 0,
+    "ownedTreeExited": true,
+    "timedOut": false,
+    "finalState": "HOME",
+    "authenticationVerified": false,
+    "cause": "HOME_DOES_NOT_ESTABLISH_EXPLICIT_LOGIN_REQUIRED",
+    "projectId": "catdesk-web-reconstructed-nov22",
+    "targetGeneration": 1,
+    "targetDigest": "3569eeab4ecafe840505d8e9c90038ad8d2cf23a98e4061aff9e90c20479920d",
+    "sendAttempted": false,
+    "profileCopied": false
+  },
+  "connectorObservation": {
+    "callCount": 1,
+    "tool": "catdesk_transport_status",
+    "client": "CODEX_CANONICAL_V5",
+    "result": "HTTP_REQUEST_SEND_FAILED_BEFORE_STRUCTURED_CATDESK_RESPONSE",
+    "endpoint": "https://chatgpt.com/backend-api/ps/mcp",
+    "httpStatusEstablished": false,
+    "retryOrReconnectPerformed": false,
+    "doesNotEstablish": [
+      "BACKEND_FAILURE",
+      "HTTP_401",
+      "HTTP_429",
+      "CHATGPT_WEB_CLIENT_RESULT"
+    ]
+  },
+  "originalReadinessRequest": {
+    "requestId": "nov29-fresh-v5-readiness-once",
+    "state": "OPEN",
+    "eventId": "web-work-ab59715621d3483772c50bf1bb315a4610062df7776c74b3876fbc74181c8a2e",
+    "messageSha256": "a5cd52cb52e1daa2f98dedebd9f1fe979c63d287d2f988bcef53577ffa18e913",
+    "deliveryRecord": "MISSING_BEFORE_ANY_BROWSER_SEND",
+    "earlierRefusal": "INSTALLED_ADAPTER_UPGRADE_REQUIRED_BEFORE_SUBMISSION",
+    "newSendPerformed": false
+  },
+  "originalCodingAssignment": {
+    "taskId": "web-installed-nov29-docs-cycle-1",
+    "assignmentSha256": "7981ce4c163e0e84c06fa81871a56de91fa54c3c6733dbfb951d7e61ad7952b2",
+    "baseCommit": "ac112e8c05c29566163dce8f6fb1f77f06a26a51",
+    "executionBranch": "codex/web-installed-acceptance-nov29",
+    "executionWorktree": "VERIFIED_CLEAN_AT_RECORDED_TIME",
+    "allowedCheckpointPath": "CATDESK_IMPORTANT_COMMANDS.md",
+    "verificationProfile": "installed-direct-web-docs",
+    "newExecutionGrantIssued": false
+  },
+  "nextOperation": "QUALIFY_SHARED_BOUNDED_REGISTERED_INSTALLED_PROFILE_LOGIN",
+  "acceptance": {
+    "installedWebEdit": false,
+    "independentVerification": false,
+    "scopedGitCheckpoint": false,
+    "deliveredSelfWake": false,
+    "nextTurnContinuation": false,
+    "nativeCodexModelCalls": 0,
+    "overallAccepted": false
+  }
+}

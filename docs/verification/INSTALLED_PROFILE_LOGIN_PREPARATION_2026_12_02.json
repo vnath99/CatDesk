@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "recordedUtc": "2026-12-02T15:06:13Z",
+  "state": "SOURCE_PREPARED_QUALIFICATION_PENDING_RAM_ADMISSION",
+  "sourceBase": "12bb9439d876e8d431e66d5452f6829214266495",
+  "reason": "Installed registered-profile observation returned HOME with authentication unverified. Existing bounded login owned only development profiles; legacy Python login is not an admitted native owner.",
+  "implementation": {
+    "sharedOwner": "wake/src/profile_login_owner.rs",
+    "reusedHelperUnmodified": "scripts/wake_development_login.py",
+    "entry": "operator web browser login --project-id REGISTERED_PROJECT",
+    "readOnlyPreflight": "operator web browser login-preflight --project-id REGISTERED_PROJECT",
+    "scope": "INSTALLED_STORE_ONLY_EXACT_PAIRED_REGISTERED_PROJECT",
+    "maximumInteractionSeconds": 120,
+    "credentials": "OPERATOR_BROWSER_ONLY",
+    "ownership": "RETAINED_HOST_AND_BROWSER_LEASES_AND_PRIVATE_KILL_ON_CLOSE_JOB",
+    "completion": "NATURAL_OR_OWNED_JOB_CLEANUP_AND_EMPTY_JOB_BEFORE_MARKER_RETIREMENT",
+    "uncertainCleanup": "RETAIN_ORIGINAL_MARKER_FAIL_CLOSED",
+    "authenticationClaimedFromClosingWindow": false,
+    "profileCopyOrCreation": false,
+    "browserMessagesAllowed": false,
+    "newSchedulerOrBrowserService": false,
+    "protectedImageReplacement": false
+  },
+  "newTestCoveragePreparedNotExecuted": [
+    "Actual Windows owned-child exit and empty Job before marker removal",
+    "Actual marker cleanup refusal preserves original marker",
+    "RUNNING Wake, changed target, first/second pairing guard, host/browser lease contention refuse before browser; independent project remains writable",
+    "Closed CLI rejects destination/profile/runtime/workspace/time and execute overrides"
+  ],
+  "existingLoginTestsRetained": true,
+  "qualification": {
+    "formattingAndGitWhitespace": "PASS",
+    "canonicalDocumentContinuity": "PASS",
+    "nativeTests": "NOT_RUN",
+    "strictClippy": "NOT_RUN",
+    "maintenanceControllerBuild": "NOT_RUN",
+    "actualInstalledPreflight": "NOT_RUN",
+    "actualNonInteractiveRefusal": "NOT_RUN",
+    "independentSourceReview": "PENDING",
+    "liveInteractiveLogin": "NOT_RUN"
+  },
+  "admission": {
+    "freeBytesAtStorageAdmission": 57795813376,
+    "estimatedPeakAdditionalBytes": 3221225472,
+    "expectedRetainedBytes": 1342177280,
+    "rollbackBudgetBytes": 134217728,
+    "reserveBytes": 53687091200,
+    "storageAdmitted": true,
+    "ramFreeBytesAtInitialGate": 1650450432,
+    "ramFreeBytesAtSourceDocumentationBoundary": 1826824192,
+    "requiredRamBytesForCompilation": 3221225472,
+    "compilationAdmitted": false,
+    "competingProcessesStopped": false,
+    "newTargetsAllocated": false,
+    "reuseTargetRole": "EXISTING_OWNER_SERIALIZED_EXTERNAL_NOV29_REVIEW_LEDGER"
+  },
+  "releaseAndAcceptanceAuthority": false,
+  "firstInstalledWebCodingCycleAccepted": false,
+  "nextAction": "Independent public-source review may proceed through the existing bounded standing-authorized workflow. Run focused native tests and build only after fresh actual storage/RAM admission, then qualify installed preflight and fail-closed non-TTY/development-scope behavior. Do not expose this unqualified entry as an operator procedure yet."
+}

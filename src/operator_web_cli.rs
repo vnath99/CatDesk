@@ -61,6 +61,10 @@ pub(crate) enum WebAction {
     BrowserInspect {
         project_id: String,
     },
+    BrowserLogin {
+        project_id: String,
+        preflight_only: bool,
+    },
     InitializePrepare {
         project_id: String,
         intent_id: String,
@@ -464,6 +468,12 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
         ("browser", "inspect") if options.is_empty() => Ok(WebAction::BrowserInspect {
             project_id: project_id.into(),
         }),
+        ("browser", "login" | "login-preflight") if options.is_empty() => {
+            Ok(WebAction::BrowserLogin {
+                project_id: project_id.into(),
+                preflight_only: verb == "login-preflight",
+            })
+        }
         ("work", "deliver" | "inspect" | "retry-pre-submit" | "reconcile" | "response") => {
             let request_id = options
                 .remove("--request-id")
@@ -2099,7 +2109,21 @@ fn read_status_projection(workspace: &Path, include_legacy_details: bool) -> Res
     Ok(report)
 }
 
+#[derive(Clone, Copy)]
+enum ProjectBrowserAction {
+    Inspect,
+    Login { preflight_only: bool },
+}
+
 fn inspect_project_browser(workspace: &Path, project: &str) -> Result<Value, String> {
+    project_browser_action(workspace, project, ProjectBrowserAction::Inspect)
+}
+
+fn project_browser_action(
+    workspace: &Path,
+    project: &str,
+    action: ProjectBrowserAction,
+) -> Result<Value, String> {
     use crate::delegated::autonomy_projects::PreparedProjectScopeV1;
     // The development inspector retains its separate production-isolation
     // preflight. Never select the installed profile as its implicit fallback.
@@ -2136,7 +2160,20 @@ fn inspect_project_browser(workspace: &Path, project: &str) -> Result<Value, Str
     let wake = catdesk_wake::store::Store::open(
         &crate::wake_protocol_client::wake_root_for_workspace(workspace)?,
     )?;
-    catdesk_wake::runtime::inspect_registered_readiness(&wake, project, &target, &guard)
+    match action {
+        ProjectBrowserAction::Inspect => {
+            catdesk_wake::runtime::inspect_registered_readiness(&wake, project, &target, &guard)
+        }
+        ProjectBrowserAction::Login { preflight_only } => {
+            catdesk_wake::runtime::login_registered_profile(
+                &wake,
+                project,
+                &target,
+                preflight_only,
+                &guard,
+            )
+        }
+    }
 }
 
 pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value, String> {
@@ -2176,6 +2213,14 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
         WebAction::BrowserInspect { project_id } => {
             inspect_project_browser(&workspace, &project_id)
         }
+        WebAction::BrowserLogin {
+            project_id,
+            preflight_only,
+        } => project_browser_action(
+            &workspace,
+            &project_id,
+            ProjectBrowserAction::Login { preflight_only },
+        ),
         WebAction::RetireProject {
             project_id,
             retirement_id,
@@ -2793,6 +2838,36 @@ mod tests {
         duplicate.extend(args(&["--project-id", "beta"]));
         assert!(parse(&duplicate).is_err());
         assert!(parse(&base[..4]).is_err());
+    }
+
+    #[test]
+    fn browser_login_requires_exact_registered_project_and_closed_action() {
+        for verb in ["login", "login-preflight"] {
+            let base = args(&["operator", "web", "browser", verb, "--project-id", "alpha"]);
+            assert!(
+                matches!(parse(&base), Ok(WebAction::BrowserLogin { project_id, preflight_only })
+                if project_id == "alpha" && preflight_only == (verb == "login-preflight"))
+            );
+            for option in [
+                "--conversation-url",
+                "--profile",
+                "--seconds",
+                "--runtime",
+                "--workspace",
+                "--input-file",
+            ] {
+                let mut changed = base.clone();
+                changed.extend(args(&[option, "unapproved"]));
+                assert!(parse(&changed).is_err(), "{option}");
+            }
+            let mut duplicate = base.clone();
+            duplicate.extend(args(&["--project-id", "beta"]));
+            assert!(parse(&duplicate).is_err());
+            let mut execute = base.clone();
+            execute.push("--execute".into());
+            assert!(parse(&execute).is_err());
+            assert!(parse(&base[..4]).is_err());
+        }
     }
 
     #[test]

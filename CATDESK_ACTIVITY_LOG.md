@@ -1608,3 +1608,11 @@ Evidence: [docs/verification/WAKE_MAINTENANCE_WRAPPER_QUALIFICATION_2026_12_01.j
 Agent: Codex. Source: ce829b56f6053b8a785675be08ebd4d47e51c01e. Outcome: partial. Genuine independent controller and cumulative wrapper reviews PASS;8and11cited blobs verified, both original messages COMPLETE/CLOSED without resend. New controller and92wrapper checks qualify the fresh unsigned packet. Original signature/attempt and working backend/tunnel preserved.. Next: Run the single checked fresh-purpose operator continuation once before expiry using the existing local signer. Independently verify actual selection/fallback and stopped owner, then perform installed Web edit, verification, scoped checkpoint, self-Wake and next turn; never replay the original unknown request..
 
 Evidence: [docs/verification/WAKE_MAINTENANCE_REVIEW_AND_RECOVERY_READY_2026_12_01.json](docs/verification/WAKE_MAINTENANCE_REVIEW_AND_RECOVERY_READY_2026_12_01.json); command: Genuine receipt-bound independent reports; Git blob verification; durable completion/closure; actual fresh unsigned wrapper preflight and preservation; exit 0; SHA-256 8892ef15c7bee92b57e7049b27b3c0b69b7699597b03ca4a26476bd2a3907a0f.
+
+<!-- catdesk-activity:dec02-first-managed-wake-selection-verified sha256:2a35b6a72462f9b5d88539b01ec80712758123fb771835dcaf564d9f747dd676 -->
+
+## 2026-12-02T15:04:31.836587+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 12bb9439d876e8d431e66d5452f6829214266495. Outcome: partial. Operator first managed Wake selection is COMPLETE and independently verified with eight current/fallback artifact hashes. The exact installed browser owner exited cleanly after observing Home without history/editor; authentication remains unverified. No coding task was sent.. Next: Qualify the shared bounded installed-profile login entry, authenticate only the existing profile when needed, then observe the exact paired conversation and deliver the original never-submitted readiness request before the frozen Web coding cycle..
+
+Evidence: [docs/verification/WAKE_FIRST_MANAGED_SELECTION_INSTALLED_2026_12_02.json](docs/verification/WAKE_FIRST_MANAGED_SELECTION_INSTALLED_2026_12_02.json); command: native install-broker result and bounded exact installed browser observation; exit 0; SHA-256 5981e42f652292200fd2701a7611406f8c5eb234f3d5596dc26ecc92f9dd50d5.

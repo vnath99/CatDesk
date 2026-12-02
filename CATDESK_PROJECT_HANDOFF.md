@@ -1,5 +1,7 @@
 # CatDesk project handoff
 
+**December 2, 14:33 UTC — first managed Wake selection verified; installed Web acceptance remains open.** The operator selection completed once. Native journal readback is COMPLETE and all eight selected/fallback artifacts match; the broker and Wake were left stopped. No further signing, bootstrap or replay of this completed operation is needed. The exact installed browser observation returned Home with authentication unverified and no history/editor, then its retained owner and browser tree exited. Home alone does not prove an explicit sign-in requirement. The original readiness request remains OPEN without a delivery, and its coding assignment/worktree are preserved. [Completion, identities, browser scope and acceptance limits](docs/verification/WAKE_FIRST_MANAGED_SELECTION_INSTALLED_2026_12_02.json).
+
 **December 1, 21:28 EST — maintenance repair independently reviewed; checked new-purpose continuation ready.** Both genuine public-source reviews are PASS;8and11cited Git blobs match. CatDesk automatically recovered the first bounded timeout from its original delivery, read both reports, and closed both COMPLETE reviews without resend or operator message relay. The source78eef2a maintenance controller and existing wrapper are qualified. Fresh unsigned inputs pass native schema and controller checks; the enrolled Administrator must supply the existing product key path locally for one new purpose. Expires **December 3 at02:24:18UTC / December 2 at21:24:18EST**. The old signed request remains closed. Broker/Wake are stopped,16retained intake files and original state identities match, and serving backend/tunnel owners remain preserved. No new selection or installed Web lifecycle acceptance is claimed. [Reviewed artifacts, original failure, fresh operation and exact limits](docs/verification/WAKE_MAINTENANCE_REVIEW_AND_RECOVERY_READY_2026_12_01.json).
 
 **December 1 — original review recovered automatically; development reader qualified live.** Matching source 9c8db62 controller/Host builds passed and the existing development updater selected the four-file package with its predecessor and profile preserved. One read-only observation at 15:08 UTC proved the original SENT response COMPLETE; the supported resolver closed that source review at 15:09 UTC. Its independent expiry-delta PASS and three cited blobs are verified. No message was resent and no operator response relay was needed. Production and protected Wake remain unchanged. The expired first-selection packet stays withdrawn; prepare fresh inputs only when the operator confirms an actual signing window. Installed Web edit, verification, scoped checkpoint, self-Wake and next turn remain OPEN. [Live evidence, artifact hashes and limits](docs/verification/READONLY_RESPONSE_RECOVERY_LIVE_2026_12_01.json).
@@ -707,15 +709,5 @@ Without a connector: clone GitHub, check out the canonical development branch, i
 The machine `source_sha` identifies the qualified integration checkpoint, not the self-referential publication SHA of this document. Read actual checkout HEAD and remote refs before work.
 
 ```json
-{
-  "schemaVersion": 1,
-  "milestone": "M-WEB",
-  "ticket": "WAKE-LIFECYCLE",
-  "source_sha": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
-  "branch": "codex/wake-combined-recovery-ready-nov21",
-  "status": "IN_PROGRESS",
-  "runtime_status": "VERIFIED_AT_RECORDED_TIME",
-  "blocker": "FIRST_MANAGED_WAKE_SELECTION_FRESH_OPERATOR_SIGNATURE_REQUIRED",
-  "next_action": "Run the single checked fresh-purpose operator continuation once before expiry using the existing local signer. Independently verify actual selection/fallback and stopped owner, then perform installed Web edit, verification, scoped checkpoint, self-Wake and next turn; never replay the original unknown request."
-}
+{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"a6f80f8ba44916efa374fc79f43cebfbc7fe3633","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"INSTALLED_PROFILE_HOME_AUTHENTICATION_UNVERIFIED","next_action":"Qualify the shared bounded installed-profile login entry, authenticate only the existing profile when needed, then observe the exact paired conversation and deliver the original never-submitted readiness request before the frozen Web coding cycle."}
 ```
