@@ -28,27 +28,30 @@ $reader=[IO.StreamReader]::new($packetPin,[Text.Encoding]::UTF8,$true,4096,$true
 try { $packetText=$reader.ReadToEnd() } finally { $reader.Dispose() }
 if ($packetText.Length -gt 16384) { throw 'WAKE_PACKET_TOO_LARGE' }
 $plan=$packetText | ConvertFrom-Json -AsHashtable -DateKind String
-$fields=@('approvalId','expiresUtcSeconds','payloadSha256','preimageSha256','purpose','readOnlyPreflightImage','readOnlyPreflightSha256','readOnlyPreflightSourceCommit','retainedInputDirectory','schemaVersion','signerSha256')
+$fields=@('approvalId','expiresUtcSeconds','maintenanceSubmitImage','maintenanceSubmitSha256','maintenanceSubmitSourceCommit','payloadSha256','preimageSha256','purpose','readOnlyPreflightImage','readOnlyPreflightSha256','readOnlyPreflightSourceCommit','retainedInputDirectory','schemaVersion','signerSha256')
 if ((($plan.Keys|Sort-Object) -join '|') -cne (($fields|Sort-Object) -join '|') -or
     $plan.schemaVersion -ne 1 -or $plan.purpose -cne 'FRESH_REVIEWED_FIRST_SELECTION_REUSE_EXACT_INTAKE' -or
     $plan.readOnlyPreflightSourceCommit -cne '2e4e3645d316380e6578c68c3aaa048b091d6e91' -or
+    $plan.maintenanceSubmitSourceCommit -cne '78eef2a7837a53192172ac2e3d4014fba0441b0d' -or
     $plan.approvalId -cnotmatch '^wake-first-selection-recovery-nov29-[0-9]{10}$') {
     throw 'WAKE_PACKET_SCOPE_INVALID'
 }
-foreach($name in @('payloadSha256','preimageSha256','readOnlyPreflightSha256','signerSha256')) {
+foreach($name in @('payloadSha256','preimageSha256','readOnlyPreflightSha256','maintenanceSubmitSha256','signerSha256')) {
     if ($plan[$name] -isnot [string] -or $plan[$name] -cnotmatch '^[a-f0-9]{64}$') { throw 'WAKE_PACKET_HASH_INVALID' }
 }
-foreach($name in @('retainedInputDirectory','readOnlyPreflightImage')) {
+foreach($name in @('retainedInputDirectory','readOnlyPreflightImage','maintenanceSubmitImage')) {
     if ($plan[$name] -isnot [string] -or ![IO.Path]::IsPathRooted($plan[$name]) -or $plan[$name] -match '[\x00-\x1f]') {
         throw 'WAKE_PACKET_PATH_INVALID'
     }
 }
+if ([IO.Path]::GetFileName($plan.maintenanceSubmitImage) -ine 'catdesk.exe') { throw 'WAKE_MAINTENANCE_CONTROLLER_ROLE_REQUIRED' }
 $packet=$packetFile.DirectoryName
 $root=[IO.Path]::GetFullPath($plan.retainedInputDirectory)
 $attempt=Join-Path $packet 'operator-selection-attempt'
 $hostImage=Join-Path $root '../nov21-wake-bootstrap-fixed-host-review/CatDeskWakeHost.exe'
 $hostHash='95c312ce9432afafae7bcda138e4282be7cf1ed63c1af5b555156318bdedb830'
 $readOnlyImage=[IO.Path]::GetFullPath($plan.readOnlyPreflightImage)
+$maintenanceImage=[IO.Path]::GetFullPath($plan.maintenanceSubmitImage)
 $policyPath='C:\ProgramData\CatDesk\WakeProtectedInstallV1\broker-policy.json'
 $fixed='C:\ProgramData\CatDesk\WakeSubmissionV1'
 $broker='CatDeskWakeInstallBroker'
@@ -186,6 +189,39 @@ function Invoke-Native([string[]]$argv,[int]$milliseconds,[string]$image=$hostIm
         return [ordered]@{outputModel='TRUSTED_FIXED_NATIVE_CLI';universalDescendantExitProved=$false;processId=$childId;processCreatedUtc=$childCreated;timedOut=$false;childExited=$true;exitCode=$child.ExitCode;stdout=$stdout;stderr=$stderr}
     } finally { $child.Dispose() }
 }
+function Invoke-MaintenanceSubmission([string]$approval,[string]$expectedSha256) {
+    # The legacy guard remains unchanged. A Host-named client would itself be
+    # a live legacy actor while awaiting the result. Use the qualified existing
+    # controller's in-process native client, once; never rename or exempt a Host.
+    Invoke-Native -argv @('operator','wake-broker','submit-signed-selection','--approval-file',$approval,'--expected-approval-sha256',$expectedSha256) -milliseconds 200000 -image $maintenanceImage
+}
+function Assert-MaintenancePreflight([Collections.IDictionary]$check,[string]$policyDigest) {
+    $code='V3_MAINTENANCE_PREFLIGHT_UNPROVEN_NO_SIGN'
+    foreach($field in @('timedOut','childExited','exitCode','stdout')) { Need ($check.Contains($field)) $code }
+    Need ($check.timedOut -is [bool] -and !$check.timedOut -and $check.childExited -is [bool] -and $check.childExited -and
+        ($check.exitCode -is [int] -or $check.exitCode -is [long]) -and $check.exitCode -eq 0 -and
+        $check.stdout -is [string] -and $check.stdout.Length -le 65536) $code
+    $reply=$null
+    try { $reply=$check.stdout|ConvertFrom-Json -AsHashtable -DateKind String -ErrorAction Stop } catch {}
+    $keys=@('action','approvalSubmitted','broker','contract','installationAttempted','policy','sameState','serviceStarted','signedSelectionSubmissionSupported','stateStoreOpened')
+    Need ($reply -is [Collections.IDictionary] -and (($reply.Keys|Sort-Object)-join '|') -ceq (($keys|Sort-Object)-join '|')) $code
+    Need ($reply.action -ceq 'wake_broker_maintenance_preflight' -and $reply.contract -ceq 'CATDESK_WAKE_BROKER_MAINTENANCE_V1') $code
+    foreach($field in @('approvalSubmitted','installationAttempted','serviceStarted','stateStoreOpened')) {
+        Need ($reply[$field] -is [bool] -and !$reply[$field]) $code
+    }
+    Need ($reply.signedSelectionSubmissionSupported -is [bool] -and $reply.signedSelectionSubmissionSupported) $code
+    Need ($reply.policy -is [Collections.IDictionary] -and $reply.policy.Contains('policySha256') -and $reply.policy.policySha256 -ceq $policyDigest -and
+        $reply.broker -is [Collections.IDictionary] -and $reply.broker.Contains('serviceImageSha256') -and
+        $reply.broker.serviceImageSha256 -ceq '9535a7185341b8683a01a4920eb5c3823f10c9bbcdaaf715e28554692bc46d3c') $code
+    Need ($reply.sameState -is [Collections.IDictionary]) $code
+    foreach($field in @('operatorServiceStartAuthorized','reviewedReconstructionEnabled','reviewerConfigured','sameStateOperationConfigured')) {
+        Need ($reply.sameState.Contains($field) -and $reply.sameState[$field] -is [bool] -and $reply.sameState[$field]) $code
+    }
+    foreach($field in @('installationAuthorized','resourceQualificationPerformed')) {
+        Need ($reply.sameState.Contains($field) -and $reply.sameState[$field] -is [bool] -and !$reply.sameState[$field]) $code
+    }
+    Need ($reply.sameState.Contains('operation') -and $reply.sameState.operation -ceq 'SELECT_SAME_STATE_RELEASE') $code
+}
 function Assert-UnsignedSigningPreflight([Collections.IDictionary]$check,[string]$payloadDigest,[string]$preimageDigest) {
     foreach($field in @('timedOut','childExited','exitCode','stdout')) {
         Need ($check.Contains($field)) 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN'
@@ -279,6 +315,7 @@ Assert-SelectionPacketWindow $plan ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 Pin $metadata 'a4d76f5c97df0e9b21b04ec7677a9912be8bb9044a22b3cbbdc385d918f416ed'
 Pin $signer $plan.signerSha256
 Pin $readOnlyImage $plan.readOnlyPreflightSha256
+Pin $maintenanceImage $plan.maintenanceSubmitSha256
 Pin $python 'fda7026477256845afab371e354c4d512896665f1761939cb5887d0a9dec257a'
 Pin $hostImage $hostHash
 Pin $policyPath $policySha
@@ -321,6 +358,9 @@ foreach ($name in $intake.receipts.Keys) {
 $unsignedCheck=Invoke-Native -argv @('install-broker','preflight-signing-input','--payload-file',(Join-Path $packet 'draft-payload.canonical.json')) -milliseconds 15000 -image $readOnlyImage
 Write-Record ('unsigned-schema-check-'+[Guid]::NewGuid().ToString('N')+'.json') ([ordered]@{observedUtc=[DateTimeOffset]::UtcNow.ToString('o');purpose='UNSIGNED_SCHEMA_OBSERVATION_NOT_APPROVAL';payloadSha256=$payloadSha;native=$unsignedCheck;privateKeyReads=0;signatures=0;serviceStarts=0;submissions=0}) $packet
 Assert-UnsignedSigningPreflight $unsignedCheck $payloadSha $preimageSha
+$maintenanceCheck=Invoke-Native -argv @('operator','wake-broker','preflight') -milliseconds 15000 -image $maintenanceImage
+Write-Record ('maintenance-preflight-'+[Guid]::NewGuid().ToString('N')+'.json') ([ordered]@{observedUtc=[DateTimeOffset]::UtcNow.ToString('o');sourceCommit=$plan.maintenanceSubmitSourceCommit;imageSha256=$plan.maintenanceSubmitSha256;native=$maintenanceCheck;privateKeyReads=0;signatures=0;serviceStarts=0;submissions=0}) $packet
+Assert-MaintenancePreflight $maintenanceCheck $policySha
 $token = [Security.Principal.WindowsIdentity]::GetCurrent()
 $admin = [Security.Principal.WindowsPrincipal]::new($token).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $correctOperator = $token.User.Value -ceq $policy.operatorSid
@@ -417,7 +457,7 @@ try {
     $live = Read-Service
     Need ($live.State -ceq 'Running' -and $live.ProcessId -eq $started.processId) 'V3_BROKER_OWNER_CHANGED_NO_SUBMIT'
     Write-Record 'submit-attempt.json' ([ordered]@{envelopeSha256=$signed.envelopeSha256;brokerPid=$started.processId;retryAllowed=$false})
-    $submission = Invoke-Native @('install-broker','submit','--approval-file',$envelope) 200000
+    $submission = Invoke-MaintenanceSubmission $envelope $signed.envelopeSha256
     Write-Record 'submit-result.json' $submission
     Assert-SelectionSubmission $submission
     $complete = $submission.stdout | ConvertFrom-Json

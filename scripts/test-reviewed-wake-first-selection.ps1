@@ -7,7 +7,7 @@ $source=Join-Path $PSScriptRoot 'continue-reviewed-wake-first-selection.ps1'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile($source,[ref]$tokens,[ref]$errors)
 if($errors.Count){throw 'CONTINUATION_PARSE_FAILED'}
-foreach($name in @('Need','Need-ExplicitMode','Assert-SelectionPacketWindow','Assert-FreshReviewedProposal','Invoke-Native','Pin','Read-PinnedText','Assert-UnsignedSigningPreflight','Assert-SelectionSubmission')){
+foreach($name in @('Need','Need-ExplicitMode','Assert-SelectionPacketWindow','Assert-FreshReviewedProposal','Invoke-Native','Invoke-MaintenanceSubmission','Assert-MaintenancePreflight','Pin','Read-PinnedText','Assert-UnsignedSigningPreflight','Assert-SelectionSubmission')){
     $nodes=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq $name},$true))
     if($nodes.Count -ne 1){throw 'CONTINUATION_HELPER_IDENTITY_INVALID'}
     . ([scriptblock]::Create($nodes[0].Extent.Text))
@@ -108,6 +108,52 @@ foreach($field in @('signatureVerified','serviceStarted','installationAuthorized
 }
 $capture.stdout=$schemaReply|ConvertTo-Json -Compress
 Refuses {Assert-UnsignedSigningPreflight $capture ('c'*64) ('b'*64)} 'V3_UNSIGNED_NATIVE_PREFLIGHT_UNPROVEN_NO_SIGN';$checks++
+$maintenanceReply=[ordered]@{action='wake_broker_maintenance_preflight';contract='CATDESK_WAKE_BROKER_MAINTENANCE_V1';signedSelectionSubmissionSupported=$true
+    broker=@{serviceImageSha256='9535a7185341b8683a01a4920eb5c3823f10c9bbcdaaf715e28554692bc46d3c'};policy=@{policySha256=('a'*64)}
+    sameState=@{operatorServiceStartAuthorized=$true;reviewedReconstructionEnabled=$true;reviewerConfigured=$true;sameStateOperationConfigured=$true;installationAuthorized=$false;resourceQualificationPerformed=$false;operation='SELECT_SAME_STATE_RELEASE'}
+    approvalSubmitted=$false;installationAttempted=$false;serviceStarted=$false;stateStoreOpened=$false}
+$maintenanceCapture=@{timedOut=$false;childExited=$true;exitCode=0;stdout=($maintenanceReply|ConvertTo-Json -Depth 5 -Compress)}
+Assert-MaintenancePreflight $maintenanceCapture ('a'*64);$checks++
+foreach($mutate in @(
+    {param($v)$v.contract='OLD_HOST_OR_UNSUPPORTED_CONTROLLER'},
+    {param($v)$v.signedSelectionSubmissionSupported=$false},
+    {param($v)$v.signedSelectionSubmissionSupported='true'},
+    {param($v)$v.approvalSubmitted=$true},
+    {param($v)$v.serviceStarted='false'},
+    {param($v)$v.installationAttempted=$true},
+    {param($v)$v.stateStoreOpened=$true},
+    {param($v)$v.policy.policySha256='b'*64},
+    {param($v)$v.broker.serviceImageSha256='c'*64},
+    {param($v)$v.sameState.reviewedReconstructionEnabled=$false},
+    {param($v)$v.sameState.resourceQualificationPerformed=$true},
+    {param($v)$v.sameState.Remove('operatorServiceStartAuthorized')},
+    {param($v)$v.Remove('contract')}
+)) {
+    $bad=Clone $maintenanceReply;& $mutate $bad
+    $maintenanceCapture.stdout=$bad|ConvertTo-Json -Depth 5 -Compress
+    Refuses {Assert-MaintenancePreflight $maintenanceCapture ('a'*64)} 'V3_MAINTENANCE_PREFLIGHT_UNPROVEN_NO_SIGN';$checks++
+}
+$maintenanceCapture.stdout='{"status":"attention"}'
+Refuses {Assert-MaintenancePreflight $maintenanceCapture ('a'*64)} 'V3_MAINTENANCE_PREFLIGHT_UNPROVEN_NO_SIGN';$checks++
+$maintenanceCapture.stdout=$maintenanceReply|ConvertTo-Json -Depth 5 -Compress
+$maintenanceCapture.exitCode=2
+Refuses {Assert-MaintenancePreflight $maintenanceCapture ('a'*64)} 'V3_MAINTENANCE_PREFLIGHT_UNPROVEN_NO_SIGN';$checks++
+$maintenanceTop=@($topCommands|Where-Object {$_.GetCommandName() -ceq 'Assert-MaintenancePreflight'})
+$promptTop=@($topCommands|Where-Object {$_.GetCommandName() -ceq 'Read-Host'})
+Need ($maintenanceTop.Count -eq 1 -and $maintenanceTop[0].Extent.StartOffset -lt ($promptTop.Extent.StartOffset|Measure-Object -Minimum).Minimum) 'MAINTENANCE_CAPABILITY_NOT_PROVED_BEFORE_OPERATOR_PROMPT';$checks++
+$nativeDefinition=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Invoke-Native'},$true))[0]
+try {
+    $maintenanceImage='C:\qualified\catdesk.exe';$script:SubmissionShimCalls=0
+    function Invoke-Native([string[]]$argv,[int]$milliseconds,[string]$image) {
+        $script:SubmissionShimCalls++
+        Need ($image -ceq 'C:\qualified\catdesk.exe' -and $milliseconds -eq 200000) 'SUBMISSION_WRONG_IMAGE_OR_DEADLINE'
+        Need (($argv -join '|') -ceq ('operator|wake-broker|submit-signed-selection|--approval-file|C:\fixture\an envelope.json|--expected-approval-sha256|'+('d'*64))) 'SUBMISSION_ARGS_OR_EXACT_DIGEST_CHANGED'
+        return @{timedOut=$false;childExited=$true;exitCode=1;stdout='{"error":"WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY"}'}
+    }
+    $once=Invoke-MaintenanceSubmission 'C:\fixture\an envelope.json' ('d'*64)
+    Need ($script:SubmissionShimCalls -eq 1) 'MAINTENANCE_CLIENT_RETRIED';$checks++
+    Refuses {Assert-SelectionSubmission $once} 'WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY';$checks++
+}finally{. ([scriptblock]::Create($nativeDefinition.Extent.Text))}
 $nativeFailure=[ordered]@{timedOut=$false;childExited=$true;exitCode=1;stdout='{"error":"WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY"}'}
 Refuses {Assert-SelectionSubmission $nativeFailure} 'WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY';$checks++
 $nativeFailure.stdout='{"error":"HOST_INSTALL_ACCESS_DENIED"}'
@@ -146,6 +192,8 @@ try{
     $packet=[ordered]@{schemaVersion=1;purpose='FRESH_REVIEWED_FIRST_SELECTION_REUSE_EXACT_INTAKE';retainedInputDirectory=$fixture
         readOnlyPreflightImage=(Join-Path $fixture 'no-image.exe');readOnlyPreflightSha256=('a'*64)
         readOnlyPreflightSourceCommit='2e4e3645d316380e6578c68c3aaa048b091d6e91'
+        maintenanceSubmitImage=(Join-Path $fixture 'catdesk.exe');maintenanceSubmitSha256=('e'*64)
+        maintenanceSubmitSourceCommit='78eef2a7837a53192172ac2e3d4014fba0441b0d'
         payloadSha256=('b'*64);preimageSha256=('c'*64);signerSha256=('d'*64)
         approvalId='wake-first-selection-recovery-nov29-1795968000';expiresUtcSeconds=1796054400}
     function Save-Packet($value){[IO.File]::WriteAllText($file,($value|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false));(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()}
@@ -157,6 +205,10 @@ try{
     Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_PACKET_SCOPE_INVALID';$checks++
     $bad=Clone $packet;$bad.payloadSha256='invalid';$hash=Save-Packet $bad
     Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_PACKET_HASH_INVALID';$checks++
+    $bad=Clone $packet;$bad.maintenanceSubmitSourceCommit='0'*40;$hash=Save-Packet $bad
+    Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_PACKET_SCOPE_INVALID';$checks++
+    $bad=Clone $packet;$bad.maintenanceSubmitImage=Join-Path $fixture 'CatDeskWakeHost.exe';$hash=Save-Packet $bad
+    Refuses {& $source -PacketPath $file -PacketSha256 $hash -VerifyInputsOnly} 'WAKE_MAINTENANCE_CONTROLLER_ROLE_REQUIRED';$checks++
     Need (@(Get-ChildItem -LiteralPath $fixture -Force).Count -eq 1) 'INERT_REFUSAL_CREATED_ATTEMPT'
     # Actual Windows file/ancestor retention, not a mocked hash check.
     $metadata=Join-Path $PSScriptRoot 'catdesk-dev-local-target-native.ps1'

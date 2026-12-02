@@ -1592,3 +1592,11 @@ Evidence: [docs/verification/READONLY_RESPONSE_RECOVERY_LIVE_2026_12_01.json](do
 Agent: Codex. Source: 278150fd7cd19543953bb4482028e42d589f8ce8. Outcome: partial. Original signature verified; submission returned an unknown result with no committed selection. Confirmed maintenance-client/legacy-owner name conflict repaired in the existing controller. Six tests, three actual Windows inventory repeats and strict Clippy pass; no retry or protected selection.. Next: Build and freeze the source-bound maintenance controller, qualify its actual read-only preflight, then integrate and independently review the existing wrapper before preparing any fresh signing inputs. Preserve original attempts; installed Web lifecycle remains open..
 
 Evidence: [docs/verification/WAKE_MAINTENANCE_CLIENT_ROLE_2026_12_01.json](docs/verification/WAKE_MAINTENANCE_CLIENT_ROLE_2026_12_01.json); command: Changed-source six maintenance tests, three native inventory repeats, strict Clippy and original-attempt custody readback; exit 0; SHA-256 4693b9297b8d01589042281941baaa586053d6554d015b9c0da86a50a15a1e32.
+
+<!-- catdesk-activity:dec01_maintenance_controller_wrapper_qualified sha256:46020b23c31ee4e5772157cce1199f2311252b1c67a67c5c7eca9ec7ec18a8f5 -->
+
+## 2026-12-02T02:07:18.408666+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 78eef2a7837a53192172ac2e3d4014fba0441b0d. Outcome: partial. Corrected maintenance controller frozen from78eef2a; seven tests and strict Clippy pass. Four actual CLI cases and92wrapper checks pass. Full read-only prefix reaches the unchanged enrolled-admin guard with zero signing or submissions. Original12attempt files preserved.. Next: Complete the existing standing-authorized independent public-source review of the maintenance controller and wrapper; retain original unknown request closed. After PASS prepare fresh signed-purpose inputs, then qualify the installed Web lifecycle..
+
+Evidence: [docs/verification/WAKE_MAINTENANCE_WRAPPER_QUALIFICATION_2026_12_01.json](docs/verification/WAKE_MAINTENANCE_WRAPPER_QUALIFICATION_2026_12_01.json); command: Seven changed-source tests; strict Clippy; four actual Windows CLI cases;92wrapper checks; actual non-submitting wrapper prefix; exit 0; SHA-256 f9e613907fcfc66c4b291ed8be42a69a8784c58960f22f45b165015eb8a8f58b.

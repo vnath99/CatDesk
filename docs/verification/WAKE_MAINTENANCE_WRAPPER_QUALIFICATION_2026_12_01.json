@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-02T02:05:55Z",
+  "localDate": "2026-12-01",
+  "scope": "FROZEN_MAINTENANCE_CONTROLLER_AND_EXISTING_WRAPPER_QUALIFICATION_NOT_SIGNED_BROKER_SELECTION",
+  "controller": {
+    "sourceCommit": "78eef2a7837a53192172ac2e3d4014fba0441b0d",
+    "sha256": "49db9ac748a582c453293d1dda8a4654baefc14154e64a0c962dc1899d3d2c7f",
+    "bytes": 78915072,
+    "pdbSha256": "ac92d92eff3835f1df1159a5b001e117e66618971d33340ac712713f39af835c",
+    "pdbBytes": 419409920,
+    "buildExitCode": 0,
+    "sourceCleanAtBuild": true,
+    "lockedOffline": true,
+    "incremental": false,
+    "jobs": 1,
+    "existingExternalTargetReused": true,
+    "bothLockfilesPreserved": true,
+    "productionBinaryReplaced": false,
+    "actualWindowsCli": [
+      {
+        "case": "Read-only installed broker/policy preflight",
+        "exitCode": 0,
+        "contract": "CATDESK_WAKE_BROKER_MAINTENANCE_V1"
+      },
+      {
+        "case": "Relative-path parse refusal before transport",
+        "exitCode": 2,
+        "error": "WAKE_MAINTENANCE_ARGUMENTS_INVALID"
+      },
+      {
+        "case": "Absent-envelope execution refusal before transport",
+        "exitCode": 2,
+        "error": "WAKE_MAINTENANCE_ENVELOPE_UNAVAILABLE"
+      },
+      {
+        "case": "Unprotected development workspace rejects installed action",
+        "exitCode": 2,
+        "error": "WEB_DEVELOPMENT_INSTALLED_OPERATION_UNAVAILABLE"
+      }
+    ],
+    "allOwnedCliProcessesExited": true,
+    "brokerLeftStopped": true,
+    "signedPipeTransactionTested": false
+  },
+  "wrapperDelta": {
+    "path": "scripts/continue-reviewed-wake-first-selection.ps1",
+    "sha256": "a93bad26d88d889012358d974d60801a11746f7f892188df706a595504ca7068",
+    "testPath": "scripts/test-reviewed-wake-first-selection.ps1",
+    "testSha256": "bd7e1fe015dadd783cc9d7a045414e79e753f370bdc42affdfec34f33c33cd90",
+    "behavior": "The packet additionally binds the frozen maintenance controller path, hash and exact source. Its actual read-only capability/identity check runs before the operator/key prompts. Only the single signed submit uses that in-process controller. The original retained Host remains the preflight/start owner and exits before submission.",
+    "sourceCommitPinnedForMaintenanceArtifact": "78eef2a7837a53192172ac2e3d4014fba0441b0d",
+    "legacyGuardChanged": false,
+    "pidExemptionsAdded": false,
+    "hostRenamed": false,
+    "brokerOrPolicyReplaced": false,
+    "oldRequestRetryAdded": false,
+    "originalSignatureAndAttemptPreserved": true
+  },
+  "wrapperTests": {
+    "command": "pwsh -File scripts/test-reviewed-wake-first-selection.ps1",
+    "exitCode": 0,
+    "checksPassed": 92,
+    "coverageAdded": [
+      "Unsupported or malformed capability denied",
+      "Wrong image/policy identity denied",
+      "Boolean strings denied",
+      "Startup/installation/resource-qualification claims denied",
+      "Capability check precedes local prompts",
+      "Single maintenance image call with exact envelope digest",
+      "Unknown-result category retained without retry",
+      "Old Host role and wrong source rejected"
+    ],
+    "actualOwnedWindowsChildren": 2,
+    "ownedFixtureCleanupVerified": true,
+    "submissionRouteAssertion": "The submit-route assertion uses a capturing shim, not an actual broker request. Actual executable read-only/error behavior is qualified separately above."
+  },
+  "actualFullWrapperReadOnlyPrefix": {
+    "mode": "VerifyInputsOnly",
+    "unsignedSchemaNativeExitCode": 0,
+    "maintenancePreflightNativeExitCode": 0,
+    "observedStop": "V3_ELEVATED_ENROLLED_INTAKE_VIEW_REQUIRED",
+    "oldFrozenPayloadReusedForReadOnlyQualificationOnly": true,
+    "newPurposeCreated": false,
+    "originalSignedEnvelopeConsumed": false,
+    "attemptDirectoryCreated": false,
+    "keyPromptReached": false,
+    "privateKeyReads": 0,
+    "signatures": 0,
+    "serviceStarts": 0,
+    "submissionCalls": 0,
+    "protectedWrites": 0,
+    "qualificationLimit": "The current worker is not an elevated enrolled intake viewer. Protected-intake observation and the signed transaction require the existing operator path; this test does not claim those phases."
+  },
+  "independentSourceReview": "PENDING_GENUINE_REVIEW_THROUGH_EXISTING_REGISTERED_WORKFLOW",
+  "nextOperation": "Complete the bounded independent public-source review of the controller and wrapper. Only after PASS prepare fresh purpose-bound signing inputs and one checked continuation command; do not resubmit the original envelope.",
+  "installedWebEditVerificationCheckpointSelfWakeNextTurn": "OPEN",
+  "originalAttemptCustodyReadback": {
+    "observedUtc": "2026-12-02T02:07:18.407663+00:00",
+    "identitiesAndHashesUnchanged": 12
+  }
+}
