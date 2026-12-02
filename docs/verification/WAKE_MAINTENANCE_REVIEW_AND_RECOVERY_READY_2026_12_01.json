@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-02T02:30:38.630837+00:00",
+  "localDate": "2026-12-01",
+  "scope": "GENUINE_INDEPENDENT_SOURCE_REVIEW_AND_FRESH_OPERATOR_RECOVERY_READINESS_NOT_INSTALLED_WEB_ACCEPTANCE",
+  "reviewedSourceCommit": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+  "priorEvidence": [
+    "docs/verification/WAKE_MAINTENANCE_CLIENT_ROLE_2026_12_01.json",
+    "docs/verification/WAKE_MAINTENANCE_ERROR_READBACK_2026_12_01.json",
+    "docs/verification/WAKE_MAINTENANCE_WRAPPER_QUALIFICATION_2026_12_01.json"
+  ],
+  "independentReviews": [
+    {
+      "sourceCommit": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+      "verdict": "PASS",
+      "findings": [],
+      "remainingCriticalReads": [],
+      "reportSha256": "c05a467613687617c521721385815b4702646f9d32f836b835a13a53f0e97f0b",
+      "canonicalLfSerializationSha256": "3c061d3a01cf460018f78e2344fe78e3eba508b4cd929c18c627e28039b2d760",
+      "verifiedCitedGitBlobs": [
+        {
+          "path": "src/operator_wake_broker.rs",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "f29886292726c0548634b74a7c10a9864f3e8465"
+        },
+        {
+          "path": "src/operator_facade.rs",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "83317d2106a0c0bc738064b3235ed98b70b58aad"
+        },
+        {
+          "path": "src/main.rs",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "18d0de5fbb1cd58cd0288fc89f1710371fa34834"
+        },
+        {
+          "path": "wake/src/install_broker_client.rs",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29"
+        },
+        {
+          "path": "wake/src/install_broker_legacy_owner.rs",
+          "ref": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "blobSha": "25efbb22351d676747c8bff14e16037076688edf"
+        },
+        {
+          "path": "wake/src/runtime.rs",
+          "ref": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "blobSha": "e2443f9c3a4c9fc1897004da3c97219f35b34624"
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "ref": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "blobSha": "49ab00527326e9ffc95ba4a6ebe608b73087f9b1"
+        },
+        {
+          "path": "wake/src/install_broker_service_runtime.rs",
+          "ref": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "blobSha": "82c50d77c8d03ea5546cc85a2646f985663fc590"
+        }
+      ],
+      "messageSha256": "e5ad011b070afc1e6738a370087c5c884b01624e06ef94fc9926962be970ea91",
+      "eventId": "web-work-f1a0e9448e68142bf54f21d8b3a99f7574740c6b2891b43d33c9447ee4a5d4ad",
+      "exactDeliveryEvidence": "EXACT_USER_MESSAGE_APPENDED",
+      "responseReadAutomatically": true,
+      "durableResponseState": "COMPLETE",
+      "workPhase": "CLOSED",
+      "deliveries": 1,
+      "resubmissions": 0,
+      "releaseAuthority": false
+    },
+    {
+      "sourceCommit": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+      "verdict": "PASS",
+      "findings": [],
+      "remainingCriticalReads": [],
+      "reportSha256": "52286a6eb0413a6cb2fbb2b8060c0abeefbe5a1689411c1a256d15e4b0cd689f",
+      "canonicalLfSerializationSha256": "95b93bd3a1ded4351074b619bd421b4f214e251281c408e3cc21684a5713d7ad",
+      "verifiedCitedGitBlobs": [
+        {
+          "path": "scripts/continue-reviewed-wake-first-selection.ps1",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "0c59329cee53b0364120c4e44bc154b838e5dacc"
+        },
+        {
+          "path": "scripts/test-reviewed-wake-first-selection.ps1",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "1ce4930fae9f0976b02c10f8c6dbe6da9ef0e0c6"
+        },
+        {
+          "path": "docs/verification/WAKE_MAINTENANCE_WRAPPER_QUALIFICATION_2026_12_01.json",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "f22540e2bd26013ca37c5cc5f5615cd7e42e4dc4"
+        },
+        {
+          "path": "src/operator_wake_broker.rs",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "f29886292726c0548634b74a7c10a9864f3e8465"
+        },
+        {
+          "path": "src/operator_facade.rs",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "83317d2106a0c0bc738064b3235ed98b70b58aad"
+        },
+        {
+          "path": "src/main.rs",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "18d0de5fbb1cd58cd0288fc89f1710371fa34834"
+        },
+        {
+          "path": "wake/src/install_broker_client.rs",
+          "ref": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "blobSha": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29"
+        },
+        {
+          "path": "wake/src/install_broker_legacy_owner.rs",
+          "ref": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "blobSha": "25efbb22351d676747c8bff14e16037076688edf"
+        },
+        {
+          "path": "wake/src/runtime.rs",
+          "ref": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "blobSha": "e2443f9c3a4c9fc1897004da3c97219f35b34624"
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "ref": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "blobSha": "49ab00527326e9ffc95ba4a6ebe608b73087f9b1"
+        },
+        {
+          "path": "wake/src/install_broker_service_runtime.rs",
+          "ref": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "blobSha": "82c50d77c8d03ea5546cc85a2646f985663fc590"
+        }
+      ],
+      "messageSha256": "17fa9fd81bbc07efee20635a09eabfb191842da1494392fca85919478f4de00a",
+      "eventId": "web-work-b5f613bcd1e1056e1f8c896f6d3114e2aa79bc9e332d8f7cd7870df206007b59",
+      "exactDeliveryEvidence": "EXACT_USER_MESSAGE_APPENDED",
+      "responseReadAutomatically": true,
+      "durableResponseState": "COMPLETE",
+      "workPhase": "CLOSED",
+      "deliveries": 1,
+      "resubmissions": 0,
+      "releaseAuthority": false
+    }
+  ],
+  "reviewRecovery": {
+    "firstNativeRun": "SCOPED_REVIEW_TIMEOUT_DURING_GENERATION_ACTIVE",
+    "firstOriginalDeliveryReconciledReadOnly": "SENT",
+    "firstReceiptBoundReportAutomaticallyRead": true,
+    "firstSeparateCompletionObservation": "COMPLETE",
+    "secondNativeRunExitCode": 0,
+    "secondCompletionObservation": "ALREADY_COMPLETE_NO_BROWSER_START",
+    "manualResponseRelay": false,
+    "newOperatorReviewDecisions": 0,
+    "standingAuthorizationUsed": true,
+    "invalidIntake": "Initial task text exceeded1024bytes. No reservation/publish/browser occurred. The unused grant was explicitly revoked; original files were preserved, and a correctly bounded batch was admitted through the same registry.",
+    "nativeCodexModelCalls": 0
+  },
+  "originalFailedSelection": {
+    "signatureVerified": true,
+    "signedEnvelopeSha256": "90a3127d07588ba516945bf527730096caa27eb7b76638093083d0352c7fd1af",
+    "originalAttemptIdentitiesAndHashesPreserved": 12,
+    "durableResult": "NOT_FOUND_NO_RETRY",
+    "exactInternalError": "NOT_RETAINED",
+    "committedSelectionEstablished": false,
+    "legacySelectionSha256": "25b8430dc25fdb7cf2be3465d5f6c5431f6ff274d0dfcf3e09f9c2aa3cb50185",
+    "browserSessionLock": "Original nontransaction SYSTEM-owned lock remains preserved.",
+    "originalRequestRetryAuthorized": false
+  },
+  "qualifiedRepair": {
+    "controllerSourceCommit": "78eef2a7837a53192172ac2e3d4014fba0441b0d",
+    "controllerSha256": "49db9ac748a582c453293d1dda8a4654baefc14154e64a0c962dc1899d3d2c7f",
+    "wrapperSha256": "a93bad26d88d889012358d974d60801a11746f7f892188df706a595504ca7068",
+    "sourceTestsPassed": 7,
+    "strictClippyExitCode": 0,
+    "actualWindowsCliCasesPassed": 4,
+    "wrapperChecksPassed": 92,
+    "sameInstalledBrokerAndPolicy": true,
+    "legacyOwnerGuardUnchanged": true,
+    "hostRenamedOrPidExempted": false,
+    "signedSelectionNotYetExecuted": true
+  },
+  "readOnlyPostflight": {
+    "observedUtc": "2026-12-02T02:23:01.3206628+00:00",
+    "originalStateRootAndThreeLeafIdentitiesMatched": true,
+    "retainedIntakeArtifactAndReceiptFilesVerified": 16,
+    "generationOneTransactionRecordsObserved": 0,
+    "brokerStopped": true,
+    "wakeActorCount": 0,
+    "backendAndTunnelImageAndRetainedCreationWitnessesMatched": true,
+    "backendPort3200OwnerMatched": true,
+    "newAuthenticatedMcpOrRemoteConnectorTestClaimed": false,
+    "matchingOwnedReviewProfileProcesses": 0,
+    "processCheckLimit": "Exact known profile-root argument matching plus native guarded cleanup/natural exits; not a global browser-tree inventory.",
+    "projectBindingsOrUnknownOutcomesReset": false
+  },
+  "freshOperatorStep": {
+    "state": "READY_UNSIGNED_REQUIRES_EXISTING_ENROLLED_OPERATOR_LOCAL_SIGNATURE",
+    "approvalId": "wake-first-selection-recovery-nov29-1796178258",
+    "packetSha256": "336bce29763eec9b10a7876894632dda62cda8a72581c744356b1401472299c1",
+    "payloadSha256": "b93459a330f6f6d1a2c5b7b59532a717a40026befd0f10c6dfbb12e6e6000240",
+    "preimageSha256": "24097f0dac86d5e71754dc8bf7a02ea12dca95052b399b2149636573dc57f990",
+    "expiresUtc": "2026-12-03T02:24:18+00:00",
+    "expiresEastern": "2026-12-02T21:24:18-05:00",
+    "minimumPowerShell": "7.5",
+    "requiresAdministratorEnrolledUser": true,
+    "key": "Existing original raw32-byte product Ed25519 key; local path supplied at the operator prompt only. No new key or issuer.",
+    "onlyPayloadChanges": [
+      "approvalId",
+      "issuedUtcSeconds",
+      "expiresUtcSeconds"
+    ],
+    "signerAstUnchangedExceptThreeBoundLiterals": true,
+    "unsignedSignerCheckExitCode": 0,
+    "actualUnsignedNativeSchemaCheckExitCode": 0,
+    "actualMaintenancePreflightExitCode": 0,
+    "agentPrefixStop": "V3_ELEVATED_ENROLLED_INTAKE_VIEW_REQUIRED",
+    "agentPrivateKeyReads": 0,
+    "newSignatures": 0,
+    "serviceStarts": 0,
+    "submissionCalls": 0,
+    "protectedWrites": 0,
+    "operation": "One new signed SELECT in the existing same-state root, reusing the unchanged protected intake, preserving legacy escrow and selecting the already reviewed candidate and corrected fallback. Existing broker starts once and returns STOPPED; Wake is not started by selection.",
+    "successState": "V3_WAKE_SELECTION_COMPLETE_STOPPED",
+    "onRefusalOrUnknown": "Preserve the entire output and original attempt. Do not rerun, recreate signatures, reset a fence or infer success."
+  },
+  "storage": {
+    "startFreeBytes": 78830809088,
+    "finalFreeBytes": 75302674432,
+    "wholeVolumeFreeDeltaBytes": -3528134656,
+    "currentTaskFilesObserved": 188,
+    "listedCurrentTaskLogicalBytes": 1000806617,
+    "listedMetadataAllocatedBytes": 1001045864,
+    "maximumEstimatedAdditionalPeakPerBuildStageBytes": 4294967296,
+    "peakMeasured": false,
+    "retiredPaths": [],
+    "recoveredBytes": 0,
+    "reuse": "Existing external target, locked/offline, jobs1 and incremental0. Qualified source/artifacts/symbols and failure/review/attempt evidence remain retained.",
+    "limits": "Named current-task allocation is not global unique storage or a recovery estimate. Whole-volume delta includes concurrent activity and reused compiler outputs. Historical caches, profiles, source/Git, releases, journals and unknown outcomes remain protected. No budget exception or historical removal."
+  },
+  "nextOperation": "The enrolled operator runs the single checked new-purpose command once. Then independently verify its actual transaction, selected candidate/fallback and stopped broker; continue installed Wake and original Web-only edit/verification/scoped checkpoint/self-Wake/next-turn admission without replay.",
+  "installedWebEditVerificationCheckpointSelfWakeNextTurn": "OPEN",
+  "productionBackendOrTunnelReplaced": false
+}
