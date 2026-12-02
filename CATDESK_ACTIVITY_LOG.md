@@ -1648,3 +1648,11 @@ Evidence: [docs/verification/INSTALLED_WEB_READINESS_AND_TASK_CONTEXT_2026_12_02
 Agent: Codex. Source: 53a0d106584cd3b44a0759138467a83a9bf4153b. Outcome: partial. CatDesk recovered the original coding delivery and read its completed assistant response. Three scoped file reads succeeded. The chat omitted the paths array from diff.actual and stopped before editing. The task worktree remains clean at its assigned base. Next: Record the operator disposition of the original open request. A fresh one-file assignment passed read-only admission. Installed acceptance requires its real edit, verification, scoped checkpoint, delivered self-Wake and next-turn confirmation.
 
 Evidence: [docs/verification/INSTALLED_WEB_ORIGINAL_TURN_REFUSAL_2026_12_02.json](docs/verification/INSTALLED_WEB_ORIGINAL_TURN_REFUSAL_2026_12_02.json); command: Match both durable receipts and timers to the original task, verified browser response, delegated journal and isolated Git worktree; exit 0; SHA-256 c128771cb36307e08fa66b971dc0fdf892a690cd3a01cd89f1587a4b0716d029.
+
+<!-- catdesk-activity:dec02-installed-web-checkpoint-reconciled sha256:ff009ecaa933334832fc3c699a45799c65f0418f2e195ff6a18fd6e710580ccf -->
+
+## 2026-12-02T20:25:42Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 18f106b9adfa14b9f5cfc4e1f8ac936da0779256. Outcome: partial. The original request retired with its evidence preserved. The installed v5 chat edited one guide, passed verify-docs and checkpointed 8d1d167e. Its MCP client rejected a null text field after the commit and ended the turn before requesting a self-Wake. Next: Return the verified native checkpoint receipt to the same chat exactly once. Deliver its journaled self-Wake and verify the next response against the same checkpoint.
+
+Evidence: [docs/verification/INSTALLED_WEB_SCOPED_CHECKPOINT_2026_12_02.json](docs/verification/INSTALLED_WEB_SCOPED_CHECKPOINT_2026_12_02.json); command: Match the installed Web task to the verification receipt, Git parent, tree and native checkpoint receipt. Compile the corrected formatter and check the original receipt against the required text type; exit 0; SHA-256 01e575df83f2580500520957d9b168ac8845e3044509911242377a598e345d33.

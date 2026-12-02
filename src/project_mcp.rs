@@ -139,6 +139,23 @@ fn traffic_status(result: Result<(), String>) -> &'static str {
     }
 }
 
+fn task_tool_content(result: Value) -> Value {
+    let text = match result.get("boundedText").and_then(Value::as_str) {
+        Some(text) => text.to_owned(),
+        None => match (
+            result["toolName"].as_str(),
+            result["payload"]["status"].as_str(),
+            result["payload"]["commit"].as_str(),
+        ) {
+            (Some(tool @ ("git.checkpoint" | "git.sync")), Some(status), Some(commit)) => {
+                format!("{tool} {status} {commit}")
+            }
+            _ => "See structuredContent for the task result.".to_owned(),
+        },
+    };
+    json!({"content":[{"type":"text","text":text}],"structuredContent":result,"isError":false})
+}
+
 fn response_traffic(response: &JsonRpcResponse) -> TrafficText {
     let mut value = serde_json::Map::new();
     let mut incomplete = false;
@@ -429,10 +446,7 @@ impl ProjectContext {
             None => Err("PROJECT_TASK_NOT_ASSIGNED".into()),
         };
         let mut response = match result {
-            Ok(result) => JsonRpcResponse::success(
-                id.clone(),
-                json!({"content":[{"type":"text","text":result["boundedText"]}],"structuredContent":result,"isError":false}),
-            ),
+            Ok(result) => JsonRpcResponse::success(id.clone(), task_tool_content(result)),
             Err(reason) => JsonRpcResponse::error(id.clone(), -32002, reason),
         };
         if self.verify_dispatch_target().await.as_ref() != Ok(&current) {
@@ -628,10 +642,7 @@ async fn project_post(
             None => Err("PROJECT_TASK_NOT_ASSIGNED".into()),
         };
         Some(match result {
-            Ok(result) => JsonRpcResponse::success(
-                req.id.clone(),
-                json!({"content":[{"type":"text","text":result["boundedText"]}],"structuredContent":result,"isError":false}),
-            ),
+            Ok(result) => JsonRpcResponse::success(req.id.clone(), task_tool_content(result)),
             Err(reason) => JsonRpcResponse::error(req.id.clone(), -32002, reason),
         })
     } else {
@@ -876,6 +887,36 @@ mod tests {
                 target_generation: selection.target_generation,
             })
             .unwrap()
+    }
+
+    #[test]
+    fn project_task_success_encodes_valid_mcp_text_and_preserves_the_receipt() {
+        let commit = "0123456789abcdef0123456789abcdef01234567";
+        for (tool, status) in [
+            ("git.checkpoint", "CHECKPOINTED"),
+            ("git.sync", "SYNCED"),
+            ("git.sync", "REMOTE_OUTCOME_UNKNOWN"),
+        ] {
+            let result = json!({"toolName":tool,"payload":{"status":status,"commit":commit}});
+            let wire = task_tool_content(result.clone());
+            assert_eq!(wire["content"][0]["type"], "text");
+            assert_eq!(
+                wire["content"][0]["text"],
+                format!("{tool} {status} {commit}")
+            );
+            assert_eq!(wire["structuredContent"], result);
+            assert_eq!(wire["isError"], false);
+        }
+        let ordinary = json!({"boundedText":"Scoped diff","payload":{"body":"private data"}});
+        assert_eq!(
+            task_tool_content(ordinary)["content"][0]["text"],
+            "Scoped diff"
+        );
+        let fallback = task_tool_content(json!({"payload":{"body":"private data"}}));
+        assert_eq!(
+            fallback["content"][0]["text"],
+            "See structuredContent for the task result."
+        );
     }
 
     #[test]

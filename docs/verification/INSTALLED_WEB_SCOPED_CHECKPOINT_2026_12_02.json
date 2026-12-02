@@ -1,0 +1,133 @@
+{
+  "observedUtc": "2026-12-02T20:25:42Z",
+  "retiredRequest": {
+    "requestId": "nov29-fresh-v5-readiness-once",
+    "phase": "CLOSED",
+    "outcome": "retired",
+    "originalReadCalls": 3,
+    "preservedSha256": {
+      "assignment": "8f53e60fcdd0f042d7154eda02456f1417e89d6e43e00bcb767bd761b5738832",
+      "grant": "5bf3a064ffee7d923181f979681a183b9d7b45c43f5268626e9f229971a4fd38",
+      "calls": "56a24e56122fdcf6038fe63a1b5e4aea125c44983ee066657337d667c09064a0",
+      "read": "37b3a98ed4f35353374249e1ddf1c5b7fd4891d5ebc483bd6f5b48bb985315b4",
+      "responseObservation": "f581dacee173261cabe36367caf1b705d526be4aef713b69c9ce6d7a296a4973",
+      "invitationDelivery": "c986849391e941290a58cfa5a8c9be953d6d51637d2056ca5177a4441a1173f4",
+      "invitationTurn": "5c9b9e0549a400cae6c4133bf25cc776b4c57c83b31d4464a4b84d1f00efc31f",
+      "codingDelivery": "7c0f20627dbbb6b99281fef283a945fb0c3a124f88b5d33c5143ca7d76b58a2c",
+      "codingTurn": "1e0ff51baddd89e3c5002e49df0ab63b0f22a90facf622e6e313f376396f57b0"
+    }
+  },
+  "successor": {
+    "projectId": "catdesk-web-reconstructed-nov22",
+    "requestId": "dec02-scoped-diff-guide-once",
+    "taskId": "web-dec02-scoped-diff-guide",
+    "assignmentSha256": "7eaa2eedce81ff101683685927ac6356e4491dec3f5e4d930961d9f150371e5b",
+    "targetGeneration": 1,
+    "targetSha256": "3569eeab4ecafe840505d8e9c90038ad8d2cf23a98e4061aff9e90c20479920d",
+    "setupDeliveryPhase": "SENT",
+    "contextSendAttempts": 1,
+    "contextPhase": "SENT",
+    "codingEventId": "wake-intent-29cee48cfd2bd266305bf2c167944e8b7077af519dcec9dafb380e018b754834",
+    "codingMessageSha256": "6b696d589efc9e3952a56a4b77b809b14beccddd2c04a1960e0a7283464cbe72",
+    "codingReceiptPhase": "SENT",
+    "codingTurnState": "COMPLETE",
+    "readVerified": true,
+    "responseSha256": "cccae022b544e28758f98bd358e2370904e0fc4ec4ac382c85527feb4e22a4c1",
+    "recoveryObservationSentMessage": false
+  },
+  "servingBackend": {
+    "port": 3200,
+    "pid": 35940,
+    "createdUtc": "2026-11-29T15:08:09.4810683Z",
+    "installedSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf"
+  },
+  "webToolJournal": [
+    {
+      "callId": "web-dec02-scoped-diff-guide-apply-004",
+      "tool": "patch.apply",
+      "status": "COMPLETED",
+      "resultHash": "sha256:00e968f57dda7d6ac4104050ae2c42c0f9edd161a76805f5e62d29fb18a4e5d1"
+    },
+    {
+      "callId": "web-dec02-scoped-diff-guide-checkpoint-007",
+      "tool": "git.checkpoint",
+      "status": "COMPLETED",
+      "resultHash": "d06457da3ac3530a1a8d9c625d1b218abdfe692a19b4f4f9fdd0e866c40ec380"
+    },
+    {
+      "callId": "web-dec02-scoped-diff-guide-diff-002",
+      "tool": "diff.actual",
+      "status": "COMPLETED",
+      "resultHash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "callId": "web-dec02-scoped-diff-guide-diff-005",
+      "tool": "diff.actual",
+      "status": "COMPLETED",
+      "resultHash": "sha256:00e968f57dda7d6ac4104050ae2c42c0f9edd161a76805f5e62d29fb18a4e5d1"
+    },
+    {
+      "callId": "web-dec02-scoped-diff-guide-preview-003",
+      "tool": "patch.preview",
+      "status": "COMPLETED",
+      "resultHash": "sha256:5389237b54cf1298fd1c676e525d859e350a97dbd8b0004aa189a8d8f0eea03e"
+    },
+    {
+      "callId": "web-dec02-scoped-diff-guide-read-001",
+      "tool": "read",
+      "status": "COMPLETED",
+      "resultHash": "sha256:5a4f6c968eadb950ca40f5edc2443520892a0c07730b8e6c3d35725054de5f70"
+    },
+    {
+      "callId": "web-dec02-scoped-diff-guide-verify-006",
+      "tool": "verify.command",
+      "status": "COMPLETED",
+      "resultHash": "3a54a4b51a2a275cf59c83f556212dfad8181c3fc69bcdc10273902ead6cedd3"
+    }
+  ],
+  "verification": {
+    "callId": "web-dec02-scoped-diff-guide-verify-006",
+    "outcome": "profile verify-docs: exit Some(0), timedOut false, cleanup proved",
+    "profile": "verify-docs"
+  },
+  "git": {
+    "checkpointCallId": "web-dec02-scoped-diff-guide-checkpoint-007",
+    "receiptSha256": "d06457da3ac3530a1a8d9c625d1b218abdfe692a19b4f4f9fdd0e866c40ec380",
+    "parent": "ac112e8c05c29566163dce8f6fb1f77f06a26a51",
+    "head": "8d1d167e7ba046c0a905ac3926368add338cadc7",
+    "tree": "fad4499c012248903f749530315132d1a6c57f07",
+    "changedPaths": [
+      "CATDESK_IMPORTANT_COMMANDS.md"
+    ],
+    "addedLines": 10,
+    "deletedLines": 0,
+    "worktreeClean": true,
+    "pushGranted": false
+  },
+  "nativeCodex": {
+    "grant": false,
+    "journaledDispatches": 0,
+    "callsForProjectWork": 0
+  },
+  "failure": {
+    "boundedSender": "SCOPED_REVIEW_TIMEOUT",
+    "checkpointDurablyCommitted": true,
+    "clientError": "CallToolResult validation: content.0.TextContent.text requires a string, received null",
+    "sourceShape": "git.checkpoint returns toolName and payload. Both scoped MCP response wrappers indexed missing boundedText, serializing null.",
+    "selfWakeQueued": false,
+    "selfWakeDelivered": false,
+    "nextTurnVerified": false
+  },
+  "developmentRegression": {
+    "productionFormatterAndTestCompiledInIsolation": true,
+    "strictTextRejectedOldNull": true,
+    "realReceiptAccepted": true,
+    "structuredReceiptUnchanged": true,
+    "newWireText": "git.checkpoint CHECKPOINTED 8d1d167e7ba046c0a905ac3926368add338cadc7",
+    "bothRoutesShareFormatter": true,
+    "fullCrateRebuilt": false,
+    "installedBackendChanged": false,
+    "temporaryExecutableBytesRemoved": 454656
+  },
+  "installedCycleComplete": false
+}
