@@ -1,0 +1,61 @@
+{
+  "observedUtc": "2026-12-02T19:45:06Z",
+  "projectId": "catdesk-web-reconstructed-nov22",
+  "taskId": "web-installed-nov29-docs-cycle-1",
+  "sourceRequestId": "nov29-fresh-v5-readiness-once",
+  "sourceEventId": "web-work-ab59715621d3483772c50bf1bb315a4610062df7776c74b3876fbc74181c8a2e",
+  "eventId": "wake-intent-cc9f512324d036afb9a6ea1a1e53cbbc132910c35efb55f92ae500973d4573b4",
+  "assignmentSha256": "8f53e60fcdd0f042d7154eda02456f1417e89d6e43e00bcb767bd761b5738832",
+  "messageSha256": "01509478b7cc831510c33fdfb1d8dc26c64977e1e638039892bf5ddacb6836ca",
+  "targetGeneration": 1,
+  "targetSha256": "3569eeab4ecafe840505d8e9c90038ad8d2cf23a98e4061aff9e90c20479920d",
+  "originalInvitation": {
+    "phase": "SENT",
+    "turn": "COMPLETE"
+  },
+  "codingTurn": {
+    "deliveryPhase": "SENT",
+    "receiptCommitState": "COMMITTED",
+    "submissionOutcome": "PERSISTED_RECEIPT_PROVEN",
+    "ownerExited": true,
+    "eventVerifiedByResponseReader": true,
+    "turn": "COMPLETE",
+    "completedUtcUnix": 1796240448,
+    "responseSha256": "a8cca8a962a48a43fe0de1c156104a6ca3eb6f355b4402cba859f5ee7a9ec78f",
+    "assistantReportedTool": "diff.actual",
+    "assistantReportedError": "PROJECT_TASK_EXPLICIT_PATH_REQUIRED",
+    "assistantReportedCause": "Missing explicit paths in the scoped diff request.",
+    "observationSends": 0
+  },
+  "nativeEvidence": {
+    "journaledToolCalls": 3,
+    "allThreeCompletedReadOnly": true,
+    "patchApplications": 0,
+    "patchProposals": 0,
+    "checkpointAndManualWakeReceipts": 0,
+    "nativeDispatchReceipts": 0,
+    "worktreeClean": true,
+    "head": "ac112e8c05c29566163dce8f6fb1f77f06a26a51"
+  },
+  "sourceFinding": "Scoped path validation precedes delegated tool execution and call journaling. The chat response supplies the identity of the refused tool.",
+  "installedAcceptanceComplete": false,
+  "resourceAccounting": {
+    "thresholdWaivedForOriginalCycle": true,
+    "threePrivateObservationFilesLogicalBytes": 9478,
+    "buildsForLiveObservation": 0,
+    "disposableArtifactsRemoved": 0
+  },
+  "witnessSha256": {
+    "reconciliation": "aecedd5dc26430ba918f888cb21ce5ae59f5f98bee0f959adba8c5a4220b4324",
+    "read": "37b3a98ed4f35353374249e1ddf1c5b7fd4891d5ebc483bd6f5b48bb985315b4",
+    "reobserve": "f581dacee173261cabe36367caf1b705d526be4aef713b69c9ce6d7a296a4973",
+    "delivery": "7c0f20627dbbb6b99281fef283a945fb0c3a124f88b5d33c5143ca7d76b58a2c",
+    "turn": "1e0ff51baddd89e3c5002e49df0ab63b0f22a90facf622e6e313f376396f57b0",
+    "invitation": "c986849391e941290a58cfa5a8c9be953d6d51637d2056ca5177a4441a1173f4",
+    "invitationTurn": "5c9b9e0549a400cae6c4133bf25cc776b4c57c83b31d4464a4b84d1f00efc31f",
+    "calls": "56a24e56122fdcf6038fe63a1b5e4aea125c44983ee066657337d667c09064a0",
+    "applications": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "proposals": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "assignment": "8f53e60fcdd0f042d7154eda02456f1417e89d6e43e00bcb767bd761b5738832"
+  }
+}

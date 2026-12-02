@@ -43,6 +43,7 @@ pub(crate) use context_delivery::{
 mod git_checkpoint;
 
 pub(crate) const TOOL: &str = "catdesk_project_task_tool";
+pub(crate) const SCOPED_DIFF_ARGUMENTS: &str = r#"diff.actual takes {"paths":["FILE"]}. Supply at least one permitted workspace-relative path in place of FILE."#;
 const TOOLS: &[&str] = &[
     "read",
     "search",
@@ -2192,7 +2193,7 @@ impl ProjectTask {
 
 fn schema(tools: Vec<&str>) -> Value {
     json!({"name":TOOL,"description":"Use this connection's operator-assigned isolated task worktree and existing durable patch tools. Stable callId required; recorded calls are never replayed. No arbitrary shell or native session action.",
-        "inputSchema":{"type":"object","properties":{"taskId":{"type":"string"},"callId":{"type":"string"},"tool":{"type":"string","enum":tools},"arguments":{"type":"object"}},"required":["taskId","callId","tool","arguments"],"additionalProperties":false}})
+        "inputSchema":{"type":"object","properties":{"taskId":{"type":"string"},"callId":{"type":"string"},"tool":{"type":"string","enum":tools},"arguments":{"type":"object","description":SCOPED_DIFF_ARGUMENTS}},"required":["taskId","callId","tool","arguments"],"additionalProperties":false}})
 }
 
 #[cfg(all(test, windows))]
@@ -2730,6 +2731,20 @@ pub(crate) mod tests {
         )
         .unwrap();
         let task = ProjectTask::open(&scope, &assignment).unwrap();
+        for (call_id, arguments) in [
+            ("missing-paths", json!({})),
+            ("singular-path", json!({"path":"src"})),
+            ("empty-paths", json!({"paths":[]})),
+        ] {
+            assert_eq!(
+                task.execute(call(call_id, "diff.actual", arguments))
+                    .await
+                    .unwrap_err(),
+                "PROJECT_TASK_EXPLICIT_PATH_REQUIRED"
+            );
+        }
+        let run = RunId::new(&task.contract.task_id).unwrap();
+        assert!(task.journal.load_tool_calls(&run).unwrap().is_empty());
         let outcome = task
             .execute(call("broad-diff", "diff.actual", json!({"paths":["src"]})))
             .await;

@@ -481,14 +481,17 @@ fn initial_context_message(
     request: &str,
     target: &Target,
 ) -> Result<String, String> {
-    let render = |context: &Value, project: &str, request: &str| -> Result<String, String> {
-        Ok(format!(
-            "CatDesk private assigned-task context. Project: {}. Request: {}.\n{}\nKeep executionKey private. Do not echo it, log it, write it into project files or disclose it to another conversation. Acknowledge receipt only; wait for the separate exact CatDesk assigned-task continuation event before making tool calls. Preserve current native work and completed/unknown call IDs. This context grants only the existing task scope; it grants no new permissions.",
-            project,
-            request,
-            serde_json::to_string(context).map_err(|_| "WEB_TASK_CONTEXT_INVALID")?
-        ))
+    let instructions = if context.get("nativeQueue").is_none() {
+        format!(
+            "Never echo, log, store or share executionKey. Acknowledge only. Await the exact CatDesk task continuation before tool calls. Preserve task scope, native work and completed/unknown call IDs. {SCOPED_DIFF_ARGUMENTS}"
+        )
+    } else {
+        "Keep executionKey private. Do not echo it, log it, write it into project files or disclose it to another conversation. Acknowledge receipt only; wait for the separate exact CatDesk assigned-task continuation event before making tool calls. Preserve current native work and completed/unknown call IDs. This context grants only the existing task scope; it grants no new permissions.".to_owned()
     };
+    let message = format!(
+        "CatDesk private assigned-task context. Project: {project}. Request: {request}.\n{}\n{instructions}",
+        serde_json::to_string(context).map_err(|_| "WEB_TASK_CONTEXT_INVALID")?
+    );
     let validate = |message: &str| {
         let event_id = format!("task-context-{}", "0".repeat(64));
         for operation in [
@@ -507,7 +510,6 @@ fn initial_context_message(
         }
         Ok::<(), String>(())
     };
-    let message = render(context, project, request)?;
     if message.len() > 16 * 1024 {
         return Err("WEB_TASK_CONTEXT_TOO_LARGE".into());
     }
@@ -1187,6 +1189,15 @@ mod tests {
         let (reference, payload, root) = load(&scope, &record, &record.target).unwrap();
         let key = payload.context["executionKey"].as_str().unwrap();
         assert!(payload.message.contains(key));
+        let arguments = "/inputSchema/properties/arguments/description";
+        for schema in [
+            super::schema(vec!["diff.actual"]),
+            crate::web_task_dispatch::schema(),
+        ] {
+            let hint = schema.pointer(arguments).and_then(Value::as_str).unwrap();
+            assert!(hint.contains(r#"{"paths":["FILE"]}"#));
+            assert!(payload.message.contains(hint));
+        }
         assert!(!root.starts_with(&scope.control_workspace));
         assert!(!root.starts_with(&scope.project.workspace));
         let metadata =
