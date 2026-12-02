@@ -1,5 +1,7 @@
 # CatDesk project handoff
 
+**December 1, 20:50 EST — signed first-selection failure preserved; maintenance-client repair is source-tested.** The operator signature and exact envelope verify, but the original client returned WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY; durable readback found no committed generation and the legacy pointer is unchanged. The service also created a browser-session lock, so zero overall effects are not claimed. The discarded internal exception is unrecoverable. A confirmed source defect makes a Host-named submission client conflict with the unchanged legacy-owner guard. The existing catdesk.exe facade now has a closed in-process signed-selection client; six tests, three additional actual Windows inventory cases and strict Clippy pass. The frozen artifact, wrapper integration and independent delta review remain to do. Do not rerun the original command or request another signature yet. [Failure evidence, repair scope and qualification limits](docs/verification/WAKE_MAINTENANCE_CLIENT_ROLE_2026_12_01.json).
+
 **December 1 — original review recovered automatically; development reader qualified live.** Matching source 9c8db62 controller/Host builds passed and the existing development updater selected the four-file package with its predecessor and profile preserved. One read-only observation at 15:08 UTC proved the original SENT response COMPLETE; the supported resolver closed that source review at 15:09 UTC. Its independent expiry-delta PASS and three cited blobs are verified. No message was resent and no operator response relay was needed. Production and protected Wake remain unchanged. The expired first-selection packet stays withdrawn; prepare fresh inputs only when the operator confirms an actual signing window. Installed Web edit, verification, scoped checkpoint, self-Wake and next turn remain OPEN. [Live evidence, artifact hashes and limits](docs/verification/READONLY_RESPONSE_RECOVERY_LIVE_2026_12_01.json).
 
 **December 1 — independent source PASS; original response recovery continues.** The dd5d85e expiry delta has genuine independent PASS with three verified Git blobs. The one review delivery was reconciled to SENT and its full report read automatically after timeout, without resend. Completion reobservation remains open after two hydration refusals. The observer used10seconds against its existing30-second sink budget; two regressions reproduced that discrepancy and all50adapter tests pass after reusing the existing budget. Matching unprotected development qualification is next; protected Wake and installed Web acceptance are unchanged. [Evidence and exact limits](docs/verification/READONLY_RESPONSE_COLD_MOUNT_2026_12_01.json).
@@ -705,5 +707,15 @@ Without a connector: clone GitHub, check out the canonical development branch, i
 The machine `source_sha` identifies the qualified integration checkpoint, not the self-referential publication SHA of this document. Read actual checkout HEAD and remote refs before work.
 
 ```json
-{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"a6f80f8ba44916efa374fc79f43cebfbc7fe3633","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"INITIAL_LEGACY_SELECTION_OPERATOR_SIGNATURE_REQUIRED","next_action":"Await an actual operator execution window for fresh unsigned first-selection inputs using the reviewed wrapper and existing local signer. Preserve the expired packet. Then qualify installed Wake and perform the original Web-only edit, verification, scoped checkpoint and self-Wake continuation."}
+{
+  "schemaVersion": 1,
+  "milestone": "M-WEB",
+  "ticket": "WAKE-LIFECYCLE",
+  "source_sha": "a6f80f8ba44916efa374fc79f43cebfbc7fe3633",
+  "branch": "codex/wake-combined-recovery-ready-nov21",
+  "status": "IN_PROGRESS",
+  "runtime_status": "VERIFIED_AT_RECORDED_TIME",
+  "blocker": "WAKE_MAINTENANCE_CLIENT_ARTIFACT_WRAPPER_QUALIFICATION_REQUIRED",
+  "next_action": "Build and freeze the source-bound maintenance controller, qualify its actual read-only preflight, then integrate and independently review the existing wrapper before preparing any fresh signing inputs. Preserve original attempts; installed Web lifecycle remains open."
+}
 ```

@@ -21,6 +21,8 @@ mod development_backend;
 
 #[path = "operator_installed_backend.rs"]
 mod installed_backend;
+#[path = "operator_wake_broker.rs"]
+mod wake_broker;
 #[cfg(windows)]
 #[path = "operator_review_observation.rs"]
 mod review_observation;
@@ -119,6 +121,7 @@ const MAX_REPAIR_OUTPUT_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum OperatorAction {
+    WakeBroker(wake_broker::Action),
     Codex(crate::operator_codex_cli::OperatorCodexAction),
     Web(web::WebAction),
     WebDevelopment(WebDevelopmentAction),
@@ -305,6 +308,7 @@ pub(crate) fn parse_operator_action(
         return Ok(None);
     }
     match args.get(1).map(String::as_str) {
+        Some("wake-broker") => wake_broker::parse(&args).map(OperatorAction::WakeBroker).map(Some),
         Some("installed-backend") => {
             if args.get(2).map(String::as_str) == Some("run-central") {
                 return installed_backend::parse_central_options(&args)
@@ -1232,6 +1236,7 @@ pub(crate) async fn execute_operator_action(
         return Err("WEB_DEVELOPMENT_INSTALLED_OPERATION_UNAVAILABLE".into());
     }
     match action {
+        OperatorAction::WakeBroker(action) => wake_broker::execute(action),
         OperatorAction::WebDevelopment(action) => {
             use catdesk_wake::development_runtime;
             match action {

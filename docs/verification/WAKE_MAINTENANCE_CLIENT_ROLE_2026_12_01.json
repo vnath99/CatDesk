@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-02T01:50:33Z",
+  "localDate": "2026-12-01",
+  "scope": "ORIGINAL_SIGNED_SELECTION_RECONCILIATION_AND_DEVELOPMENT_MAINTENANCE_CLIENT_NOT_RELEASE_SELECTION",
+  "baseSourceCommit": "278150fd7cd19543953bb4482028e42d589f8ce8",
+  "originalAttempt": {
+    "wrapperSha256": "b716ebac6ea132543f352dd9a124603ff698d33864147f0f8e2dacb8daa7eccc",
+    "signedEnvelopeSha256": "90a3127d07588ba516945bf527730096caa27eb7b76638093083d0352c7fd1af",
+    "signatureSha256": "6d251df98c2ab133218405fd1b957635d9a2e611be6d0ce3570f444408b91648",
+    "publicRootSha256": "25a0e9226e1eb836ee263d16eef7d8995855bb009a4d69309aca6f12841d0beb",
+    "signatureIndependentlyVerified": true,
+    "signerExitCode": 0,
+    "submitExitCode": 1,
+    "submitTimedOut": false,
+    "submitProcessExited": true,
+    "nativeError": "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY",
+    "stderr": "EMPTY",
+    "durableReadback": "NOT_FOUND_NO_RETRY",
+    "installGeneration": 1,
+    "selectionSha256": "25b8430dc25fdb7cf2be3465d5f6c5431f6ff274d0dfcf3e09f9c2aa3cb50185",
+    "plannedSelectionSha256": "7364bc02c335c53aa972f405706e9eb1fc3de5aafb0c22f782b906f725b3540f",
+    "committedSelectionEstablished": false,
+    "originalRequestReplayAuthorized": false,
+    "nontransactionEffect": "A zero-byte SYSTEM-owned browser-session.lock was created during the original acquisition. It remains preserved; no claim of zero overall effects is made.",
+    "scmServiceSpecificExitCode": 1,
+    "scmExitInterpretation": "The installed service maps internal refusals to this generic exit. SCM's Incorrect function text does not recover the discarded exception.",
+    "exactOriginalInternalException": "NOT_RETAINED",
+    "agentPrivateKeyReads": 0
+  },
+  "demonstratedDefect": {
+    "installedBrokerSourceCommit": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+    "installedBrokerSha256": "9535a7185341b8683a01a4920eb5c3823f10c9bbcdaaf715e28554692bc46d3c",
+    "legacyInventory": "SameStateInstallResources::acquire requires no live process named CatDeskWakeHost.exe. The original submission client has that name and stays alive awaiting the broker result.",
+    "originalCausationLimit": "The role conflict is deterministic and verified against the installed source and original caller. The lost exception cannot establish whether an earlier acquisition statement failed on that particular attempt.",
+    "aclModelLimit": "A separate query-only Authz model is not proof that the write-restricted service failed actual kernel read opens. The original browser lock establishes later acquisition progress. No further ACL repair is justified by that model."
+  },
+  "developmentRepair": {
+    "sourcePaths": [
+      "src/operator_wake_broker.rs",
+      "src/operator_facade.rs"
+    ],
+    "controller": "Existing catdesk.exe operator facade",
+    "readOnlyCommand": "operator wake-broker preflight",
+    "submitCommand": "operator wake-broker submit-signed-selection --approval-file <absolute-local-envelope> --expected-approval-sha256 <exact-envelope-sha256>",
+    "nativeClient": "Existing install_broker_client, in-process, one request write and one bound reply",
+    "envelope": "Bounded 16 KiB signed schema-3 SELECT frame; exact consumed-byte SHA-256; read handle denies write/delete through the single native call",
+    "preservedGates": [
+      "operator identity and elevation",
+      "signature and purpose",
+      "fixed broker image/service/token/pipe attestation",
+      "legacy-owner exclusion without PID exceptions",
+      "policy and protected intake",
+      "transaction and no-replay checks"
+    ],
+    "notIncluded": [
+      "Host renaming",
+      "another broker",
+      "broker replacement",
+      "ACL changes",
+      "signing",
+      "service startup",
+      "automatic submission retry",
+      "original-envelope replay"
+    ],
+    "wrapperIntegration": "NOT_YET_IMPLEMENTED_OR_REVIEWED",
+    "frozenMaintenanceArtifact": "NOT_YET_BUILT",
+    "independentRepairReview": "PENDING"
+  },
+  "qualification": {
+    "command": "cargo test --locked --offline --bin catdesk --jobs 1 --message-format=json-render-diagnostics operator_facade::wake_broker::tests -- --test-threads=1 --nocapture",
+    "testsPassed": 6,
+    "testExitCode": 0,
+    "actualWindowsLegacyInventoryTest": "A newly owned inert OS fixture with the Host basename is detected and refused; a separate controller-named inert fixture is not classified as a legacy Host. These are test fixtures, not renamed installer binaries.",
+    "additionalNativeCaseRuns": 3,
+    "additionalNativeCaseExitCodes": [
+      0,
+      0,
+      0
+    ],
+    "exactFixtureCleanupVerified": true,
+    "otherCoverage": [
+      "closed argument and local-path admission",
+      "wrong schema/operation/signature framing denied before transport",
+      "hash and size refusal before transport",
+      "write exclusion on consumed envelope",
+      "single callback on unknown result",
+      "busy fixture retained until exact handle release"
+    ],
+    "strictClippyCommand": "cargo clippy --locked --offline --bin catdesk --tests --jobs 1 --message-format=json-render-diagnostics -- -D warnings",
+    "strictClippyExitCode": 0,
+    "priorStageFailure": "One earlier native fixture run exited with STATUS_STACK_BUFFER_OVERRUN. Its output and leftover inert fixture are retained. The exact cause is unproved. The isolated rerun passed. Test teardown now releases the process handle before image removal, bounds sharing-error cleanup, and avoids a second panic during unwinding. Final six tests and three additional native runs pass.",
+    "productionSubmissionOrSelection": false,
+    "browserMessages": 0,
+    "nativeCodexModelCalls": 0
+  },
+  "nextOperation": "Freeze a source-bound maintenance controller, qualify its actual read-only CLI, then integrate and independently review the existing wrapper delta before any fresh signing inputs. Preserve the original failed request and all current release/rollback authority.",
+  "installedWebEditVerificationCheckpointSelfWakeNextTurn": "OPEN",
+  "postSourceTestCustody": {
+    "observedUtc": "2026-12-02T01:52:07.747070+00:00",
+    "originalAttemptIdentitiesAndHashesUnchanged": 12,
+    "wrapperStillOriginalSha256": "b716ebac6ea132543f352dd9a124603ff698d33864147f0f8e2dacb8daa7eccc",
+    "testedSourceSha256": {
+      "src/operator_wake_broker.rs": "1e77009efb76092b0481ae06b174ee0e1ac3ad0970fcba942ea0bac47ec35929",
+      "src/operator_facade.rs": "2a9495241f6638f1d9ae03caf7048c461b2342ec9b25218f599ac79869ff8107"
+    },
+    "protectedWrites": 0
+  }
+}
