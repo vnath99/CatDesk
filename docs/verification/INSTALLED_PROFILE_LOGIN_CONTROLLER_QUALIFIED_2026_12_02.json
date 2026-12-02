@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "recordedUtc": "2026-12-02T15:54:07.474520+00:00",
+  "state": "BOUNDED_INSTALLED_PROFILE_LOGIN_CONTROLLER_QUALIFIED_AUTHENTICATION_UNVERIFIED",
+  "build": {
+    "sourceCommit": "abc29be8a1ca3438639176fb448f8fb8fae14268",
+    "sourceClean": true,
+    "role": "SEPARATE_MAINTENANCE_CONTROLLER_NOT_INSTALLED_PRODUCTION_IMAGE",
+    "files": [
+      {
+        "name": "catdesk.exe",
+        "sha256": "547d078ecdc21e81d0472a73298a36b94332d5546ce14386c271cd67cf20f22f",
+        "bytes": 78937088
+      },
+      {
+        "name": "catdesk.pdb",
+        "sha256": "0b0ee0d3440e591db0e9dcc06f5b8a675ba7023911a98acfeaa73e0d4ff04ebd",
+        "bytes": 419336192
+      }
+    ],
+    "recipe": "Existing locked/offline/jobs1/incremental0 maintenance build; retained external target reused.",
+    "elapsedSeconds": 96,
+    "toolchainAndLocksPinned": true,
+    "protectedWrites": 0
+  },
+  "sourceReviewBasis": {
+    "evidence": "docs/verification/WAKE_INSTALLED_PROFILE_LOGIN_REVIEW_2026_12_02.json",
+    "reviewedRepairSource": "cc3cc549ecaf9329497b2daa5aac270816b2f8db",
+    "verdict": "PASS",
+    "verifiedCitations": 12,
+    "laterSource": "79b15ab5fddae04fd24f50030914b044c2c5b741",
+    "delta": "Exact verified import-scope-only change; all function/test bodies identical.",
+    "buildSourceDelta": "abc29be is documentation/evidence only; runtime and lock bytes unchanged.",
+    "exactSourceProducerAttestationClaimed": false,
+    "protectedPromotionAuthority": false
+  },
+  "qualification": {
+    "retainedExecutedWakeLoginTests": 22,
+    "closedCliTestCount": 1,
+    "priorTestReuse": "Exact import-only proof preserved; completed 22 tests not repeated.",
+    "completedStages": [
+      {
+        "name": "wake-strict-clippy",
+        "exitCode": 0,
+        "ownedProcessExited": true,
+        "exitReceiptSha256": "5e5641ffcda7468349a7f1b7c28fd408e1fa896952e3997165d6d0f6fba48d83"
+      },
+      {
+        "name": "root-closed-cli-test",
+        "exitCode": 0,
+        "ownedProcessExited": true,
+        "exitReceiptSha256": "63be3abb0cf8046c4accfd956c29319de99ff9bae2f58544fa7be2bf62de3d0c"
+      },
+      {
+        "name": "root-strict-clippy",
+        "exitCode": 0,
+        "ownedProcessExited": true,
+        "exitReceiptSha256": "cf8869528feebfb2d4e4bd0dd263a09a50cc741bd8a9922497378fad3a9aee12"
+      }
+    ],
+    "nativeCliCases": [
+      {
+        "case": "Actual installed registered-project preflight",
+        "result": "READY_FOR_INTERACTIVE_LOGIN_ONLY"
+      },
+      {
+        "case": "Actual closed stdin login",
+        "result": "WEB_BROWSER_LOGIN_INTERACTIVE_TERMINAL_REQUIRED"
+      },
+      {
+        "case": "Actual development control scope",
+        "result": "WEB_BROWSER_INSTALLED_SCOPE_REQUIRED"
+      }
+    ],
+    "configurationAndTaskBytePinsPreserved": 4,
+    "browserStartedByCliQualification": false,
+    "loginMarkerCreatedByCliQualification": false,
+    "authenticationVerified": false
+  },
+  "readOnlyInstalledObservation": {
+    "observedUtc": "2026-12-02T15:52:42.0807073+00:00",
+    "projectId": "catdesk-web-reconstructed-nov22",
+    "targetGeneration": 1,
+    "targetDigest": "3569eeab4ecafe840505d8e9c90038ad8d2cf23a98e4061aff9e90c20479920d",
+    "state": "HOME",
+    "surface": {
+      "assistant": "ABSENT",
+      "composer": "UNKNOWN",
+      "document": "COMPLETE",
+      "editor": "MISSING",
+      "exchange": "UNATTRIBUTED",
+      "generation": "IDLE",
+      "history": "ABSENT",
+      "recovery": "OBSERVATION_ONLY",
+      "route": "HOME"
+    },
+    "ownedControllerExited": true,
+    "ownedTreeExited": true,
+    "sendAttempted": false,
+    "interpretation": "HOME does not establish an explicit expired login. Exact conversation/history/editor remain unverified."
+  },
+  "supportedCommands": {
+    "preflight": "operator web browser login-preflight --project-id REGISTERED_PROJECT",
+    "interactive": "operator web browser login --project-id REGISTERED_PROJECT",
+    "inspect": "operator web browser inspect --project-id REGISTERED_PROJECT",
+    "requirements": "Use this exact qualified maintenance image from the canonical installed control root, existing profile and paired project only; real interactive terminal, no Administrator or signing key.",
+    "maximumInteractionSeconds": 120,
+    "exit": "Return to the owning terminal and press Enter; no message send or draft clearing. Window closure never proves authentication.",
+    "uncertainCleanup": "Preserve marker and original outcome. No retry, deletion, older browser owner or profile fallback can bypass BROWSER_PROFILE_LOGIN_OWNER_RECONCILIATION_REQUIRED."
+  },
+  "acceptanceRouteAudit": {
+    "scope": "Read-only source and retained record audit; no mutable preflight or new task action.",
+    "backendUpgradeRequiredForExistingContracts": false,
+    "installedSource78SupportsSelectedDev85": true,
+    "ordinaryTask": "Keep original readiness request OPEN after its actual successful RPC and durable COMPLETE so the existing task can be associated.",
+    "assignment": "Preserve the original unbound draft; prepare the normal bound copy with only original webWork request/event pins before association. Its exact new SHA must be used.",
+    "execution": "Existing authenticated central run_command reserved task envelope; grant only scoped file/verify/Git checkpoint/manual Wake, no native queue or Git sync.",
+    "manualWake": "Existing work manual-wake-deliver-next in the qualified maintenance controller; at most180seconds, global Wake stays STOPPED, no scheduler.",
+    "readback": "Existing review read supports exact ordinary and task-bound manual-Wake receipts; durable COMPLETE is separately required.",
+    "sourceMethods": [
+      "web_work_manual_delivery::deliver_next",
+      "runtime::run_scoped_manual_end_turn_handoff",
+      "web_work::archive_work_assignment"
+    ]
+  },
+  "preserved": {
+    "installedBackendUnchanged": true,
+    "canonicalV5ConnectionUnchanged": true,
+    "managedWakeSelectionComplete": true,
+    "brokerOrWakeStarted": false,
+    "newSigningOrInstallation": false,
+    "originalReadinessOrCodingTaskSent": false,
+    "nativeCodexModelCalls": 0
+  },
+  "installedWebCodingCycleAccepted": false,
+  "nextOperation": "Available operator completes standard bounded inspection/sign-in in existing profile, then exact registered conversation is observed before original readiness delivery."
+}

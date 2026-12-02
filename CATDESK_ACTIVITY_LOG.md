@@ -1624,3 +1624,11 @@ Evidence: [docs/verification/WAKE_FIRST_MANAGED_SELECTION_INSTALLED_2026_12_02.j
 Agent: Codex. Source: 79b15ab5fddae04fd24f50030914b044c2c5b741. Outcome: partial. Automatic independent review found and verified the profile-wide interrupted-login fence repair. All 22 focused native login tests pass, including actual Windows cleanup. A later import-only correction preserves all function/test bodies; remaining Clippy, CLI and build qualification await the unchanged RAM gate.. Next: Finish the remaining existing qualification stages when actual free RAM reaches 3 GiB, then freeze and verify the bounded installed-profile login controller. Resume the original readiness request and installed Web edit, verification, checkpoint, self-Wake and next-turn cycle only after exact profile readiness..
 
 Evidence: [docs/verification/WAKE_INSTALLED_PROFILE_LOGIN_REVIEW_2026_12_02.json](docs/verification/WAKE_INSTALLED_PROFILE_LOGIN_REVIEW_2026_12_02.json); command: Exact automatic read-only review response verification and native Windows login tests; exit 0; SHA-256 24ad11f716a16561189b6d3c31dd5549544f32897368de2d6a125b0f7e808f10.
+
+<!-- catdesk-activity:dec02-installed-profile-login-controller-qualified sha256:c2c1d56bda79f5c1128873536bd82e73c324d1640dcf658f542ef4990189ae95 -->
+
+## 2026-12-02T15:54:07.474520+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: abc29be8a1ca3438639176fb448f8fb8fae14268. Outcome: partial. Remaining Wake/backend Clippy and closed CLI test passed; separate maintenance image built and frozen. Actual installed login preflight and two native refusals qualify its scope while preserving four state pins. Exact read-only observation remains HOME with authentication unverified; no task was sent.. Next: Complete bounded operator authentication only in the existing profile, observe the exact paired conversation, then deliver the original readiness request once and use its successful receipt for the preserved Web coding/checkpoint/self-Wake cycle..
+
+Evidence: [docs/verification/INSTALLED_PROFILE_LOGIN_CONTROLLER_QUALIFIED_2026_12_02.json](docs/verification/INSTALLED_PROFILE_LOGIN_CONTROLLER_QUALIFIED_2026_12_02.json); command: Frozen maintenance build, actual installed CLI preflight/refusals and read-only browser observation; exit 0; SHA-256 727675805976ee4af2e57255807806954c52272093966bba831d1232338d944c.
