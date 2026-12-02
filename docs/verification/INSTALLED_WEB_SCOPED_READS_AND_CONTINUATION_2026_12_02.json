@@ -1,0 +1,91 @@
+{
+  "observedUtc": "2026-12-02T19:28:31Z",
+  "projectId": "catdesk-web-reconstructed-nov22",
+  "taskId": "web-installed-nov29-docs-cycle-1",
+  "sourceRequestId": "nov29-fresh-v5-readiness-once",
+  "sourceEventId": "web-work-ab59715621d3483772c50bf1bb315a4610062df7776c74b3876fbc74181c8a2e",
+  "assignmentSha256": "8f53e60fcdd0f042d7154eda02456f1417e89d6e43e00bcb767bd761b5738832",
+  "eventId": "wake-intent-cc9f512324d036afb9a6ea1a1e53cbbc132910c35efb55f92ae500973d4573b4",
+  "messageSha256": "01509478b7cc831510c33fdfb1d8dc26c64977e1e638039892bf5ddacb6836ca",
+  "targetGeneration": 1,
+  "targetSha256": "3569eeab4ecafe840505d8e9c90038ad8d2cf23a98e4061aff9e90c20479920d",
+  "originalOwner": {
+    "phaseAtExit": "CLAIMED",
+    "submissionStartAbsent": true,
+    "turnTimerAbsent": true,
+    "receiptAbsent": true,
+    "archivedCopyAbsent": true
+  },
+  "originalEventRecovery": {
+    "disposition": "Original claim reacquired using the same queue entry before its recorded expiry.",
+    "ttlRenewed": false,
+    "nativeExit": 2,
+    "nativeError": "SCOPED_REVIEW_TIMEOUT",
+    "phase": "SUBMITTING",
+    "reason": "SCOPED_REVIEW_TIMEOUT",
+    "immutableSubmissionWitness": true,
+    "responseTimer": "OBSERVING",
+    "timerStartedUnix": 1796239396,
+    "deliveryReceipt": null
+  },
+  "toolJournal": [
+    {
+      "toolCallId": "web-installed-nov29-docs-cycle-1-read-001",
+      "toolName": "read",
+      "mutationKind": "READ_ONLY",
+      "status": "COMPLETED",
+      "resultHash": "sha256:33da5692e4d8bcd8b12fe8028f1f9364e92aa594b0a446428042d731772279be"
+    },
+    {
+      "toolCallId": "web-installed-nov29-docs-cycle-1-read-002",
+      "toolName": "read",
+      "mutationKind": "READ_ONLY",
+      "status": "COMPLETED",
+      "resultHash": "sha256:5a4f6c968eadb950ca40f5edc2443520892a0c07730b8e6c3d35725054de5f70"
+    },
+    {
+      "toolCallId": "web-installed-nov29-docs-cycle-1-read-003",
+      "toolName": "read",
+      "mutationKind": "READ_ONLY",
+      "status": "COMPLETED",
+      "resultHash": "sha256:417f11719e3579e0463b533e05b38048ce88115d46d35004b2c628b12d169a7e"
+    }
+  ],
+  "nativeQueueGranted": false,
+  "nativeDispatchJournalEntries": 0,
+  "git": {
+    "base": "ac112e8c05c29566163dce8f6fb1f77f06a26a51",
+    "head": "ac112e8c05c29566163dce8f6fb1f77f06a26a51",
+    "branch": "codex/web-installed-acceptance-nov29",
+    "workingTreeClean": true,
+    "permittedPath": "CATDESK_IMPORTANT_COMMANDS.md",
+    "baseBlob": "26ee984d5f343eafaa197b29770500c05e082211"
+  },
+  "appliedPatchCount": 0,
+  "verificationOrCheckpointOrManualWakeReceiptsObserved": false,
+  "installedCycleAccepted": false,
+  "receiptObservationAdmission": {
+    "admitted": false,
+    "reason": [
+      "PROJECTED_RESERVE_BREACH"
+    ],
+    "freeBytes": 52275941376,
+    "reserveBytes": 51539607552,
+    "estimatedAdditionalPeakBytes": 1073741824,
+    "requiredAvailableBytes": 52613349376,
+    "shortfallBytes": 337408000,
+    "browserStartedByReconciliation": false
+  },
+  "nextOperation": "Proof-only reconciliation of this original SUBMITTING event, then receipt-bound response readback and a fresh task-journal comparison.",
+  "sha256": {
+    "taskToolCalls": "56a24e56122fdcf6038fe63a1b5e4aea125c44983ee066657337d667c09064a0",
+    "patchApplications": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "wakeDelivery": "7d22be99184c5a536000361efd4a8b8546f33b83cead5e6b378ea033f0cfe4a8",
+    "wakeSubmissionStart": "c3588271ae524d94188ca96fb5d6fcef55ac54be63c3e28c413fa98998dcac2a",
+    "turnTimer": "1cb4534f39cf752623169dcfcec147e9b27926c7f21affe22f2c2105e824c816",
+    "originClaimRecoveryPreflight": "531733629e2cde5917605166b46d09d03498b756d37b1be4d8ef37ea1d3cc466",
+    "timeoutOutput": "21febc483e4d5e0927fc9275b3f089897c234dbd578cc3fd7088871c8224e8ee",
+    "timeoutExit": "1e1f583c745555c85357120d984457bf7cf65885837d048463fad9789233a2b4",
+    "receiptAdmission": "ceaf1a9eda5d49bc4cae9e60571b57f612e190545afd90ed90d3d0f7a991cc6b"
+  }
+}

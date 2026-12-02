@@ -1,0 +1,131 @@
+{
+  "recordedUtc": "2026-12-02T19:23:47Z",
+  "scope": "Installed profile, original readiness request and bound private-context delivery; first continuation claim through 19:22:32 UTC",
+  "documentationBaseCommit": "8b567aea86d815c5a36c9071232ffeea077e2a4f",
+  "maintenanceControllerSha256": "547d078ecdc21e81d0472a73298a36b94332d5546ce14386c271cd67cf20f22f",
+  "project": {
+    "projectId": "catdesk-web-reconstructed-nov22",
+    "targetGeneration": 1,
+    "targetDigest": "3569eeab4ecafe840505d8e9c90038ad8d2cf23a98e4061aff9e90c20479920d"
+  },
+  "observedAfterOperatorSignIn": {
+    "finalState": "EXACT_READY_IDLE",
+    "browserObservation": {
+      "assistant": "PRESENT",
+      "composer": "EMPTY",
+      "document": "COMPLETE",
+      "editor": "READY",
+      "exchange": "UNATTRIBUTED",
+      "generation": "IDLE",
+      "history": "PRESENT",
+      "recovery": "OBSERVATION_ONLY",
+      "route": "EXACT"
+    },
+    "authenticationVerified": false,
+    "ownedTreeExited": true,
+    "sendAttempted": false
+  },
+  "authenticationEvidence": "The operator completed sign-in. The exact registered conversation opened and accepted the two receipted messages below. The inspect command did not independently certify credentials.",
+  "readiness": {
+    "eventId": "web-work-ab59715621d3483772c50bf1bb315a4610062df7776c74b3876fbc74181c8a2e",
+    "delivery": {
+      "evidence": "EXACT_USER_MESSAGE_APPENDED",
+      "messageDigest": "a5cd52cb52e1daa2f98dedebd9f1fe979c63d287d2f988bcef53577ffa18e913",
+      "sentUtc": 1796238104
+    },
+    "responseState": "COMPLETE",
+    "sameEventVerifiedReads": 2,
+    "responseUtf8Bytes": 1036,
+    "responseSha256": "6d1a0caf93040257670464189df9d3ed72d7fa387704053a502b67ea2a60313d",
+    "assistantReported": {
+      "tool": "catdesk_transport_status",
+      "isError": false,
+      "localMcpAuth": "BEARER_REQUIRED",
+      "servingCanonicalParity": "MATCH",
+      "connectionReady": true,
+      "transportHealth": "CONFIGURED_UNVERIFIED",
+      "localMcp": "NOT_CHECKED"
+    },
+    "nativeToolDiagnostics": {
+      "callMarkers": 0,
+      "resultMarkers": 0,
+      "busyMarkers": 0,
+      "errorMarkers": 0,
+      "countOverflow": false
+    },
+    "rawToolTraceEstablished": false
+  },
+  "association": {
+    "state": "ASSOCIATED_ONLY",
+    "requestId": "nov29-fresh-v5-readiness-once",
+    "taskId": "web-installed-nov29-docs-cycle-1",
+    "assignmentSha256": "8f53e60fcdd0f042d7154eda02456f1417e89d6e43e00bcb767bd761b5738832",
+    "scopeSha256": "159c9597a023c425dc0a72a3f7b67edef1dbe22b18b04333b24498a284af1b72"
+  },
+  "grant": {
+    "status": "EXECUTION_GRANTED",
+    "manualWakeAllowed": true,
+    "gitCheckpointAllowed": true,
+    "gitSyncAllowed": false,
+    "checkpointPaths": [
+      "CATDESK_IMPORTANT_COMMANDS.md"
+    ],
+    "executionBudgetSeconds": 180,
+    "executionKeyDisclosed": false,
+    "workerStarted": false,
+    "nativeSessionAction": "NONE",
+    "nativeQueueGranted": false
+  },
+  "privateContext": {
+    "phase": "SENT",
+    "payloadSha256": "894e3230ba5e5449a2d00ab3f13032d1a8449f6716bf5282546ef3c0cffa59b4",
+    "messageSha256": "7c36945540a43f2b1c5dceff8ab8d2b7a230a329a48aa055e9d443d4728d7362",
+    "attempts": 1,
+    "nativeSessionAction": "NONE",
+    "taskCompleted": false,
+    "delivery": {
+      "evidence": "EXACT_USER_MESSAGE_APPENDED",
+      "messageDigest": "7c36945540a43f2b1c5dceff8ab8d2b7a230a329a48aa055e9d443d4728d7362",
+      "sentUtc": 1796238875
+    }
+  },
+  "firstContinuationOwner": {
+    "queued": {
+      "status": "TASK_CONTINUATION_QUEUED",
+      "eventId": "wake-intent-cc9f512324d036afb9a6ea1a1e53cbbc132910c35efb55f92ae500973d4573b4",
+      "messageSha256": "01509478b7cc831510c33fdfb1d8dc26c64977e1e638039892bf5ddacb6836ca",
+      "queueOnly": true
+    },
+    "stateAtPreSubmitReconciliation": {
+      "utc": "2026-12-02T19:22:32.0415727+00:00",
+      "phase": "CLAIMED",
+      "priorOwnerExited": true,
+      "submissionStartAbsent": true,
+      "timerAbsent": true,
+      "archiveAbsent": true,
+      "receiptAbsent": true
+    },
+    "acceptanceAtThisObservation": "No coding or self-Wake receipt established at the first claim."
+  },
+  "temporaryStorageBudget": {
+    "peakAdditionalBytes": 1073741824,
+    "retainedBytes": 268435456,
+    "reserveBytes": 51539607552,
+    "buildsAllowed": false,
+    "deletionsAllowed": false,
+    "newInfrastructureAllowed": false
+  },
+  "localReceiptSha256": {
+    "registered-conversation-observation": "1307acaa419c06cf786c45c8041ba9e66a9c45cc6856f1631cbccb5d97cae2b5",
+    "original-readiness-delivery": "1987b8ec8f4b970f4aa509133bb7144ddf16d8a0d55663b10608df325900fd91",
+    "readiness-response": "acd2e85f286747a5ad8ec6704496b5689c5baabf5796f0ea7289ea549cb6c99d",
+    "readiness-durable-response": "9f1d0aa1c74085d73a3ed20f12a39a9837520c2c03037a250b99a89b51ed0467",
+    "receipt-reader-network-diagnostic": "9bd694dac71677db939988a50589b9ad71a1379af7edf9446073847697fb5f49",
+    "associated-original-task": "f5f4faab49d337d2e67603fa89585062bec7b6e0a56c991f4a2974a5338550a4",
+    "original-execution-grant": "8068fe36cfbfb3db70655ee69fe0d4a100d62c4fd9aa4ae7f85e755fa512f112",
+    "original-private-context-sent": "f0649b5a1e7e7e481b220afa482341ab44a70bf4528b0dbb30a8a002bf930b4e",
+    "original-task-continuation-queued": "51549fe2f16e33614447f9c647862a30fd3548c444064ebaf8f10dcba7457295",
+    "original-claim-owner-recovery-start": "531733629e2cde5917605166b46d09d03498b756d37b1be4d8ef37ea1d3cc466",
+    "explicit-temporary-storage-authorization": "febe1893a1dd1b0dfcc4b6c6878efaf6b515a807a82810c8780e6c772f51813f"
+  }
+}
