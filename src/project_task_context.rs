@@ -456,6 +456,11 @@ fn with_context_accounting(
     target: &Target,
     store: &catdesk_wake::store::Store,
 ) -> Value {
+    // The CLI uses the exact timeout schema to return exit 2. Accounting
+    // fields would invalidate that signal after an uncertain submission.
+    if catdesk_wake::runtime::is_scoped_work_timeout(&output) {
+        return output;
+    }
     let selected = output["eventId"].as_str().map(str::to_owned);
     output["contextAccounting"] =
         account_sent_context(scope, record, target, store, selected.as_deref()).unwrap_or_else(

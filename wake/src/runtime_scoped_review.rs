@@ -71,13 +71,13 @@ fn scoped_work_timeout_frame(
     target: &Target,
     delivery: &crate::store::Delivery,
     status: &Status,
-    selection: (bool, bool, u64),
+    selection: (&str, u64),
     elapsed: Duration,
     timings: (&ScopedCallbackTiming, &ScopedCallbackTiming),
 ) -> Value {
-    let (manual, review, maximum_seconds) = selection;
+    let (action, maximum_seconds) = selection;
     let (guard, before_submit) = timings;
-    json!({"action":if review {"scoped_review_run"} else if manual {"scoped_manual_end_turn_run"} else {"scoped_work_request_run"},
+    json!({"action":action,
         "status":"attention", "errorCode":"SCOPED_REVIEW_TIMEOUT", "projectId":event.project_id,
         "eventId":event.event_id, "targetGeneration":target.generation, "targetDigest":target.digest,
         "messageSha256":delivery.message_digest, "deliveryPhase":delivery.phase, "receiptPresent":delivery.receipt.is_some(),
@@ -90,7 +90,7 @@ fn scoped_work_timeout_frame(
             "timingCapped":guard.capped.get() || before_submit.capped.get() || elapsed.as_millis() > u32::MAX as u128}})
 }
 
-/// Closed work, manual-Wake and source-review timeouts retain the CLI's existing exit2.
+/// Only the closed diagnostic frame qualifies for a bounded timeout refusal.
 pub fn is_scoped_work_timeout(value: &Value) -> bool {
     const FIELDS: &[&str] = &[
         "action",
@@ -135,7 +135,12 @@ pub fn is_scoped_work_timeout(value: &Value) -> bool {
         && object.keys().all(|k| FIELDS.contains(&k.as_str()))
         && matches!(
             value["action"].as_str(),
-            Some("scoped_work_request_run" | "scoped_manual_end_turn_run" | "scoped_review_run")
+            Some(
+                "scoped_work_request_run"
+                    | "scoped_manual_end_turn_run"
+                    | "scoped_review_run"
+                    | "scoped_task_continuation_run"
+            )
         )
         && value["status"] == "attention"
         && value["errorCode"] == "SCOPED_REVIEW_TIMEOUT"
@@ -514,9 +519,14 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
             .audit_references
             .iter()
             .any(|item| item == "catdesk-review-v1:");
-    let rollover = matches!(&selection, Selection::RolloverContinuation(..));
-    let handoff = matches!(&selection, Selection::RolloverHandoff(..));
-    let work = matches!(&selection, Selection::WorkRequest(..));
+    let action = match &selection {
+        Selection::Review(_) => "scoped_review_run",
+        Selection::TaskContinuation(..) => "scoped_task_continuation_run",
+        Selection::RolloverContinuation(..) => "scoped_rollover_continuation_run",
+        Selection::RolloverHandoff(..) => "scoped_rollover_handoff_run",
+        Selection::WorkRequest(..) => "scoped_work_request_run",
+        Selection::ManualEndTurn(..) => "scoped_manual_end_turn_run",
+    };
     let manual = matches!(&selection, Selection::ManualEndTurn(..));
     let permitted = match selection {
         Selection::Review(_) => review,
@@ -668,7 +678,15 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
             }
             _ => {}
         }
-        if (work || manual || review) && reason == "SCOPED_REVIEW_TIMEOUT" {
+        if reason == "SCOPED_REVIEW_TIMEOUT"
+            && matches!(
+                selection,
+                Selection::TaskContinuation(..)
+                    | Selection::ManualEndTurn(..)
+                    | Selection::WorkRequest(..)
+                    | Selection::Review(_)
+            )
+        {
             let current = store
                 .delivery(event_id)?
                 .ok_or("SCOPED_REVIEW_RECEIPT_REQUIRED")?;
@@ -680,7 +698,7 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
                 &delivery.target,
                 &current,
                 &status,
-                (manual, review, maximum_seconds),
+                (action, maximum_seconds),
                 started.elapsed(),
                 (&guard_timing, &before_submit_timing),
             ));
@@ -693,7 +711,7 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
     if final_delivery.phase != Phase::Sent || final_delivery.receipt.is_none() {
         return Err("SCOPED_REVIEW_RECEIPT_REQUIRED".into());
     }
-    let mut outcome = json!({"action":if review {"scoped_review_run"} else if handoff {"scoped_rollover_handoff_run"} else if rollover {"scoped_rollover_continuation_run"} else if work {"scoped_work_request_run"} else if manual {"scoped_manual_end_turn_run"} else {"scoped_task_continuation_run"},"eventId":event_id,"projectId":event.project_id,
+    let mut outcome = json!({"action":action,"eventId":event_id,"projectId":event.project_id,
         "targetGeneration":final_delivery.target.generation,"targetDigest":final_delivery.target.digest,
         "phase":final_delivery.phase,"receipt":final_delivery.receipt,"maximumSeconds":maximum_seconds,
         "hostStarted":false,"schedulerStarted":false,"desiredStateChanged":false});
@@ -2547,9 +2565,38 @@ mod tests {
     #[test]
     fn scoped_review_timeout_keeps_unknown_and_allows_independent_project() {
         let (store, event, target) = fixture("review-response-timeout");
+        assert_generation_timeout(
+            &store,
+            &event,
+            &target,
+            || Selection::Review(None),
+            "scoped_review_run",
+        );
+    }
+
+    #[test]
+    fn scoped_task_continuation_timeout_keeps_unknown_and_allows_independent_project() {
+        let (store, _, target) = fixture("task-continuation-response-timeout");
+        let event = continuation(&store, &target);
+        assert_generation_timeout(
+            &store,
+            &event,
+            &target,
+            || Selection::TaskContinuation(&event, &target),
+            "scoped_task_continuation_run",
+        );
+    }
+
+    fn assert_generation_timeout<'a>(
+        store: &Store,
+        event: &Event,
+        target: &Target,
+        selection: impl Fn() -> Selection<'a>,
+        expected_action: &str,
+    ) {
         let beta = store.config().unwrap().targets["beta"].clone();
-        let beta_event = work_event(&store, "beta", &beta);
-        let mut fake = adapter(&event, &target);
+        let beta_event = work_event(store, "beta", &beta);
+        let mut fake = adapter(event, target);
         fake.frames = [
             json!({"stage":"BEFORE_SUBMIT"}),
             json!({"stage":"SUBMISSION_ACCEPTED"}),
@@ -2562,10 +2609,11 @@ mod tests {
         let admitted = fake.admitted.clone();
         let ack = fake.ack_count.clone();
         let consumes = Cell::new(0);
-        let frame = run_with_adapter(
-            &store,
+        let frame = run_selected_with_adapter(
+            store,
             &event.event_id,
             1,
+            selection(),
             &mut |_, _| {
                 consumes.set(consumes.get() + 1);
                 admitted.set(true);
@@ -2576,7 +2624,12 @@ mod tests {
         )
         .unwrap();
         assert!(is_scoped_work_timeout(&frame));
-        assert_eq!(frame["action"], "scoped_review_run");
+        assert_eq!(frame["action"], expected_action);
+        assert_eq!(frame["eventId"], event.event_id);
+        assert_eq!(
+            frame["messageSha256"],
+            crate::protocol::digest(&event.message)
+        );
         assert_eq!(frame["deliveryPhase"], "SUBMITTING");
         assert_eq!(frame["receiptPresent"], false);
         assert_eq!(frame["submissionOutcome"], "UNKNOWN");
@@ -2599,10 +2652,11 @@ mod tests {
                 .join(format!("{}.json", event.event_id)),
         )
         .unwrap();
-        let replay = run_with_adapter::<FakeAdapter>(
-            &store,
+        let replay = run_selected_with_adapter::<FakeAdapter>(
+            store,
             &event.event_id,
             1,
+            selection(),
             &mut |_, _| panic!("do not consume another grant"),
             &|| Ok(()),
             |_, _| panic!("do not open another browser"),
@@ -2611,7 +2665,7 @@ mod tests {
         let beta_fake = adapter(&beta_event, &beta);
         let beta_admitted = beta_fake.admitted.clone();
         let beta_result = run_selected_with_adapter(
-            &store,
+            store,
             &beta_event.event_id,
             1,
             Selection::WorkRequest(&beta_event, &beta),
@@ -2759,7 +2813,7 @@ mod tests {
             &target,
             &delivery,
             &status,
-            (false, false, 1),
+            ("scoped_work_request_run", 1),
             Duration::from_secs(1),
             (
                 &ScopedCallbackTiming::default(),
