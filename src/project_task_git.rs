@@ -2029,3 +2029,99 @@ pub(super) fn require_recovery_state(
     }
     Err("PROJECT_TASK_RECOVERY_WORKTREE_NOT_CLEAN".into())
 }
+
+/// A receipt-only continuation must prove the current checkpoint and every
+/// verification dependency without executing the original call again.
+pub(super) fn verified_checkpoint_receipt(
+    project: &ResolvedProjectScopeV1,
+    record: &crate::web_work_state::WorkRecord,
+) -> Result<Value, String> {
+    let link = record
+        .task_assignment
+        .as_ref()
+        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
+    let directory = task_directory(project, &link.task_id, false)?;
+    let inspected = inspect_assignment(project, &directory.join("assignment.json"), 180)?;
+    check_record_assignment(project, &inspected, record)?;
+    if !load_policy(&directory, &link.assignment_sha256)?.checkpoint {
+        return Err("PROJECT_TASK_GIT_CAPABILITY_NOT_GRANTED".into());
+    }
+    let calls = manual_delivery::manual_wake_calls(project, record, true)?;
+    if calls
+        .values()
+        .any(|call| call.tool_name == "wake.manual_end_turn")
+    {
+        return Err("WEB_TASK_CHECKPOINT_WAKE_ALREADY_RECORDED".into());
+    }
+    require_end_turn_checkpoint(project, &inspected)?;
+    let head = accepted_head(
+        &inspected.root,
+        &directory,
+        &link.assignment_sha256,
+        &inspected.original_base,
+        &inspected.witness.3,
+    )?;
+    let (_, intent) = intents(&directory)?
+        .into_iter()
+        .find(|(_, intent)| intent.commit == head)
+        .ok_or("PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED")?;
+    let call = calls
+        .get(&intent.call_id)
+        .filter(|call| {
+            call.tool_name == "git.checkpoint" && call.status == ToolCallStatus::Completed
+        })
+        .ok_or("PROJECT_TASK_CHECKPOINT_CHAIN_INVALID")?;
+    let bytes = read_assignment_bytes(&path_for_receipt(&directory, &intent.call_id))?;
+    let receipt: Value =
+        serde_json::from_slice(&bytes).map_err(|_| "PROJECT_TASK_GIT_EVIDENCE_INVALID")?;
+    let expected = json!({"schemaVersion":1,"status":"CHECKPOINTED","taskId":intent.task_id,"callId":intent.call_id,
+        "assignmentSha256":intent.assignment_sha256,"originalBaseCommit":intent.original_base,
+        "parentCommit":intent.parent,"tree":intent.tree,"commit":intent.commit,"branch":intent.branch,
+        "requestSha256":intent.request_sha256,"verificationCalls":intent.verification_calls,"files":intent.snapshot.files});
+    if call.result_hash.as_deref() != Some(hash(&bytes).as_str()) || receipt != expected {
+        return Err("PROJECT_TASK_CHECKPOINT_CHAIN_INVALID".into());
+    }
+    let mut profiles = std::collections::BTreeSet::new();
+    for id in &intent.verification_calls {
+        let verified = calls
+            .get(id)
+            .filter(|call| {
+                call.tool_name == "verify.command" && call.status == ToolCallStatus::Completed
+            })
+            .ok_or("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED")?;
+        let bytes = read_assignment_bytes(
+            &directory
+                .join("command-results")
+                .join(format!("{}.json", hash(id.as_bytes()))),
+        )?;
+        let value: Value =
+            serde_json::from_slice(&bytes).map_err(|_| "PROJECT_TASK_GIT_EVIDENCE_INVALID")?;
+        if verified.result_hash.as_deref() != Some(hash(&bytes).as_str())
+            || value["success"] != true
+            || value["exitCode"] != 0
+            || value["timedOut"] != false
+            || value["cleanupProved"] != true
+            || value["checkpointSnapshot"]
+                != serde_json::to_value(&intent.snapshot)
+                    .map_err(|_| "PROJECT_TASK_GIT_EVIDENCE_INVALID")?
+        {
+            return Err("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED".into());
+        }
+        profiles.insert(
+            value["profileId"]
+                .as_str()
+                .ok_or("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED")?
+                .to_owned(),
+        );
+    }
+    if inspected.command_profiles.is_empty()
+        || inspected
+            .command_profiles
+            .iter()
+            .any(|profile| !profiles.contains(&profile.id))
+    {
+        return Err("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED".into());
+    }
+    Ok(json!({"receipt":receipt,"receiptSha256":hash(&bytes),
+        "callsSha256":hash(&encode(&calls)?)}))
+}

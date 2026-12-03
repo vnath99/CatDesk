@@ -625,6 +625,14 @@ pub(super) fn validate_serving(
     target: &Target,
     store: &catdesk_wake::store::Store,
 ) -> Result<(), String> {
+    if load(scope, record, target)?
+        .1
+        .context
+        .get("nativeQueue")
+        .is_none()
+    {
+        return super::checkpoint::validate(scope, record, target, store);
+    }
     let (value, root) = serving_proof(scope, record, target, store)?;
     if read_assignment_bytes(&root.join("serving-recovery.json"))? != serving_bytes(&value)? {
         return Err("WEB_TASK_CONTEXT_SERVING_CHANGED".into());
@@ -651,6 +659,14 @@ pub(super) fn queue_serving(
     target: &Target,
     store: &catdesk_wake::store::Store,
 ) -> Result<Value, String> {
+    if load(scope, record, target)?
+        .1
+        .context
+        .get("nativeQueue")
+        .is_none()
+    {
+        return super::checkpoint::queue(scope, record, target, store);
+    }
     let (value, root) = serving_proof(scope, record, target, store)?;
     let encoded = serving_bytes(&value)?;
     exact_file(&root.join("serving-recovery.json"), &encoded)?;

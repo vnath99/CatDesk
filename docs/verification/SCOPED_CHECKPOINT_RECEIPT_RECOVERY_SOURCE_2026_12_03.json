@@ -1,0 +1,52 @@
+{
+  "recordedUtc": "2026-12-03T14:46:42Z",
+  "baseCommit": "f3cf1e73bb8dcab3ac2aa7f8bb24b91b06c3e8c7",
+  "existingCommands": [
+    "operator web work context-resume-serving",
+    "operator web work context-deliver-serving-recovery"
+  ],
+  "sourceSha256": {
+    "src/project_task_context_checkpoint.rs": "05931b4c85677ac77c8cebf4430869aacf33733a5e9eee2f0e282dde7828cb99",
+    "src/project_task_context_identity.rs": "daf460c48b8341cc6aec0937ed81ff0b1984b2f5f82f44f05bb6978096741415",
+    "src/project_task_context.rs": "8a752e078bfe132480a9e129875880cc598d8889d54fb11546302a4508b59cfc",
+    "src/project_task_git.rs": "a1a8f9466ea5e821b0d598d194ef920a8776756153b8c57fa578debc051d6d25",
+    "src/project_task_manual_wake.rs": "d636cd971e32cf3260e60b43e81228713fef73a51077ee313d3d68df7e6e3dd2"
+  },
+  "behavior": "The existing serving continuation can return a verified checkpoint receipt for a direct Web task using the original private context. The native task branch is retained.",
+  "gates": [
+    "Same open work record, archived assignment, original grant and registered target",
+    "Original private context sent; original coding delivery SENT with exact receipt and completed response",
+    "Current Git checkpoint, parent, tree and assigned postimages match the immutable receipt",
+    "Every assigned verification receipt is successful and hash-bound with cleanup proved",
+    "All calls quiescent with no recorded manual Wake",
+    "Frozen proof and deterministic new event; no resubmission of the original coding event"
+  ],
+  "qualification": {
+    "distinctTestsPassed": 5,
+    "compiledWindowsTests": true,
+    "positiveAndAlteredReceiptCases": true,
+    "originalAuthorityAndUnknownSubmissionPreserved": true,
+    "recordedWakeAndChangedTargetRefused": true,
+    "existingNativeBranchPreserved": true,
+    "mcpReceiptFormatter": true,
+    "independentReview": "PENDING",
+    "controllerBuild": "PENDING",
+    "liveReceiptNotice": "NOT_SENT"
+  },
+  "initialQualificationFailures": {
+    "compilerRendererArguments": "Corrected before successful tests",
+    "longFixturePaths": "The original fixture index exceeded 320 characters and failed without a native checkpoint receipt. The same compiled two tests passed under a short task-owned TEMP.",
+    "newTestOwnedTargetString": "Corrected before successful test"
+  },
+  "evidenceSha256": {
+    "short-tests.stdout.txt": "931d4f42d67b1f2c5bb02fa7a5a147c6ef0d448ea337a6a36f4b5fe248ed6f5b",
+    "short-tests-exit.private.json": "d96b5d4f165251741c74890df3d0a81aeccbdd33455f5020cd9a8a5b9bf37af6",
+    "wake-refusal-corrected.stdout.txt": "6c594d0ef2fdba5f5184d62b302342c7a896f9275b3de2383cf982048c2c82cc",
+    "wake-refusal-corrected-exit.private.json": "27fbb7012b10dd8eeab68363a261929662805962077dd3044833bbaf3f8cf646",
+    "native-context-compatibility.stdout.txt": "f9179f028bdad8c9c82358e7ff6cab1271f789b4db489e6060e421b3a97ff471",
+    "mcp-receipt-format.stdout.txt": "ab7318a5b5eb9735a510fcc50861aefd7e91c2f29b64f78fe40717fec007e210"
+  },
+  "installedReleaseChanged": false,
+  "originalTaskReplayed": false,
+  "installedWebCycleAccepted": false
+}

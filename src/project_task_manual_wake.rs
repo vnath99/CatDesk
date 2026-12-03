@@ -41,7 +41,7 @@ pub(crate) fn require_manual_wake_checkpoint(
     git_checkpoint::require_end_turn_checkpoint(project, &inspected)
 }
 
-fn manual_wake_calls(
+pub(super) fn manual_wake_calls(
     project: &ResolvedProjectScopeV1,
     record: &crate::web_work_state::WorkRecord,
     require_quiescent: bool,

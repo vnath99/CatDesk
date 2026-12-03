@@ -6,6 +6,8 @@ use catdesk_wake::{
     runtime::{TaskContextOperation, TaskContextSubmission},
     store::{Receipt, atomic},
 };
+#[path = "project_task_context_checkpoint.rs"]
+mod checkpoint;
 #[path = "project_task_context_identity.rs"]
 mod identity;
 
@@ -1154,7 +1156,7 @@ mod tests {
             evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
         }
     }
-    fn sent(
+    pub(super) fn sent(
         scope: &ResolvedProjectScopeV1,
         record: &crate::web_work_state::WorkRecord,
         store: &Store,

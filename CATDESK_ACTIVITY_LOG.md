@@ -1656,3 +1656,11 @@ Evidence: [docs/verification/INSTALLED_WEB_ORIGINAL_TURN_REFUSAL_2026_12_02.json
 Agent: Codex. Source: 18f106b9adfa14b9f5cfc4e1f8ac936da0779256. Outcome: partial. The original request retired with its evidence preserved. The installed v5 chat edited one guide, passed verify-docs and checkpointed 8d1d167e. Its MCP client rejected a null text field after the commit and ended the turn before requesting a self-Wake. Next: Return the verified native checkpoint receipt to the same chat exactly once. Deliver its journaled self-Wake and verify the next response against the same checkpoint.
 
 Evidence: [docs/verification/INSTALLED_WEB_SCOPED_CHECKPOINT_2026_12_02.json](docs/verification/INSTALLED_WEB_SCOPED_CHECKPOINT_2026_12_02.json); command: Match the installed Web task to the verification receipt, Git parent, tree and native checkpoint receipt. Compile the corrected formatter and check the original receipt against the required text type; exit 0; SHA-256 01e575df83f2580500520957d9b168ac8845e3044509911242377a598e345d33.
+
+<!-- catdesk-activity:dec03-scoped-checkpoint-receipt-recovery-source sha256:4145c255f76eec5b286b48d17f430bf052855be5b02430c4321766a0362f8925 -->
+
+## 2026-12-03T14:46:42Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: f3cf1e73bb8dcab3ac2aa7f8bb24b91b06c3e8c7. Outcome: partial. The existing serving continuation now supports a receipt-only direct-task recovery after a proved checkpoint. Five distinct focused Windows tests passed. Independent source review and a matching maintenance controller remain pending. Next: Review the frozen recovery source, build its maintenance controller and return the original checkpoint receipt through the guarded existing sender. Then deliver the chat-authored self-Wake and verify its next turn.
+
+Evidence: [docs/verification/SCOPED_CHECKPOINT_RECEIPT_RECOVERY_SOURCE_2026_12_03.json](docs/verification/SCOPED_CHECKPOINT_RECEIPT_RECOVERY_SOURCE_2026_12_03.json); command: Compile and test checkpoint receipt, changed authority, unknown call, existing Wake, changed target, native-context compatibility and valid MCP text; exit 0; SHA-256 20e2e65b54b902abe4f0312ea6e3769b486d9ae6b204cedc536f5d7ba5df45a4.
