@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-03T16:00:40.038724+00:00",
+  "state": "FIRST_RECOVERED_INSTALLED_WEB_EDIT_VERIFY_CHECKPOINT_SELF_WAKE_CONTINUATION_VERIFIED",
+  "acceptanceScope": "One authorized documentation task in one registered ChatGPT Web conversation using the unchanged canonical v5 connection. Reviewed maintenance recovered the successful checkpoint result before the chat requested its self-Wake.",
+  "projectId": "catdesk-web-reconstructed-nov22",
+  "requestId": "dec02-scoped-diff-guide-once",
+  "taskId": "web-dec02-scoped-diff-guide",
+  "assignmentSha256": "7eaa2eedce81ff101683685927ac6356e4491dec3f5e4d930961d9f150371e5b",
+  "targetGeneration": 1,
+  "targetSha256": "3569eeab4ecafe840505d8e9c90038ad8d2cf23a98e4061aff9e90c20479920d",
+  "execution": {
+    "toolCalls": 8,
+    "allCompleted": true,
+    "modifiedPaths": [
+      "CATDESK_IMPORTANT_COMMANDS.md"
+    ],
+    "addedLines": 10,
+    "deletedLines": 0,
+    "verificationProfile": "verify-docs",
+    "verificationExit": 0,
+    "verificationTimeout": false,
+    "verificationCleanupProved": true,
+    "nativeCodexModelCalls": 0,
+    "nativeCodexDispatches": 0,
+    "nativeQueueGrant": false,
+    "gitPushGranted": false,
+    "gitPushPerformed": false
+  },
+  "checkpoint": {
+    "commit": "8d1d167e7ba046c0a905ac3926368add338cadc7",
+    "parent": "ac112e8c05c29566163dce8f6fb1f77f06a26a51",
+    "tree": "fad4499c012248903f749530315132d1a6c57f07",
+    "receiptSha256": "d06457da3ac3530a1a8d9c625d1b218abdfe692a19b4f4f9fdd0e866c40ec380",
+    "worktreeClean": true,
+    "postimageHashesMatched": true
+  },
+  "selfWake": {
+    "callId": "checkpoint-wake-93276a4c6bd467a9969aeffac153e11354e77b660d6cdd1a770bec8369241718",
+    "exactlyOneCompletedManualWakeCall": true,
+    "eventId": "wake-intent-2dc61a24e986e1baab419ca5d4b91c8b92866e3d4295ff295d05f9d6e402057b",
+    "events": [
+      {
+        "eventId": "web-work-0762023e4e1f65d6c98a1335f7c1c3ce4f6fc1cae4cb6f68ee6e35f35d30f652",
+        "deliverySha256": "862e0c922ae1278403039fdf10dd0dc2b746fe2d0dfada13979419510ec31e7a",
+        "timerSha256": "b543fe3a91cbaa5de9d7b738ddb05178c061d9732b5716090cc07a891cd1ba70",
+        "phase": "SENT",
+        "receiptEvidence": "EXACT_USER_MESSAGE_APPENDED",
+        "responseState": "COMPLETE",
+        "sentUtc": 1796242435,
+        "completedUtc": 1796242454
+      },
+      {
+        "eventId": "wake-intent-29cee48cfd2bd266305bf2c167944e8b7077af519dcec9dafb380e018b754834",
+        "deliverySha256": "3e6db1c0f525a1e702b640635762e8aa1aeb36d561a81bcbc7e9f4a0d3d94864",
+        "timerSha256": "04197eb474efe91d46db2e6eac157580466c2dbc790ada03d8f7c9ff2bdaef8e",
+        "phase": "SENT",
+        "receiptEvidence": "EXACT_USER_MESSAGE_APPENDED",
+        "responseState": "COMPLETE",
+        "sentUtc": 1796242796,
+        "completedUtc": 1796242814
+      },
+      {
+        "eventId": "wake-intent-b977d67b907400cd7ceb65ea473e4ad15abfedb1cafa4b589448132ce7bb59ea",
+        "deliverySha256": "a02300155a50f9c64106c07d0fb36404d82f710ec9ed2a5c842e484a59e663ec",
+        "timerSha256": "93c1e23b5dab5e00778b6aa07f7ec8d7d736eb12afde09983b309173039af1bb",
+        "phase": "SENT",
+        "receiptEvidence": "EXACT_USER_MESSAGE_APPENDED",
+        "responseState": "COMPLETE",
+        "sentUtc": 1796312506,
+        "completedUtc": 1796312561
+      },
+      {
+        "eventId": "wake-intent-2dc61a24e986e1baab419ca5d4b91c8b92866e3d4295ff295d05f9d6e402057b",
+        "deliverySha256": "3c748719a585e07697bb06517fef1250e0a158c5bcfed4c7d76e7dd8e12b5826",
+        "timerSha256": "b96f2ae2706ea9d43f37d9190de5baa498b57aa20044e47d7180817800a56d37",
+        "phase": "SENT",
+        "receiptEvidence": "EXACT_USER_MESSAGE_APPENDED",
+        "responseState": "COMPLETE",
+        "sentUtc": 1796312672,
+        "completedUtc": 1796312750
+      }
+    ],
+    "responseEventVerified": true,
+    "responseAttributionBasis": "WORK_ASSIGNMENT_AND_EXACT_MANUAL_WAKE_MESSAGE",
+    "responseObservationSha256": "269437d28aa1bd6a8fc7527b7186093f4ad55f6e0d9a36af02c34beb3869a128",
+    "responseBodySha256": "c35dfde15c212ae829163c938814599701b500ff71b489a1d6c045caf63f912e",
+    "nextTurnConfirmsExactCheckpoint": true,
+    "nextTurnKnownToolMarkers": 0,
+    "nativeExecutionProvedByBrowserText": false,
+    "executionEvidence": "Native tool journal, verification result, checkpoint receipt and independent current Git comparison."
+  },
+  "closure": {
+    "phase": "CLOSED",
+    "outcome": "completed",
+    "coordinatorTaskCompletionVerified": false,
+    "meaning": "Coordinator disposition is caller-reported. Acceptance above is independently checked against native receipts, Git and the exact delivered response."
+  },
+  "recovery": {
+    "installedMcpDefect": "Successful git.checkpoint had a structured receipt but missing boundedText serialized as text:null, rejected by the Web client.",
+    "formatterRepairSource": "f3cf1e73bb8dcab3ac2aa7f8bb24b91b06c3e8c7",
+    "formatterPromoted": false,
+    "receiptRecoverySource": "aedc5a2dd554381664f3ee28c80111ab8eb9c4b2",
+    "maintenanceSha256": "52cb8930d8c9ff735ecdf9aed57589651a4c82d6d7e4d4e0c821948c1f0d2cb9",
+    "cumulativeSourceReview": "PASS with eleven verified Git blobs",
+    "nativeAdmissionDeltaReview": "PASS with eight verified Git blobs",
+    "newNativeAdmissionRegression": "PASS on actual Windows; exact native continuation handoff checked before adapter connection",
+    "priorFocusedTests": "Five prior focused Windows results reused; unchanged test bodies were not rerun.",
+    "refusedNoticeEventId": "wake-intent-87e4c806135cde2e109cf28e7a9b2862c27a1f7620f83227ee02c2cb62be5166",
+    "refusedNoticeReason": "SCOPED_REVIEW_EVENT_INVALID before claim/browser because producer source-turn namespace mismatched native format.",
+    "refusedNoticeDisposition": "Exact original archived by existing wake retire command, STALE/OPERATOR_RETIRED with no delivery receipt; full event preserved and work ledger unchanged.",
+    "correctedNoticeDeliveredOnce": true,
+    "checkpointOrEditReplayed": false,
+    "unsafeReloadOrRegenerate": false,
+    "privateContextOrKeyPublished": false,
+    "operatorResponseRelayRequired": false
+  },
+  "preservation": {
+    "originalRequestPhase": "CLOSED",
+    "originalOutcome": "retired",
+    "originalEvidenceHashesMatched": 9,
+    "originalReadCalls": 3,
+    "taskPinsMatched": 7,
+    "grantsAssignmentsUnchanged": true,
+    "installedBackendSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "installedBackendSource": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "productionReleaseChanged": false,
+    "sameBackendPid": 35940,
+    "sameTunnelPid": 28328,
+    "localListener": "127.0.0.1:3200",
+    "nativeDiagnose": "HEALTHY",
+    "ownedBrowserOrWakeHostRemaining": 0,
+    "brokerState": "Stopped",
+    "brokerPid": 0,
+    "wakeSelectionSha256": "7364bc02c335c53aa972f405706e9eb1fc3de5aafb0c22f782b906f725b3540f",
+    "wakeCurrentAndFallback": [
+      {
+        "packageId": "1.0.0-dev.85-5dcbc92ce367-eeacab849df8",
+        "role": "current",
+        "name": "CatDeskWakeHost.exe",
+        "sha256": "5dcbc92ce367771acaba0f550717c3778e96e6b663355a988b352479cfa10d78"
+      },
+      {
+        "packageId": "1.0.0-dev.85-5dcbc92ce367-eeacab849df8",
+        "role": "current",
+        "name": "CatDeskBinagotchy.exe",
+        "sha256": "eeacab849df818d08ebdf948ca0d3b7b5e83923b0cc475c798f613cbad71a465"
+      },
+      {
+        "packageId": "1.0.0-dev.85-5dcbc92ce367-eeacab849df8",
+        "role": "current",
+        "name": "adapter.py",
+        "sha256": "d9e1e68a6e48ccb45d132e287d2f13cdbef9c75d252ad64123ef73eb5d0ee118"
+      },
+      {
+        "packageId": "1.0.0-dev.85-5dcbc92ce367-eeacab849df8",
+        "role": "current",
+        "name": "wake_bridge.py",
+        "sha256": "eea29aff3cb6518a2c03e97bbb361d3e52357b5e47a81ca63fdaaa69da890f5d"
+      },
+      {
+        "packageId": "1.0.0-dev.85-ccc8e62fcf69-6efc11e337e6",
+        "role": "previous",
+        "name": "CatDeskWakeHost.exe",
+        "sha256": "ccc8e62fcf69fdd36bdbb1a5276dca0625d822a0d3166893559ec672047ce6e9"
+      },
+      {
+        "packageId": "1.0.0-dev.85-ccc8e62fcf69-6efc11e337e6",
+        "role": "previous",
+        "name": "CatDeskBinagotchy.exe",
+        "sha256": "6efc11e337e61fef914123fb9ef09fa245ac2f5fba7c110c3b337d3464d3c050"
+      },
+      {
+        "packageId": "1.0.0-dev.85-ccc8e62fcf69-6efc11e337e6",
+        "role": "previous",
+        "name": "adapter.py",
+        "sha256": "d9e1e68a6e48ccb45d132e287d2f13cdbef9c75d252ad64123ef73eb5d0ee118"
+      },
+      {
+        "packageId": "1.0.0-dev.85-ccc8e62fcf69-6efc11e337e6",
+        "role": "previous",
+        "name": "wake_bridge.py",
+        "sha256": "eea29aff3cb6518a2c03e97bbb361d3e52357b5e47a81ca63fdaaa69da890f5d"
+      }
+    ],
+    "rollbackSlotsVerified": [
+      {
+        "slot": "slot-a",
+        "generation": 5,
+        "sha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf"
+      },
+      {
+        "slot": "slot-b",
+        "generation": 4,
+        "sha256": "0c19770e1a73101a260778a19b8d4c8d94f7c44bfa24eb04b9b1207787b5e901"
+      }
+    ],
+    "rollbackExecuted": false,
+    "bindingsOrCredentialsChanged": false,
+    "historicalUnknownRequestsReplayed": false
+  },
+  "priorGoalDependencies": {
+    "githubReconstructionEvidence": "docs/verification/GITHUB_WORKSPACE_RECONSTRUCTION_2026_11_23.json",
+    "newGitAdministrativeIdentitiesUsed": true,
+    "originalDeletedGitBackingNotRequired": true,
+    "originalReviewFindingsPreserved": true,
+    "reviewRouteAndCumulativeBackendPromotionEvidence": "docs/verification/INSTALLED_REVIEWED_BACKEND_78_PROMOTION_2026_11_29.json"
+  },
+  "remainingProductAcceptance": [
+    "Promote the tested MCP result-format fix through the existing release workflow and verify an uninterrupted cycle.",
+    "Two independent projects completing their own live Web cycles.",
+    "Qualify automatic existing lifecycle/logon ownership and restart recovery; no separate foreground window should be required."
+  ],
+  "unattendedCycleAccepted": false,
+  "allProjectsAccepted": false,
+  "nativeWitnessSha256": {
+    "native-correction/final-native-acceptance.private.json": "87e090cb63390b63f2c2aa4a4758080001b8265d6142e526e29df3d0eb5bb59b",
+    "native-correction/resolve-task.result.private.json": "b66d1b783d6d315ad162830850a28277695f12c053b10dede68f23278bc9f6cb",
+    "native-correction/self-wake-response-after-archive.private.json": "269437d28aa1bd6a8fc7527b7186093f4ad55f6e0d9a36af02c34beb3869a128",
+    "native-correction/self-wake-delivery.private.json": "6d4e8f7188ec9f015bee1ad122c8a68b6c237caca5ac3dea4dac9db1b549845e",
+    "native-correction/receipt-delivery.private.json": "8005f61b84d33b66e47a317fcbb97a5230f036a77c21fd074e92ee6773e946d4",
+    "native-correction/installed-postflight.private.json": "b9fb19fa40323a5b27ca51aebf046f46d679e63c38da6ea3520682905823fb62",
+    "native-correction/installed-diagnose.private.txt": "9287a4008c4e0decd651554222373322b5ab2da834c97c7b07f844d8ad89d677",
+    "native-correction/invalid-notice-archive-verified.private.json": "2fddfbaf3599667166fd61e0899256e11c64de17b69cb7c5b64dcdec46261e7d",
+    "native-correction/artifact.private.json": "0ab759fabf7c60ed84b8c34b01c26ce044aa358cd84740ea157b441370e2bb8b",
+    "native-correction/native-test-exit.private.json": "9d299ad3d4d0154768339143122980da6336584b36de37d62b7fabdb463fb039",
+    "source-review-bodies/report.private.json": "0be1b27aa67007d8ca2e271261ae42fc3c2afaff0813a2e34f6a1cb84c8023a8",
+    "native-admission-review/report.private.json": "76fb452fceab2964eaf207dba7b7dc2d7ab57b9370e232307b81a6bd0fbe36b9",
+    "native-correction/storage-closeout.private.json": "bdba49d5763afce82d4a6a50a82ab03cd993d2793fcf94196fd3a1051f412fc1"
+  },
+  "resourceCloseout": {
+    "initialFreeBytes": 44090028032,
+    "finalFreeBytes": 42584895488,
+    "volumeFreeDeltaBytes": -1505132544,
+    "peakAdditionalEstimatedBytes": 3221225472,
+    "retainedFiles": 411,
+    "retainedLogicalBytes": 159909241,
+    "allocatedBytes": "NOT_MEASURED",
+    "actualRecoveryClaimedBytes": 0,
+    "retiredPaths": [],
+    "concurrentActivity": "Other local workloads may change free space. Volume delta is not measured task peak or attributable task allocation.",
+    "retainedScope": "December 3 receipt-recovery controllers, test logs and attributable reports.",
+    "sharedCompilerCache": "Reused external target; incremental=0 and one compiler job. Existing shared retained allocation not remeasured or retired."
+  }
+}
