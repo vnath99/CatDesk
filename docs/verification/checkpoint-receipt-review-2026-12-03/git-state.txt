@@ -1,0 +1,109 @@
+Source commit 772f28a7edb3ff9dc17571773478afecd33273f8
+Path src/project_task_git.rs
+Git blob c5e37ecb308b0991ad529ea7e55a5f9def85011f
+Exact complete function bodies follow. Original line numbers are recorded above each body.
+
+Original lines 331-357
+pub(super) fn snapshot(
+    root: &Path,
+    contract: &ExecutionContractV1,
+    paths: &[String],
+) -> Result<Snapshot, String> {
+    validate_paths(root, contract, paths)?;
+    let scope = crate::workspace_tools::TaskReadScope::new(
+        root,
+        &contract.allowed_paths,
+        &contract.forbidden_paths,
+    )?;
+    let mut files = BTreeMap::new();
+    for path in paths {
+        let actual = scope.resolve_requested(path, false)?;
+        let bytes = if actual.exists() {
+            Some(fs::read(&actual).map_err(|_| "PROJECT_TASK_CHECKPOINT_FILE_UNAVAILABLE")?)
+        } else {
+            None
+        };
+        files.insert(path.clone(), bytes.as_deref().map(hash));
+    }
+    Ok(Snapshot {
+        head: text(root, &["rev-parse", "HEAD"], None)?,
+        scope_sha256: hash(&encode(&(contract, paths))?),
+        files,
+    })
+}
+
+Original lines 487-542
+pub(super) fn accepted_head(
+    root: &Path,
+    directory: &Path,
+    assignment: &str,
+    base: &str,
+    branch: &str,
+) -> Result<String, String> {
+    let mut remaining = intents(directory)?;
+    remaining.retain(|(path,_)| !matches!(load::<Value>(&path.with_extension("receipt")), Ok(value) if value["status"]=="CHECKPOINT_NOT_APPLIED"));
+    let mut head = base.to_owned();
+    while !remaining.is_empty() {
+        let matches: Vec<_> = remaining
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, i))| i.parent == head)
+            .map(|(n, _)| n)
+            .collect();
+        if matches.len() != 1 {
+            return Err("PROJECT_TASK_CHECKPOINT_CHAIN_INVALID".into());
+        }
+        let (_, intent) = remaining.remove(matches[0]);
+        validate_intent(root, &intent, assignment, base, branch)?;
+        let journal = DelegatedJournal::open(directory.join("journal"))
+            .map_err(|_| "PROJECT_TASK_CHECKPOINT_CHAIN_INVALID")?;
+        let run =
+            RunId::new(&intent.task_id).map_err(|_| "PROJECT_TASK_CHECKPOINT_CHAIN_INVALID")?;
+        let calls = journal
+            .load_tool_calls(&run)
+            .map_err(|_| "PROJECT_TASK_CHECKPOINT_CHAIN_INVALID")?;
+        let call = calls
+            .get(&intent.call_id)
+            .ok_or("PROJECT_TASK_CHECKPOINT_CHAIN_INVALID")?;
+        if call.tool_name != "git.checkpoint"
+            || call.arguments_hash != intent.request_sha256
+            || !matches!(
+                call.status,
+                ToolCallStatus::Executing | ToolCallStatus::Completed
+            )
+        {
+            return Err("PROJECT_TASK_CHECKPOINT_CHAIN_INVALID".into());
+        }
+        if call.status == ToolCallStatus::Completed {
+            let bytes = read_assignment_bytes(&path_for_receipt(directory, &intent.call_id))?;
+            if call.result_hash.as_deref() != Some(hash(&bytes).as_str()) {
+                return Err("PROJECT_TASK_CHECKPOINT_CHAIN_INVALID".into());
+            }
+        }
+        let actual = text(root, &["rev-parse", "HEAD"], None)?;
+        // An intent whose CAS never happened cannot authorize later work.
+        if actual == head && remaining.is_empty() {
+            return Ok(head);
+        }
+        head = intent.commit;
+    }
+    Ok(head)
+}
+
+Original lines 810-825
+fn status_within(root: &Path, files: &BTreeMap<String, Option<String>>) -> Result<bool, String> {
+    let bytes = git(
+        root,
+        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        None,
+        10,
+    )?;
+    for row in bytes.split(|b| *b == 0).filter(|s| !s.is_empty()) {
+        let name = std::str::from_utf8(row.get(3..).ok_or("PROJECT_TASK_GIT_INDEX_CHANGED")?)
+            .map_err(|_| "PROJECT_TASK_GIT_INDEX_CHANGED")?;
+        if !files.contains_key(name) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}

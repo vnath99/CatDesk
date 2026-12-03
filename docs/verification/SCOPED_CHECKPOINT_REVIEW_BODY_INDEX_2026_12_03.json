@@ -1,0 +1,97 @@
+{
+  "utc": "2026-12-03T15:15:46.408477+00:00",
+  "candidateSource": "772f28a7edb3ff9dc17571773478afecd33273f8",
+  "sourceCodeChanged": false,
+  "controllerRebuilt": false,
+  "verdict": "INCONCLUSIVE",
+  "excerpts": [
+    {
+      "file": "docs/verification/checkpoint-receipt-review-2026-12-03/delivery.txt",
+      "sourcePath": "src/project_task_context.rs",
+      "gitBlobSha": "f508ee793223ea77da23a7dbe7eaad33781a34a4",
+      "sha256": "b2267b94242e184f974395c78c18214cf263a2bc2a06fd153a56a5c04a752032",
+      "bytes": 5522,
+      "ranges": [
+        [
+          659,
+          794
+        ]
+      ]
+    },
+    {
+      "file": "docs/verification/checkpoint-receipt-review-2026-12-03/git-state.txt",
+      "sourcePath": "src/project_task_git.rs",
+      "gitBlobSha": "c5e37ecb308b0991ad529ea7e55a5f9def85011f",
+      "sha256": "9c14197feee777b4b6af6281f891c4028e8460a6022e2333989957f4e6a92008",
+      "bytes": 4001,
+      "ranges": [
+        [
+          331,
+          357
+        ],
+        [
+          487,
+          542
+        ],
+        [
+          810,
+          825
+        ]
+      ]
+    },
+    {
+      "file": "docs/verification/checkpoint-receipt-review-2026-12-03/manual-wake.txt",
+      "sourcePath": "src/project_task_manual_wake.rs",
+      "gitBlobSha": "2150b1dbd96f6acd86ed9af588b851f228188747",
+      "sha256": "131eeb21b2a38b45db26c3cf76d9cc9f5ea860c64b6f10cbfc293a9dcf5df548",
+      "bytes": 6800,
+      "ranges": [
+        [
+          270,
+          302
+        ],
+        [
+          304,
+          306
+        ],
+        [
+          308,
+          317
+        ],
+        [
+          319,
+          366
+        ],
+        [
+          368,
+          435
+        ]
+      ]
+    },
+    {
+      "file": "docs/verification/checkpoint-receipt-review-2026-12-03/publication.txt",
+      "sourcePath": "wake/src/store.rs",
+      "gitBlobSha": "68216ff6215b27a09dcc655dfc47976829cadd34",
+      "sha256": "3ead8929c021d0be1202a88a82ec5e443478dcc20892409b9aec2dc0c77a356f",
+      "bytes": 6578,
+      "ranges": [
+        [
+          45,
+          60
+        ],
+        [
+          64,
+          77
+        ],
+        [
+          1211,
+          1245
+        ],
+        [
+          1305,
+          1396
+        ]
+      ]
+    }
+  ]
+}

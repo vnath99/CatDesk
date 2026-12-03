@@ -1,0 +1,176 @@
+Source commit 772f28a7edb3ff9dc17571773478afecd33273f8
+Path src/project_task_manual_wake.rs
+Git blob 2150b1dbd96f6acd86ed9af588b851f228188747
+Exact complete function bodies follow. Original line numbers are recorded above each body.
+
+Original lines 270-302
+pub(crate) fn require_journaled_manual_wake(
+    project: &ResolvedProjectScopeV1,
+    record: &crate::web_work_state::WorkRecord,
+    delivery: &catdesk_wake::store::Delivery,
+) -> Result<(), String> {
+    let link = record
+        .task_assignment
+        .as_ref()
+        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
+    let directory = task_directory(project, &link.task_id, false)?;
+    let calls = read_task_calls(project, record, &directory.join("assignment.json"), false)?;
+    let mut matched = false;
+    for (call_id, call) in &calls {
+        if is_completed_manual_wake(call) && manual_wake_event_id(call)? == delivery.event.event_id
+        {
+            // Every alias must independently bind the original event. An
+            // exact replay under a fresh call ID does not create a new send.
+            validate_selection(
+                project,
+                record,
+                &delivery.target,
+                &delivery.event,
+                call_id,
+                call,
+            )?;
+            matched = true;
+        }
+    }
+    if !matched {
+        return Err("WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN".into());
+    }
+    Ok(())
+}
+
+Original lines 304-306
+fn is_completed_manual_wake(call: &ToolCallRecordV1) -> bool {
+    call.tool_name == "wake.manual_end_turn" && call.status == ToolCallStatus::Completed
+}
+
+Original lines 308-317
+fn manual_wake_event_id(call: &ToolCallRecordV1) -> Result<&str, String> {
+    // The summary is only a locator. validate_selection checks the exact event
+    // against the immutable journal hashes before using any delivery evidence.
+    call.outcome_summary
+        .as_deref()
+        .and_then(|summary| summary.strip_prefix("manual Wake intent "))
+        .and_then(|summary| summary.strip_suffix(" recorded; delivery unverified"))
+        .filter(|id| valid_id(id) && id.starts_with("wake-intent-"))
+        .ok_or_else(|| "WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN".into())
+}
+
+Original lines 319-366
+pub(crate) fn next_manual_wake(
+    project: &ResolvedProjectScopeV1,
+    record: &crate::web_work_state::WorkRecord,
+    target: &Target,
+    wake: &Store,
+) -> Result<(String, Event), String> {
+    let mut pending: Option<(String, Event)> = None;
+    for (call_id, call) in manual_wake_calls(project, record, true)? {
+        if !is_completed_manual_wake(&call) {
+            continue;
+        }
+        let id = manual_wake_event_id(&call)?;
+        let delivery = wake.delivery(id)?;
+        let event: Event = match &delivery {
+            Some(saved) => saved.event.clone(),
+            None => read(&wake.root().join("queue").join(format!("{id}.json")))?,
+        };
+        if event.event_id != id {
+            return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
+        }
+        validate_selection(
+            project,
+            record,
+            delivery.as_ref().map_or(target, |saved| &saved.target),
+            &event,
+            &call_id,
+            &call,
+        )?;
+        if let Some(saved) = delivery {
+            match saved.phase {
+                Phase::Sent => continue,
+                Phase::Stale if wake.expired_task_manual_wake_archived(&saved)? => continue,
+                Phase::Claimed if saved.target == *target => {}
+                _ => return Err("WEB_TASK_MANUAL_WAKE_DELIVERY_HELD".into()),
+            }
+        }
+        if let Some((_, selected)) = &pending {
+            if selected != &event {
+                return Err("WEB_TASK_MANUAL_WAKE_MULTIPLE_PENDING".into());
+            }
+            // The ordered journal gives a stable selector for equivalent
+            // aliases. Each alias has passed its own exact hash checks.
+        } else {
+            pending = Some((call_id, event));
+        }
+    }
+    pending.ok_or_else(|| "WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT".into())
+}
+
+Original lines 368-435
+fn validate_selection(
+    project: &ResolvedProjectScopeV1,
+    record: &crate::web_work_state::WorkRecord,
+    target: &Target,
+    event: &Event,
+    call_id: &str,
+    call: &ToolCallRecordV1,
+) -> Result<(), String> {
+    event.validate()?;
+    target.validate()?;
+    let link = record
+        .task_assignment
+        .as_ref()
+        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
+    let metadata = event
+        .wake_metadata()?
+        .ok_or("QUEUE_WAKE_METADATA_INVALID")?;
+    let request = ManualWakeRequest::parse(json!({
+        "sourceTurnId":metadata.source_turn_id,"priority":metadata.priority,
+        "ttlSeconds":metadata.expires_utc.checked_sub(event.created_utc)
+            .ok_or("QUEUE_WAKE_METADATA_INVALID")?,
+    }))?;
+    let intent = catdesk_wake::store::WakeIntent {
+        purpose: WakePurpose::ManualEndTurn,
+        source_event_id: &record.event_id,
+        source_turn_id: &request.source_turn_id,
+        priority: request.priority,
+        ttl_seconds: request.ttl_seconds,
+    };
+    let mut exact = event.clone();
+    exact.audit_references.clear();
+    let exact = exact.with_wake_metadata(metadata.clone())?;
+    let arguments_hash = stable_text_hash(
+        &serde_json::to_string(&request).map_err(|_| "PROJECT_TASK_CALL_INVALID")?,
+    );
+    let result_hash = catdesk_wake::protocol::digest(
+        &manual_wake_result(event, &request.source_turn_id, metadata.expires_utc).to_string(),
+    );
+    if record.phase != "OPEN"
+        || event.project_id != project.project.project_id
+        || event.event_type != "engineering_attention"
+        || event.target_generation != target.generation
+        || metadata.purpose != WakePurpose::ManualEndTurn
+        || metadata.source_event_id != record.event_id
+        || event.event_id != intent.event_id(&project.project.project_id)?
+        || exact != *event
+        || event.message
+            != crate::wake_protocol_client::registered_manual_wake_message(
+                &project.project.project_id,
+                &record.request_id,
+                &link.task_id,
+                &record.event_id,
+                &request.source_turn_id,
+            )
+        || call.schema_version != 1
+        || call.run_id.as_str() != link.task_id
+        || call.tool_call_id.as_str() != call_id
+        || call.tool_name != "wake.manual_end_turn"
+        || call.mutation_kind != ToolMutationKind::Mutating
+        || call.status != ToolCallStatus::Completed
+        || call.request_hash != arguments_hash
+        || call.arguments_hash != arguments_hash
+        || call.result_hash.as_deref() != Some(result_hash.as_str())
+    {
+        return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
+    }
+    Ok(())
+}
