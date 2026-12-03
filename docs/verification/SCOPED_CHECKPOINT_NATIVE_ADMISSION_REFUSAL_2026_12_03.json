@@ -1,0 +1,25 @@
+{
+  "utc": "2026-12-03T15:27:06Z",
+  "source": "772f28a7edb3ff9dc17571773478afecd33273f8",
+  "maintenanceSha256": "951cf054d6c55562fa0044a0fc7bf0e88b94e0710fce56f4af0aa489c82f224e",
+  "error": "SCOPED_REVIEW_EVENT_INVALID",
+  "eventId": "wake-intent-87e4c806135cde2e109cf28e7a9b2862c27a1f7620f83227ee02c2cb62be5166",
+  "knownOutcome": "Refused by TaskContinuation event validation before claim and browser connection. Queue and private checkpoint proof are preserved.",
+  "absentWitnesses": [
+    "delivery",
+    "turn timer",
+    "archive"
+  ],
+  "cause": "The checkpoint producer used checkpoint-receipt- for sourceTurnId. The existing native sender requires initial-context- followed by 64 hexadecimal characters.",
+  "correctiveScope": "Use the existing native namespace. Add a regression through run_scoped_task_continuation_handoff that stops before any adapter connection. No validator weakened.",
+  "newRegression": "PENDING",
+  "correctedController": "PENDING",
+  "originalTaskReplayed": false,
+  "installedReleaseChanged": false,
+  "witnessSha256": {
+    "receipt-queue.private.json": "08472936d8ebc2c1eff8f5c7689facc38eba0ddead7d3405a9376fb7e23b217e",
+    "receipt-delivery.private.json": "cf49f3ab5307ebda03859eed058000efea8a36ea4de4cb1aade25041c903bbfb",
+    "receipt-delivery-attempt.private.json": "dff3e7652bc04831a9c82986ef5046059d171c4b9c834c26f0d7a4dd0d418f77",
+    "pre-live-task-preservation.private.json": "687fbd37c1de4854e2ac0883f6afdb5371038f3138cc5ab901a988d07ee0936a"
+  }
+}

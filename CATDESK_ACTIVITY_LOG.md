@@ -1664,3 +1664,11 @@ Evidence: [docs/verification/INSTALLED_WEB_SCOPED_CHECKPOINT_2026_12_02.json](do
 Agent: Codex. Source: f3cf1e73bb8dcab3ac2aa7f8bb24b91b06c3e8c7. Outcome: partial. The existing serving continuation now supports a receipt-only direct-task recovery after a proved checkpoint. Five distinct focused Windows tests passed. Independent source review and a matching maintenance controller remain pending. Next: Review the frozen recovery source, build its maintenance controller and return the original checkpoint receipt through the guarded existing sender. Then deliver the chat-authored self-Wake and verify its next turn.
 
 Evidence: [docs/verification/SCOPED_CHECKPOINT_RECEIPT_RECOVERY_SOURCE_2026_12_03.json](docs/verification/SCOPED_CHECKPOINT_RECEIPT_RECOVERY_SOURCE_2026_12_03.json); command: Compile and test checkpoint receipt, changed authority, unknown call, existing Wake, changed target, native-context compatibility and valid MCP text; exit 0; SHA-256 20e2e65b54b902abe4f0312ea6e3769b486d9ae6b204cedc536f5d7ba5df45a4.
+
+<!-- catdesk-activity:dec03-checkpoint-notice-native-admission-correction sha256:98c9a7fe7df3dc8602b37267e6385646a010f96962e68ab2d5d12b75f0672465 -->
+
+## 2026-12-03T15:27:06Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 2f2758dfc43a3aedc963f8ab092a40997bfc1e9f. Outcome: partial. The independently reviewed controller proved the checkpoint but native task admission refused its new notice namespace before a browser or delivery. The producer now uses the existing required namespace and has a native-admission regression awaiting execution. Next: Run the new native-admission regression, qualify the corrected controller and review the small delta. Preserve the refused unsubmitted event and deliver only the newly admissible receipt notice.
+
+Evidence: [docs/verification/SCOPED_CHECKPOINT_NATIVE_ADMISSION_REFUSAL_2026_12_03.json](docs/verification/SCOPED_CHECKPOINT_NATIVE_ADMISSION_REFUSAL_2026_12_03.json); command: Compare the native event validator, original refusal output and absence of delivery, timer and archive witnesses; exit 0; SHA-256 fa8c490de04ed1d37bee253adc9a0604137db2d046271ca883888a452c500e55.

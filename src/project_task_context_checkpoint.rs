@@ -139,7 +139,7 @@ pub(super) fn queue(
         catdesk_wake::store::WakeIntent {
             purpose: WakePurpose::NewTask,
             source_event_id: &record.event_id,
-            source_turn_id: &format!("checkpoint-receipt-{proof_sha}"),
+            source_turn_id: &format!("initial-context-{proof_sha}"),
             priority: 0,
             ttl_seconds: 600,
         },
@@ -432,6 +432,43 @@ mod tests {
             "WEB_TASK_CHECKPOINT_WAKE_ALREADY_RECORDED"
         );
         assert_eq!(before, fs::read(dir.join("execution-grant.json")).unwrap());
+        cleanup(scope, store);
+    }
+
+    #[tokio::test]
+    async fn checkpoint_notice_passes_native_admission_before_any_browser_connection() {
+        let (scope, record, store, _) = fixture();
+        let prior =
+            super::super::queue_continuation(&scope, &record, &record.target, &store).unwrap();
+        finish(&store, &queued_event(&store, &prior), true);
+        checkpoint(&scope, &record).await;
+        let value = queue(&scope, &record, &record.target, &store).unwrap();
+        let notice = queued_event(&store, &value);
+        let stopped = std::cell::Cell::new(0);
+        let guard = || {
+            let n = stopped.get() + 1;
+            stopped.set(n);
+            if n >= 3 {
+                Err("CHECKPOINT_TEST_STOP_BEFORE_BROWSER".into())
+            } else {
+                Ok(())
+            }
+        };
+        let result = catdesk_wake::runtime::run_scoped_task_continuation_handoff(
+            &store,
+            &notice,
+            &record.target,
+            180,
+            &mut |_, _| panic!("test must stop before submit"),
+            &guard,
+            &mut |_, _| panic!("test must stop before handoff"),
+        );
+        assert_eq!(result.unwrap_err(), "CHECKPOINT_TEST_STOP_BEFORE_BROWSER");
+        assert_eq!(stopped.get(), 3);
+        let observed = store.delivery(&notice.event_id).unwrap().unwrap();
+        assert_eq!(observed.phase, Phase::Attention);
+        assert!(observed.receipt.is_none());
+        assert!(store.timer(&notice.event_id).unwrap().is_none());
         cleanup(scope, store);
     }
 }
