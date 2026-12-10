@@ -1700,3 +1700,11 @@ Evidence: [docs/verification/FUNCTIONAL_RELEASE_RESPONSE_FORMAT_2026_12_10.json]
 Agent: Codex. Source: bdb1325f0b278ef88af6176e731cd3e8e60bdf20. Outcome: partial. Development now validates producer report shape before immutable source-review completion. Seventeen Windows regressions and strict Clippy pass. Malformed reports retain the original claim; FAIL and INCONCLUSIVE remain nonpromotable. Minimal formatter candidate and installed release are unchanged. Next: Use the pending exact typed-contract approval, finish genuine producer qualification of ca74181, then promote through existing ownership and rollback gates before three uninterrupted installed cycles.
 
 Evidence: [docs/verification/SOURCE_REVIEW_COMPLETION_FORMAT_GUARD_2026_12_10.json](docs/verification/SOURCE_REVIEW_COMPLETION_FORMAT_GUARD_2026_12_10.json); command: cargo test affected source-review and direct-completion cases; strict Clippy; rustfmt and diff checks; exit 0; SHA-256 8a482a1bd28bad5113603071750aac7d24849caf81ddc0e3b59501d40e32dd07.
+
+<!-- catdesk-activity:dec10-independent-guard-pass-and-producer-preparation sha256:1a7918a3a4da8ef171d0821d83cf977cc48c6b302f02b3b49c18638f6e3b18b6 -->
+
+## 2026-12-10T23:01:41.028386+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 662ce72d6d4caab8db7dfe6f593be9e438d978cf. Outcome: partial. The development completion guard received genuine independent PASS with two verified blobs; its original INCONCLUSIVE report is retained. Corrected existing producer launchers passed ten inert checks and the missing approval denial. One canonical v5 registry call succeeded without task or binding changes. Next: Use pending exact typed-contract authority for the unchanged formatter producer; qualify the existing Windows owner before promotion and prepare a fresh second Web-only acceptance project without reusing held chats.
+
+Evidence: [docs/verification/REVIEW_PRODUCER_AND_PROJECT_ADMISSION_2026_12_10.json](docs/verification/REVIEW_PRODUCER_AND_PROJECT_ADMISSION_2026_12_10.json); command: receipt-bound independent review readback and blob verification; inert producer launcher checks; read-only v5 registry call; exit 0; SHA-256 db3189e99dce7930b7de7592f5d58bce2a173f951f610c487209499cd0e7c243.

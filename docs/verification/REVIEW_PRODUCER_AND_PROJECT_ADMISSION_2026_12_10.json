@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-10T23:01:41.028386+00:00",
+  "state": "DEVELOPMENT_GUARD_INDEPENDENT_PASS_AND_EXISTING_PRODUCER_LAUNCHERS_READY_FOR_EXACT_AUTHORITY",
+  "reviewedDevelopmentSource": "662ce72d6d4caab8db7dfe6f593be9e438d978cf",
+  "review": {
+    "initialVerdict": "INCONCLUSIVE",
+    "initialReportSha256": "9de519cd1e1c2143aaa75d845218c77b6a8fc7dc39509a7e8fb5f4324ae72253",
+    "supplementVerdict": "PASS",
+    "scope": "DEVELOPMENT_DELTA_REVIEW",
+    "reportSha256": "8fe995597a990bd8888c0e527c72fdbd70da9090682c89b308cef8a8c593beb5",
+    "verifiedGitBlobs": [
+      {
+        "path": "src/delegated/autonomy_supervisor.rs",
+        "ref": "662ce72d6d4caab8db7dfe6f593be9e438d978cf",
+        "blobSha": "c11b7dee8d2189ed18c82befff7bc5f458f5a371",
+        "matches": true
+      },
+      {
+        "path": "src/delegated/autonomous_controller.rs",
+        "ref": "662ce72d6d4caab8db7dfe6f593be9e438d978cf",
+        "blobSha": "8932a238f2425bca2f59a1d21f8ac9fbd7a7d72f",
+        "matches": true
+      }
+    ],
+    "findings": [],
+    "remainingCriticalReads": [],
+    "originalMessages": 2,
+    "replays": 0,
+    "executionLimitPerMessageSeconds": 180,
+    "readback": "EXACT_EVENT_RECEIPT_VERIFIED_READ_ONLY_AUTOMATIC",
+    "bothRequestsClosed": true,
+    "standingAuthorizationUsed": true,
+    "newOperatorReviewDecisionRequested": false,
+    "producerOrReleaseAuthorityCreated": false
+  },
+  "producerPreparation": {
+    "reuse": "Existing one-shot claim and fixed-policy producer; no new release mechanism",
+    "scope": "Frozen ca74181 formatter candidate only",
+    "correctedContractId": "dec10-ca74181-producer-format-review",
+    "exactNativeHash": "fnv1a64:7e78410b5f124063",
+    "exactContractSha256": "9be20515d53999cd6c47a1da751a2af54c3a097ad9178fbc7c797c530f6242fb",
+    "claimScriptSha256": "a52ce9cd2af71f2e226b4b34720e202c26a9c7cee320699a078407010438b455",
+    "producerScriptSha256": "a729864f6941a5dc1deba0c2460ce070693c055fdcdb4c1e2fd938b17f0ab0e0",
+    "controllerMaximumRuntimeSeconds": 900,
+    "supersededContractAndUnsupported1200SecondOptionRemoved": true,
+    "acknowledgedDurableRecordCanBeConsumedWithoutReack": true,
+    "preConfirmationRefusalClosesOnlyIdleOwnedMaintenanceController": true,
+    "confirmedOrUncertainBuildOwnerNeverTerminatedByEarlyRefusalCleanup": true,
+    "inertProducerChecksPassed": 10,
+    "missingExactApprovalClaimRefusedBeforeNativeEffect": true,
+    "currentExactApproval": "PENDING_ALREADY_REQUESTED",
+    "executedNativeClaims": 0,
+    "executedProducerBuilds": 0,
+    "confirmations": 0,
+    "promotions": 0,
+    "oldScriptsRefusalsAndApprovalsPreserved": true
+  },
+  "canonicalConnectionObservation": {
+    "source": "ONE_ACTUAL_V5_REGISTRY_TOOL_CALL_FROM_CODEX",
+    "succeeded": true,
+    "readOnly": true,
+    "registeredProjects": 8,
+    "oldActiveRequestsPreserved": 5,
+    "reconstructedAcceptanceProjectPairedAndNoActiveRequest": true,
+    "freshSecondProjectNotYetAdmitted": true,
+    "limitations": [
+      "Not a fresh ChatGPT Web client call or installed coding acceptance.",
+      "Registry source-only status does not itself verify workspace identity, delivery or execution.",
+      "Old recorded rollover errors are historical observations, not newly established current failures.",
+      "Legacy active tasks and mismatched or unbound targets are held, not appropriated for acceptance."
+    ],
+    "privateObservationSha256": "b72dde5840da0cbef767a98fac2bf16f5ab60ca27620fa285658c7feb014df98"
+  },
+  "persistentOwner": {
+    "existingMechanism": "OWNED_HKCU_RUN_HIDDEN_WINDOWS_SUPERVISOR",
+    "scheduledTaskPreviouslyAbsent": true,
+    "registeredSupervisorDefaultMaximumMonitorCycles": 0,
+    "oneTimeForegroundRecoveryMaximumCycles": 120,
+    "causeOfOriginalOwnerExit": "NOT_PROVEN_BY_RETAINED_TERMINAL_RECEIPT",
+    "installedFacadeBackendOnlyOptionScope": [
+      "start",
+      "recover"
+    ],
+    "newerDevelopmentFacadeAlsoSupportsBackendOnlyAutostart": true,
+    "registrationOrOwnerChanged": false,
+    "normalLogonAndPersistentOwnership": "LIVE_ACCEPTANCE_REQUIRED"
+  },
+  "preservedRelease": {
+    "candidate": "ca74181eab1ef3f703b3fe4c216687d2c4c7b097",
+    "candidateModified": false,
+    "installedSource": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "installedSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "nativeCodexModelCalls": 0,
+    "signingOrInstallationActions": 0,
+    "existingConnectionCredentialsBindingsHistoricalDeliveriesChanged": false
+  },
+  "acceptance": {
+    "uninterruptedCyclesVerified": 0,
+    "required": 3,
+    "twoProjectLiveAcceptance": false,
+    "normalRestartLogonAccepted": false,
+    "guardedRollbackAccepted": false,
+    "deadline": "2027-01-10"
+  },
+  "storage": {
+    "browserPeakEstimateBytesPerSequentialRun": 1073741824,
+    "freeBytesNow": 68227444736,
+    "retainedScopes": [
+      {
+        "scope": "initial-development-review",
+        "files": 26,
+        "logicalBytes": 35388,
+        "allocatedBytes": null,
+        "disposition": "RETAIN_SOURCE_REPORT_PROVENANCE_AND_EXECUTION_PREPARATION"
+      },
+      {
+        "scope": "two-read-coverage-supplement",
+        "files": 25,
+        "logicalBytes": 43356,
+        "allocatedBytes": null,
+        "disposition": "RETAIN_SOURCE_REPORT_PROVENANCE_AND_EXECUTION_PREPARATION"
+      },
+      {
+        "scope": "corrected-existing-producer-scripts",
+        "files": 8,
+        "logicalBytes": 29081,
+        "allocatedBytes": null,
+        "disposition": "RETAIN_SOURCE_REPORT_PROVENANCE_AND_EXECUTION_PREPARATION"
+      }
+    ],
+    "profilesNeverTreatedAsDisposable": true,
+    "pathsRemoved": [],
+    "recoveryClaimedBytes": 0,
+    "concurrentActivityCaveat": true
+  },
+  "nextOperations": [
+    "After the already requested exact typed-contract approval, use corrected claim then existing producer qualification without new browser review.",
+    "Qualify the existing independent Windows owner before guarded promotion; do not revive the stale binary-pinned foreground command.",
+    "Prepare a fresh second Web-only project through existing admission instead of reusing held legacy conversations.",
+    "After genuine promotion, execute three uninterrupted installed coding cycles and the two-project lifecycle with zero native Codex model calls."
+  ]
+}
