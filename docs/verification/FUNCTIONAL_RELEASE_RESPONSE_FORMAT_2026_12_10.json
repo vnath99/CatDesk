@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-10T21:57:41.151290+00:00",
+  "deadline": "2027-01-10",
+  "state": "MINIMAL_FORMATTER_CANDIDATE_TESTED_AND_INDEPENDENTLY_REVIEWED_NATIVE_TYPED_CONTRACT_PENDING_START",
+  "goalScope": "Stable repeated installed Web development across two independent projects, no normal native Codex models, restart/logon and guarded rollback recovery, then verified release.",
+  "installed": {
+    "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "sha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "backendPid": 35940,
+    "tunnelPid": 28328,
+    "diagnose": "HEALTHY",
+    "autostartObservedState": "AUTOSTART_REGISTERED_MONITOR_STOPPED",
+    "productionReleaseChanged": false,
+    "profileCredentialsBindingsOrHistoricalDeliveriesChanged": false,
+    "ownedTestBrowsersRemaining": 0,
+    "autostartRegistration": "EXISTING_OWNED_HKCU_RUN_ENTRY",
+    "scheduledTaskPresent": false,
+    "registrationChanged": false
+  },
+  "candidate": {
+    "sourceCommit": "ca74181eab1ef3f703b3fe4c216687d2c4c7b097",
+    "parentCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "branch": "codex/response-format-release-dec10",
+    "sourcePaths": [
+      "src/project_mcp.rs"
+    ],
+    "reusedFixSource": "f3cf1e73bb8dcab3ac2aa7f8bb24b91b06c3e8c7",
+    "fixedFileBlob": "7bcb851be8d7521537e2c7748824181e805e0c6f",
+    "remoteVerified": true,
+    "newSourceChangesBeyondPendingFix": false,
+    "targetedRegressionPassed": true,
+    "test": "project_mcp::tests::project_task_success_encodes_valid_mcp_text_and_preserves_the_receipt",
+    "independentDeltaReview": "PASS, 2 cited blobs verified",
+    "independentTypedCumulativeReview": "PASS, all required booleans supplied by reviewer, 3 cited blobs verified",
+    "typedReviewRequest": "dec10-typed-ca74181-review",
+    "typedReviewClosed": true,
+    "nativeProducerBuildAttempts": 0,
+    "nativeProducerConfirmations": 0,
+    "promoted": false
+  },
+  "reportAdmissionRepair": {
+    "nativeRefusal": "INDEPENDENT_SOURCE_REVIEW_NOT_PASSING",
+    "reason": "Caller requested plain verdict JSON, omitting the producer existing typed schema. First native record was finalized before this was caught.",
+    "originalNativeContract": "dec10-ca74181-response-format-source-review",
+    "originalNativeState": "COMPLETED_VERIFIED",
+    "originalRecordAndReportsPreserved": true,
+    "oldReportOrSnapshotFingerprintsRewritten": false,
+    "correctiveReportSuppliedByIndependentReviewer": true,
+    "typedShapeIdentityCoveragePreflightPassed": true,
+    "preflightOldActualReportRefused": true,
+    "preflightNewActualReportPassed": true,
+    "replacementContractId": "dec10-ca74181-producer-format-review",
+    "replacementNativeHash": "fnv1a64:7e78410b5f124063",
+    "replacementContractSha256": "9be20515d53999cd6c47a1da751a2af54c3a097ad9178fbc7c797c530f6242fb",
+    "replacementState": "DRAFT_APPROVAL_REQUIRED",
+    "leaseExpiresUtc": "2026-12-13T21:18:27+00:00",
+    "oldExactApprovalTransferred": false,
+    "newPromptNeededAfterExactNativeStart": false
+  },
+  "releaseBlockingDefects": [
+    {
+      "id": "MCP-GIT-TEXT-NULL",
+      "status": "FIXED_IN_TESTED_REVIEWED_SOURCE_NOT_INSTALLED",
+      "effect": "Successful Git checkpoint returns null text and Web client rejects the response, interrupting normal self-Wake continuation."
+    },
+    {
+      "id": "PERSISTENT-MONITOR-STOPPED",
+      "status": "OBSERVED_INSTALLED_LAYER_NOT_RESTORED",
+      "effect": "Backend serves, but the registered supervisor has no current monitor. Persistent handoff and restart/logon recovery require a qualified existing Windows owner.",
+      "evidence": "Existing HKCU Run entry is present, exact scheduled task is absent, current monitor is stopped. Normal logon ownership remains to be qualified; no replacement owner was created."
+    }
+  ],
+  "acceptanceStillRequired": {
+    "consecutiveUninterruptedWebCycles": {
+      "required": 3,
+      "verified": 0
+    },
+    "twoIndependentWorkspaceConversationPairs": "NOT_YET_ACCEPTED",
+    "serializedQueuingYieldContinuationAndCrossProjectRefusals": "LIVE_ACCEPTANCE_OPEN",
+    "blockedRetiredUnknownWorkFairness": "LIVE_TWO_PROJECT_ACCEPTANCE_OPEN",
+    "normalWindowsRestartAndLogon": "NOT_PERFORMED",
+    "guardedRollbackRecoveryQualification": "NOT_PERFORMED",
+    "routineNoManualTerminalOrRepeatedSigning": "NOT_YET_QUALIFIED",
+    "freezeRealWorldRepeatedOperationAndPublishRelease": "AFTER_ACCEPTANCE",
+    "conciseFinalStartupRegistrationTaskDiagnosisRecoveryGuide": "PENDING_VERIFIED_RELEASE"
+  },
+  "preservedPriorEvidence": {
+    "december3RecoveredCycle": "docs/verification/INSTALLED_WEB_EDIT_CHECKPOINT_SELF_WAKE_2026_12_03.json",
+    "sha256": "8b99a025a4a79ea23676da4fa9bcdaa80134527477dde8202dbe8f5d6fe8affd",
+    "countsAsUninterruptedCycle": false
+  },
+  "resourceCloseout": {
+    "observedUtc": "2026-12-10T21:57:41.151290+00:00",
+    "initialFreeBytes": 73429417984,
+    "finalFreeBytes": 71347724288,
+    "freeDeltaBytes": -2081693696,
+    "testedCompilePeakEstimatedBytes": 3221225472,
+    "producerBudgetPeakEstimatedBytes": 8589934592,
+    "producerStarted": false,
+    "measuredOwnScopes": [
+      {
+        "scope": "dec10-release-evidence",
+        "files": 194,
+        "logicalBytes": 197504,
+        "allocatedBytes": "NOT_MEASURED",
+        "reparseSkipped": 0
+      },
+      {
+        "scope": "candidate-worktree",
+        "files": 2409,
+        "logicalBytes": 70517214,
+        "allocatedBytes": "NOT_MEASURED",
+        "reparseSkipped": 0
+      }
+    ],
+    "sharedExternalTargetRetainedBytes": "NOT_REMEASURED_SHARED_TARGET",
+    "pathsRemoved": [],
+    "actualRecoveryClaimedBytes": 0,
+    "concurrentWritesMayAffectVolumeDelta": true,
+    "retentionHolds": [
+      "Exact source/review worktree and native authority records pending reviewed promotion.",
+      "Both genuine reports, refused preflights and original completed immutable report.",
+      "Existing shared compiler target, protected production/Wake state and rollback images."
+    ]
+  },
+  "nextExecutableOperation": "After exact typed native-start authority, claim and retain already validated genuine typed report, finalize, acknowledge, then fixed-policy producer PREPARE/CONFIRM once. Preserve successful result or reconcile original outcome before another action.",
+  "nativeWitnessSha256": {
+    "candidate-source.private.json": "4a2a63eb3d52d8c7876351de96b24e8248b50456394147301206b28bc34c64b9",
+    "native-test-exit.private.json": "a81f8bea66248ff2478a86cf18bd14185ae0a4ccddf677f0f10db3668128f920",
+    "producer-compatible-review/report.private.json": "3f6580ae668b9c89e04638b490490a46e2c72b1ea869b1528420c6248f47155f",
+    "producer-compatible-review/producer-schema-preflight.private.json": "a9a395336753e47d35a6f82b020f107073ef616abf66a37bf71e935cf6c2e30a",
+    "producer-compatible-review/verified-blobs.private.json": "6e1e960f74d95b828d2c4b1e6448d872904266934cf1a389f9e127c3bb13e96a",
+    "producer-compatible-review/resolve.result.private.json": "3d17253600c9b359a99e922a4ff8b8b12099eaf63ff51de5246a43f77d32f109",
+    "producer-compatible-native-admission/contract-validate.private.json": "aa4caef85734c5b7e11db6f73ae92cc9b59ada0ba6c32bda06df499e83c5dd19",
+    "producer-verdict-format-root-cause.private.json": "630d48403a6dfc6f6ae3c00f868b02c4315debb741dfc63fe6ac8bbe240195c0",
+    "actual-report-preflight-regression.private.json": "d538f8cf7b398252027376bbd9adf0a357bac1170aa8bc0b58598b45ba05e66d",
+    "production-preservation-postflight.private.json": "d538d8b24691ece4e58c7121e417ad7832201b1fac0dde03595ed6af27d231f6",
+    "autostart-registration.private.json": "6758a0d8fe0f8c2fcaea967150408a9e6b3dae3f1f24eefa02ea15d5dde12d8d",
+    "storage-closeout.private.json": "d42d99f0f460e061e8523d031616448020f3d50b3068c0c756fa508c71a86650"
+  }
+}
