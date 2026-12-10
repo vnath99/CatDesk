@@ -1708,3 +1708,11 @@ Evidence: [docs/verification/SOURCE_REVIEW_COMPLETION_FORMAT_GUARD_2026_12_10.js
 Agent: Codex. Source: 662ce72d6d4caab8db7dfe6f593be9e438d978cf. Outcome: partial. The development completion guard received genuine independent PASS with two verified blobs; its original INCONCLUSIVE report is retained. Corrected existing producer launchers passed ten inert checks and the missing approval denial. One canonical v5 registry call succeeded without task or binding changes. Next: Use pending exact typed-contract authority for the unchanged formatter producer; qualify the existing Windows owner before promotion and prepare a fresh second Web-only acceptance project without reusing held chats.
 
 Evidence: [docs/verification/REVIEW_PRODUCER_AND_PROJECT_ADMISSION_2026_12_10.json](docs/verification/REVIEW_PRODUCER_AND_PROJECT_ADMISSION_2026_12_10.json); command: receipt-bound independent review readback and blob verification; inert producer launcher checks; read-only v5 registry call; exit 0; SHA-256 db3189e99dce7930b7de7592f5d58bce2a173f951f610c487209499cd0e7c243.
+
+<!-- catdesk-activity:dec10-second-web-project-first-chat-bound sha256:2e4cf63654e76a44bf080deb890623ffcd308fc65b597c79487965b09cae2367 -->
+
+## 2026-12-10T23:22:14.004189+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 4af3e88c98472436ea0755fd45de5ada694a7c56. Outcome: partial. A fresh second Web-only workspace passed Git integrity, registered through the existing installed store and initialized its own ChatGPT conversation autonomously. Eight old registrations are unchanged. One exact capability response reports v5 success and was automatically read and closed; native scoped execution is still unproven and no coding grant was issued. Next: Complete pending formatter native authority and producer qualification, establish the independent Windows owner and promote; then execute the three-cycle and two-project coding acceptance using actual scoped receipts.
+
+Evidence: [docs/verification/SECOND_WEB_PROJECT_INITIALIZATION_2026_12_10.json](docs/verification/SECOND_WEB_PROJECT_INITIALIZATION_2026_12_10.json); command: normal Git worktree and connectivity; existing Web-only registration and guarded initialization; one delivery and receipt-bound readback; exit 0; SHA-256 74f260d30f6f5afa077019379efc56c8d1b46d5613db9f3293b07fe853d25757.
