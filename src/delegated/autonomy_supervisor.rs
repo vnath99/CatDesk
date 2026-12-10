@@ -4399,11 +4399,11 @@ struct IndependentSourceReviewVerdictV1 {
     final_verdict: Option<String>,
 }
 
-fn require_passing_source_review(
+fn read_source_review_verdict(
     policy: &AutonomousPolicyEngineV1,
     artifact_id: &str,
     expected_sha256: &str,
-) -> Result<(), String> {
+) -> Result<IndependentSourceReviewVerdictV1, String> {
     let unavailable = || "INDEPENDENT_SOURCE_REVIEW_UNAVAILABLE".to_string();
     if safe_task_output_hash(policy, artifact_id)
         .map_err(|_| unavailable())?
@@ -4445,6 +4445,46 @@ fn require_passing_source_review(
     {
         return Err("INDEPENDENT_SOURCE_REVIEW_IDENTITY_INVALID".into());
     }
+    Ok(report)
+}
+
+/// Check the existing producer's report format before completion freezes its
+/// hash. A finished FAIL or INCONCLUSIVE review is still a valid report; only
+/// the separate, unchanged producer admission may require a passing verdict.
+pub(super) fn validate_source_review_completion(
+    policy: &AutonomousPolicyEngineV1,
+    expected: Option<&crate::reviewed_source_snapshot::ReviewedSourceSnapshotExpectedV1>,
+) -> Result<(), String> {
+    if policy.contract().project_id != "catdesk"
+        || policy.contract().verification_policy.profile != INDEPENDENT_SOURCE_REVIEW_PROFILE
+    {
+        return Ok(());
+    }
+    let expected = expected.ok_or("INDEPENDENT_SOURCE_REVIEW_UNAVAILABLE")?;
+    if expected.project_id != policy.contract().project_id
+        || expected.approved_contract_hash != policy.contract_hash()
+        || expected.completion_artifact_ids.len() != 1
+        || expected.current_outputs.len() != 1
+        || expected.current_outputs[0].artifact_id != expected.completion_artifact_ids[0]
+    {
+        return Err("INDEPENDENT_SOURCE_REVIEW_AMBIGUOUS".into());
+    }
+    let output = &expected.current_outputs[0];
+    let report = read_source_review_verdict(policy, &output.artifact_id, &output.sha256)?;
+    if report.verdict_scope != "CUMULATIVE_BACKEND_SOURCE_REVIEW"
+        || !matches!(report.verdict.as_str(), "PASS" | "FAIL" | "INCONCLUSIVE")
+    {
+        return Err("INDEPENDENT_SOURCE_REVIEW_NOT_PASSING".into());
+    }
+    Ok(())
+}
+
+fn require_passing_source_review(
+    policy: &AutonomousPolicyEngineV1,
+    artifact_id: &str,
+    expected_sha256: &str,
+) -> Result<(), String> {
+    let report = read_source_review_verdict(policy, artifact_id, expected_sha256)?;
     if report.verdict != "PASS"
         || report.verdict_scope != "CUMULATIVE_BACKEND_SOURCE_REVIEW"
         || !report.review_report_complete

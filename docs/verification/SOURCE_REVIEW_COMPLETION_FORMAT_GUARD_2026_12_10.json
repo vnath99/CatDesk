@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-10T22:36:23.121852+00:00",
+  "state": "DEVELOPMENT_COMPLETION_FORMAT_GUARD_TESTED_NOT_INSTALLED",
+  "baseSource": "bdb1325f0b278ef88af6176e731cd3e8e60bdf20",
+  "sourceFiles": {
+    "src/delegated/autonomous_controller.rs": "8b7788666bcc55c658f7ec583afecebb68178e55feced845f11a224b79bd75d5",
+    "src/delegated/autonomy_supervisor.rs": "f8974b8a5dfdb1bd2b6f06d1880c8dfba406cb8113f2442e0042f04031bd2e50"
+  },
+  "problem": "A genuine source PASS report was finalized without the producer typed fields. Generic native completion passed, but producer PREPARE correctly refused. Completed authority is immutable and cannot be rewritten.",
+  "change": {
+    "reuse": "Existing producer bounded typed reader, task claim, verifier and checkpoint path",
+    "freshDirectReviewOnly": true,
+    "malformedMissingDuplicateOrWrongIdentity": "WAITING_FOR_CHATGPT, same approved claim, no frozen checkpoint or review receipt",
+    "wellFormedFailOrInconclusive": "May complete as a report; existing producer PASS and coverage predicate still refuses",
+    "historicalCompletedRecordsReopened": false,
+    "approvalOrProducerPolicyWeakened": false
+  },
+  "tests": [
+    {
+      "name": "source-review",
+      "passed": 2,
+      "failed": 0,
+      "stdoutSha256": "9211a25a0ed763a0320464051d08ad3a15b44e48e09edd65ec0ee32a46739eff",
+      "stderrSha256": "732b97ce0c32d6c263dba984cbd0ca571c8f940acf53d55cd913d563bc39ec8a"
+    },
+    {
+      "name": "nonpassing",
+      "passed": 1,
+      "failed": 0,
+      "stdoutSha256": "ed931d2117965ae10460893b4aa32dd28f9156a6de69caccf00fcb61dc8d332f",
+      "stderrSha256": "d40709b6ebca6d1413614f1a2debe9a9976bdbf4b3fae399c9e39c97f535372b"
+    },
+    {
+      "name": "explicit-direct",
+      "passed": 12,
+      "failed": 0,
+      "stdoutSha256": "95e0055de36385d969fe43553e2a33486026cc19a6b24f4ca90cb09ceebf138a",
+      "stderrSha256": "47762f47c66019c53bf3c17ccc73421607dc59edd8fb3fa536ee0c5ae9a841d6"
+    },
+    {
+      "name": "completion-compatibility",
+      "passed": 2,
+      "failed": 0,
+      "stdoutSha256": "6d936c6440a493d14a51bf1b31c878d2d166c5364da1fb738d47bde875caba9e",
+      "stderrSha256": "c521718f787b1283282d7730378449ed4372d371d95bf0fc49f8e6b3a2943bb1"
+    }
+  ],
+  "totalPassed": 17,
+  "clippy": {
+    "arguments": "cargo clippy --locked --offline --bin catdesk --tests -- -D warnings",
+    "exit": 0,
+    "stderrSha256": "daad10c85d693afefafa6a72686a6f50d0c7657a698c2161164f1d020b8e91e8"
+  },
+  "formatAndDiffCheck": {
+    "rustfmtEdition": 2024,
+    "exit": 0
+  },
+  "testEnvironment": {
+    "windows": true,
+    "offline": true,
+    "incremental": false,
+    "jobs": 1,
+    "oldSharedCacheFailure": "Old Wake dependency was reused across worktrees; attempt exited before tests. Preserved evidence, no cache cleaning or source timestamp changes. New task-owned temporary target compiled current source.",
+    "managedNamespaceAdopted": false,
+    "nativeModelCalls": 0,
+    "producerBuilds": 0
+  },
+  "releasePreservation": {
+    "formatterCandidate": "ca74181eab1ef3f703b3fe4c216687d2c4c7b097",
+    "candidateModified": false,
+    "installedSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "originalNativeContractSha256": "6ab7070e7eb7c131adeb82fd95ab7f422167be0143802f8a1921f399d4f4c71d",
+    "originalCompletedReportPreserved": true,
+    "typedSuccessorContract": "dec10-ca74181-producer-format-review",
+    "typedSuccessorNativeHash": "fnv1a64:7e78410b5f124063",
+    "typedSuccessorState": "DRAFT_APPROVAL_REQUIRED",
+    "typedSuccessorSha256": "9be20515d53999cd6c47a1da751a2af54c3a097ad9178fbc7c797c530f6242fb",
+    "typedGenuineReviewAlreadyObtained": true,
+    "producerConfirmationOrPromotion": false,
+    "webTasksReplayed": false
+  },
+  "storage": {
+    "initialFreeBytes": 70840745984,
+    "initialPeakEstimateBytes": 8589934592,
+    "peakMeasuredBytes": null,
+    "generatedTreeLogicalBytes": 2685734779,
+    "physicalAllocationBytes": null,
+    "temporaryOutputRetired": true,
+    "fileEntriesRetired": 5142,
+    "directoriesRetired": 1114,
+    "retirementReceiptSha256": "8fd94e29c5f81b3fc017400eb6d4a932268e90616343e4fc8b1a30ec5c0b792d",
+    "observedFreeBytesRecovered": 2595053568,
+    "freeBytesAfterRetirement": 69833805824,
+    "concurrentActivityCaveat": true,
+    "historicalCacheOrEvidenceDeleted": false,
+    "retained": "Source, bounded raw logs, admissions, inventory and closeout receipts retained under this task evidence scope"
+  },
+  "acceptance": {
+    "uninterruptedCycles": 0,
+    "twoProjectAccepted": false,
+    "normalRestartLogonAccepted": false,
+    "guardedRollbackAccepted": false,
+    "deadline": "2027-01-10",
+    "next": "Exact typed native contract start approval, attributable finalization and producer qualification of the unchanged minimal formatter candidate; installed acceptance remains mandatory."
+  }
+}
