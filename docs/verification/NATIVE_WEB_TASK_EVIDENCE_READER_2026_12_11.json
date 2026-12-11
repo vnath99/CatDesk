@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T02:35:24.129031+00:00",
+  "state": "NATIVE_TASK_EVIDENCE_READER_QUALIFIED_NOT_NEW_WEB_ACCEPTANCE",
+  "sourceBase": "e27617c698766eb4aa63586c5ccadaa0afa67724",
+  "modifiedInputs": {
+    "scripts/catdesk_acceptance_inventory.py": "d3e8e2d6d7a722fba9e3c1a6af3bbc883bb7fd526de1c938be02e61b11b4fedc",
+    "tests/test_catdesk_task_evidence.py": "559f072235a8c7d896f703a71a7d74fcb53fa2eb806dc36727496a30e503755d"
+  },
+  "checks": {
+    "focusedTestsPassed": 19,
+    "existingInventoryTestsPassed": 11,
+    "actualDisposableGitCheckpoint": "PASS",
+    "actualRetainedNativeTask": "PASS",
+    "originalNativeFilesUnchanged": 5,
+    "newPreparedNativeTaskDirectoriesCreated": 0,
+    "sourceTestsRepeatedUnchanged": false
+  },
+  "nativeHistoricalTaskProjection": {
+    "status": "PASS",
+    "classification": "NATIVE_TASK_EVIDENCE_ONLY",
+    "assignmentSha256": "7eaa2eedce81ff101683685927ac6356e4491dec3f5e4d930961d9f150371e5b",
+    "toolCalls": 8,
+    "verificationCalls": 1,
+    "checkpoint": "8d1d167e7ba046c0a905ac3926368add338cadc7",
+    "changedFiles": 1,
+    "nativeCodexToolCallsRecorded": 0,
+    "verificationModelCallsRecorded": 0,
+    "manualWakeCalls": 1,
+    "selfWakeDelivery": "NOT_INFERRED",
+    "nextTurnContinuation": "NOT_INFERRED",
+    "taskClosure": "NOT_INFERRED",
+    "uninterruptedCycle": "NOT_INFERRED",
+    "liveAcceptance": "NOT_INFERRED",
+    "samplesAtomic": false,
+    "externalActions": 0,
+    "meaning": "LOCAL_RECORD_AND_GIT_CONSISTENCY_NOT_RELEASE_OR_EXECUTION_AUTHORITY"
+  },
+  "historicalCycleMeaning": "The December3 recovered acceptance remains recovered. This reader neither re-executes that task nor upgrades it to an uninterrupted cycle.",
+  "preparedTasks": [
+    {
+      "task": "a1",
+      "projectId": "catdesk-web-reconstructed-nov22",
+      "taskId": "web-dec10-coding-cycle-a1",
+      "assignmentSha256": "a787736aa4b968d131ff3cac16c3ebe0ba1f94996b9d2b63e90c4f0f15041479",
+      "nativeTaskStateBefore": "ABSENT",
+      "nativeTaskStateAfter": "ABSENT",
+      "observation": {
+        "status": "NOT_STARTED",
+        "classification": "NO_NATIVE_TASK_ASSIGNMENT",
+        "liveAcceptance": "NOT_INFERRED",
+        "externalActions": 0
+      }
+    },
+    {
+      "task": "b1",
+      "projectId": "catdesk-web-acceptance-b-dec10",
+      "taskId": "web-dec10-coding-cycle-b1",
+      "assignmentSha256": "ed63a3bad988a45447c0869e1c9f875ffc6a3c4cbd4ac1b494e0e1d6346e7110",
+      "nativeTaskStateBefore": "ABSENT",
+      "nativeTaskStateAfter": "ABSENT",
+      "observation": {
+        "status": "NOT_STARTED",
+        "classification": "NO_NATIVE_TASK_ASSIGNMENT",
+        "liveAcceptance": "NOT_INFERRED",
+        "externalActions": 0
+      }
+    }
+  ],
+  "newBrowserMessages": 0,
+  "modelCalls": 0,
+  "productionChanges": 0,
+  "limitations": [
+    "This is a read-only consistency projection of existing native records, not a grant, receipt signature or release authority.",
+    "Manual Wake journal presence does not prove delivery, response completion, continuation or task closure. Use the existing exact event observer and durable receipts for those independent requirements.",
+    "Native model-call claims cover the recognized task tool journal and checkpoint verification results, not unrelated host activity.",
+    "Multiple or unsettled runs, asynchronous unqualified command tools and unknown native schemas refuse; the reader does not alter their states.",
+    "Reads are checked for content stability but are not one atomic filesystem or Git snapshot."
+  ],
+  "servingPathTrace": {
+    "normalNativeDaemon": "Existing full startup starts the existing project driver.",
+    "backendOnlyDaemon": "Deliberately excludes automatic workers.",
+    "additionalOwnerRequired": false,
+    "automaticTaskWakeInstalled": false
+  },
+  "remainingReleaseGate": "Existing exact typed formatter native review-start decision remains pending; no new review approval is requested by this reader."
+}

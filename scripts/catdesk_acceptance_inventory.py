@@ -222,7 +222,185 @@ def test_inventory(source, evidence, current_commit):
     }
 
 
-def inventory(source, canonical, development, wake, build_evidence=None, test_evidence=None):
+def task_inventory(control, project_id, task_id):
+    """Correlate native task records; never infer delivered Wake or a full C1.
+
+    No commands from the assignment are executed. Only fixed read-only Git
+    queries inspect the already-recorded checkpoint. Private task text, command
+    output, execution keys, paths and arbitrary journal summaries stay local.
+    """
+    for value in (project_id, task_id):
+        if not isinstance(value, str) or not PACKAGE.fullmatch(value) or value in ('.', '..'):
+            raise ValueError('TASK_ID_INVALID')
+    root = plain(control) / '.catdesk/project-mcp-tasks' / project_id / task_id
+    witnesses = {}
+
+    def record(path):
+        data = read(path)
+        def unique(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError('DUPLICATE_TASK_FIELD')
+                result[key] = value
+            return result
+        value = json.loads(data.decode('utf-8'), object_pairs_hook=unique,
+                           parse_constant=lambda ignored: (_ for _ in ()).throw(ValueError('NONFINITE_TASK_VALUE')))
+        if not isinstance(value, dict):
+            raise ValueError('TASK_OBJECT_REQUIRED')
+        witnesses[Path(path)] = hashlib.sha256(data).hexdigest()
+        return value
+
+    try:
+        assignment = record(root / 'assignment.json')
+    except FileNotFoundError:
+        return {'status': 'NOT_STARTED', 'classification': 'NO_NATIVE_TASK_ASSIGNMENT',
+                'liveAcceptance': 'NOT_INFERRED', 'externalActions': 0}
+    assignment_sha = witnesses[root / 'assignment.json']
+    contract = assignment['contract']
+    provider = contract['providerPolicy']
+    work = assignment['webWork']
+    grant = record(root / 'execution-grant.json')
+    link = grant['assignment']
+    if (type(assignment.get('schemaVersion')) is not int or assignment.get('schemaVersion') != 1 or assignment.get('projectId') != project_id
+            or contract.get('taskId') != task_id or type(grant.get('schemaVersion')) is not int or grant.get('schemaVersion') != 1
+            or grant.get('projectId') != project_id or link.get('taskId') != task_id
+            or link.get('assignmentSha256') != assignment_sha
+            or not isinstance(link.get('scopeSha256'), str) or not HEX.fullmatch(link['scopeSha256'])
+            or grant.get('requestId') != work.get('requestId')
+            or grant.get('sourceEventId') != work.get('eventId')
+            or grant.get('allowManualWake') is not True or grant.get('allowGitCheckpoint') is not True
+            or provider.get('primaryProviderId') != 'chatgpt-web'
+            or provider.get('fallbackProviderIds') != [] or provider.get('allowPaidFallbacks') is not False
+            or provider.get('requireToolCalls') is not True):
+        raise ValueError('TASK_ASSIGNMENT_GRANT_MISMATCH')
+
+    def entries(path, maximum):
+        result = []
+        for child in plain(path).iterdir():
+            result.append(child)
+            if len(result) > maximum:
+                raise ValueError('TASK_DIRECTORY_BOUND')
+        return result
+
+    runs = [p for p in entries(root / 'journal', 16)
+            if re.fullmatch(re.escape(task_id) + r'-[a-f0-9]{16}', p.name)]
+    if len(runs) != 1:
+        raise ValueError('TASK_RUN_AMBIGUOUS')
+    calls = record(runs[0] / 'tool_calls.json')
+    if not 1 <= len(calls) <= 512:
+        raise ValueError('TASK_CALL_BOUND')
+    known = {'read', 'search', 'list', 'diff.actual', 'patch.preview', 'patch.apply',
+             'verify.command',
+             'git.checkpoint', 'wake.manual_end_turn'}
+    names = []
+    for key, call in calls.items():
+        if (not isinstance(call, dict) or type(call.get('schemaVersion')) is not int or call.get('schemaVersion') != 1
+                or call.get('runId') != task_id or call.get('toolCallId') != key
+                or call.get('status') != 'COMPLETED' or call.get('toolName') not in known
+                or not isinstance(call.get('resultHash'), str)
+                or not re.fullmatch(r'(?:sha256:)?[a-f0-9]{64}', call['resultHash'])):
+            raise ValueError('TASK_CALL_UNSETTLED_OR_UNSUPPORTED')
+        names.append(call['toolName'])
+    if (names.count('git.checkpoint') != 1 or names.count('wake.manual_end_turn') != 1
+            or 'patch.apply' not in names or 'verify.command' not in names):
+        raise ValueError('TASK_CYCLE_CALLS_REQUIRED')
+
+    def result_matches(value, call):
+        # Native complete_tool_call hashes serde_json::Value::to_string.
+        data = json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()
+        return hashlib.sha256(data).hexdigest() == call['resultHash']
+
+    checkpoint_call = next(c for c in calls.values() if c['toolName'] == 'git.checkpoint')
+    receipts = [p for p in entries(root / 'git-checkpoints', 32) if p.name.endswith('.intent.receipt')]
+    if len(receipts) != 1:
+        raise ValueError('TASK_CHECKPOINT_AMBIGUOUS')
+    checkpoint = record(receipts[0])
+    if (type(checkpoint.get('schemaVersion')) is not int or checkpoint.get('schemaVersion') != 1 or checkpoint.get('status') != 'CHECKPOINTED'
+            or checkpoint.get('taskId') != task_id or checkpoint.get('callId') != checkpoint_call['toolCallId']
+            or checkpoint.get('assignmentSha256') != assignment_sha
+            or checkpoint.get('originalBaseCommit') != assignment['baseCommit']
+            or checkpoint.get('branch') != contract['featureBranch']
+            or not result_matches(checkpoint, checkpoint_call)):
+        raise ValueError('TASK_CHECKPOINT_MISMATCH')
+    for name in ('commit', 'parentCommit', 'tree'):
+        if not isinstance(checkpoint.get(name), str) or not re.fullmatch(r'[a-f0-9]{40}', checkpoint[name]):
+            raise ValueError('TASK_CHECKPOINT_ID_INVALID')
+    verified = checkpoint.get('verificationCalls')
+    if (not isinstance(verified, list) or not 1 <= len(verified) <= 64
+            or len(verified) != len(set(verified))
+            or any(v not in calls or calls[v]['toolName'] != 'verify.command' for v in verified)):
+        raise ValueError('TASK_VERIFICATION_CALLS_INVALID')
+    results = [record(p) for p in entries(root / 'command-results', 128) if p.suffix == '.json']
+    def task_workspace(value):
+        if not isinstance(value, str):
+            raise ValueError('TASK_WORKSPACE_INVALID')
+        # Native canonical paths may use the local Windows verbatim drive form.
+        # Preserve assignment bytes; normalize only the read namespace. UNC and
+        # device paths still fail the existing ordinary-local-path checks.
+        if re.match(r'^\\\\\?\\[A-Za-z]:\\', value):
+            value = value[4:]
+        return plain(value)
+
+    workspace = task_workspace(contract['workspace'])
+    for call_id in verified:
+        candidates = [v for v in results if v.get('provenance', {}).get('callId') == call_id]
+        if len(candidates) != 1:
+            raise ValueError('TASK_VERIFICATION_AMBIGUOUS')
+        value = candidates[0]
+        provenance = value['provenance']
+        if (not result_matches(value, calls[call_id]) or value.get('success') is not True
+                or type(value.get('exitCode')) is not int or value['exitCode'] != 0
+                or value.get('timedOut') is not False or value.get('cleanupProved') is not True
+                or type(value.get('modelCalls')) is not int or value['modelCalls'] != 0
+                or value.get('nativeSessionAction') != 'NONE'
+                or provenance.get('projectId') != project_id or provenance.get('taskId') != task_id
+                or task_workspace(provenance['executionWorkspace']) != workspace
+                or provenance.get('baseCommit') != assignment['baseCommit']
+                or provenance.get('branch') != contract['featureBranch']):
+            raise ValueError('TASK_VERIFICATION_MISMATCH')
+
+    def git(*args):
+        result = subprocess.run(['git', '--no-optional-locks', '--no-replace-objects', '-c',
+                                 'core.fsmonitor=false', '-C', str(workspace), *args],
+                                capture_output=True, timeout=15, check=True)
+        if len(result.stdout) > 2 * 1024 * 1024:
+            raise ValueError('TASK_GIT_OUTPUT_BOUND')
+        return result.stdout
+    commit = checkpoint['commit']
+    headers = git('cat-file', '-p', commit).split(b'\n\n', 1)[0].splitlines()
+    if ([h[5:].decode('ascii') for h in headers if h.startswith(b'tree ')] != [checkpoint['tree']]
+            or [h[7:].decode('ascii') for h in headers if h.startswith(b'parent ')] != [checkpoint['parentCommit']]
+            or git('rev-parse', 'HEAD').decode('ascii').strip() != commit
+            or git('status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules')):
+        raise ValueError('TASK_GIT_CHECKPOINT_CHANGED')
+    files = checkpoint['files']
+    if not isinstance(files, dict) or not 1 <= len(files) <= 64:
+        raise ValueError('TASK_CHECKPOINT_FILES_INVALID')
+    changed = {p.decode('utf-8') for p in git('diff-tree', '--no-commit-id', '--name-only', '-z',
+                                           '-r', checkpoint['parentCommit'], commit).split(b'\0') if p}
+    if changed != set(files) or not set(files).issubset(set(assignment['checkpointPaths'])):
+        raise ValueError('TASK_CHECKPOINT_SCOPE_CHANGED')
+    for name, expected in files.items():
+        if (not isinstance(name, str) or name.startswith(('/', '-')) or ':' in name or '\\' in name
+                or any(part in ('', '.', '..', '.git') for part in name.split('/'))
+                or not isinstance(expected, str) or not HEX.fullmatch(expected)
+                or digest(workspace / name) != expected):
+            raise ValueError('TASK_POSTIMAGE_CHANGED')
+    if any(hashlib.sha256(read(path)).hexdigest() != expected for path, expected in witnesses.items()):
+        raise ValueError('TASK_EVIDENCE_CHANGED_DURING_READ')
+    return {'status': 'PASS', 'classification': 'NATIVE_TASK_EVIDENCE_ONLY',
+            'assignmentSha256': assignment_sha, 'toolCalls': len(calls),
+            'verificationCalls': len(verified), 'checkpoint': commit, 'changedFiles': len(files),
+            'nativeCodexToolCallsRecorded': 0, 'verificationModelCallsRecorded': 0,
+            'manualWakeCalls': 1, 'selfWakeDelivery': 'NOT_INFERRED',
+            'nextTurnContinuation': 'NOT_INFERRED', 'taskClosure': 'NOT_INFERRED',
+            'uninterruptedCycle': 'NOT_INFERRED', 'liveAcceptance': 'NOT_INFERRED',
+            'samplesAtomic': False, 'externalActions': 0,
+            'meaning': 'LOCAL_RECORD_AND_GIT_CONSISTENCY_NOT_RELEASE_OR_EXECUTION_AUTHORITY'}
+
+
+def inventory(source, canonical, development, wake, build_evidence=None, test_evidence=None, task_project=None, task_id=None):
     source_result = observe(lambda: source_inventory(source))
     return {
         "schemaVersion": 1, "gate": "C0", "observedUtc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -233,6 +411,7 @@ def inventory(source, canonical, development, wake, build_evidence=None, test_ev
         "selectedDevelopment": observe(lambda: package_inventory(development, True)),
         "installedWake": observe(lambda: package_inventory(wake)),
         "runtimeAndConnector": "USE_EXISTING_DOCTOR_AND_BOUNDED_OWNER_EVIDENCE",
+        "taskEvidence": observe(lambda: task_inventory(canonical, task_project, task_id)) if task_project and task_id else {"status": "NOT_RUN"},
         "c1": "NOT_RUN", "externalActions": 0,
     }
 
@@ -243,5 +422,9 @@ if __name__ == "__main__":
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--build-evidence", type=Path)
     parser.add_argument("--test-evidence", type=Path)
+    parser.add_argument("--task-project")
+    parser.add_argument("--task-id")
     args = parser.parse_args()
-    print(json.dumps(inventory(args.source, args.canonical, args.development, args.wake, args.build_evidence, args.test_evidence), indent=2))
+    if bool(args.task_project) != bool(args.task_id):
+        parser.error("--task-project and --task-id must be supplied together")
+    print(json.dumps(inventory(args.source, args.canonical, args.development, args.wake, args.build_evidence, args.test_evidence, args.task_project, args.task_id), indent=2))
