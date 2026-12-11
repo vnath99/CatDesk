@@ -304,7 +304,7 @@ fn validate_expired_preflight(
         || old.expires_at_unix != old_auth.expires_at_unix
         || old_auth.generation == 0
         || old_auth.generation >= current_auth.generation
-        || old.expires_at_unix >= current_auth.generation
+        || old.expires_at_unix >= current_auth.expires_at_unix
         || !same_reviewed_promotion_evidence(old_auth, current_auth)
         || [
             (&old.confirmation_token, &current.confirmation_token),
@@ -2606,6 +2606,43 @@ mod tests {
     }
 
     #[test]
+    fn native_renewal_clock_boundary_and_delayed_sampling_remain_retireable() {
+        // Fresh generation is sampled before renewal's later expiration check.
+        // Native renewal guarantees old expiry < fresh expiry, not < generation.
+        for expiry in [200, 250] {
+            let (root, mut journal, mut old) = history_fixture();
+            let control = root.join(".catdesk/promotion-control");
+            let original = bytes(&old).unwrap();
+            fs::remove_file(control.join(format!("expired-preflight-{}.json", digest(&original))))
+                .unwrap();
+            old.expires_at_unix = expiry;
+            old.authorization.expires_at_unix = expiry;
+            let raw = bytes(&old).unwrap();
+            let name = format!("expired-preflight-{}.json", digest(&raw));
+            fs::write(control.join(&name), &raw).unwrap();
+            let parent = metadata(&root).unwrap();
+            let guard = child(&parent, "promotion-control").unwrap();
+            journal.plan.records = record_hashes(&guard).unwrap();
+            journal.evidence_sha256 = digest(&bytes(&journal.plan).unwrap());
+            drop(guard);
+            update_journal(&parent, &journal).unwrap();
+            archive_locked(&parent, &mut journal, |_| Ok(())).unwrap();
+            verify_archive(&parent, &journal).unwrap();
+            assert_eq!(
+                fs::read(
+                    root.join(".catdesk")
+                        .join(archive_name(&journal.plan.transaction_id).unwrap())
+                        .join(name)
+                )
+                .unwrap(),
+                raw
+            );
+            drop(parent);
+            cleanup_fixture(root);
+        }
+    }
+
+    #[test]
     fn expired_history_refuses_foreign_authority_invalid_ids_and_nonexpired_records() {
         let (root, _, old) = history_fixture();
         let control = root.join(".catdesk/promotion-control");
@@ -2619,8 +2656,8 @@ mod tests {
             Box::new(|v| v.authorization.generation = 0),
             Box::new(|v| v.authorization.generation = 200),
             Box::new(|v| {
-                v.expires_at_unix = 200;
-                v.authorization.expires_at_unix = 200;
+                v.expires_at_unix = 300;
+                v.authorization.expires_at_unix = 300;
             }),
             Box::new(|v| v.expires_at_unix = 149),
             Box::new(|v| v.authorization.candidate_sha256 = "f".repeat(64)),
