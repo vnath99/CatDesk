@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "contractId": "dec11-cf74869-cumulative-backend-review",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [
+    {
+      "id": "IE-R1",
+      "classification": "UNRESOLVED_REQUIRED_GUARANTEE",
+      "originalCriticalReadId": 16,
+      "confirmedDefect": false,
+      "title": "Continuous protection of the published candidate destination remains unproven after publication pins are released",
+      "evidence": [
+        {
+          "path": "wake/src/install_broker_source_runtime.rs",
+          "startLine": 262,
+          "endLine": 408,
+          "assessment": "Publication verifies the rename handoff and returns package pins retaining the exact publication directory capability."
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1368,
+          "endLine": 1406,
+          "reusedFromBatch": "D",
+          "assessment": "The caller records Published, explicitly drops publication_pins at line 1397, and subsequently verifies the installed packages."
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1538,
+          "endLine": 1558,
+          "reusedFromBatch": "D",
+          "assessment": "verify_package opens a temporary installed-package reader and returns (). The exclusive predecessor follows a separate retained-source revalidation path."
+        },
+        {
+          "path": "wake/src/install_broker_source_runtime.rs",
+          "startLine": 567,
+          "endLine": 766,
+          "assessment": "The fixed submission source and the installed versions destination are distinct pinning paths; equal package bytes do not establish that they are the same retained object."
+        }
+      ],
+      "assessment": "The inspected code establishes protected publication and continuous installed-predecessor retention. It does not identify another continuously retained installed-candidate capability, or an exact admitted parent-security contract, covering the interval after publication_pins are dropped through pointer mutation and terminal settlement. Temporary destination verification and retention of source inputs do not alone establish that stronger guarantee.",
+      "qualification": "This is a material proof gap, not a confirmed substitution vulnerability. Whether untrusted mutation is possible depends on the remaining retained-resource or namespace-security contract."
+    }
+  ],
+  "remainingCriticalReads": [
+    {
+      "id": "IE-R1",
+      "originalCriticalReadId": 16,
+      "status": "EXACT_RETENTION_OR_NAMESPACE_SECURITY_WITNESS_REQUIRED",
+      "path": "wake/src/runtime_same_state_install.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+      "symbols": [
+        "SameStateReadPinsV3 retained fields",
+        "SameStateReadPinsV3::observe_for_operation"
+      ],
+      "startLine": null,
+      "endLine": null,
+      "rangeStatus": "DEFINITION_RANGES_NOT_LOCATED_WITHIN_THIS_READ_BUDGET",
+      "requiredGuarantee": "Identify an exact accepted witness, or narrowly read the relevant construction/admission body, establishing either an independently retained installed-candidate destination or namespace protection that excludes untrusted destination substitution after publication_pins are released and through pointer mutation and terminal settlement.",
+      "alreadyInspectedBoundary": [
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1368,
+          "endLine": 1499
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1538,
+          "endLine": 1558
+        },
+        {
+          "path": "wake/src/install_broker_source_runtime.rs",
+          "startLine": 1,
+          "endLine": 408
+        }
+      ],
+      "scopeLimit": "The publication and commit bodies already establish the lifetime boundary and need not be reread. Follow another helper only if it supplies this specific retained-capability or parent-security guarantee."
+    }
+  ],
+  "resolvedDependencies": [
+    {
+      "originalCriticalReadId": 13,
+      "status": "RESOLVED_WITHIN_QUALIFIED_PROTECTED_JOURNAL_AND_CONSUMER_CONTRACTS",
+      "evidence": [
+        {
+          "path": "wake/src/install_broker_ledger_same_state.rs",
+          "startLine": 384,
+          "endLine": 504
+        },
+        {
+          "path": "wake/src/install_broker_ledger_same_state.rs",
+          "startLine": 192,
+          "endLine": 383
+        }
+      ],
+      "assessment": "history_v3 validates a contiguous, operation-appropriate phase chain with the expected schema, purpose, generation, protected root, unchanged binding and preceding exact-record digest. Rollback excludes incompatible phases and publication attempts. Selection and envelope escrow are accepted only in INTENT. Supporting helpers enforce bounded, nonempty, lowercase even-length hexadecimal, decode the exact original bytes and compare their SHA-256 values with the recorded before-selection and envelope digests. Record reads validate the file before and after, require canonical serialization to equal the stored bytes and digest those exact bytes. Publication and pointer attempts must match the complete binding and prerequisite staged/stopped record digest. Recorded selection readback must equal the planned selection at the applicable phases.",
+      "consumerComposition": "The previously inspected admission producer applies generation continuity, clock ordering, terminal eligibility and the immediately preceding eligible signed-selection rule. These reads close the original history and escrow authentication dependency used by that composition.",
+      "qualifiedLimit": "The history reader authenticates protected recorded evidence under the existing journal producer and ACL contracts. It does not create fresh authority or independently reverify a signature."
+    },
+    {
+      "originalCriticalReadId": 14,
+      "status": "RESOLVED_WITHIN_QUALIFIED_ORIGINAL_LEDGER_CONTRACT",
+      "evidence": [
+        {
+          "path": "wake/src/install_broker_ledger.rs",
+          "startLine": 1623,
+          "endLine": 1773
+        }
+      ],
+      "assessment": "historical_intent validates INTENT schema, purpose, generation, initial digest, protected-root identity, approval identity/digest, approval continuity and accepted time. It rejects phase gaps and carries the retained approval, package, predecessor, runtime-owner and desired-state bindings through exact reconstructed phase-record comparisons. Stage and pointer bindings are validated against the root and retained predecessor/stage. Publication and pointer attempts are checked, required for the applicable package-directory transaction phases, and required to agree with the recorded pointer binding.",
+      "consumerComposition": "The already inspected admission consumer requires V1 history to be Complete and satisfy the clock floor, then clears previous_completed_signed_select. V1 history therefore cannot become retained V3 signed-selection authority.",
+      "qualifiedLimit": "This closes the actual historical-continuity and terminal-classification requirement. It does not claim that V1 history supplies or independently verifies V3 signed-envelope escrow."
+    },
+    {
+      "originalCriticalReadId": 15,
+      "status": "RESOLVED_WITHIN_QUALIFIED_AUTHORIZATION_AND_CALLER_CONTRACTS",
+      "evidence": [
+        {
+          "path": "wake/src/install_broker_same_state_approval.rs",
+          "startLine": 282,
+          "endLine": 466
+        }
+      ],
+      "assessment": "The qualification digest covers the complete serialized qualified release after manifest validation. Combined with the already inspected remove-only-working_evidence construction and exact pointer/digest/working-role verifier, the original and promoted qualifications preserve the same package and release fields. Payload validation binds candidate and previous releases to the observed manifest and runtime-manifest digests. Rollback additionally requires exact candidate/previous release equality, the verified-working-previous authority variant, and exact original-previous pointer and qualification equality.",
+      "workingEvidence": "Working evidence must have the prescribed receipt-digest form, exact WAKE_RUNTIME scope, the release's source commit and manifest digest, a nonzero observation time no later than the admitted current time, and verified owner, startup and normal-stop assertions. Previous working releases require this evidence; optional candidate evidence is also validated when present.",
+      "resumeComposition": "The validator checks the approved reviewer, operation, approval lifetime, generation, policy, snapshots and planned-selection digest. A resumed changed current selection requires the retained attempt witness, exact original escrow/snapshot bindings, the planned current digest and equality of the remaining snapshot fields.",
+      "qualifiedLimit": "These are checks on evidence within the existing authorized payload contract. They are not independent receipt retrieval or live runtime observation, and no additional evidence-freshness requirement is inferred."
+    },
+    {
+      "originalCriticalReadId": 16,
+      "status": "PARTIALLY_RESOLVED",
+      "resolvedComponents": [
+        "Package opening and retained-input admission",
+        "Protected staged-to-installed publication handoff",
+        "Retained package byte, identity and pathname revalidation",
+        "Continuous exclusive installed-predecessor retention through the already inspected commit caller"
+      ],
+      "evidence": [
+        {
+          "path": "wake/src/install_broker_source_runtime.rs",
+          "startLine": 1,
+          "endLine": 408
+        },
+        {
+          "path": "wake/src/install_broker_source_runtime.rs",
+          "startLine": 567,
+          "endLine": 890
+        },
+        {
+          "path": "wake/src/install_broker_source_runtime.rs",
+          "startLine": 917,
+          "endLine": 1010
+        }
+      ],
+      "assessment": "Package opening validates the relative directory chain and inventory, runtime-manifest shape, bounded nonempty artifacts and their hashes, then retains the observed handles, identities and exact manifest bytes. Publication requires the admitted Staged ledger phase, durable attempt, exact request binding and state-root identity. It verifies directory identity and security before releasing staged file handles for the rename, performs a no-replace rename through the retained source capability, and checks the same directory and file identities, security and bytes afterward. Returned publication pins retain that source capability.",
+      "retainedPredecessor": "The already retained exclusive installed predecessor is checked against the exact versions-parent identity and approved package metadata, then remains in the enclosing grant. Revalidation hashes through its retained executable handles and uses metadata-only pathname opens, allowing its exclusive handles to remain held through terminal checks.",
+      "revalidation": "The implementation checks publication capability identity/security, retained ancestors and live pathname relationships, exact manifest bytes, artifact hashes and stable object observations. These checks are qualified within the previously accepted relative-open, inventory, identity, hashing and security primitives.",
+      "remainingComponent": "IE-R1: continuous protection of a newly published candidate destination after the caller releases the returned publication pins."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/INTEGRATION_READS.json",
+      "ref": "5598f82febc019925b07be69a153dc8ffa42695d",
+      "blobSha": "750804e12cd20663a3bddb7918227961b09524ae",
+      "role": "SCOPE_MANIFEST_ONLY"
+    },
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "37fc8114a09cf8526d9ef7164564dd39e1a99e25",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "wake/src/install_broker_ledger.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "ed9d422ef857d7e3b676fe0efcc2ff600771796b",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "wake/src/install_broker_same_state_approval.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "c6f3ab289d756164f1ec368c77ec8af3abc1e3e2",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "deca15885cb16b81a79197b3b28a2b922ddb4358",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+      "role": "REUSED_EXACT_BATCH_D_CALLER_SOURCE"
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "startLine": 384,
+      "endLine": 504,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_ledger.rs",
+      "startLine": 1623,
+      "endLine": 1773,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_same_state_approval.rs",
+      "startLine": 282,
+      "endLine": 466,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "startLine": 262,
+      "endLine": 408,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "startLine": 767,
+      "endLine": 890,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "startLine": 917,
+      "endLine": 1010,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "startLine": 192,
+      "endLine": 383,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "startLine": 1,
+      "endLine": 200,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "startLine": 201,
+      "endLine": 261,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "startLine": 567,
+      "endLine": 766,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "This is the completed batch E subset assessment. All six supplied ranges, totaling 822 required source lines, were substantively read and their blob hashes matched the manifest. IDs 13, 14 and 15 close within their qualified contracts; ID 16 remains partial because of IE-R1.",
+    "The 12-reader-call ceiling was honored: one project-registry read, one manifest read and ten source-slice reads. Every source request was at most 200 lines. Cached batch D source was reused without another source-reader call.",
+    "The initial registry read returned SOURCE_STATUS_ONLY, no matching project registry/web-project entry, workspaceIdentityVerified=false and executionAuthorized=false. Live ownership and task completion were not corroborated; work remained confined to the explicitly assigned public-source assessment.",
+    "Manifest metadata was used for scope and identity, not as source-reading evidence. Completed unchanged-body proofs were reused only within their accepted scope. Prior I1/I2 judgments, the original EPR-01 FAIL and its separately qualified correction remain preserved.",
+    "IE-R1 is an unproven required guarantee, not a confirmed exploitable defect. Its minimum follow-up definition ranges were not located within the read budget and have not been invented. The already inspected publication and commit bodies do not require a broad reread.",
+    "Prior batch A\u2013C gaps and remaining later-batch dependencies remain open. This subset cannot establish cumulative backend PASS, so all cumulative completion flags remain false.",
+    "No repository code or tests were executed; no source, credentials, installation, release or live acceptance state was changed. Authorized evidence assertions were not treated as independent live observations.",
+    "The original unresolved SUBMITTING review and other sessions were preserved. No replay, reset, settlement, checkpoint, wake or task-state mutation was performed. This JSON is the subset artifact, not a durable CatDesk task-completion receipt."
+  ]
+}
