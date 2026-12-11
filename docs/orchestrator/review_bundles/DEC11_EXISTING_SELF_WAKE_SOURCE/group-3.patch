@@ -1,0 +1,2321 @@
+diff --git a/src/operator_web_auto.rs b/src/operator_web_auto.rs
+index 7721eef..893f712 100644
+--- a/src/operator_web_auto.rs
++++ b/src/operator_web_auto.rs
+@@ -247,6 +247,54 @@ fn background_observation_enabled(workspace: &Path, key: &ConversationKey) -> Re
+     Ok(pressure.automatic_observation_enabled || pressure.automatic_rollover_enabled)
+ }
+ 
++fn automatic_manual_wake_enabled(workspace: &Path, key: &ConversationKey) -> Result<bool, String> {
++    let root = workspace.join(".catdesk/web-context");
++    if !root.exists() {
++        return Ok(false);
++    }
++    let meter = WebContextStore::open_read_only(root)?;
++    // Consent and active target belong to one sample, not two store locks.
++    Ok(meter
++        .active_pressure(&key.project_id)?
++        .is_some_and(|pressure| pressure.key == *key && pressure.automatic_manual_wake_enabled))
++}
++
++fn run_automatic_manual_wake_with(
++    workspace: &Path,
++    key: &ConversationKey,
++    keep_running: &dyn Fn() -> Result<(), String>,
++    work: &Value,
++    send: impl FnOnce(&dyn Fn() -> Result<(), String>) -> Result<Value, String>,
++) -> Result<Option<Value>, String> {
++    keep_running()?;
++    if !automatic_manual_wake_enabled(workspace, key)? {
++        return Ok(None);
++    }
++    match work["status"].as_str() {
++        Some("UNOBSERVED") => return Ok(None),
++        Some("DURABLE_SNAPSHOT") => {}
++        _ => return Err("WEB_AUTO_WORK_INTENT_UNAVAILABLE".into()),
++    }
++    if work["active"].is_null() || work["active"]["taskAssignment"].is_null() {
++        return Ok(None);
++    }
++    // This snapshot only skips idle work. The shared sender remains authority
++    // for the live assignment/key, journal, lane, checkpoint, target and expiry.
++    let guard = || {
++        keep_running()?;
++        if !automatic_manual_wake_enabled(workspace, key)? {
++            return Err("WEB_AUTO_MANUAL_WAKE_DISABLED".into());
++        }
++        Ok(())
++    };
++    guard()?;
++    match send(&guard) {
++        Ok(value) => Ok(Some(value)),
++        Err(reason) if reason == "WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT" => Ok(None),
++        Err(reason) => Err(reason),
++    }
++}
++
+ fn gated_browser_step<F>(
+     wake_state: &'static str,
+     action: F,
+@@ -480,6 +528,30 @@ fn tick_project_mode(
+     project: &str,
+     background: bool,
+     keep_running: &dyn Fn() -> Result<(), String>,
++) -> Result<Value, String> {
++    tick_project_mode_using(
++        workspace,
++        project,
++        background,
++        keep_running,
++        |key, keep, work| {
++            run_automatic_manual_wake_with(workspace, key, keep, work, |guard| {
++                crate::web_work::deliver_next_manual_wake_guarded(workspace, project, guard)
++            })
++        },
++    )
++}
++
++fn tick_project_mode_using(
++    workspace: &Path,
++    project: &str,
++    background: bool,
++    keep_running: &dyn Fn() -> Result<(), String>,
++    manual_send: impl FnOnce(
++        &ConversationKey,
++        &dyn Fn() -> Result<(), String>,
++        &Value,
++    ) -> Result<Option<Value>, String>,
+ ) -> Result<Value, String> {
+     keep_running()?;
+     let (key, source) = match paired_key(workspace, project) {
+@@ -522,6 +594,10 @@ fn tick_project_mode(
+             }
+         })?;
+     keep_running()?;
++    let manual_wake_enabled = background
++        && selected_stage == rollover::AutoStage::Observe
++        && automatic_manual_wake_enabled(workspace, &key)?;
++    let mut observation_enabled = true;
+     if background && selected_stage == rollover::AutoStage::Observe {
+         let enabled = background_observation_enabled(workspace, &key).inspect_err(|reason| {
+             if keep_running().is_ok() {
+@@ -534,7 +610,8 @@ fn tick_project_mode(
+                 );
+             }
+         })?;
+-        if !enabled {
++        observation_enabled = enabled;
++        if !enabled && !manual_wake_enabled {
+             rollover::record_auto_status(
+                 workspace,
+                 project,
+@@ -562,6 +639,24 @@ fn tick_project_mode(
+             None,
+         )?;
+         let result = (|| {
++            if manual_wake_enabled {
++                let work = WorkLedger::status(workspace, project);
++                if let Some(value) = manual_send(&key, keep_running, &work)? {
++                    // A timeout/refusal may be an Ok JSON frame. Only the exact
++                    // durable USER receipt proves sending, never response/task completion.
++                    let stage = if value["phase"] == "SENT"
++                        && value["receipt"]["evidence"] == "EXACT_USER_MESSAGE_APPENDED"
++                    {
++                        "MANUAL_WAKE_SENT"
++                    } else {
++                        "MANUAL_WAKE_ATTENTION"
++                    };
++                    return Ok((stage, value));
++                }
++                if !observation_enabled {
++                    return Ok(("MANUAL_WAKE_IDLE", json!({"browserAction":"NONE"})));
++                }
++            }
+             let wake = Store::open(&crate::wake_protocol_client::wake_root_for_workspace(
+                 workspace,
+             )?)?;
+@@ -581,12 +676,19 @@ fn tick_project_mode(
+         keep_running()?;
+         match result {
+             Ok((stage, value)) => {
++                let reason = (stage == "MANUAL_WAKE_ATTENTION").then(|| {
++                    crate::operator_web_error_code(
++                        value["errorCode"]
++                            .as_str()
++                            .unwrap_or("WEB_AUTO_MANUAL_WAKE_UNVERIFIED"),
++                    )
++                });
+                 rollover::record_auto_status(
+                     workspace,
+                     project,
+-                    stage,
++                    if reason.is_some() { "ATTENTION" } else { stage },
+                     Some(source.generation),
+-                    None,
++                    reason,
+                 )?;
+                 Ok(
+                     json!({"action":"web_auto_tick","projectId":project,"stage":stage,"result":value}),
+@@ -807,6 +909,335 @@ mod tests {
+     use super::*;
+     use catdesk_wake::{protocol::digest, store::Receipt};
+ 
++    fn automatic_manual_wake_fixture(enabled: bool) -> (PathBuf, WebContextStore, ConversationKey) {
++        let root =
++            std::env::temp_dir().join(format!("catdesk-auto-manual-{}", uuid::Uuid::new_v4()));
++        std::fs::create_dir(&root).unwrap();
++        let meter = WebContextStore::open(root.join(".catdesk/web-context")).unwrap();
++        let key = ConversationKey {
++            project_id: "alpha".into(),
++            conversation_url: "https://chatgpt.com/c/alpha".into(),
++            target_generation: 1,
++        };
++        meter.bind_observed_target(key.clone(), None).unwrap();
++        meter
++            .configure_policy(
++                "alpha",
++                crate::web_conversation_context::ContextPressurePolicy {
++                    automatic_manual_wake_enabled: enabled,
++                    ..Default::default()
++                },
++            )
++            .unwrap();
++        (root, meter, key)
++    }
++
++    #[cfg(windows)]
++    fn automatic_manual_wake_tick_fixture() -> (PathBuf, Store, ConversationKey) {
++        let (root, _, wake, _, _) = crate::web_work::tests::assignment_fixture_for("alpha");
++        let key = paired_key(&root, "alpha").unwrap();
++        let meter = WebContextStore::open(root.join(".catdesk/web-context")).unwrap();
++        meter.bind_observed_target(key.clone(), None).unwrap();
++        meter
++            .configure_policy(
++                "alpha",
++                crate::web_conversation_context::ContextPressurePolicy {
++                    automatic_manual_wake_enabled: true,
++                    ..Default::default()
++                },
++            )
++            .unwrap();
++        runtime::control(&wake, "STOPPED").unwrap();
++        (root, wake, key)
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn automatic_manual_wake_tick_uses_opted_sender_before_global_host_gate() {
++        let (root, wake, expected) = automatic_manual_wake_tick_fixture();
++        let calls = std::cell::Cell::new(0);
++        let result = tick_project_mode_using(&root, "alpha", true, &|| Ok(()), |key, keep, _| {
++            keep()?;
++            assert_eq!(key, &expected);
++            calls.set(calls.get() + 1);
++            // Inert result: exercises routing/classification, not browser authority.
++            Ok(Some(
++                json!({"phase":"SENT","receipt":{"evidence":"EXACT_USER_MESSAGE_APPENDED"}}),
++            ))
++        })
++        .unwrap();
++        assert_eq!(calls.get(), 1);
++        assert_eq!(result["stage"], "MANUAL_WAKE_SENT");
++        let control: runtime::Control = read(&wake.root().join("control.json")).unwrap();
++        assert_eq!(control.desired, "STOPPED");
++        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn automatic_manual_wake_tick_retains_timeout_instead_of_claiming_delivery() {
++        let (root, _, _) = automatic_manual_wake_tick_fixture();
++        let timeout = json!({"status":"attention","errorCode":"SCOPED_REVIEW_TIMEOUT",
++            "deliveryPhase":"SUBMITTING","retryAuthorized":false});
++        let result = tick_project_mode_using(&root, "alpha", true, &|| Ok(()), |_, _, _| {
++            Ok(Some(timeout.clone()))
++        })
++        .unwrap();
++        assert_eq!(result["stage"], "MANUAL_WAKE_ATTENTION");
++        assert_eq!(result["result"], timeout);
++        let status: Value =
++            read(&root.join(".catdesk/web-rollovers/alpha/auto-status.json")).unwrap();
++        assert_eq!(status["stage"], "ATTENTION");
++        assert_eq!(status["reason"], "SCOPED_REVIEW_TIMEOUT");
++        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
++    }
++
++    fn automatic_manual_wake_pending_fixture() -> Value {
++        // Idle-selection metadata only: the production sender still validates
++        // real authorization, journals and fences. This grants no authority.
++        json!({"status":"DURABLE_SNAPSHOT","active":{"taskAssignment":{"synthetic":true}}})
++    }
++
++    #[test]
++    fn automatic_manual_wake_legacy_is_inert_even_with_observation_enabled() {
++        let (root, meter, key) = automatic_manual_wake_fixture(false);
++        meter
++            .configure_policy(
++                "alpha",
++                crate::web_conversation_context::ContextPressurePolicy {
++                    automatic_observation_enabled: true,
++                    ..Default::default()
++                },
++            )
++            .unwrap();
++        assert_eq!(
++            run_automatic_manual_wake_with(
++                &root,
++                &key,
++                &|| Ok(()),
++                &automatic_manual_wake_pending_fixture(),
++                |_| panic!("legacy policy must not dispatch")
++            )
++            .unwrap(),
++            None
++        );
++        assert!(!meter.pressure(&key).unwrap().automatic_manual_wake_enabled);
++    }
++
++    #[test]
++    fn automatic_manual_wake_opt_in_delegates_once_without_requiring_global_host() {
++        let (root, meter, key) = automatic_manual_wake_fixture(true);
++        let count = std::cell::Cell::new(0);
++        let result = run_automatic_manual_wake_with(
++            &root,
++            &key,
++            &|| Ok(()),
++            &automatic_manual_wake_pending_fixture(),
++            |guard| {
++                guard()?;
++                count.set(count.get() + 1);
++                Ok(json!({"state":"TEST_DELEGATED_NO_BROWSER"}))
++            },
++        )
++        .unwrap();
++        assert_eq!(count.get(), 1);
++        assert!(result.is_some());
++        assert!(!root.join(".catdesk/wake").exists());
++        assert!(!meter.pressure(&key).unwrap().automatic_observation_enabled);
++    }
++
++    #[test]
++    fn automatic_manual_wake_idle_and_corrupt_work_never_invent_tasks() {
++        let (root, _, key) = automatic_manual_wake_fixture(true);
++        for work in [
++            json!({"status":"UNOBSERVED"}),
++            json!({"status":"DURABLE_SNAPSHOT","active":null}),
++            json!({"status":"DURABLE_SNAPSHOT","active":{"taskAssignment":null}}),
++        ] {
++            assert_eq!(
++                run_automatic_manual_wake_with(&root, &key, &|| Ok(()), &work, |_| panic!(
++                    "idle work must not dispatch"
++                ))
++                .unwrap(),
++                None
++            );
++        }
++        assert_eq!(
++            run_automatic_manual_wake_with(
++                &root,
++                &key,
++                &|| Ok(()),
++                &json!({"status":"UNAVAILABLE"}),
++                |_| panic!("invalid work must not dispatch")
++            )
++            .unwrap_err(),
++            "WEB_AUTO_WORK_INTENT_UNAVAILABLE"
++        );
++    }
++
++    #[test]
++    fn automatic_manual_wake_current_target_and_project_are_required() {
++        let (root, meter, key) = automatic_manual_wake_fixture(true);
++        for other in [
++            ConversationKey {
++                target_generation: 2,
++                ..key.clone()
++            },
++            ConversationKey {
++                conversation_url: "https://chatgpt.com/c/other".into(),
++                ..key.clone()
++            },
++            ConversationKey {
++                project_id: "beta".into(),
++                ..key.clone()
++            },
++        ] {
++            assert_eq!(
++                run_automatic_manual_wake_with(
++                    &root,
++                    &other,
++                    &|| Ok(()),
++                    &automatic_manual_wake_pending_fixture(),
++                    |_| panic!("wrong target must not dispatch")
++                )
++                .unwrap(),
++                None
++            );
++        }
++        let outcome = run_automatic_manual_wake_with(
++            &root,
++            &key,
++            &|| Ok(()),
++            &automatic_manual_wake_pending_fixture(),
++            |guard| {
++                meter.bind_observed_target(
++                    ConversationKey {
++                        target_generation: 2,
++                        conversation_url: "https://chatgpt.com/c/next".into(),
++                        ..key.clone()
++                    },
++                    Some(&key),
++                )?;
++                guard()?;
++                panic!("target drift must stop before native input")
++            },
++        );
++        assert_eq!(outcome.unwrap_err(), "WEB_AUTO_MANUAL_WAKE_DISABLED");
++    }
++
++    #[test]
++    fn automatic_manual_wake_revocation_is_checked_at_sender_boundary() {
++        let (root, meter, key) = automatic_manual_wake_fixture(true);
++        let result = run_automatic_manual_wake_with(
++            &root,
++            &key,
++            &|| Ok(()),
++            &automatic_manual_wake_pending_fixture(),
++            |guard| {
++                meter.configure_policy("alpha", Default::default())?;
++                guard()?;
++                panic!("revoked policy must stop before native input")
++            },
++        );
++        assert_eq!(result.unwrap_err(), "WEB_AUTO_MANUAL_WAKE_DISABLED");
++    }
++
++    #[test]
++    fn automatic_manual_wake_stopped_owner_cannot_start_or_continue_sender() {
++        let (root, _, key) = automatic_manual_wake_fixture(true);
++        let cancel = AtomicBool::new(true);
++        let keep = || require_scheduler_running(&cancel);
++        assert_eq!(
++            run_automatic_manual_wake_with(
++                &root,
++                &key,
++                &keep,
++                &automatic_manual_wake_pending_fixture(),
++                |_| panic!("stopped owner must not dispatch")
++            )
++            .unwrap_err(),
++            "WEB_AUTO_OWNER_STOPPED"
++        );
++        cancel.store(false, Ordering::Release);
++        let result = run_automatic_manual_wake_with(
++            &root,
++            &key,
++            &keep,
++            &automatic_manual_wake_pending_fixture(),
++            |guard| {
++                cancel.store(true, Ordering::Release);
++                guard()?;
++                panic!("cancelled owner must stop before native input")
++            },
++        );
++        assert_eq!(result.unwrap_err(), "WEB_AUTO_OWNER_STOPPED");
++    }
++
++    #[test]
++    fn automatic_manual_wake_unknown_is_not_retried_and_sibling_can_progress() {
++        let (root, meter, key) = automatic_manual_wake_fixture(true);
++        let beta = ConversationKey {
++            project_id: "beta".into(),
++            conversation_url: "https://chatgpt.com/c/beta".into(),
++            ..key.clone()
++        };
++        meter.bind_observed_target(beta.clone(), None).unwrap();
++        meter
++            .configure_policy(
++                "beta",
++                crate::web_conversation_context::ContextPressurePolicy {
++                    automatic_manual_wake_enabled: true,
++                    ..Default::default()
++                },
++            )
++            .unwrap();
++        for reason in [
++            "WEB_TASK_MANUAL_WAKE_DELIVERY_HELD",
++            "WEB_TASK_OUTCOME_UNKNOWN_NO_REPLAY",
++            "WEB_TASK_GRANT_INVALID",
++        ] {
++            let count = std::cell::Cell::new(0);
++            let result = run_automatic_manual_wake_with(
++                &root,
++                &key,
++                &|| Ok(()),
++                &automatic_manual_wake_pending_fixture(),
++                |guard| {
++                    guard()?;
++                    count.set(count.get() + 1);
++                    Err(reason.into())
++                },
++            );
++            assert_eq!(result.unwrap_err(), reason);
++            assert_eq!(count.get(), 1);
++        }
++        assert_eq!(
++            run_automatic_manual_wake_with(
++                &root,
++                &key,
++                &|| Ok(()),
++                &automatic_manual_wake_pending_fixture(),
++                |_| Err("WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT".into())
++            )
++            .unwrap(),
++            None
++        );
++        assert!(
++            run_automatic_manual_wake_with(
++                &root,
++                &beta,
++                &|| Ok(()),
++                &automatic_manual_wake_pending_fixture(),
++                |guard| {
++                    guard()?;
++                    Ok(json!({"state":"TEST_SIBLING_PROGRESS_NO_BROWSER"}))
++                }
++            )
++            .unwrap()
++            .is_some()
++        );
++    }
++
+     fn lifecycle_fixture() -> SharedState {
+         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+             .join("target")
+diff --git a/src/operator_web_rollover.rs b/src/operator_web_rollover.rs
+index 9476d8e..5e2ba0f 100644
+--- a/src/operator_web_rollover.rs
++++ b/src/operator_web_rollover.rs
+@@ -4590,6 +4590,35 @@ mod tests {
+         assert!(project.handoff_request().unwrap().is_none());
+         assert!(!control.join(".catdesk/web-context").exists());
+     }
++
++    #[cfg(windows)]
++    #[test]
++    fn review_run_with_busy_host_does_not_reserve_or_publish() {
++        use crate::web_work::{review_action, review_fixture};
++
++        let (parent, control, dev_root, alpha, _) = paired_handoff_fixture();
++        let wake = Store::open(&dev_root).unwrap();
++        let owned = wake.host_lock().unwrap();
++        let request = review_fixture(&control, &alpha);
++        let ledger = control.join(".catdesk/web-work/alpha.json");
++        let before = fs::read(&ledger).unwrap();
++        // Live publication is admitted only after the target's creation second.
++        std::thread::sleep(std::time::Duration::from_millis(1100));
++        let preflight_busy = review_action(&control, "preflight", request.clone());
++        let refused = review_action(&control, "run", request.clone());
++        drop(owned);
++        let preflight_idle = review_action(&control, "preflight", request);
++        let unchanged = fs::read(&ledger).unwrap() == before;
++        let empty = wake.events().unwrap().is_empty()
++            && wake.timers_for_project("alpha").unwrap().is_empty();
++        drop(wake);
++        fs::remove_dir_all(parent).unwrap();
++        assert_eq!(preflight_busy.unwrap_err(), "HOST_ALREADY_RUNNING");
++        assert_eq!(preflight_idle.unwrap()["status"], "ELIGIBLE");
++        assert_eq!(refused.unwrap_err(), "HOST_ALREADY_RUNNING");
++        assert!(unchanged, "host contention consumed the review grant");
++        assert!(empty, "host contention published an event or a timer");
++    }
+     #[cfg(windows)]
+     #[test]
+     fn handoff_target_config_writer_contention_preserves_code_and_recovers_without_actions() {
+diff --git a/src/web_context_control.rs b/src/web_context_control.rs
+index 2f47ce5..4c71ef5 100644
+--- a/src/web_context_control.rs
++++ b/src/web_context_control.rs
+@@ -325,6 +325,8 @@ struct PolicyInput {
+     warning_threshold_tokens: Option<u64>,
+     automatic_rollover_enabled: bool,
+     automatic_observation_enabled: bool,
++    #[serde(default)]
++    automatic_manual_wake_enabled: bool,
+     incomplete_history_rollover: bool,
+ }
+ 
+@@ -337,6 +339,7 @@ impl PolicyInput {
+             warning_threshold_tokens: self.warning_threshold_tokens,
+             automatic_rollover_enabled: self.automatic_rollover_enabled,
+             automatic_observation_enabled: self.automatic_observation_enabled,
++            automatic_manual_wake_enabled: self.automatic_manual_wake_enabled,
+             incomplete_history_rollover: self.incomplete_history_rollover,
+         }
+     }
+@@ -494,6 +497,7 @@ pub(crate) fn tool_schemas() -> [(&'static str, &'static str, &'static str, Valu
+                 "warningThresholdTokens":{"type":["integer","null"],"minimum":1,"maximum":2000000,"description":"Optional observed-token warning at or below budget minus safety headroom; omitted or null uses 80% of rollover trigger. Does not authorize rollover or imply complete history."},
+                 "automaticRolloverEnabled":{"type":"boolean"},
+                 "automaticObservationEnabled":{"type":"boolean"},
++                "automaticManualWakeEnabled":{"type":"boolean","description":"Let an already running project automation owner consume completed authorized task self-Wake intents using the exact scoped sender. Default false. Grants no task, host, retry or rollover authority."},
+                 "incompleteHistoryRollover":{"type":"boolean"}},
+                 "required":["configuredBudgetTokens","safetyHeadroomTokens","unknownSourceReserveTokens","automaticRolloverEnabled","automaticObservationEnabled","incompleteHistoryRollover"]}},
+             "required":["projectId","expectedTargetGeneration","expectedTargetSha256","policy"]}),
+@@ -661,6 +665,37 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn automatic_manual_wake_policy_is_optional_explicit_and_legacy_wire_stable() {
++        let legacy = serde_json::to_value(ContextPressurePolicy::default()).unwrap();
++        assert!(legacy.get("automaticManualWakeEnabled").is_none());
++        let parsed: PolicyInput = serde_json::from_value(legacy.clone()).unwrap();
++        assert!(!parsed.into_policy().automatic_manual_wake_enabled);
++        let mut enabled = legacy.clone();
++        enabled["automaticManualWakeEnabled"] = json!(true);
++        let parsed: PolicyInput = serde_json::from_value(enabled).unwrap();
++        let policy = parsed.into_policy();
++        assert!(policy.automatic_manual_wake_enabled);
++        assert!(!policy.automatic_observation_enabled && !policy.automatic_rollover_enabled);
++        let mut revoked = policy;
++        revoked.automatic_manual_wake_enabled = false;
++        assert_eq!(serde_json::to_value(revoked).unwrap(), legacy);
++        let (_, _, _, schema) = tool_schemas()
++            .into_iter()
++            .find(|(name, _, _, _)| *name == "catdesk_web_context_configure")
++            .unwrap();
++        assert_eq!(
++            schema["properties"]["policy"]["properties"]["automaticManualWakeEnabled"]["type"],
++            "boolean"
++        );
++        assert!(
++            !schema["properties"]["policy"]["required"]
++                .as_array()
++                .unwrap()
++                .contains(&json!("automaticManualWakeEnabled"))
++        );
++    }
++
+     #[tokio::test]
+     async fn capture_validates_before_state_and_deadline_before_reader() {
+         let root =
+diff --git a/src/web_conversation_context.rs b/src/web_conversation_context.rs
+index 25fda26..04da753 100644
+--- a/src/web_conversation_context.rs
++++ b/src/web_conversation_context.rs
+@@ -46,6 +46,9 @@ pub struct ContextPressurePolicy {
+     /// Explicit consent for periodic browser reads when rollover is disabled.
+     #[serde(default)]
+     pub automatic_observation_enabled: bool,
++    /// Opt in to the existing exact task self-Wake sender, not a new grant.
++    #[serde(default, skip_serializing_if = "is_false")]
++    pub automatic_manual_wake_enabled: bool,
+     /// Allow an advisory rollover request after an incomplete browser capture.
+     /// This remains opt-in even when automatic rollover is enabled.
+     #[serde(default)]
+@@ -61,6 +64,7 @@ impl Default for ContextPressurePolicy {
+             warning_threshold_tokens: None,
+             automatic_rollover_enabled: false,
+             automatic_observation_enabled: false,
++            automatic_manual_wake_enabled: false,
+             incomplete_history_rollover: false,
+         }
+     }
+@@ -307,6 +311,9 @@ pub struct PressureStatus {
+     pub automatic_rollover_enabled: bool,
+     #[serde(default)]
+     pub automatic_observation_enabled: bool,
++    /// Opt in to the existing exact task self-Wake sender, not a new grant.
++    #[serde(default, skip_serializing_if = "is_false")]
++    pub automatic_manual_wake_enabled: bool,
+     #[serde(default)]
+     pub incomplete_history_rollover: bool,
+     pub rollover_intent: Option<RolloverIntent>,
+@@ -1255,6 +1262,7 @@ fn pressure_status(project: &ProjectState, ledger: &ConversationLedger) -> Press
+         pressure_assessment: pressure_assessment.into(),
+         automatic_rollover_enabled: project.policy.automatic_rollover_enabled,
+         automatic_observation_enabled: project.policy.automatic_observation_enabled,
++        automatic_manual_wake_enabled: project.policy.automatic_manual_wake_enabled,
+         incomplete_history_rollover: project.policy.incomplete_history_rollover,
+         rollover_intent: ledger.rollover_intent.clone(),
+         estimate_method: if correlation.known == 0 {
+@@ -2707,6 +2715,7 @@ mod tests {
+             unknown_source_reserve_tokens: 8,
+             automatic_rollover_enabled: true,
+             automatic_observation_enabled: false,
++            automatic_manual_wake_enabled: false,
+             incomplete_history_rollover: false,
+             ..Default::default()
+         };
+@@ -2912,6 +2921,7 @@ mod tests {
+             unknown_source_reserve_tokens: 70,
+             automatic_rollover_enabled: false,
+             automatic_observation_enabled: false,
++            automatic_manual_wake_enabled: false,
+             incomplete_history_rollover: false,
+             ..Default::default()
+         };
+diff --git a/src/web_execution_lane.rs b/src/web_execution_lane.rs
+new file mode 100644
+index 0000000..c61e028
+--- /dev/null
++++ b/src/web_execution_lane.rs
+@@ -0,0 +1,357 @@
++//! Serial admission for linked Web tasks, stored beside their work
++//! ledgers. Mutations share the existing registration lock with work closure.
++use super::*;
++
++const MAX_WAITING: usize = 128;
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct Owner {
++    project_id: String,
++    request_id: String,
++    event_id: String,
++    assignment: WorkTaskAssignment,
++}
++
++impl Owner {
++    fn new(project: &str, record: &WorkRecord) -> Result<Self, String> {
++        Ok(Self {
++            project_id: project.into(),
++            request_id: record.request_id.clone(),
++            event_id: record.event_id.clone(),
++            assignment: record
++                .task_assignment
++                .clone()
++                .ok_or("WEB_WORK_ASSIGNMENT_REQUIRED")?,
++        })
++    }
++
++    fn open(&self, workspace: &Path) -> Result<bool, String> {
++        let record = WorkLedger::open_read_only(workspace, &self.project_id)?
++            .record(&self.request_id)?
++            .ok_or("WEB_WORK_LANE_OWNER_UNPROVEN")?;
++        if Self::new(&self.project_id, &record)? != *self {
++            return Err("WEB_WORK_LANE_OWNER_UNPROVEN".into());
++        }
++        Ok(record.phase == "OPEN")
++    }
++
++    fn valid(&self) -> bool {
++        valid_request(&self.project_id)
++            && valid_request(&self.request_id)
++            && self.event_id == expected_event(&self.project_id, &self.request_id)
++            && valid_request(&self.assignment.task_id)
++            && sha256(&self.assignment.assignment_sha256)
++            && sha256(&self.assignment.scope_sha256)
++    }
++
++    fn eligible_to_wait(&self, workspace: &Path) -> Result<bool, String> {
++        Ok(self.open(workspace)? && !self.revoked(workspace)?)
++    }
++
++    fn revoked(&self, workspace: &Path) -> Result<bool, String> {
++        crate::project_mcp_task::web_task_lane_revoked(
++            workspace,
++            &self.project_id,
++            &self.assignment.task_id,
++        )
++    }
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct Lane {
++    schema_version: u32,
++    owner: Option<Owner>,
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    waiting: Vec<Owner>,
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    paused: Vec<Owner>,
++}
++
++fn path(workspace: &Path) -> PathBuf {
++    workspace.join(".catdesk/web-work/.execution-lane.json")
++}
++
++fn load(workspace: &Path) -> Result<Option<Lane>, String> {
++    let path = path(workspace);
++    let parent = path.parent().ok_or("WEB_WORK_LANE_UNAVAILABLE")?;
++    for directory in [parent.parent().ok_or("WEB_WORK_LANE_UNAVAILABLE")?, parent] {
++        match fs::symlink_metadata(directory) {
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
++            _ => plain(directory, true).map_err(|_| "WEB_WORK_LANE_UNAVAILABLE")?,
++        }
++    }
++    match fs::symlink_metadata(&path) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
++        _ => plain(&path, false).map_err(|_| "WEB_WORK_LANE_UNAVAILABLE")?,
++    }
++    let mut bytes = Vec::new();
++    File::open(path)
++        .map_err(|_| "WEB_WORK_LANE_UNAVAILABLE")?
++        .take(MAX_BYTES as u64 + 1)
++        .read_to_end(&mut bytes)
++        .map_err(|_| "WEB_WORK_LANE_UNAVAILABLE")?;
++    if bytes.len() > MAX_BYTES {
++        return Err("WEB_WORK_LANE_INVALID".into());
++    }
++    let lane: Lane = serde_json::from_slice(&bytes).map_err(|_| "WEB_WORK_LANE_INVALID")?;
++    let mut events = std::collections::BTreeSet::new();
++    if lane.schema_version != 1
++        || lane.waiting.len() > MAX_WAITING
++        || lane.paused.len() > MAX_WAITING
++        || lane
++            .owner
++            .iter()
++            .chain(&lane.waiting)
++            .chain(&lane.paused)
++            .any(|owner| !owner.valid() || !events.insert(&owner.event_id))
++    {
++        return Err("WEB_WORK_LANE_INVALID".into());
++    }
++    Ok(Some(lane))
++}
++
++fn save(workspace: &Path, lane: &Lane) -> Result<(), String> {
++    let bytes = serde_json::to_vec(lane).map_err(|_| "WEB_WORK_LANE_INVALID")?;
++    write_work_state(&path(workspace), &bytes)?;
++    if load(workspace)?.as_ref() != Some(lane) {
++        return Err("WEB_WORK_LANE_READBACK_CHANGED".into());
++    }
++    Ok(())
++}
++
++fn next_waiting<'a>(workspace: &Path, waiting: &'a [Owner]) -> Result<Option<&'a Owner>, String> {
++    for candidate in waiting {
++        if candidate.eligible_to_wait(workspace)? {
++            return Ok(Some(candidate));
++        }
++    }
++    Ok(None)
++}
++
++pub(crate) fn status(workspace: &Path, project: &str) -> Value {
++    let observed = (|| {
++        let Some(lane) = load(workspace)? else {
++            return Ok::<_, String>(json!({"status":"NOT_ENABLED"}));
++        };
++        for paused in &lane.paused {
++            if paused.project_id == project && paused.open(workspace)? {
++                return Ok(json!({"status":"PAUSED","requestId":paused.request_id}));
++            }
++        }
++        for waiter in &lane.waiting {
++            if waiter.project_id == project
++                && waiter.open(workspace)?
++                && waiter.revoked(workspace)?
++            {
++                return Ok(json!({"status":"EXECUTION_REVOKED","requestId":waiter.request_id}));
++            }
++        }
++        if let Some(owner) = lane.owner
++            && owner.open(workspace)?
++        {
++            return Ok(if owner.project_id == project {
++                json!({"status":"ACTIVE","requestId":owner.request_id})
++            } else if let Some(queued) =
++                WorkLedger::open_read_only(workspace, project)?.active_record()?
++                && queued.task_assignment.is_some()
++            {
++                json!({"status":"QUEUED","requestId":queued.request_id})
++            } else {
++                json!({"status":"HELD_BY_OTHER_PROJECT"})
++            });
++        }
++        match next_waiting(workspace, &lane.waiting)? {
++            Some(next) if next.project_id == project => {
++                Ok(json!({"status":"NEXT_IN_QUEUE","requestId":next.request_id}))
++            }
++            Some(_) => Ok(json!({"status":"QUEUED_BEHIND_OTHER_PROJECT"})),
++            None => Ok(json!({"status":"AVAILABLE_FOR_SELECTION"})),
++        }
++    })();
++    observed.unwrap_or_else(|reason| json!({"status":"ATTENTION","reason":reason}))
++}
++
++/// Called only after exact effect authorization, under the existing project
++/// lease and registration lock. Record contention without journaling a tool
++/// call; the same call ID may be used after selection.
++pub(crate) fn admit_owner(
++    workspace: &Path,
++    project: &str,
++    record: &WorkRecord,
++    check_fresh_call: impl FnOnce() -> Result<(), String>,
++) -> Result<(), String> {
++    let Some(mut lane) = load(workspace)? else {
++        return Ok(());
++    };
++    if record.phase != "OPEN" {
++        return Err("WEB_WORK_REQUEST_CLOSED".into());
++    }
++    let requested = Owner::new(project, record)?;
++    if lane.paused.contains(&requested) {
++        return Err("WEB_WORK_LANE_PAUSED".into());
++    }
++    if lane.owner.as_ref() == Some(&requested) {
++        return Ok(());
++    }
++    check_fresh_call()?;
++    let occupied = match &lane.owner {
++        Some(owner) => owner.open(workspace)?,
++        None => false,
++    };
++    // Closed and explicitly revoked waiters cannot execute. An absent or
++    // conflicting record fails closed instead of dropping its slot.
++    let mut waiting = Vec::with_capacity(lane.waiting.len());
++    for candidate in &lane.waiting {
++        if candidate.eligible_to_wait(workspace)? {
++            waiting.push(candidate.clone());
++        }
++    }
++    let can_enter = !occupied && waiting.first().is_none_or(|next| next == &requested);
++    if can_enter {
++        waiting.retain(|candidate| candidate != &requested);
++        lane.owner = Some(requested);
++    } else if !waiting.contains(&requested) {
++        if waiting.len() == MAX_WAITING {
++            return Err("WEB_WORK_LANE_QUEUE_FULL".into());
++        }
++        waiting.push(requested);
++    } else if waiting == lane.waiting {
++        return Err("WEB_WORK_EXECUTION_QUEUED".into());
++    }
++    lane.waiting = waiting;
++    save(workspace, &lane)?;
++    if can_enter {
++        Ok(())
++    } else {
++        Err("WEB_WORK_EXECUTION_QUEUED".into())
++    }
++}
++
++pub(crate) fn is_enabled(workspace: &Path) -> Result<bool, String> {
++    Ok(load(workspace)?.is_some())
++}
++
++/// An unselected project keeps its original OPEN record. Reads, review work
++/// and native Codex sessions do not enter this direct-Web effect gate.
++pub(crate) fn require_owner(
++    workspace: &Path,
++    project: &str,
++    record: &WorkRecord,
++) -> Result<(), String> {
++    let Some(lane) = load(workspace)? else {
++        return Ok(());
++    };
++    let requested = Owner::new(project, record)?;
++    if lane.paused.contains(&requested) {
++        return Err("WEB_WORK_LANE_PAUSED".into());
++    }
++    if record.phase == "OPEN" && lane.owner.as_ref() == Some(&requested) {
++        return Ok(());
++    }
++    Err("WEB_WORK_EXECUTION_QUEUED".into())
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum Transition {
++    Select,
++    Yield,
++    Pause,
++    Resume,
++}
++
++pub(crate) fn owns_active_lane(
++    workspace: &Path,
++    project: &str,
++    record: &WorkRecord,
++) -> Result<bool, String> {
++    let owner = load(workspace)?.and_then(|lane| lane.owner);
++    Ok(owner.as_ref() == Some(&Owner::new(project, record)?))
++}
++
++/// The caller retains the project lease and registration lock, and has checked
++/// the exact record and the absence of unresolved effects when relinquishing it.
++pub(crate) fn transition(
++    workspace: &Path,
++    project: &str,
++    record: &WorkRecord,
++    action: Transition,
++) -> Result<Value, String> {
++    if record.phase != "OPEN" {
++        return Err("WEB_WORK_REQUEST_CLOSED".into());
++    }
++    let requested = Owner::new(project, record)?;
++    let lane = load(workspace)?;
++    if lane.is_none() && action != Transition::Select {
++        return Err("WEB_WORK_LANE_NOT_ENABLED".into());
++    }
++    let mut next = lane.unwrap_or(Lane {
++        schema_version: 1,
++        owner: None,
++        waiting: vec![],
++        paused: vec![],
++    });
++    let before = next.clone();
++    let is_owner = next.owner.as_ref() == Some(&requested);
++    let status = match action {
++        Transition::Select => {
++            if !is_owner {
++                if let Some(current) = &next.owner
++                    && current.open(workspace)?
++                {
++                    return Err("WEB_WORK_LANE_ALREADY_OWNED".into());
++                }
++                if next.paused.contains(&requested) {
++                    return Err("WEB_WORK_LANE_PAUSED".into());
++                }
++                if requested.revoked(workspace)? {
++                    return Err("WEB_TASK_GRANT_REVOKED".into());
++                }
++                next.waiting.retain(|candidate| candidate != &requested);
++                next.owner = Some(requested);
++            }
++            "ACTIVE"
++        }
++        Transition::Yield => {
++            if !is_owner {
++                return Err("WEB_WORK_LANE_OWNER_CHANGED".into());
++            }
++            next.owner = None;
++            "YIELDED"
++        }
++        Transition::Pause => {
++            if !next.paused.contains(&requested) {
++                let mut paused = Vec::with_capacity(next.paused.len());
++                for candidate in &next.paused {
++                    if candidate.open(workspace)? {
++                        paused.push(candidate.clone());
++                    }
++                }
++                if paused.len() == MAX_WAITING {
++                    return Err("WEB_WORK_LANE_PAUSED_CAPACITY".into());
++                }
++                paused.push(requested.clone());
++                next.paused = paused;
++                next.waiting.retain(|candidate| candidate != &requested);
++                if is_owner {
++                    next.owner = None;
++                }
++            }
++            "PAUSED"
++        }
++        Transition::Resume => {
++            if requested.revoked(workspace)? {
++                return Err("WEB_TASK_GRANT_REVOKED".into());
++            }
++            next.paused.retain(|candidate| candidate != &requested);
++            "RESUMED"
++        }
++    };
++    if before != next {
++        save(workspace, &next)?;
++    }
++    Ok(
++        json!({"status":status,"projectId":project,"requestId":record.request_id,"taskRemainsOpen":true}),
++    )
++}
+diff --git a/src/web_rollover_admission.rs b/src/web_rollover_admission.rs
+index a13d23d..874898d 100644
+--- a/src/web_rollover_admission.rs
++++ b/src/web_rollover_admission.rs
+@@ -345,6 +345,27 @@ pub(super) fn try_acquire(
+     }
+ }
+ 
++/// Inspect the existing creation queue while the caller holds the project lease.
++pub(super) fn require_initial_login_eligible(
++    root: &Path,
++    identity: &Identity,
++) -> Result<(), String> {
++    identity.validate()?;
++    if identity.purpose != Purpose::InitialConversation {
++        return Err("WEB_INITIAL_LOGIN_ADMISSION_CONFLICT".into());
++    }
++    existing_directory(root)?;
++    let journal = load(root)?;
++    if journal.entries.iter().any(|entry| {
++        entry.identity.project_id == identity.project_id
++            && entry.identity.intent_id == identity.intent_id
++            && (entry.identity != *identity || entry.phase != Phase::Waiting)
++    }) {
++        return Err("WEB_INITIAL_LOGIN_ADMISSION_CONFLICT".into());
++    }
++    Ok(())
++}
++
+ pub(super) fn status(root: &Path, identity: &Identity) -> Result<Value, String> {
+     identity.validate()?;
+     let journal = load(root)?;
+@@ -411,6 +432,94 @@ pub(super) fn record_initialization_readback(
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn initial_login_admission_checks_exact_identity_and_phase_without_writes() {
++        let root = fixture();
++        let identity = Identity {
++            purpose: Purpose::InitialConversation,
++            source_generation: 0,
++            ..key("alpha")
++        };
++        let check = |expected: bool| {
++            let path = journal_path(&root);
++            let bytes = std::fs::read(&path).ok();
++            assert_eq!(
++                require_initial_login_eligible(&root, &identity).is_ok(),
++                expected
++            );
++            assert_eq!(std::fs::read(&path).ok(), bytes);
++            assert_eq!(
++                std::fs::read_dir(&root).unwrap().count(),
++                usize::from(bytes.is_some())
++            );
++        };
++        check(true);
++        assert!(require_initial_login_eligible(&root, &key("alpha")).is_err());
++        let mut invalid = identity.clone();
++        invalid.source_generation = 1;
++        assert!(require_initial_login_eligible(&root, &invalid).is_err());
++        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
++
++        let write_entry = |identity: Identity, phase| {
++            save(
++                &root,
++                &Journal {
++                    schema_version: 1,
++                    next_sequence: 2,
++                    entries: vec![Entry {
++                        identity,
++                        phase,
++                        first_sequence: 1,
++                        sequence: 1,
++                        first_enqueued_utc: 1,
++                        updated_utc: 1,
++                    }],
++                },
++            )
++            .unwrap();
++        };
++        for phase in [
++            Phase::Waiting,
++            Phase::Active,
++            Phase::Quarantined,
++            Phase::CreationRecorded,
++        ] {
++            write_entry(identity.clone(), phase);
++            check(phase == Phase::Waiting);
++        }
++        for changed in [
++            Identity {
++                source_digest: "c".repeat(64),
++                ..identity.clone()
++            },
++            Identity {
++                message_digest: "d".repeat(64),
++                ..identity.clone()
++            },
++            key("alpha"),
++        ] {
++            write_entry(changed, Phase::Waiting);
++            check(false);
++        }
++        for unrelated in [
++            Identity {
++                project_id: "sibling".into(),
++                ..identity.clone()
++            },
++            Identity {
++                intent_id: "other".into(),
++                ..identity.clone()
++            },
++        ] {
++            write_entry(unrelated, Phase::Active);
++            check(true);
++        }
++        std::fs::write(journal_path(&root), b"invalid journal").unwrap();
++        check(false);
++        std::fs::remove_file(journal_path(&root)).unwrap();
++        std::fs::remove_dir(root).unwrap();
++    }
++
+     #[test]
+     fn initialization_readback_closes_only_the_original_inactive_owner_entry() {
+         let root = fixture();
+diff --git a/src/web_work.rs b/src/web_work.rs
+index f6e3e92..c19c5e6 100644
+--- a/src/web_work.rs
++++ b/src/web_work.rs
+@@ -7,7 +7,7 @@ use crate::{
+         resolve_registered_project_from_control_root,
+     },
+     mcp, wake_protocol_client,
+-    web_work_state::WorkLedger,
++    web_work_state::{WorkLedger, execution_lane},
+ };
+ use catdesk_wake::{protocol, store::now};
+ use serde::Deserialize;
+@@ -17,6 +17,9 @@ use std::path::Path;
+ #[path = "web_review_work.rs"]
+ mod review;
+ pub(crate) use review::action as review_action;
++#[cfg(all(test, windows))]
++pub(crate) use review::review_fixture;
++pub(crate) use review::route_preflight as review_route_preflight;
+ #[path = "web_work_delivery.rs"]
+ mod delivery;
+ pub(crate) use delivery::deliver;
+@@ -28,6 +31,12 @@ pub(crate) use delivery::retry_pre_submit_with_timeout;
+ #[path = "web_work_manual_delivery.rs"]
+ mod manual_delivery;
+ pub(crate) use manual_delivery::deliver as deliver_manual_wake;
++pub(crate) use manual_delivery::deliver_next as deliver_next_manual_wake;
++pub(crate) use manual_delivery::deliver_next_guarded as deliver_next_manual_wake_guarded;
++#[cfg(all(test, windows))]
++pub(crate) use manual_delivery::fixture_manual_submission_fence;
++pub(crate) use manual_delivery::retire_expired as retire_expired_manual_wake;
++pub(crate) use manual_delivery::retry_startup as retry_manual_wake_startup;
+ 
+ #[derive(Deserialize)]
+ #[serde(rename_all = "camelCase", deny_unknown_fields)]
+@@ -557,14 +566,28 @@ fn authorize_native_status(
+     )
+ }
+ 
++#[cfg(all(test, windows))]
+ pub(crate) fn authorized_assignment(
+     workspace: &Path,
+     args: Value,
+     key: &str,
++) -> Result<Value, String> {
++    authorized_assignment_for_tool(workspace, args, key, None)
++}
++
++pub(crate) fn authorized_assignment_for_tool(
++    workspace: &Path,
++    args: Value,
++    key: &str,
++    lane_call: Option<(&str, &str)>,
+ ) -> Result<Value, String> {
+     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+     loop {
+-        let result = assigned_action(workspace, args.clone(), AssignmentAction::Authorize(key));
++        let result = assigned_action(
++            workspace,
++            args.clone(),
++            AssignmentAction::Authorize { key, lane_call },
++        );
+         if matches!(
+             result.as_ref().map_err(String::as_str),
+             Err("WEB_CONTEXT_REGISTRATION_BUSY" | "WEB_TARGET_WAKE_CONFIG_BUSY")
+@@ -694,6 +717,9 @@ fn manual_wake_once_with_preparation(
+             )?;
+             crate::project_mcp_task::authorized_manual_wake_assignment(scope, &record, key)?;
+             wake_protocol_client::preflight_prepared_invitation(&prepared, &expected)?;
++            execution_lane::admit_owner(workspace, &request.project_id, &record, || {
++                crate::project_mcp_task::require_fresh_lane_call(scope, &record, call_id)
++            })?;
+             crate::project_mcp_task::journal_manual_wake(
+                 scope,
+                 &record,
+@@ -758,7 +784,10 @@ enum AssignmentAction<'a> {
+         allow_git_sync: bool,
+         native_queue_task_id: Option<&'a str>,
+     },
+-    Authorize(&'a str),
++    Authorize {
++        key: &'a str,
++        lane_call: Option<(&'a str, &'a str)>,
++    },
+ }
+ 
+ fn assigned_action(
+@@ -867,9 +896,28 @@ fn assigned_action(
+                         )
+                     }
+                 }
+-                AssignmentAction::Authorize(key) => {
++                AssignmentAction::Authorize { key, lane_call } => {
+                     let archive =
+                         crate::project_mcp_task::authorized_web_assignment(scope, &record, key)?;
++                    if let Some((task_id, call_id)) = lane_call {
++                        if record
++                            .task_assignment
++                            .as_ref()
++                            .is_none_or(|link| link.task_id != task_id)
++                        {
++                            return Err("WEB_TASK_GRANT_SCOPE_MISMATCH".into());
++                        }
++                        execution_lane::admit_owner(
++                            workspace,
++                            &request.project_id,
++                            &record,
++                            || {
++                                crate::project_mcp_task::require_fresh_lane_call(
++                                    scope, &record, call_id,
++                                )
++                            },
++                        )?;
++                    }
+                     // Do not acquire the task writer during authorization: stale or
+                     // mismatched caller identity must refuse before task startup.
+                     Ok(
+@@ -882,6 +930,97 @@ fn assigned_action(
+     )
+ }
+ 
++/// Local operator only. Manage one existing assignment and prove quiescence
++/// before it can release ownership. No task, browser, grant or worker starts.
++pub(crate) fn transition_execution_lane(
++    workspace: &Path,
++    project: &str,
++    request_id: &str,
++    action: execution_lane::Transition,
++) -> Result<Value, String> {
++    let workspace = workspace
++        .canonicalize()
++        .map_err(|_| "WEB_WORK_CONTROL_UNAVAILABLE")?;
++    let prepared = PreparedProjectScopeV1::resolve(&workspace, project)
++        .map_err(|_| "WEB_WORK_PROJECT_UNAVAILABLE")?;
++    let lease = crate::operator_facade::acquire_web_work_lease(&workspace, project)?;
++    let ledger = WorkLedger::open_read_only(&workspace, project)?;
++    let record = ledger
++        .record(request_id)?
++        .ok_or("WEB_WORK_REQUEST_MISSING")?;
++    ledger.require_ordinary_request(request_id)?;
++    if record.phase != "OPEN" || record.task_assignment.is_none() {
++        return Err("WEB_WORK_ASSIGNMENT_REQUIRED".into());
++    }
++    let paired = mcp::operator_read_project_web_target(&workspace, project)
++        .map_err(|_| "WEB_WORK_PAIRED_TARGET_REQUIRED")?
++        .ok_or("WEB_WORK_PAIRED_TARGET_REQUIRED")?;
++    use execution_lane::Transition;
++    let active = execution_lane::owns_active_lane(&workspace, project, &record)?;
++    if action == Transition::Yield && !active {
++        return Err("WEB_WORK_LANE_OWNER_CHANGED".into());
++    }
++    if active && matches!(action, Transition::Yield | Transition::Pause) {
++        let wake = catdesk_wake::store::Store::open_read_only(
++            &wake_protocol_client::wake_root_for_workspace(&workspace)?,
++        )?;
++        if action == Transition::Pause {
++            let current = protocol::Target::new(paired.generation, paired.url.clone())?;
++            crate::project_mcp_task::require_pause_safe_task_continuations(
++                prepared.scope(),
++                &record,
++                &wake,
++                &current,
++            )?;
++        } else {
++            crate::project_mcp_task::require_completed_task_continuations(
++                prepared.scope(),
++                &record,
++                &wake,
++            )?;
++        }
++    }
++    mcp::with_current_project_web_target(
++        &workspace,
++        project,
++        paired.generation,
++        &paired.sha256,
++        |workspace, paired| {
++            prepared
++                .revalidate_registration()
++                .map_err(|_| "WEB_WORK_PROJECT_REGISTRATION_CHANGED")?;
++            if ledger.record(request_id)?.as_ref() != Some(&record) {
++                return Err("WEB_WORK_ASSIGNMENT_SOURCE_CHANGED".into());
++            }
++            let current = protocol::Target::new(paired.generation, paired.url.clone())?;
++            lease.check_source_task(&record.target, &current, &record.event_id)?;
++            if action == Transition::Select && !execution_lane::is_enabled(workspace)? {
++                let registry = AutonomousProjectRegistryStoreV1::open_read_only(
++                    workspace.join(".catdesk/projects"),
++                )
++                .and_then(|store| store.load_registry())
++                .map_err(|_| "WEB_WORK_REGISTRY_UNAVAILABLE")?;
++                for registered in registry.projects {
++                    let other_id = &registered.project_id;
++                    if let Some(open) =
++                        WorkLedger::open_read_only(workspace, other_id)?.active_record()?
++                        && let Some(link) = open.task_assignment
++                    {
++                        let scope =
++                            resolve_registered_project_from_control_root(workspace, other_id)
++                                .map_err(|_| "WEB_WORK_PROJECT_UNAVAILABLE")?;
++                        crate::project_mcp_task::require_unstarted_lane_task(
++                            &scope,
++                            &link.task_id,
++                        )?;
++                    }
++                }
++            }
++            execution_lane::transition(workspace, project, &record, action)
++        },
++    )
++}
++
+ pub(crate) fn require_assignment_source(
+     workspace: &Path,
+     project: &str,
+@@ -973,9 +1112,13 @@ impl WorkRequest {
+     }
+ 
+     fn event_id(&self) -> String {
++        Self::event_id_for(&self.project_id, &self.request_id)
++    }
++
++    fn event_id_for(project: &str, request: &str) -> String {
+         format!(
+             "web-work-{}",
+-            protocol::digest(&format!("{}\0{}", self.project_id, self.request_id))
++            protocol::digest(&format!("{project}\0{request}"))
+         )
+     }
+ 
+@@ -1105,8 +1248,37 @@ pub(crate) fn resolve(workspace: &Path, args: Value) -> Result<Value, String> {
+     let registry =
+         AutonomousProjectRegistryStoreV1::open_read_only(workspace.join(".catdesk/projects"))
+             .map_err(|_| "WEB_WORK_REGISTRY_UNAVAILABLE")?;
++    // This reads assignment journals under the project lease only. Take the
++    // shared registry lock later for the exact scope and ledger comparison.
++    let checked_assignment = if !report {
++        let ledger = WorkLedger::open_read_only(&workspace, &validated.project_id)?;
++        let record = ledger
++            .record(&validated.request_id)?
++            .ok_or("WEB_WORK_REQUEST_MISSING")?;
++        if record.target.generation != validated.expected_target_generation
++            || record.target.digest != validated.expected_target_sha256
++        {
++            return Err("WEB_WORK_TARGET_CHANGED".into());
++        }
++        if record.phase == "OPEN" && record.task_assignment.is_some() {
++            let scope =
++                resolve_registered_project_from_control_root(&workspace, &validated.project_id)
++                    .map_err(|_| "WEB_WORK_PROJECT_UNAVAILABLE")?;
++            let wake =
++                Store::open_read_only(&wake_protocol_client::wake_root_for_workspace(&workspace)?)?;
++            crate::project_mcp_task::require_completed_task_continuations(&scope, &record, &wake)?;
++            Some((
++                record,
++                crate::project_mcp_task::assignment_scope_sha256(&scope),
++            ))
++        } else {
++            None
++        }
++    } else {
++        None
++    };
+     registry.with_registration_lock(|| {
+-        resolve_registered_project_from_control_root(&workspace, &validated.project_id)
++        let scope = resolve_registered_project_from_control_root(&workspace, &validated.project_id)
+             .map_err(|_| "WEB_WORK_PROJECT_UNAVAILABLE")?;
+         let ledger = WorkLedger::open(&workspace, &validated.project_id)?;
+         let record = ledger
+@@ -1155,6 +1327,16 @@ pub(crate) fn resolve(workspace: &Path, args: Value) -> Result<Value, String> {
+                 &validated.task_text,
+             );
+         }
++        if record.task_assignment.is_some()
++            && checked_assignment
++                .as_ref()
++                .is_none_or(|(checked, scope_digest)| {
++                    checked != &record
++                        || *scope_digest != crate::project_mcp_task::assignment_scope_sha256(&scope)
++                })
++        {
++            return Err("WEB_WORK_ASSIGNMENT_SOURCE_CHANGED".into());
++        }
+         let delivery = wake.delivery(&record.event_id)?;
+         if resolution.outcome == "retired"
+             && delivery
+@@ -1202,8 +1384,8 @@ pub(crate) fn resolve(workspace: &Path, args: Value) -> Result<Value, String> {
+                 return Err("WEB_WORK_COMPLETED_RESPONSE_REQUIRED".into());
+             }
+         }
+-        // A completed browser turn is a transport prerequisite. The outcome and
+-        // summary remain an explicit coordinator report, not verified artifacts.
++        // Exact browser progress is a prerequisite. The outcome and summary
++        // remain an explicit coordinator report, not verified artifacts.
+         ledger.resolve(
+             &validated.request_id,
+             &record.target,
+@@ -1503,6 +1685,42 @@ pub(crate) mod tests {
+         assert!(!control.join(".catdesk/project-mcp-tasks").exists());
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn operator_can_retire_an_associated_unstarted_request() {
++        use catdesk_wake::store::Phase;
++        let (control, assignment, wake, pins, event) = assignment_fixture();
++        wake.publish(&event).unwrap();
++        associate(&control, pins, &assignment).unwrap();
++        let ledger = WorkLedger::open_read_only(&control, "alpha").unwrap();
++        let before = ledger.record("request-a").unwrap().unwrap();
++        let task = control.join(".catdesk/project-mcp-tasks/alpha/task-fixture");
++        let original_assignment = std::fs::read(task.join("assignment.json")).unwrap();
++        assert!(!task.join("journal").exists());
++        assert!(!task.join("execution-grant.json").exists());
++        let resolution = json!({"projectId":"alpha","requestId":"request-a",
++            "expectedTargetGeneration":before.target.generation,
++            "expectedTargetSha256":before.target.digest,
++            "outcome":"retired","summary":"Withdraw the unused assignment"});
++        let closed = resolve(&control, resolution.clone()).unwrap();
++        assert_eq!(closed["phase"], "CLOSED");
++        assert_eq!(closed["outcome"], "retired");
++        assert_eq!(resolve(&control, resolution).unwrap(), closed);
++        let after = ledger.record("request-a").unwrap().unwrap();
++        assert_eq!(after.task_assignment, before.task_assignment);
++        assert_eq!(after.event_id, before.event_id);
++        assert_eq!(
++            std::fs::read(task.join("assignment.json")).unwrap(),
++            original_assignment
++        );
++        assert!(!task.join("journal").exists());
++        let delivery = wake.delivery(&event.event_id).unwrap().unwrap();
++        assert_eq!(delivery.phase, Phase::Stale);
++        assert_eq!(delivery.event, event);
++        assert!(delivery.receipt.is_none());
++        assert!(wake.timer(&event.event_id).unwrap().is_none());
++    }
++
+     #[cfg(windows)]
+     #[tokio::test]
+     async fn operator_assignment_requires_publication_then_exact_sent_source_and_never_launches() {
+diff --git a/src/web_work_delivery.rs b/src/web_work_delivery.rs
+index 43c69e3..1cd7447 100644
+--- a/src/web_work_delivery.rs
++++ b/src/web_work_delivery.rs
+@@ -309,7 +309,6 @@ fn selected_work(
+                 receipt.clone(),
+                 prior,
+             )?;
+-            wake.record_exact_receipt_timer(&record.event_id, &receipt)?;
+             Ok(
+                 json!({"action":"web_work_reconcile","projectId":project,"requestId":request_id,
+                 "eventId":record.event_id,"phase":result.phase,"receipt":result.receipt,
+diff --git a/src/web_work_manual_delivery.rs b/src/web_work_manual_delivery.rs
+index 037bdc6..82126fe 100644
+--- a/src/web_work_manual_delivery.rs
++++ b/src/web_work_manual_delivery.rs
+@@ -6,6 +6,16 @@ use catdesk_wake::{
+     store::{Store, read},
+ };
+ 
++#[derive(Clone, Copy)]
++enum Selection<'a> {
++    Exact {
++        request_id: &'a str,
++        call_id: &'a str,
++        event_id: &'a str,
++    },
++    Next,
++}
++
+ pub(crate) fn deliver(
+     workspace: &Path,
+     project: &str,
+@@ -13,12 +23,166 @@ pub(crate) fn deliver(
+     call_id: &str,
+     event_id: &str,
+ ) -> Result<Value, String> {
+-    deliver_with_sender(
++    deliver_selected(
+         workspace,
+         project,
+-        request_id,
++        Selection::Exact {
++            request_id,
++            call_id,
++            event_id,
++        },
++    )
++}
++
++pub(crate) fn deliver_next(workspace: &Path, project: &str) -> Result<Value, String> {
++    deliver_selected(workspace, project, Selection::Next)
++}
++
++/// Retain the existing automation owner's cancellation/revocation guard across
++/// the durable handoff. All CLI delivery and no-replay checks remain shared.
++pub(crate) fn deliver_next_guarded(
++    workspace: &Path,
++    project: &str,
++    keep_running: &dyn Fn() -> Result<(), String>,
++) -> Result<Value, String> {
++    deliver_selected_guarded(workspace, project, Selection::Next, keep_running)
++}
++
++pub(crate) fn retire_expired(
++    workspace: &Path,
++    project: &str,
++    request_id: &str,
++    call_id: &str,
++    event_id: &str,
++) -> Result<Value, String> {
++    if ![project, request_id, call_id, event_id]
++        .into_iter()
++        .all(protocol::valid_id)
++    {
++        return Err("WEB_WORK_ARGUMENTS_INVALID".into());
++    }
++    let prepared = PreparedProjectScopeV1::resolve(workspace, project)
++        .map_err(|_| "WEB_WORK_PROJECT_UNAVAILABLE")?;
++    let lease = crate::operator_facade::acquire_web_work_lease(workspace, project)?;
++    let ledger = WorkLedger::open_read_only(workspace, project)?;
++    let record = ledger
++        .record(request_id)?
++        .ok_or("WEB_WORK_REQUEST_MISSING")?;
++    ledger.require_ordinary_request(request_id)?;
++    let paired = mcp::operator_read_project_web_target(workspace, project)
++        .map_err(|_| "WEB_WORK_PAIRED_TARGET_REQUIRED")?
++        .ok_or("WEB_WORK_PAIRED_TARGET_REQUIRED")?;
++    let target = Target::new(paired.generation, paired.url)?;
++    lease.check_source_task(&record.target, &target, &record.event_id)?;
++    require_assignment_source(workspace, project, &record, record.target == target)?;
++    let wake = Store::open(&wake_protocol_client::wake_root_for_workspace(workspace)?)?;
++    catdesk_wake::development_runtime::validate_selected_target_isolation(
++        workspace,
++        wake.root(),
++        &target.url,
++    )?;
++    let event = match wake.delivery(event_id)? {
++        Some(delivery) => delivery.event,
++        None => wake
++            .unclaimed_task_manual_wake(event_id, project, &target)?
++            .ok_or("TASK_MANUAL_WAKE_RETIREMENT_UNPROVEN")?,
++    };
++    crate::project_mcp_task::require_retirable_task_manual_wake(
++        prepared.scope(),
++        &record,
++        &target,
++        &event,
+         call_id,
+-        event_id,
++    )?;
++    let registry =
++        AutonomousProjectRegistryStoreV1::open_read_only(workspace.join(".catdesk/projects"))
++            .map_err(|_| "WEB_WORK_REGISTRY_UNAVAILABLE")?;
++    registry.with_registration_lock(|| {
++        prepared
++            .revalidate_registration()
++            .map_err(|_| "WEB_WORK_PROJECT_REGISTRATION_CHANGED")?;
++        if ledger.record(request_id)?.as_ref() != Some(&record)
++            || prepared.scope().project.chatgpt_target_url.as_deref() != Some(target.url.as_str())
++            || prepared.scope().project.chatgpt_target_sha256.as_deref()
++                != Some(target.digest.as_str())
++        {
++            return Err("WEB_WORK_DELIVERY_SELECTION_CHANGED".into());
++        }
++        lease.check_source_task(&record.target, &target, &record.event_id)?;
++        wake.retire_expired_task_manual_wake(&event, &target)?;
++        let delivery = wake
++            .delivery(event_id)?
++            .ok_or("TASK_MANUAL_WAKE_RETIREMENT_UNPROVEN")?;
++        if !wake.expired_task_manual_wake_archived(&delivery)? {
++            return Err("TASK_MANUAL_WAKE_RETIREMENT_UNPROVEN".into());
++        }
++        Ok(
++            json!({"status":"TASK_WAKE_EXPIRED_UNSUBMITTED","projectId":project,
++            "requestId":request_id,"taskCallId":call_id,"eventId":event_id,
++            "taskRemainsOpen":true,"deliveryProved":false}),
++        )
++    })
++}
++
++/// Prepare the exact journaled Wake after a proved adapter startup refusal.
++/// Reuse normal delivery admission, with a local no-send action as the sender.
++pub(crate) fn retry_startup(
++    workspace: &Path,
++    project: &str,
++    request_id: &str,
++    call_id: &str,
++    event_id: &str,
++    expected_sha256: &str,
++) -> Result<Value, String> {
++    deliver_with_sender(
++        workspace,
++        project,
++        Selection::Exact {
++            request_id,
++            call_id,
++            event_id,
++        },
++        |wake, event, target, before, _, _| {
++            let _host = wake.host_lock()?;
++            let _browser = runtime::acquire_browser_quiescence(wake)?;
++            before(event, target)?;
++            let prior = wake
++                .delivery(event_id)?
++                .ok_or("WEB_WORK_DELIVERY_MISSING")?;
++            if prior.event != *event || prior.target != *target {
++                return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
++            }
++            let recovered =
++                wake.retry_task_manual_wake_startup_expected(&prior, expected_sha256)?;
++            Ok(
++                json!({"action":"web_work_manual_wake_retry_startup","projectId":project,
++                "eventId":event_id,"phase":recovered.phase,"priorDeliverySha256":expected_sha256,
++                "priorEvidencePreserved":true,"browserStarted":false,"sendAttempted":false,
++                "hostStarted":false,"receiptCreated":false}),
++            )
++        },
++    )
++}
++
++fn deliver_selected(
++    workspace: &Path,
++    project: &str,
++    selection: Selection<'_>,
++) -> Result<Value, String> {
++    deliver_selected_guarded(workspace, project, selection, &|| Ok(()))
++}
++
++fn deliver_selected_guarded(
++    workspace: &Path,
++    project: &str,
++    selection: Selection<'_>,
++    keep_running: &dyn Fn() -> Result<(), String>,
++) -> Result<Value, String> {
++    deliver_with_sender_guarded(
++        workspace,
++        project,
++        selection,
++        keep_running,
+         |store, event, target, before, keep, handoff| {
+             runtime::run_scoped_manual_end_turn_handoff(
+                 store, event, target, 180, before, keep, handoff,
+@@ -30,9 +194,7 @@ pub(crate) fn deliver(
+ fn deliver_with_sender(
+     workspace: &Path,
+     project: &str,
+-    request_id: &str,
+-    call_id: &str,
+-    event_id: &str,
++    selection: Selection<'_>,
+     send: impl FnOnce(
+         &Store,
+         &Event,
+@@ -42,9 +204,27 @@ fn deliver_with_sender(
+         &mut dyn FnMut(&Event, &Target) -> Result<(), String>,
+     ) -> Result<Value, String>,
+ ) -> Result<Value, String> {
+-    if ![project, request_id, call_id, event_id]
+-        .iter()
+-        .all(|id| protocol::valid_id(id))
++    deliver_with_sender_guarded(workspace, project, selection, &|| Ok(()), send)
++}
++
++fn deliver_with_sender_guarded(
++    workspace: &Path,
++    project: &str,
++    selection: Selection<'_>,
++    keep_running: &dyn Fn() -> Result<(), String>,
++    send: impl FnOnce(
++        &Store,
++        &Event,
++        &Target,
++        &mut dyn FnMut(&Event, &Target) -> Result<(), String>,
++        &dyn Fn() -> Result<(), String>,
++        &mut dyn FnMut(&Event, &Target) -> Result<(), String>,
++    ) -> Result<Value, String>,
++) -> Result<Value, String> {
++    keep_running()?;
++    if !protocol::valid_id(project)
++        || matches!(selection, Selection::Exact { request_id, call_id, event_id }
++        if ![request_id, call_id, event_id].into_iter().all(protocol::valid_id))
+     {
+         return Err("WEB_WORK_ARGUMENTS_INVALID".into());
+     }
+@@ -52,10 +232,13 @@ fn deliver_with_sender(
+         .map_err(|_| "WEB_WORK_PROJECT_UNAVAILABLE")?;
+     let lease = crate::operator_facade::acquire_web_work_lease(workspace, project)?;
+     let ledger = WorkLedger::open_read_only(workspace, project)?;
++    let record = match selection {
++        Selection::Exact { request_id, .. } => ledger.record(request_id)?,
++        Selection::Next => ledger.active_record()?,
++    }
++    .ok_or("WEB_WORK_REQUEST_MISSING")?;
++    let request_id = record.request_id.as_str();
+     ledger.require_ordinary_request(request_id)?;
+-    let record = ledger
+-        .record(request_id)?
+-        .ok_or("WEB_WORK_REQUEST_MISSING")?;
+     let paired = mcp::operator_read_project_web_target(workspace, project)
+         .map_err(|_| "WEB_WORK_PAIRED_TARGET_REQUIRED")?
+         .ok_or("WEB_WORK_PAIRED_TARGET_REQUIRED")?;
+@@ -63,13 +246,25 @@ fn deliver_with_sender(
+     lease.check_source_task(&record.target, &target, &record.event_id)?;
+     require_assignment_source(workspace, project, &record, record.target == target)?;
+     let wake = Store::open(&wake_protocol_client::wake_root_for_workspace(workspace)?)?;
+-    let event: Event = match wake.delivery(event_id)? {
+-        Some(delivery) => delivery.event,
+-        None => read(&wake.root().join("queue").join(format!("{event_id}.json")))?,
++    let (call_id, event) = match selection {
++        Selection::Exact {
++            call_id, event_id, ..
++        } => {
++            let event: Event = match wake.delivery(event_id)? {
++                Some(delivery) => delivery.event,
++                None => read(&wake.root().join("queue").join(format!("{event_id}.json")))?,
++            };
++            if event.event_id != event_id {
++                return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
++            }
++            (call_id.to_owned(), event)
++        }
++        Selection::Next => {
++            crate::project_mcp_task::next_manual_wake(prepared.scope(), &record, &target, &wake)?
++        }
+     };
+-    if event.event_id != event_id {
+-        return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
+-    }
++    let call_id = call_id.as_str();
++    let event_id = event.event_id.as_str();
+     catdesk_wake::development_runtime::validate_selected_target_isolation(
+         workspace,
+         wake.root(),
+@@ -77,6 +272,7 @@ fn deliver_with_sender(
+     )?;
+     let held = std::cell::RefCell::new(Some(lease));
+     let guard = || {
++        keep_running()?;
+         if let Some(lease) = held.borrow().as_ref() {
+             lease.check_source_task(&record.target, &target, &record.event_id)?;
+         }
+@@ -94,6 +290,7 @@ fn deliver_with_sender(
+                     return Err("WEB_WORK_DELIVERY_SELECTION_CHANGED".into());
+                 }
+                 ledger.require_ordinary_request(request_id)?;
++                execution_lane::require_owner(workspace, project, &record)?;
+                 crate::project_mcp_task::authorize_manual_wake_delivery(
+                     prepared.scope(),
+                     &record,
+@@ -106,12 +303,13 @@ fn deliver_with_sender(
+         )
+     };
+     guard()?;
++    crate::project_mcp_task::require_manual_wake_checkpoint(prepared.scope(), &record)?;
+     let mut before = |actual: &Event, actual_target: &Target| {
+         guard()?;
+         if actual != &event || actual_target != &target {
+             return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
+         }
+-        Ok(())
++        crate::project_mcp_task::require_manual_wake_checkpoint(prepared.scope(), &record)
+     };
+     let mut handoff = |actual: &Event, actual_target: &Target| {
+         if actual != &event || actual_target != &target {
+@@ -147,11 +345,53 @@ fn finish_delivery_result(mut result: Value, request_id: &str, call_id: &str) ->
+     result
+ }
+ 
++#[cfg(all(test, windows))]
++pub(crate) fn fixture_manual_submission_fence(
++    workspace: &Path,
++    project: &str,
++) -> Result<Value, String> {
++    deliver_with_sender(
++        workspace,
++        project,
++        Selection::Next,
++        |wake, event, target, before, keep, handoff| {
++            before(event, target)?;
++            let owner = wake.host_lock()?;
++            wake.claim(event, &owner)?;
++            // End the inert sender at the same durable cut as an interrupted
++            // browser adapter. No browser or USER submission runs in this test.
++            let delivery = wake.transition(
++                &event.event_id,
++                owner.owner(),
++                catdesk_wake::store::Phase::Submitting,
++                None,
++                None,
++            )?;
++            handoff(event, target)?;
++            keep()?;
++            Ok(json!({"phase":delivery.phase,"eventId":event.event_id}))
++        },
++    )
++}
++
+ #[cfg(all(test, windows))]
+ mod tests {
+     use super::*;
+     use catdesk_wake::store::{Phase, Receipt, WakeIntent};
+ 
++    #[test]
++    fn automatic_manual_wake_guard_stops_before_scope_state_or_browser() {
++        let root =
++            std::env::temp_dir().join(format!("catdesk-manual-cancel-{}", uuid::Uuid::new_v4()));
++        assert!(!root.exists());
++        assert_eq!(
++            deliver_next_guarded(&root, "alpha", &|| Err("WEB_AUTO_OWNER_STOPPED".into()))
++                .unwrap_err(),
++            "WEB_AUTO_OWNER_STOPPED"
++        );
++        assert!(!root.exists());
++    }
++
+     #[test]
+     fn manual_wake_delivery_timeout_preserves_exact_refusal_for_exit2() {
+         let timeout = json!({"action":"scoped_manual_end_turn_run", "status":"attention", "errorCode":"SCOPED_REVIEW_TIMEOUT",
+@@ -223,46 +463,221 @@ mod tests {
+             .record("request-a")
+             .unwrap()
+             .unwrap();
+-        let request = crate::project_mcp_task::ManualWakeRequest::parse(
+-            json!({"sourceTurnId":"done-turn","priority":1,"ttlSeconds":600}),
++        let queue = |call_id, turn_id| {
++            let request = crate::project_mcp_task::ManualWakeRequest::parse(
++                json!({"sourceTurnId":turn_id,"priority":1,"ttlSeconds":600}),
++            )
++            .unwrap();
++            crate::project_mcp_task::journal_manual_wake(
++                prepared.scope(),
++                &record,
++                &key,
++                call_id,
++                &request,
++                &target,
++                || {
++                    wake.produce_expected_wake(
++                        "alpha",
++                        &wake_protocol_client::registered_manual_wake_message(
++                            "alpha",
++                            "request-a",
++                            "task-fixture",
++                            &source.event_id,
++                            turn_id,
++                        ),
++                        &target,
++                        WakeIntent {
++                            purpose: protocol::WakePurpose::ManualEndTurn,
++                            source_event_id: &source.event_id,
++                            source_turn_id: turn_id,
++                            priority: 1,
++                            ttl_seconds: 600,
++                        },
++                    )
++                },
++            )
++            .unwrap()
++        };
++        let older = queue("wake-older", "earlier-turn");
++        let published = queue("wake-one", "done-turn");
++        let event_id = published["eventId"].as_str().unwrap();
++        let older_id = older["eventId"].as_str().unwrap();
++        let resolution = json!({"projectId":"alpha","requestId":"request-a",
++            "expectedTargetGeneration":target.generation,"expectedTargetSha256":target.digest,
++            "outcome":"completed","summary":"Verified task fixture"});
++        let mut retirement = resolution.clone();
++        retirement["outcome"] = json!("retired");
++        let assert_pending = || {
++            for terminal in [&resolution, &retirement] {
++                assert_eq!(
++                    crate::web_work::resolve(&control, terminal.clone()).unwrap_err(),
++                    "WEB_WORK_CONTINUATION_PENDING"
++                );
++            }
++            assert_eq!(
++                WorkLedger::open_read_only(&control, "alpha")
++                    .unwrap()
++                    .record("request-a")
++                    .unwrap(),
++                Some(record.clone())
++            );
++        };
++        assert_pending();
++        let older_event: Event =
++            read(&wake.root().join("queue").join(format!("{older_id}.json"))).unwrap();
++
++        let forbidden_sender = |_: &Store,
++                                _: &Event,
++                                _: &Target,
++                                _: &mut dyn FnMut(&Event, &Target) -> Result<(), String>,
++                                _: &dyn Fn() -> Result<(), String>,
++                                _: &mut dyn FnMut(&Event, &Target) -> Result<(), String>|
++         -> Result<Value, String> {
++            panic!("a held or ambiguous Wake must not start a sender")
++        };
++        assert_eq!(
++            deliver_with_sender(&control, "alpha", Selection::Next, forbidden_sender).unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_MULTIPLE_PENDING",
++        );
++        assert!(wake.delivery(event_id).unwrap().is_none());
++
++        let host = wake.host_lock().unwrap();
++        let prior = wake.claim(&older_event, &host).unwrap();
++        let prior = wake
++            .transition(older_id, &prior.owner, Phase::Submitting, None, None)
++            .unwrap();
++        drop(host);
++        assert_eq!(
++            deliver_with_sender(&control, "alpha", Selection::Next, forbidden_sender).unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_DELIVERY_HELD",
++        );
++        assert_eq!(wake.delivery(older_id).unwrap(), Some(prior.clone()));
++        assert!(wake.delivery(event_id).unwrap().is_none());
++
++        // A synthetic receipt resolves the older event so the other exact
++        // call becomes the sole candidate. No real browser is used.
++        let receipt = Receipt {
++            schema_version: 1,
++            event_id: older_id.into(),
++            target_generation: prior.target.generation,
++            target_digest: prior.target.digest.clone(),
++            message_digest: prior.message_digest.clone(),
++            sent_utc: now(),
++            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++        };
++        wake.record_exact_receipt_timer(older_id, &receipt).unwrap();
++        wake.transition(older_id, &prior.owner, Phase::Sent, Some(receipt), None)
++            .unwrap();
++        wake.complete_timer(older_id).unwrap();
++        // A connector retry can record another completed call for the same
++        // semantic turn. Both journal rows refer to the original event.
++        let alias = queue("wake-one-retry", "done-turn");
++        assert_eq!(alias, published);
++        let journal = crate::delegated::journal::DelegatedJournal::open(
++            &control.join(".catdesk/project-mcp-tasks/alpha/task-fixture/journal"),
+         )
+         .unwrap();
+-        let published = crate::project_mcp_task::journal_manual_wake(
+-            prepared.scope(),
+-            &record,
+-            &key,
+-            "wake-one",
+-            &request,
+-            &target,
+-            || {
+-                wake.produce_expected_wake(
+-                    "alpha",
+-                    &wake_protocol_client::registered_manual_wake_message(
+-                        "alpha",
+-                        "request-a",
+-                        "task-fixture",
+-                        &source.event_id,
+-                        "done-turn",
+-                    ),
+-                    &target,
+-                    WakeIntent {
+-                        purpose: protocol::WakePurpose::ManualEndTurn,
+-                        source_event_id: &source.event_id,
+-                        source_turn_id: "done-turn",
+-                        priority: 1,
+-                        ttl_seconds: 600,
+-                    },
+-                )
+-            },
++        let journal_file = journal
++            .run_dir(&crate::delegated::contracts::RunId::new("task-fixture").unwrap())
++            .unwrap()
++            .join("tool_calls.json");
++        let journal_bytes = std::fs::read(&journal_file).unwrap();
++        let mut mismatched: Value = serde_json::from_slice(&journal_bytes).unwrap();
++        mismatched["wake-one-retry"]["resultHash"] = json!("different-result");
++        std::fs::write(&journal_file, serde_json::to_vec(&mismatched).unwrap()).unwrap();
++        assert_eq!(
++            deliver_with_sender(&control, "alpha", Selection::Next, forbidden_sender).unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED"
++        );
++        assert!(wake.delivery(event_id).unwrap().is_none());
++        std::fs::write(&journal_file, &journal_bytes).unwrap();
++        let unrelated = wake.root().join("queue/unrelated-fixture.json");
++        std::fs::write(&unrelated, b"unrelated corrupt queue object").unwrap();
++
++        let queue_path = wake.root().join("queue").join(format!("{event_id}.json"));
++        let original_queue = std::fs::read(&queue_path).unwrap();
++        let delivery_path = wake
++            .root()
++            .join("deliveries")
++            .join(format!("{event_id}.json"));
++        let prior_hash = || {
++            use sha2::{Digest, Sha256};
++            format!(
++                "{:x}",
++                Sha256::digest(std::fs::read(&delivery_path).unwrap())
++            )
++        };
++        let recovery = |actual_call: &str, hash: &str| {
++            retry_startup(&control, "alpha", "request-a", actual_call, event_id, hash)
++        };
++        {
++            let owner = wake.host_lock().unwrap();
++            wake.claim(&serde_json::from_slice(&original_queue).unwrap(), &owner)
++                .unwrap();
++            wake.transition(
++                event_id,
++                owner.owner(),
++                Phase::Attention,
++                None,
++                Some("BROWSER_ADAPTER_START_FAILED".into()),
++            )
++            .unwrap();
++            assert!(recovery("wake-one", &prior_hash()).is_err());
++        }
++        let original_delivery = std::fs::read(&delivery_path).unwrap();
++        let exact_hash = prior_hash();
++        assert_eq!(
++            wake.retry_pre_submit(event_id).unwrap_err(),
++            "TASK_MANUAL_WAKE_SCOPED_RETRY_REQUIRED"
++        );
++        assert_eq!(
++            recovery("wrong-call", &exact_hash).unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN"
++        );
++        assert_eq!(
++            recovery("wake-one", &"0".repeat(64)).unwrap_err(),
++            "SUBMISSION_RETRY_CAS_CHANGED"
++        );
++        let witness = wake
++            .root()
++            .join("logs")
++            .join(format!("submission-start-{event_id}.json"));
++        std::fs::write(&witness, b"unresolved fixture witness").unwrap();
++        assert_eq!(
++            recovery("wake-one", &exact_hash).unwrap_err(),
++            "SUBMISSION_RETRY_REFUSED"
++        );
++        assert_eq!(std::fs::read(&delivery_path).unwrap(), original_delivery);
++        std::fs::remove_file(witness).unwrap();
++        let recovered = recovery("wake-one", &exact_hash).unwrap();
++        assert_eq!(recovered["phase"], "CLAIMED");
++        assert_eq!(recovered["sendAttempted"], false);
++        assert_eq!(recovered["browserStarted"], false);
++        assert_eq!(recovered["receiptCreated"], false);
++        assert_eq!(std::fs::read(queue_path).unwrap(), original_queue);
++        let evidence: Value = read(
++            &wake
++                .root()
++                .join("logs")
++                .join(format!("pre-submit-retry-{event_id}-{exact_hash}.json")),
+         )
+         .unwrap();
+-        let event_id = published["eventId"].as_str().unwrap();
++        assert_eq!(
++            evidence["purpose"],
++            "TASK_MANUAL_WAKE_STARTUP_RETRY_PRIOR_DELIVERY"
++        );
++        assert_eq!(evidence["deliverySha256"], exact_hash);
++        assert_eq!(
++            evidence["delivery"],
++            serde_json::from_slice::<Value>(&original_delivery).unwrap()
++        );
++        assert!(recovery("wake-one", &exact_hash).is_err());
++        assert!(wake.timer(event_id).unwrap().is_none());
++
+         let output = deliver_with_sender(
+             &control,
+             "alpha",
+-            "request-a",
+-            "wake-one",
+-            event_id,
++            Selection::Next,
+             |store, event, target, before, keep, handoff| {
+                 before(event, target)?;
+                 assert!(crate::operator_facade::acquire_web_work_lease(&control, "alpha").is_err());
+@@ -318,10 +733,102 @@ mod tests {
+         )
+         .unwrap();
+         assert_eq!(output["taskCompletionVerified"], false);
++        assert_eq!(output["requestId"], "request-a");
++        assert_eq!(output["taskCallId"], "wake-one");
++        assert_eq!(
++            std::fs::read(unrelated).unwrap(),
++            b"unrelated corrupt queue object"
++        );
+         assert_eq!(
+             wake.delivery(event_id).unwrap().unwrap().phase,
+             Phase::Submitting
+         );
+         assert!(wake.delivery(event_id).unwrap().unwrap().receipt.is_none());
++        assert!(recovery("wake-one", &prior_hash()).is_err());
++        assert_eq!(
++            wake.delivery(event_id).unwrap().unwrap().phase,
++            Phase::Submitting
++        );
++        assert_eq!(
++            crate::web_work::resolve(&control, resolution.clone()).unwrap_err(),
++            "PROJECT_TASK_RECOVERY_REQUIRED"
++        );
++        assert_eq!(
++            crate::web_work::resolve(&control, retirement.clone()).unwrap_err(),
++            "PROJECT_TASK_RECOVERY_REQUIRED"
++        );
++        use crate::delegated::{
++            contracts::{RunId, ToolCallId},
++            journal::{DelegatedJournal, ToolCallStatus},
++        };
++        let journal = DelegatedJournal::open(
++            &control.join(".catdesk/project-mcp-tasks/alpha/task-fixture/journal"),
++        )
++        .unwrap();
++        journal
++            .transition_tool_call(
++                &RunId::new("task-fixture").unwrap(),
++                &ToolCallId::new("continued-read").unwrap(),
++                ToolCallStatus::Failed,
++                None,
++                Some("Fixture call ended without an effect".into()),
++            )
++            .unwrap();
++        assert_pending();
++        let submitting = wake.delivery(event_id).unwrap().unwrap();
++        crate::project_mcp_task::require_journaled_manual_wake(
++            prepared.scope(),
++            &record,
++            &submitting,
++        )
++        .unwrap();
++        let journal_bytes = std::fs::read(&journal_file).unwrap();
++        let mut mismatched: Value = serde_json::from_slice(&journal_bytes).unwrap();
++        mismatched["wake-one-retry"]["resultHash"] = json!("different-result");
++        std::fs::write(&journal_file, serde_json::to_vec(&mismatched).unwrap()).unwrap();
++        assert_eq!(
++            crate::project_mcp_task::require_journaled_manual_wake(
++                prepared.scope(),
++                &record,
++                &submitting,
++            )
++            .unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED"
++        );
++        assert_eq!(wake.delivery(event_id).unwrap(), Some(submitting.clone()));
++        std::fs::write(&journal_file, &journal_bytes).unwrap();
++        let mut wrong_message = submitting.clone();
++        wrong_message.event.message.push_str(" unexpected text");
++        assert_eq!(
++            crate::project_mcp_task::require_journaled_manual_wake(
++                prepared.scope(),
++                &record,
++                &wrong_message
++            )
++            .unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED"
++        );
++        let receipt = Receipt {
++            schema_version: 1,
++            event_id: event_id.into(),
++            target_generation: target.generation,
++            target_digest: target.digest.clone(),
++            message_digest: submitting.message_digest.clone(),
++            sent_utc: now(),
++            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++        };
++        wake.record_exact_receipt_timer(event_id, &receipt).unwrap();
++        wake.reconcile_task_continuation_sent_expected(event_id, receipt, &submitting)
++            .unwrap();
++        assert_pending();
++        wake.complete_timer(event_id).unwrap();
++        let closed = crate::web_work::resolve(&control, retirement.clone()).unwrap();
++        assert_eq!(closed["phase"], "CLOSED");
++        assert_eq!(closed["outcome"], "retired");
++        assert_eq!(closed["taskCompletionVerified"], false);
++        assert_eq!(
++            crate::web_work::resolve(&control, retirement).unwrap(),
++            closed
++        );
+     }
+ }
+diff --git a/src/web_work_state.rs b/src/web_work_state.rs
+index 358133d..9b5d09a 100644
+--- a/src/web_work_state.rs
++++ b/src/web_work_state.rs
+@@ -14,6 +14,8 @@ use uuid::Uuid;
+ const MAX_RECORDS: usize = 128;
+ const MAX_BYTES: usize = 256 * 1024;
+ 
++#[path = "web_execution_lane.rs"]
++pub(crate) mod execution_lane;
+ #[path = "web_review_authorization.rs"]
+ mod review_authorization;
+ pub(crate) use review_authorization::{
+@@ -243,31 +245,7 @@ impl WorkLedger {
+         if bytes.len() > MAX_BYTES {
+             return Err("WEB_WORK_LEDGER_FULL".into());
+         }
+-        let parent = self.path.parent().ok_or("WEB_WORK_LEDGER_UNSAFE")?;
+-        plain(parent.parent().ok_or("WEB_WORK_LEDGER_UNSAFE")?, true)?;
+-        plain(parent, true)?;
+-        match fs::symlink_metadata(&self.path) {
+-            Ok(_) => plain(&self.path, false)?,
+-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+-            Err(_) => return Err("WEB_WORK_LEDGER_UNAVAILABLE".into()),
+-        }
+-        let temporary = parent.join(format!(".{}.tmp", Uuid::new_v4()));
+-        let outcome = (|| {
+-            let mut file = OpenOptions::new()
+-                .create_new(true)
+-                .write(true)
+-                .open(&temporary)
+-                .map_err(|_| "WEB_WORK_LEDGER_UNAVAILABLE")?;
+-            file.write_all(&bytes)
+-                .and_then(|_| file.sync_all())
+-                .map_err(|_| "WEB_WORK_LEDGER_UNAVAILABLE")?;
+-            drop(file);
+-            replace_atomic(&temporary, &self.path)
+-        })();
+-        if outcome.is_err() {
+-            let _ = fs::remove_file(&temporary);
+-        }
+-        outcome?;
++        write_work_state(&self.path, &bytes)?;
+         if self.load()? != *state {
+             return Err("WEB_WORK_LEDGER_READBACK_CHANGED".into());
+         }
+@@ -328,6 +306,14 @@ impl WorkLedger {
+         Ok("OPEN_NEW".into())
+     }
+ 
++    pub(crate) fn active_record(&self) -> Result<Option<WorkRecord>, String> {
++        Ok(self
++            .load()?
++            .records
++            .into_iter()
++            .find(|record| record.phase == "OPEN"))
++    }
++
+     pub(crate) fn record(&self, request_id: &str) -> Result<Option<WorkRecord>, String> {
+         if !valid_request(request_id) {
+             return Err("WEB_WORK_LEDGER_ARGUMENTS_INVALID".into());
+@@ -527,6 +513,34 @@ impl WorkLedger {
+     }
+ }
+ 
++fn write_work_state(path: &Path, bytes: &[u8]) -> Result<(), String> {
++    let parent = path.parent().ok_or("WEB_WORK_LEDGER_UNSAFE")?;
++    plain(parent.parent().ok_or("WEB_WORK_LEDGER_UNSAFE")?, true)?;
++    plain(parent, true)?;
++    match fs::symlink_metadata(path) {
++        Ok(_) => plain(path, false)?,
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++        Err(_) => return Err("WEB_WORK_LEDGER_UNAVAILABLE".into()),
++    }
++    let temporary = parent.join(format!(".{}.tmp", Uuid::new_v4()));
++    let outcome = (|| {
++        let mut file = OpenOptions::new()
++            .create_new(true)
++            .write(true)
++            .open(&temporary)
++            .map_err(|_| "WEB_WORK_LEDGER_UNAVAILABLE")?;
++        file.write_all(bytes)
++            .and_then(|_| file.sync_all())
++            .map_err(|_| "WEB_WORK_LEDGER_UNAVAILABLE")?;
++        drop(file);
++        replace_atomic(&temporary, path)
++    })();
++    if outcome.is_err() {
++        let _ = fs::remove_file(&temporary);
++    }
++    outcome
++}
++
+ #[cfg(windows)]
+ fn replace_atomic(source: &Path, destination: &Path) -> Result<(), String> {
+     use std::os::windows::ffi::OsStrExt;

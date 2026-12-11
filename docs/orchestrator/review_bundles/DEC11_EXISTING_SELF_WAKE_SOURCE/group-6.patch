@@ -1,0 +1,2409 @@
+diff --git a/wake/src/protocol.rs b/wake/src/protocol.rs
+index c3bef73..d8186a6 100644
+--- a/wake/src/protocol.rs
++++ b/wake/src/protocol.rs
+@@ -191,6 +191,15 @@ impl Event {
+         Ok(())
+     }
+ 
++    /// The reserved Web work source identifies manual Wakes that must pass
++    /// the task journal and grant checks before another USER message.
++    pub(crate) fn requires_scoped_manual_wake(&self) -> Result<bool> {
++        Ok(self.wake_metadata()?.is_some_and(|metadata| {
++            metadata.purpose == WakePurpose::ManualEndTurn
++                && metadata.source_event_id.starts_with("web-work-")
++        }))
++    }
++
+     pub fn wake_metadata(&self) -> Result<Option<WakeMetadata>> {
+         let mut fields = std::collections::BTreeMap::new();
+         for reference in &self.audit_references {
+diff --git a/wake/src/runtime.rs b/wake/src/runtime.rs
+index a07e144..22a693f 100644
+--- a/wake/src/runtime.rs
++++ b/wake/src/runtime.rs
+@@ -22,7 +22,9 @@ mod install_selection;
+ #[path = "runtime_same_state_install.rs"]
+ mod same_state_install;
+ #[cfg(windows)]
+-pub(crate) use same_state_install::{SameStateInstallResources, SameStateReadPinsV3};
++pub(crate) use same_state_install::{
++    SameStateInstallResources, SameStateReadPinsV3, inspect_fixed_local_review_intake,
++};
+ #[path = "runtime_reobserve.rs"]
+ mod reobserve;
+ pub use install_selection::{
+@@ -41,7 +43,7 @@ pub use readiness::{
+     inspect_historical_task_response, inspect_historical_task_trace,
+     inspect_registered_delivery_readiness, inspect_registered_readiness,
+     inspect_sent_task_app_menu, inspect_sent_task_response_diagnostics, inspect_sent_task_trace,
+-    read_registered_delivery_receipt, receipt_failure_diagnosis,
++    login_registered_profile, read_registered_delivery_receipt, receipt_failure_diagnosis,
+ };
+ pub(crate) use response::canonical_observation as canonical_response_observation;
+ pub(crate) use response::canonical_task_diagnostics as canonical_task_response_diagnostics;
+@@ -453,6 +455,20 @@ pub(crate) struct ReviewedInstallLease {
+     _file: File,
+ }
+ 
++// An open refusal is not evidence that another install owner exists.
++fn reviewed_install_lease_open_error(error: std::io::Error) -> String {
++    #[cfg(windows)]
++    if matches!(error.raw_os_error(), Some(32 | 33)) {
++        return "HOST_INSTALL_ALREADY_RUNNING".into();
++    }
++    match error.kind() {
++        std::io::ErrorKind::WouldBlock => "HOST_INSTALL_ALREADY_RUNNING",
++        std::io::ErrorKind::PermissionDenied => "HOST_INSTALL_ACCESS_DENIED",
++        _ => "HOST_INSTALL_LEASE_UNAVAILABLE",
++    }
++    .into()
++}
++
+ pub(crate) fn reviewed_install_lease(store: &Store) -> Result<ReviewedInstallLease> {
+     let path = store.root().join("install.lock");
+     let mut options = OpenOptions::new();
+@@ -464,7 +480,7 @@ pub(crate) fn reviewed_install_lease(store: &Store) -> Result<ReviewedInstallLea
+     }
+     let file = options
+         .open(path)
+-        .map_err(|_| "HOST_INSTALL_ALREADY_RUNNING".to_string())?;
++        .map_err(reviewed_install_lease_open_error)?;
+     file.try_lock()
+         .map_err(|_| "HOST_INSTALL_ALREADY_RUNNING".to_string())?;
+     Ok(ReviewedInstallLease { _file: file })
+@@ -1716,12 +1732,23 @@ pub fn acquire_browser_quiescence(store: &Store) -> Result<File> {
+     browser_session_lock(store.root(), Duration::ZERO)
+ }
+ 
++fn require_no_interrupted_profile_login(root: &Path) -> Result<()> {
++    // An unproved login cleanup is a profile-wide fence, not merely a refusal
++    // of another login. No content read, inferred PID, expiry or automatic
++    // deletion can turn this marker into permission to open another browser.
++    match std::fs::symlink_metadata(root.join("logs/profile-login-active.json")) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
++        _ => Err("BROWSER_PROFILE_LOGIN_OWNER_RECONCILIATION_REQUIRED".into()),
++    }
++}
++
+ fn browser_session_lock_guarded(
+     root: &Path,
+     wait: Duration,
+     keep_running: &dyn Fn() -> Result<()>,
+ ) -> Result<File> {
+     keep_running()?;
++    require_no_interrupted_profile_login(root)?;
+     let path = root.join("browser-session.lock");
+     if let Ok(metadata) = std::fs::symlink_metadata(&path) {
+         #[cfg(windows)]
+@@ -1757,9 +1784,11 @@ fn browser_session_lock_guarded(
+     let deadline = Instant::now() + wait;
+     loop {
+         keep_running()?;
++        require_no_interrupted_profile_login(root)?;
+         match file.try_lock() {
+             Ok(()) => {
+                 keep_running()?;
++                require_no_interrupted_profile_login(root)?;
+                 return Ok(file);
+             }
+             Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+@@ -1798,14 +1827,17 @@ fn finish_browser_processes(
+     child: &mut Child,
+     browser_session_lock: &mut Option<File>,
+ ) -> Result<()> {
+-    if let Err(reason) = job.terminate_and_wait_empty(Duration::from_secs(10)) {
++    let result = job
++        .terminate_and_wait_empty(Duration::from_secs(10))
++        .and_then(|()| match child.try_wait() {
++            Ok(Some(_)) => Ok(()),
++            _ => Err("BROWSER_JOB_EXIT_UNPROVEN".into()),
++        });
++    if let Err(reason) = result {
+         let _ = child.kill();
+         retain_unproven_browser_lock(browser_session_lock);
+         return Err(reason);
+     }
+-    // Zero active processes in the retained Job proves this exact child is
+-    // terminal too. Do not do an unbounded child wait on the failure branch.
+-    let _ = child.wait();
+     Ok(())
+ }
+ 
+@@ -2061,11 +2093,13 @@ mod adapter_teardown_tests;
+ 
+ const ORDINARY_ADAPTER_RESPONSE_BYTES: usize = 8192;
+ const SOURCE_SNAPSHOT_RESPONSE_BYTES: usize = 64 * 1024;
++const SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES: usize = 128 * 1024;
+ 
+ #[derive(Clone, Copy)]
+ enum AdapterResponseBudget {
+     Ordinary,
+     SourceSnapshot,
++    SourceReviewSnapshot,
+ }
+ 
+ fn read_adapter_response(
+@@ -2078,6 +2112,9 @@ fn read_adapter_response(
+         AdapterResponseBudget::SourceSnapshot => {
+             read_line_with_limit(reader, bytes, SOURCE_SNAPSHOT_RESPONSE_BYTES)?;
+         }
++        AdapterResponseBudget::SourceReviewSnapshot => {
++            read_line_with_limit(reader, bytes, SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES)?;
++        }
+     }
+     let value: serde_json::Value = serde_json::from_slice(bytes)
+         .map_err(|_| "BROWSER_ADAPTER_RESPONSE_INVALID".to_string())?;
+@@ -4857,6 +4894,45 @@ mod bootstrap_runtime_tests {
+         }
+     }
+ 
++    #[test]
++    fn private_source_review_frame_has_its_own_cap_without_expanding_generic_snapshots() {
++        let read = |stage: &str, padding: usize, budget| {
++            let mut frame = serde_json::to_vec(
++                &serde_json::json!({"stage":stage,"padding":"r".repeat(padding)}),
++            )
++            .unwrap();
++            frame.push(b'\n');
++            read_adapter_response(&mut std::io::Cursor::new(frame), &mut Vec::new(), budget)
++        };
++        assert!(
++            read(
++                "SOURCE_SNAPSHOT",
++                70 * 1024,
++                AdapterResponseBudget::SourceReviewSnapshot
++            )
++            .is_ok()
++        );
++        for budget in [
++            AdapterResponseBudget::Ordinary,
++            AdapterResponseBudget::SourceSnapshot,
++        ] {
++            assert_eq!(
++                read("SOURCE_SNAPSHOT", 70 * 1024, budget).unwrap_err(),
++                "BROWSER_ADAPTER_RESPONSE_TOO_LARGE"
++            );
++        }
++        for (stage, padding) in [
++            ("READY", 8192),
++            ("ATTENTION", 8192),
++            ("SOURCE_SNAPSHOT", SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES),
++        ] {
++            assert_eq!(
++                read(stage, padding, AdapterResponseBudget::SourceReviewSnapshot).unwrap_err(),
++                "BROWSER_ADAPTER_RESPONSE_TOO_LARGE"
++            );
++        }
++    }
++
+     fn source() -> Target {
+         Target::new(7, "https://chatgpt.com/c/source-123".into()).expect("source")
+     }
+@@ -8184,6 +8260,7 @@ impl SubmissionAdapter for Adapter {
+ struct ScopedReviewGuard<'a> {
+     deadline: Instant,
+     review_event: bool,
++    manual_end_turn: bool,
+     before_submit: &'a mut dyn FnMut(&crate::protocol::Event, &Target) -> Result<()>,
+     keep_running: &'a dyn Fn() -> Result<()>,
+ }
+@@ -8224,6 +8301,11 @@ fn attempt_inner<A: SubmissionAdapter>(
+     {
+         return Err("SCOPED_REVIEW_EXPLICIT_GUARD_REQUIRED".into());
+     }
++    if d.event.requires_scoped_manual_wake()?
++        && !scoped.as_ref().is_some_and(|guard| guard.manual_end_turn)
++    {
++        return Err("SCOPED_MANUAL_WAKE_GUARD_REQUIRED".into());
++    }
+     if let Some(guard) = scoped.as_ref() {
+         guard.check()?;
+     }
+@@ -8397,17 +8479,33 @@ fn attempt_inner<A: SubmissionAdapter>(
+                     status.login = "READY".into();
+                 }
+                 Some(stage @ ("SENT" | "SENT_PENDING_RESPONSE")) => {
++                    let response_error = match value.get("responseError") {
++                        None => None,
++                        Some(serde_json::Value::String(code))
++                            if stage == "SENT_PENDING_RESPONSE"
++                                && code == "RESPONSE_LOAD_ERROR" =>
++                        {
++                            Some(code.as_str())
++                        }
++                        _ => return Err("BROWSER_ADAPTER_RESPONSE_INVALID".into()),
++                    };
+                     let receipt: Receipt = serde_json::from_value(
+                         value.get("receipt").ok_or("RECEIPT_MISSING")?.clone(),
+                     )
+                     .map_err(|_| "RECEIPT_MALFORMED")?;
+                     store.record_exact_receipt_timer(&d.event.event_id, &receipt)?;
++                    if response_error.is_some() {
++                        store.set_timer_response_state(
++                            &d.event.event_id,
++                            ResponseState::Attention,
++                        )?;
++                    }
+                     let delivery = store.transition(
+                         &d.event.event_id,
+                         lease.owner(),
+                         Phase::Sent,
+                         Some(receipt.clone()),
+-                        None,
++                        response_error.map(str::to_owned),
+                     )?;
+                     if delivery.phase != Phase::Sent {
+                         return Err("SUBMISSION_TRANSITION_INVALID".into());
+@@ -8417,10 +8515,15 @@ fn attempt_inner<A: SubmissionAdapter>(
+                     }
+                     status.last_success_utc = Some(now());
+                     status.last_receipt = Some(receipt);
+-                    status.browser = "READY".into();
++                    status.browser = if response_error.is_some() {
++                        "ATTENTION"
++                    } else {
++                        "READY"
++                    }
++                    .into();
+                     status.login = "READY".into();
+                     status.submission = stage.into();
+-                    status.attention = None;
++                    status.attention = response_error.map(str::to_owned);
+                     return Ok(());
+                 }
+                 Some("ATTENTION") => {
+@@ -8579,6 +8682,78 @@ mod reviewed_install_transaction_tests {
+         .expect("expected hashes")
+     }
+ 
++    #[test]
++    fn install_lease_open_errors_are_fixed_categories() {
++        for (kind, expected) in [
++            (
++                std::io::ErrorKind::PermissionDenied,
++                "HOST_INSTALL_ACCESS_DENIED",
++            ),
++            (
++                std::io::ErrorKind::WouldBlock,
++                "HOST_INSTALL_ALREADY_RUNNING",
++            ),
++            (std::io::ErrorKind::Other, "HOST_INSTALL_LEASE_UNAVAILABLE"),
++        ] {
++            let error =
++                std::io::Error::new(kind, "private fixture path and operating-system detail");
++            assert_eq!(reviewed_install_lease_open_error(error), expected);
++        }
++        #[cfg(windows)]
++        for code in [32, 33] {
++            assert_eq!(
++                reviewed_install_lease_open_error(std::io::Error::from_raw_os_error(code)),
++                "HOST_INSTALL_ALREADY_RUNNING"
++            );
++        }
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn install_lease_distinguishes_windows_access_denied_from_busy() {
++        let (root, store) = fixture();
++        let path = root.join("install.lock");
++        std::fs::write(&path, b"").unwrap();
++        let before = std::fs::read(root.join("current.json")).ok();
++        let original_permissions = std::fs::metadata(&path).unwrap().permissions();
++        let mut denied_permissions = original_permissions.clone();
++        denied_permissions.set_readonly(true);
++        std::fs::set_permissions(&path, denied_permissions).unwrap();
++        let denied = reviewed_install_lease(&store)
++            .map(|lease| {
++                drop(lease);
++                "UNEXPECTED_SUCCESS".to_string()
++            })
++            .unwrap_or_else(|error| error);
++        std::fs::set_permissions(&path, original_permissions).unwrap();
++        let owner = reviewed_install_lease(&store).unwrap();
++        let busy = reviewed_install_lease(&store)
++            .map(|lease| {
++                drop(lease);
++                "UNEXPECTED_SUCCESS".to_string()
++            })
++            .unwrap_or_else(|error| error);
++        drop(owner);
++        let preserved = std::fs::read(root.join("current.json")).ok() == before;
++        let base = root.parent().unwrap();
++        assert_eq!(root.file_name().unwrap(), "wake");
++        assert!(
++            base.file_name()
++                .unwrap()
++                .to_string_lossy()
++                .starts_with("catdesk-wake-reviewed-install-")
++        );
++        assert_eq!(
++            base.parent().unwrap().canonicalize().unwrap(),
++            std::env::temp_dir().canonicalize().unwrap()
++        );
++        std::fs::remove_dir_all(&root).unwrap();
++        std::fs::remove_dir(base).unwrap();
++        assert_eq!(denied, "HOST_INSTALL_ACCESS_DENIED");
++        assert_eq!(busy, "HOST_INSTALL_ALREADY_RUNNING");
++        assert!(preserved);
++    }
++
+     #[test]
+     fn caller_supplied_script_hashes_must_match_compiled_host_sources() {
+         let unrelated = ReviewedInstallExpectedHashes::new(
+diff --git a/wake/src/runtime_install_selection.rs b/wake/src/runtime_install_selection.rs
+index 8519b91..f8bc048 100644
+--- a/wake/src/runtime_install_selection.rs
++++ b/wake/src/runtime_install_selection.rs
+@@ -184,6 +184,29 @@ pub fn propose_install_selection(
+     candidate_qualification: &str,
+     legacy_current_qualification: Option<&str>,
+     verify: &dyn Fn(&Value, &str, bool) -> Result<()>,
++) -> Result<Vec<u8>> {
++    propose_install_selection_with_working_current(
++        before,
++        expected_sha256,
++        candidate,
++        candidate_qualification,
++        legacy_current_qualification,
++        None,
++        verify,
++    )
++}
++
++/// A working receipt can arrive after selection. The verifier must establish
++/// that both qualification hashes describe the same pinned release, with
++/// working evidence added to the second. Only the current entry may advance.
++pub(super) fn propose_install_selection_with_working_current(
++    before: &[u8],
++    expected_sha256: &str,
++    candidate: &Value,
++    candidate_qualification: &str,
++    legacy_current_qualification: Option<&str>,
++    working_current: Option<(&str, &str)>,
++    verify: &dyn Fn(&Value, &str, bool) -> Result<()>,
+ ) -> Result<Vec<u8>> {
+     check_cas(before, expected_sha256)?;
+     let prior = parse(before)?;
+@@ -208,8 +231,14 @@ pub fn propose_install_selection(
+             // A damaged/unqualified current must not strand an intact,
+             // independently qualified working predecessor. Never substitute
+             // mere previous selection for the verifier's retained evidence.
+-            let previous = if verify_release(&s.current, true).is_ok() {
+-                s.current
++            let mut current = s.current;
++            if let Some((original, qualified)) = working_current
++                && current.qualification_sha256 == original
++            {
++                current.qualification_sha256 = qualified.into();
++            }
++            let previous = if verify_release(&current, true).is_ok() {
++                current
+             } else {
+                 let previous = s
+                     .previous
+diff --git a/wake/src/runtime_reobserve.rs b/wake/src/runtime_reobserve.rs
+index 256a2c0..64963ee 100644
+--- a/wake/src/runtime_reobserve.rs
++++ b/wake/src/runtime_reobserve.rs
+@@ -111,13 +111,23 @@ where
+     guard()?;
+     let _owner = store.host_lock()?;
+     guard()?;
+-    let (_, timer) = store.sent_response_scope(project, target, event)?;
+-    if timer.response_state == ResponseState::Complete {
+-        return Ok(
+-            json!({"responseState":"COMPLETE","alreadyComplete":true,"browserStarted":false,"sendAttempted":false}),
+-        );
+-    }
++    let missing_timer = match store.sent_response_scope(project, target, event) {
++        Ok((_, timer)) if timer.response_state == ResponseState::Complete => {
++            return Ok(
++                json!({"responseState":"COMPLETE","alreadyComplete":true,"browserStarted":false,"sendAttempted":false}),
++            );
++        }
++        Ok(_) => false,
++        Err(reason) if reason == "RESPONSE_REOBSERVE_TIMER_REQUIRED" => true,
++        Err(reason) => return Err(reason),
++    };
+     ensure_source_snapshot_available(store, project, target, Some(event))?;
++    let timer_restored = if missing_timer {
++        guard()?;
++        store.restore_missing_sent_response_timer(project, target, event)?
++    } else {
++        false
++    };
+     let attempt = store.begin_response_reobservation(project, target, event)?;
+     let result: Result<Value> = (|| {
+         guard()?;
+@@ -131,6 +141,9 @@ where
+         })?;
+         let mut result = json!({"responseState":if complete {"COMPLETE"} else {"PENDING"},
+             "alreadyComplete":false,"browserStarted":true,"sendAttempted":false});
++        if timer_restored {
++            result["timerRestoredFromReceipt"] = json!(true);
++        }
+         if let Some(reason) = witness.get("diagnosticReason") {
+             result["diagnosticReason"] = reason.clone();
+         }
+@@ -406,6 +419,60 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn reobserve_restores_a_missing_timer_only_from_a_witnessed_exact_receipt() {
++        let (store, delivery) = ready_fixture("reobserve-missing-timer");
++        let event = &delivery.event.event_id;
++        let timer_path = store.root().join(format!("turns/{event}.json"));
++        let witness_path = store
++            .root()
++            .join(format!("logs/submission-start-{event}.json"));
++        let receipt = delivery.receipt.as_ref().unwrap();
++        let witness_bytes = std::fs::read(&witness_path).unwrap();
++        std::fs::remove_file(&timer_path).unwrap();
++        std::fs::remove_file(&witness_path).unwrap();
++        let refused = reobserve_with_observer(
++            &store,
++            "alpha",
++            &delivery.target,
++            event,
++            &|| Ok(()),
++            |_| panic!("missing witness cannot commit"),
++            |_, _, _| panic!("missing witness cannot open a browser"),
++        );
++        assert_eq!(
++            refused.unwrap_err(),
++            "RESPONSE_REOBSERVE_SUBMISSION_WITNESS_REQUIRED"
++        );
++        assert!(!timer_path.exists());
++        assert_eq!(log_count(&store), 0);
++        std::fs::write(&witness_path, &witness_bytes).unwrap();
++
++        let result = reobserve_with_observer(
++            &store,
++            "alpha",
++            &delivery.target,
++            event,
++            &|| Ok(()),
++            |commit| commit(),
++            |current, _, _| {
++                assert_eq!(current, &delivery);
++                let timer = store.timer(event).unwrap().unwrap();
++                assert_eq!(timer.response_state, ResponseState::Observing);
++                assert_eq!(timer.started_utc, receipt.sent_utc);
++                assert!(timer.completed_utc.is_none());
++                Ok(witness(current, "RESPONSE_COMPLETE"))
++            },
++        )
++        .unwrap();
++        assert_eq!(result["timerRestoredFromReceipt"], true);
++        assert_eq!(result["responseState"], "COMPLETE");
++        assert_eq!(result["sendAttempted"], false);
++        assert_eq!(store.delivery(event).unwrap(), Some(delivery.clone()));
++        assert_eq!(std::fs::read(&witness_path).unwrap(), witness_bytes);
++        assert!(!store.root().join(format!("queue/{event}.json")).exists());
++    }
++
+     #[test]
+     fn pending_diagnostic_is_returned_and_journaled_without_timer_change() {
+         let (store, delivery) = ready_fixture("reobserve-diagnostic");
+diff --git a/wake/src/runtime_review_reconcile.rs b/wake/src/runtime_review_reconcile.rs
+index a8e2e7e..61611b2 100644
+--- a/wake/src/runtime_review_reconcile.rs
++++ b/wake/src/runtime_review_reconcile.rs
+@@ -652,6 +652,36 @@ where
+     }
+ }
+ 
++// Negative browser evidence never permits a receipt commit or another send.
++// Reuse the snapshot boundary's closed categories; never return adapter text.
++fn reconciliation_refusal_code(value: &Value) -> String {
++    const UNPROVEN: &str = "SCOPED_RECONCILE_RECEIPT_UNPROVEN";
++    let Some(object) = value.as_object() else {
++        return UNPROVEN.into();
++    };
++    if object.len() != 2 || object.get("stage").and_then(Value::as_str) != Some("ATTENTION") {
++        return UNPROVEN.into();
++    }
++    let Some(reason) = object.get("reason").and_then(Value::as_str) else {
++        return UNPROVEN.into();
++    };
++    match reason {
++        "SUBMIT_RECEIPT_QUERY_FAILED"
++        | "SUBMIT_RECEIPT_SEQUENCE_DRIFT"
++        | "SUBMIT_RECEIPT_UNPROVEN"
++        | "SUBMIT_RECEIPT_ROUND_TRIP_FAILED" => reason.into(),
++        "RESPONSE_TARGET_DRIFT" | "TARGET_DRIFT" => "SCOPED_RECONCILE_TARGET_DRIFT".into(),
++        _ => {
++            let code = snapshot_diagnostic_code(reason);
++            if code == "SOURCE_SNAPSHOT_FAILED" {
++                UNPROVEN.into()
++            } else {
++                code
++            }
++        }
++    }
++}
++
+ fn read_receipt<A: SubmissionAdapter>(
+     adapter: &mut A,
+     delivery: &Delivery,
+@@ -702,7 +732,7 @@ fn read_receipt<A: SubmissionAdapter>(
+                     }
+                     preliminary = Some(receipt);
+                 }
+-                Some("ATTENTION") => return Err("SCOPED_RECONCILE_RECEIPT_UNPROVEN".into()),
++                Some("ATTENTION") => return Err(reconciliation_refusal_code(&value)),
+                 // In particular, never answer BEFORE_SUBMIT or retry frames.
+                 _ => return Err("SCOPED_RECONCILE_FRAME_INVALID".into()),
+             },
+@@ -916,6 +946,94 @@ mod tests {
+             assert!(requests.borrow().iter().all(|v| v.get("submit").is_none()));
+         }
+     }
++    #[test]
++    fn reconciliation_attention_keeps_safe_reason_and_original_unknown_state() {
++        for (frame, expected) in [
++            (
++                json!({"stage":"ATTENTION","reason":"LOGIN_OR_PROFILE_REQUIRED"}),
++                "LOGIN_OR_PROFILE_REQUIRED",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"BROWSER_SESSION_START_TIMEOUT"}),
++                "BROWSER_SESSION_START_TIMEOUT",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"RESPONSE_NETWORK_ERROR"}),
++                "RESPONSE_NETWORK_ERROR",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"RESPONSE_TARGET_DRIFT"}),
++                "SCOPED_RECONCILE_TARGET_DRIFT",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_SEQUENCE_DRIFT"}),
++                "SUBMIT_RECEIPT_SEQUENCE_DRIFT",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_QUERY_FAILED"}),
++                "SUBMIT_RECEIPT_QUERY_FAILED",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_UNPROVEN"}),
++                "SUBMIT_RECEIPT_UNPROVEN",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_ROUND_TRIP_FAILED"}),
++                "SUBMIT_RECEIPT_ROUND_TRIP_FAILED",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"LOGIN_OR_PROFILE_REQUIRED: private-fixture-value"}),
++                "LOGIN_OR_PROFILE_REQUIRED",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"private-fixture-value /private/path"}),
++                "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":false}),
++                "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"LOGIN_OR_PROFILE_REQUIRED","receipt":{"evidence":"EXACT_USER_MESSAGE_APPENDED"}}),
++                "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
++            ),
++        ] {
++            let (store, delivery, _) = fixture();
++            let control = std::fs::read(store.root().join("control.json")).unwrap();
++            let fake = reader(vec![frame]);
++            let requests = fake.requests.clone();
++            let finished = fake.finished.clone();
++            let authority_checks = Cell::new(0);
++            let error = reconcile_with_adapter(
++                &store,
++                "alpha",
++                &delivery.target,
++                &delivery.event.event_id,
++                &|| Ok(()),
++                |_, commit| {
++                    authority_checks.set(authority_checks.get() + 1);
++                    commit()
++                },
++                Duration::from_secs(1),
++                |_, _| Ok(fake),
++            )
++            .unwrap_err();
++            assert_eq!(error, expected);
++            assert!(!error.contains("private-fixture-value"));
++            assert!(!error.contains("/private/path"));
++            preserved(&store, &delivery, &control);
++            assert!(finished.get());
++            assert_eq!(
++                authority_checks.get(),
++                1,
++                "negative evidence must not reach receipt commit"
++            );
++            assert_eq!(requests.borrow().len(), 1);
++            assert_eq!(requests.borrow()[0]["reconcile"], true);
++            assert!(requests.borrow()[0].get("submit").is_none());
++        }
++    }
++
+     #[test]
+     fn wrong_target_and_denied_dispatch_never_open_the_browser() {
+         let (store, d, _) = fixture();
+diff --git a/wake/src/runtime_scheduler.rs b/wake/src/runtime_scheduler.rs
+index 00b4750..31bb28c 100644
+--- a/wake/src/runtime_scheduler.rs
++++ b/wake/src/runtime_scheduler.rs
+@@ -37,6 +37,15 @@ pub(super) fn fair_round(
+             blocked_projects.insert(event.project_id.clone());
+             continue;
+         }
++        // A task-owned self-Wake can only start through its scoped owner.
++        // Keep post-submit receipt reconciliation and response reads eligible.
++        if event.requires_scoped_manual_wake()?
++            && !delivery
++                .as_ref()
++                .is_some_and(|value| matches!(value.phase, Phase::Submitting | Phase::Sent))
++        {
++            continue;
++        }
+         if delivery
+             .as_ref()
+             .is_some_and(|value| matches!(value.phase, Phase::Sent | Phase::Stale))
+@@ -534,6 +543,113 @@ pub(super) mod tests {
+         event
+     }
+ 
++    #[test]
++    fn task_owned_manual_wake_is_never_scheduled_for_fresh_submission() {
++        let (store, lease) = fixture("manual-task-owner");
++        let target = &store.config().unwrap().targets["alpha"];
++        // Place the manual event before the ordinary work so the scheduler
++        // would select it if it still treated it as a background Wake.
++        let created_utc = now() - 5;
++        let intent = crate::store::WakeIntent {
++            purpose: WakePurpose::ManualEndTurn,
++            source_event_id: &format!("web-work-{}", digest("fixture task")),
++            source_turn_id: "finished-turn",
++            priority: 1,
++            ttl_seconds: 600,
++        };
++        let event = Event {
++            schema_version: PROTOCOL_VERSION,
++            event_id: intent.event_id("alpha").unwrap(),
++            project_id: "alpha".into(),
++            event_type: "engineering_attention".into(),
++            created_utc,
++            message: "Continue the fixture task".into(),
++            target_generation: target.generation,
++            audit_references: Vec::new(),
++        }
++        .with_wake_metadata(WakeMetadata {
++            purpose: intent.purpose,
++            source_event_id: intent.source_event_id.into(),
++            source_turn_id: intent.source_turn_id.into(),
++            priority: intent.priority,
++            expires_utc: created_utc + intent.ttl_seconds,
++        })
++        .unwrap();
++        store.publish(&event).unwrap();
++        let ordinary = ["alpha-1", "beta-1", "gamma-1"];
++        assert_eq!(ids(&store, None, &BTreeMap::new()), ordinary);
++        assert!(store.delivery(&event.event_id).unwrap().is_none());
++
++        store.claim(&event, &lease).unwrap();
++        assert_eq!(ids(&store, None, &BTreeMap::new()), ordinary);
++        store
++            .transition(
++                &event.event_id,
++                lease.owner(),
++                Phase::Attention,
++                None,
++                Some("BROWSER_ADAPTER_START_FAILED".into()),
++            )
++            .unwrap();
++        assert_eq!(
++            store.retry_pre_submit(&event.event_id).unwrap_err(),
++            "TASK_MANUAL_WAKE_SCOPED_RETRY_REQUIRED"
++        );
++        let prior = store.delivery(&event.event_id).unwrap().unwrap();
++        let prior_path = store
++            .root()
++            .join("deliveries")
++            .join(format!("{}.json", event.event_id));
++        super::super::control(&store, "STOPPED").unwrap();
++        let bytes = std::fs::read_to_string(prior_path).unwrap();
++        store
++            .retry_task_manual_wake_startup_expected(&prior, &crate::protocol::digest(&bytes))
++            .unwrap();
++        drop(lease);
++
++        let base = store.root().parent().unwrap();
++        let reopened = Store::open_scoped_for_test(store.root(), base).unwrap();
++        assert_eq!(ids(&reopened, None, &BTreeMap::new()), ordinary);
++        let lease = reopened.host_lock().unwrap();
++        reopened.claim(&event, &lease).unwrap();
++        let submitting = reopened
++            .transition(
++                &event.event_id,
++                lease.owner(),
++                Phase::Submitting,
++                None,
++                None,
++            )
++            .unwrap();
++        let observable = [event.event_id.as_str(), "beta-1", "gamma-1"];
++        assert_eq!(ids(&reopened, None, &BTreeMap::new()), observable);
++        let receipt = Receipt {
++            schema_version: PROTOCOL_VERSION,
++            event_id: event.event_id.clone(),
++            target_generation: target.generation,
++            target_digest: target.digest.clone(),
++            message_digest: submitting.message_digest,
++            sent_utc: now(),
++            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++        };
++        reopened
++            .record_exact_receipt_timer(&event.event_id, &receipt)
++            .unwrap();
++        let submitted = reopened
++            .transition(
++                &event.event_id,
++                lease.owner(),
++                Phase::Sent,
++                Some(receipt),
++                None,
++            )
++            .unwrap();
++        assert_eq!(ids(&reopened, None, &BTreeMap::new()), observable);
++        assert_eq!(reopened.delivery(&event.event_id).unwrap(), Some(submitted));
++        drop(lease);
++        std::fs::remove_dir_all(base).unwrap();
++    }
++
+     #[test]
+     fn wake_metadata_expiry_skips_only_unclaimed_work_and_preserves_claimed_drafts_on_restart() {
+         let (store, lease) = fixture("expiry-claimed");
+diff --git a/wake/src/runtime_scoped_review.rs b/wake/src/runtime_scoped_review.rs
+index 041fea5..69135ce 100644
+--- a/wake/src/runtime_scoped_review.rs
++++ b/wake/src/runtime_scoped_review.rs
+@@ -4,7 +4,7 @@ use crate::protocol::Event;
+ use serde_json::{Value, json};
+ 
+ enum Selection<'a> {
+-    Review,
++    Review(Option<HostLease>),
+     TaskContinuation(&'a Event, &'a Target),
+     RolloverContinuation(&'a Event, &'a Target),
+     RolloverHandoff(&'a Event, &'a Target),
+@@ -71,13 +71,13 @@ fn scoped_work_timeout_frame(
+     target: &Target,
+     delivery: &crate::store::Delivery,
+     status: &Status,
+-    selection: (bool, u64),
++    selection: (&str, u64),
+     elapsed: Duration,
+     timings: (&ScopedCallbackTiming, &ScopedCallbackTiming),
+ ) -> Value {
+-    let (manual, maximum_seconds) = selection;
++    let (action, maximum_seconds) = selection;
+     let (guard, before_submit) = timings;
+-    json!({"action":if manual {"scoped_manual_end_turn_run"} else {"scoped_work_request_run"},
++    json!({"action":action,
+         "status":"attention", "errorCode":"SCOPED_REVIEW_TIMEOUT", "projectId":event.project_id,
+         "eventId":event.event_id, "targetGeneration":target.generation, "targetDigest":target.digest,
+         "messageSha256":delivery.message_digest, "deliveryPhase":delivery.phase, "receiptPresent":delivery.receipt.is_some(),
+@@ -90,7 +90,7 @@ fn scoped_work_timeout_frame(
+             "timingCapped":guard.capped.get() || before_submit.capped.get() || elapsed.as_millis() > u32::MAX as u128}})
+ }
+ 
+-/// Only this closed native timeout envelope retains the CLI's existing exit2.
++/// Only the closed diagnostic frame qualifies for a bounded timeout refusal.
+ pub fn is_scoped_work_timeout(value: &Value) -> bool {
+     const FIELDS: &[&str] = &[
+         "action",
+@@ -135,7 +135,12 @@ pub fn is_scoped_work_timeout(value: &Value) -> bool {
+         && object.keys().all(|k| FIELDS.contains(&k.as_str()))
+         && matches!(
+             value["action"].as_str(),
+-            Some("scoped_work_request_run" | "scoped_manual_end_turn_run")
++            Some(
++                "scoped_work_request_run"
++                    | "scoped_manual_end_turn_run"
++                    | "scoped_review_run"
++                    | "scoped_task_continuation_run"
++            )
+         )
+         && value["status"] == "attention"
+         && value["errorCode"] == "SCOPED_REVIEW_TIMEOUT"
+@@ -408,15 +413,17 @@ pub fn run_scoped_manual_end_turn_handoff(
+ 
+ pub fn run_scoped_review(
+     store: &Store,
++    lease: HostLease,
+     event_id: &str,
+     maximum_seconds: u64,
+     before_submit: &mut dyn FnMut(&Event, &Target) -> Result<()>,
+     keep_running: &dyn Fn() -> Result<()>,
+ ) -> Result<Value> {
+-    run_with_adapter(
++    run_selected_with_adapter(
+         store,
+         event_id,
+         maximum_seconds,
++        Selection::Review(Some(lease)),
+         before_submit,
+         keep_running,
+         |deadline, guard| {
+@@ -431,6 +438,7 @@ pub fn run_scoped_review(
+     )
+ }
+ 
++#[cfg(test)]
+ fn run_with_adapter<A: SubmissionAdapter>(
+     store: &Store,
+     event_id: &str,
+@@ -443,7 +451,7 @@ fn run_with_adapter<A: SubmissionAdapter>(
+         store,
+         event_id,
+         maximum_seconds,
+-        Selection::Review,
++        Selection::Review(None),
+         before_submit,
+         keep_running,
+         connect,
+@@ -454,7 +462,7 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+     store: &Store,
+     event_id: &str,
+     maximum_seconds: u64,
+-    selection: Selection<'_>,
++    mut selection: Selection<'_>,
+     before_submit: &mut dyn FnMut(&Event, &Target) -> Result<()>,
+     keep_running: &dyn Fn() -> Result<()>,
+     connect: impl FnOnce(Instant, &dyn Fn() -> Result<()>) -> Result<A>,
+@@ -482,7 +490,13 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+         result
+     };
+     guard()?;
+-    let lease = store.host_lock()?;
++    let lease = match &mut selection {
++        Selection::Review(lease) => match lease.take() {
++            Some(lease) => lease,
++            None => store.host_lock()?,
++        },
++        _ => store.host_lock()?,
++    };
+     guard()?;
+     if store
+         .delivery(event_id)?
+@@ -490,8 +504,8 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+     {
+         return Err("SCOPED_REVIEW_REPLAY_REFUSED".into());
+     }
+-    // One validated key chooses one existing event. Never scan or dispatch a
+-    // sibling project's queue, and never accept a caller-provided message.
++    // One validated key chooses one existing event. Only that project can
++    // supply an unresolved submission fence, and only this event can be sent.
+     let event: Event = read(&store.root().join("queue").join(format!("{event_id}.json")))?;
+     event.validate()?;
+     let review = event.event_type == "source_review"
+@@ -505,12 +519,17 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+             .audit_references
+             .iter()
+             .any(|item| item == "catdesk-review-v1:");
+-    let rollover = matches!(&selection, Selection::RolloverContinuation(..));
+-    let handoff = matches!(&selection, Selection::RolloverHandoff(..));
+-    let work = matches!(&selection, Selection::WorkRequest(..));
++    let action = match &selection {
++        Selection::Review(_) => "scoped_review_run",
++        Selection::TaskContinuation(..) => "scoped_task_continuation_run",
++        Selection::RolloverContinuation(..) => "scoped_rollover_continuation_run",
++        Selection::RolloverHandoff(..) => "scoped_rollover_handoff_run",
++        Selection::WorkRequest(..) => "scoped_work_request_run",
++        Selection::ManualEndTurn(..) => "scoped_manual_end_turn_run",
++    };
+     let manual = matches!(&selection, Selection::ManualEndTurn(..));
+     let permitted = match selection {
+-        Selection::Review => review,
++        Selection::Review(_) => review,
+         Selection::ManualEndTurn(expected, target) => {
+             target.validate()?;
+             &event == expected
+@@ -607,7 +626,7 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+     {
+         return Err("SCOPED_REVIEW_PROJECT_BUSY".into());
+     }
+-    let delivery = store.claim(&event, &lease)?;
++    let delivery = store.claim_scoped(&event, &lease)?;
+     let mut status = local_status(&delivery);
+     let mut timed_before_submit = |event: &Event, target: &Target| {
+         let callback_started = Instant::now();
+@@ -621,6 +640,7 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+         let mut scoped = ScopedReviewGuard {
+             deadline,
+             review_event: review,
++            manual_end_turn: manual,
+             before_submit: &mut timed_before_submit,
+             keep_running: &guard,
+         };
+@@ -658,7 +678,15 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+             }
+             _ => {}
+         }
+-        if (work || manual) && reason == "SCOPED_REVIEW_TIMEOUT" {
++        if reason == "SCOPED_REVIEW_TIMEOUT"
++            && matches!(
++                selection,
++                Selection::TaskContinuation(..)
++                    | Selection::ManualEndTurn(..)
++                    | Selection::WorkRequest(..)
++                    | Selection::Review(_)
++            )
++        {
+             let current = store
+                 .delivery(event_id)?
+                 .ok_or("SCOPED_REVIEW_RECEIPT_REQUIRED")?;
+@@ -670,7 +698,7 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+                 &delivery.target,
+                 &current,
+                 &status,
+-                (manual, maximum_seconds),
++                (action, maximum_seconds),
+                 started.elapsed(),
+                 (&guard_timing, &before_submit_timing),
+             ));
+@@ -683,12 +711,14 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+     if final_delivery.phase != Phase::Sent || final_delivery.receipt.is_none() {
+         return Err("SCOPED_REVIEW_RECEIPT_REQUIRED".into());
+     }
+-    Ok(
+-        json!({"action":if review {"scoped_review_run"} else if handoff {"scoped_rollover_handoff_run"} else if rollover {"scoped_rollover_continuation_run"} else if work {"scoped_work_request_run"} else if manual {"scoped_manual_end_turn_run"} else {"scoped_task_continuation_run"},"eventId":event_id,"projectId":event.project_id,
++    let mut outcome = json!({"action":action,"eventId":event_id,"projectId":event.project_id,
+         "targetGeneration":final_delivery.target.generation,"targetDigest":final_delivery.target.digest,
+         "phase":final_delivery.phase,"receipt":final_delivery.receipt,"maximumSeconds":maximum_seconds,
+-        "hostStarted":false,"schedulerStarted":false,"desiredStateChanged":false}),
+-    )
++        "hostStarted":false,"schedulerStarted":false,"desiredStateChanged":false});
++    if let Some(error) = final_delivery.persisted_response_error() {
++        outcome["responseError"] = json!(error);
++    }
++    Ok(outcome)
+ }
+ 
+ fn local_status(delivery: &crate::store::Delivery) -> Status {
+@@ -720,7 +750,7 @@ fn local_status(delivery: &crate::store::Delivery) -> Status {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use std::{cell::Cell, collections::VecDeque, rc::Rc};
++    use std::{cell::Cell, collections::VecDeque, fs, rc::Rc};
+ 
+     struct FakeAdapter {
+         frames: VecDeque<Value>,
+@@ -818,28 +848,16 @@ mod tests {
+         directory
+     }
+ 
+-    fn current_native_entry_package(store: &Store, metadata_suffix: bool) -> PathBuf {
++    fn native_entry_fixture(store: &Store, adapter: &[u8], bridge: &[u8]) -> PathBuf {
+         let directory = ordinary_package(store);
+         let mut pointer: Value = read(&store.root().join("current.json")).unwrap();
+         let mut manifest: Value = read(&directory.join("manifest.json")).unwrap();
+         for (name, pointer_key, bytes) in [
+-            (
+-                "adapter.py",
+-                "adapterSha256",
+-                include_bytes!("../adapter.py").as_slice(),
+-            ),
+-            (
+-                "wake_bridge.py",
+-                "wakeBridgeSha256",
+-                include_bytes!("../../scripts/wake_bridge.py").as_slice(),
+-            ),
++            ("adapter.py", "adapterSha256", adapter),
++            ("wake_bridge.py", "wakeBridgeSha256", bridge),
+         ] {
+-            let mut bytes = bytes.to_vec();
+-            if metadata_suffix {
+-                bytes.extend_from_slice(b"\n# unrelated diagnostic metadata\n");
+-            }
+-            std::fs::write(directory.join(name), &bytes).unwrap();
+-            let digest = format!("{:x}", Sha256::digest(&bytes));
++            std::fs::write(directory.join(name), bytes).unwrap();
++            let digest = format!("{:x}", Sha256::digest(bytes));
+             pointer[pointer_key] = json!(digest);
+             manifest["artifacts"][name] = json!(digest);
+         }
+@@ -848,11 +866,29 @@ mod tests {
+         directory
+     }
+ 
++    fn reviewed_native_entry_artifacts() -> (Vec<u8>, Vec<u8>) {
++        let directory = PathBuf::from(
++            std::env::var_os("CATDESK_TEST_REVIEWED_WAKE_PACKAGE")
++                .expect("set CATDESK_TEST_REVIEWED_WAKE_PACKAGE to a retained reviewed package"),
++        );
++        assert!(directory.is_absolute());
++        (
++            std::fs::read(directory.join("adapter.py")).unwrap(),
++            std::fs::read(directory.join("wake_bridge.py")).unwrap(),
++        )
++    }
++
+     #[test]
++    #[ignore = "requires the retained reviewed package, not working source files"]
+     fn scoped_native_entry_known_pair_accepts_and_unknown_installed_metadata_requires_review() {
++        let (adapter, bridge) = reviewed_native_entry_artifacts();
+         for suffix in [false, true] {
+             let (store, _, _) = fixture("native-entry-current");
+-            let directory = current_native_entry_package(&store, suffix);
++            let mut adapter = adapter.clone();
++            if suffix {
++                adapter.extend_from_slice(b"\n# unrelated diagnostic metadata\n");
++            }
++            let directory = native_entry_fixture(&store, &adapter, &bridge);
+             if suffix {
+                 assert_eq!(
+                     installed_scoped_work_browser_directory(&store).unwrap_err(),
+@@ -868,10 +904,12 @@ mod tests {
+     }
+ 
+     #[test]
++    #[ignore = "requires the retained reviewed package, not working source files"]
+     fn scoped_native_entry_accepts_reviewed_lf_or_crlf_with_exact_artifact_integrity() {
++        let (adapter, bridge) = reviewed_native_entry_artifacts();
+         for crlf in [false, true] {
+             let (store, _, _) = fixture("native-entry-line-endings");
+-            let directory = current_native_entry_package(&store, false);
++            let directory = native_entry_fixture(&store, &adapter, &bridge);
+             let mut pointer: Value = read(&store.root().join("current.json")).unwrap();
+             let mut manifest: Value = read(&directory.join("manifest.json")).unwrap();
+             for (name, key) in [
+@@ -1026,7 +1064,11 @@ mod tests {
+     #[test]
+     fn scoped_native_entry_refuses_changed_critical_code_even_with_consistent_manifest() {
+         let (store, _, _) = fixture("native-entry-critical-change");
+-        let directory = current_native_entry_package(&store, false);
++        let directory = native_entry_fixture(
++            &store,
++            include_bytes!("../adapter.py"),
++            include_bytes!("../../scripts/wake_bridge.py"),
++        );
+         let path = directory.join("adapter.py");
+         let source = std::fs::read_to_string(&path).unwrap();
+         let changed = source.replace(
+@@ -1154,6 +1196,165 @@ mod tests {
+             .unwrap()
+     }
+ 
++    #[test]
++    fn scoped_submission_fence_before_timer_holds_only_original_project() {
++        for partial in [false, true] {
++            let (store, review, alpha) = fixture("scoped-other-submission");
++            let previous = work_event(&store, "alpha", &alpha);
++            let owner = store.host_lock().unwrap();
++            store.claim(&previous, &owner).unwrap();
++            let witness = store
++                .root()
++                .join("logs")
++                .join(format!("submission-start-{}.json", previous.event_id));
++            if partial {
++                std::fs::write(&witness, b"interrupted witness write").unwrap();
++            } else {
++                store
++                    .transition(
++                        &previous.event_id,
++                        owner.owner(),
++                        Phase::Submitting,
++                        None,
++                        None,
++                    )
++                    .unwrap();
++            }
++            drop(owner);
++            assert!(store.timer(&previous.event_id).unwrap().is_none());
++            let prior = store.delivery(&previous.event_id).unwrap();
++            let evidence = std::fs::read(&witness).unwrap();
++            assert!(
++                store
++                    .has_unresolved_scoped_submission("alpha", &alpha, &review.event_id)
++                    .unwrap()
++            );
++            assert_eq!(
++                run_with_adapter::<FakeAdapter>(
++                    &store,
++                    &review.event_id,
++                    120,
++                    &mut |_, _| panic!("unresolved submission cannot authorize input"),
++                    &|| Ok(()),
++                    |_, _| panic!("unresolved submission cannot start a browser"),
++                )
++                .unwrap_err(),
++                "SCOPED_PROJECT_SUBMISSION_UNRESOLVED"
++            );
++            assert!(store.delivery(&review.event_id).unwrap().is_none());
++
++            let beta = store.config().unwrap().targets["beta"].clone();
++            let event = work_event(&store, "beta", &beta);
++            let fake = adapter(&event, &beta);
++            let admitted = fake.admitted.clone();
++            let acknowledgments = fake.ack_count.clone();
++            assert_eq!(
++                run_selected_with_adapter(
++                    &store,
++                    &event.event_id,
++                    120,
++                    Selection::WorkRequest(&event, &beta),
++                    &mut |_, _| {
++                        admitted.set(true);
++                        Ok(())
++                    },
++                    &|| Ok(()),
++                    |_, _| Ok(fake),
++                )
++                .unwrap()["phase"],
++                "SENT"
++            );
++            assert_eq!(acknowledgments.get(), 1);
++            assert_eq!(store.delivery(&previous.event_id).unwrap(), prior);
++            assert_eq!(std::fs::read(&witness).unwrap(), evidence);
++            assert!(store.timer(&previous.event_id).unwrap().is_none());
++            assert!(store.host_lock().is_ok());
++            std::fs::remove_dir_all(store.root().parent().unwrap()).unwrap();
++        }
++    }
++
++    #[test]
++    fn scoped_persisted_load_error_keeps_exact_delivery_and_attention_timer() {
++        let (store, event, target) = fixture("scoped-persisted-response-error");
++        let mut fake = adapter(&event, &target);
++        let ack = fake.ack_count.clone();
++        let admitted = fake.admitted.clone();
++        let receipt = fake.receipt.clone();
++        fake.terminal_refusal = Some(json!({
++            "stage":"SENT_PENDING_RESPONSE","receipt":receipt,
++            "responseError":"RESPONSE_LOAD_ERROR",
++        }));
++        let result = run_with_adapter(
++            &store,
++            &event.event_id,
++            120,
++            &mut |_, _| {
++                admitted.set(true);
++                Ok(())
++            },
++            &|| Ok(()),
++            |_, _| Ok(fake),
++        )
++        .unwrap();
++        assert_eq!(ack.get(), 1);
++        assert_eq!(result["phase"], "SENT");
++        assert_eq!(result["responseError"], "RESPONSE_LOAD_ERROR");
++        let delivery = store.delivery(&event.event_id).unwrap().unwrap();
++        assert_eq!(delivery.receipt, Some(receipt));
++        assert_eq!(
++            delivery.persisted_response_error(),
++            Some("RESPONSE_LOAD_ERROR")
++        );
++        let timer = store.timer(&event.event_id).unwrap().unwrap();
++        assert_eq!(timer.response_state, ResponseState::Attention);
++        assert!(timer.completed_utc.is_none());
++        assert_eq!(
++            run_with_adapter::<FakeAdapter>(
++                &store,
++                &event.event_id,
++                120,
++                &mut |_, _| unreachable!(),
++                &|| Ok(()),
++                |_, _| panic!("an exact delivery cannot be replayed"),
++            )
++            .unwrap_err(),
++            "SCOPED_REVIEW_REPLAY_REFUSED"
++        );
++    }
++
++    #[test]
++    fn scoped_response_error_cannot_complete_timer_or_carry_untrusted_text() {
++        for (stage, error) in [
++            ("SENT", "RESPONSE_LOAD_ERROR"),
++            ("SENT_PENDING_RESPONSE", "untrusted assistant text"),
++        ] {
++            let (store, event, target) = fixture("scoped-invalid-response-error");
++            let mut fake = adapter(&event, &target);
++            let admitted = fake.admitted.clone();
++            fake.terminal_refusal = Some(json!({
++                "stage":stage,"receipt":fake.receipt,"responseError":error,
++            }));
++            assert_eq!(
++                run_with_adapter(
++                    &store,
++                    &event.event_id,
++                    120,
++                    &mut |_, _| {
++                        admitted.set(true);
++                        Ok(())
++                    },
++                    &|| Ok(()),
++                    |_, _| Ok(fake),
++                )
++                .unwrap_err(),
++                "BROWSER_ADAPTER_RESPONSE_INVALID"
++            );
++            let delivery = store.delivery(&event.event_id).unwrap().unwrap();
++            assert_eq!(delivery.phase, Phase::Submitting);
++            assert!(delivery.receipt.is_none());
++        }
++    }
++
+     #[test]
+     fn scoped_readiness_failure_is_retained_for_its_event_without_blocking_a_sibling() {
+         let (store, event, target) = fixture("scoped-readiness-failure");
+@@ -1172,7 +1373,7 @@ mod tests {
+                 &store,
+                 &event.event_id,
+                 120,
+-                Selection::Review,
++                Selection::Review(None),
+                 &mut |_, _| panic!("readiness failure cannot authorize input"),
+                 &|| Ok(()),
+                 |_, _| Ok(fake),
+@@ -1256,7 +1457,7 @@ mod tests {
+                     &store,
+                     &event.event_id,
+                     120,
+-                    Selection::Review,
++                    Selection::Review(None),
+                     &mut |_, _| panic!("untrusted readiness cannot authorize input"),
+                     &|| Ok(()),
+                     |_, _| Ok(fake),
+@@ -1469,7 +1670,7 @@ mod tests {
+                 &store,
+                 &event.event_id,
+                 10,
+-                Selection::Review,
++                Selection::Review(None),
+                 &mut |_, _| {
+                     admitted.set(true);
+                     Ok(())
+@@ -1841,7 +2042,7 @@ mod tests {
+                 target,
+                 crate::store::WakeIntent {
+                     purpose: crate::protocol::WakePurpose::ManualEndTurn,
+-                    source_event_id: "original-task-event",
++                    source_event_id: &format!("web-work-{}", crate::protocol::digest(project)),
+                     source_turn_id: "finished-turn",
+                     priority: 1,
+                     ttl_seconds: 600,
+@@ -1919,6 +2120,28 @@ mod tests {
+             let admitted = fake.admitted.clone();
+             let ack = fake.ack_count.clone();
+             let handoffs = Cell::new(0);
++            {
++                let host = store.host_lock().unwrap();
++                let claimed = store.claim(&event, &host).unwrap();
++                let mut blocked_adapter = adapter(&event, &target);
++                let initial_frames = blocked_adapter.frames.len();
++                let mut status = local_status(&claimed);
++                assert_eq!(
++                    attempt_inner(
++                        &store,
++                        &host,
++                        &mut blocked_adapter,
++                        &claimed,
++                        &mut status,
++                        None
++                    )
++                    .unwrap_err(),
++                    "SCOPED_MANUAL_WAKE_GUARD_REQUIRED"
++                );
++                assert_eq!(blocked_adapter.frames.len(), initial_frames);
++                assert_eq!(blocked_adapter.ack_count.get(), 0);
++                assert_eq!(store.delivery(&event.event_id).unwrap(), Some(claimed));
++            }
+             let mut handoff = |actual: &Event, actual_target: &Target| {
+                 assert!(admitted.get());
+                 assert_eq!(ack.get(), 0);
+@@ -2169,14 +2392,17 @@ mod tests {
+     #[test]
+     fn scoped_review_consumes_immediately_before_one_ack_and_preserves_stopped_control() {
+         let (store, event, target) = fixture("scoped-success");
++        let lease = store.host_lock().unwrap();
++        let owner = lease.owner().to_owned();
+         let fake = adapter(&event, &target);
+         let admitted = fake.admitted.clone();
+         let acknowledgments = fake.ack_count.clone();
+         let before = std::fs::read(store.root().join("control.json")).unwrap();
+-        let result = run_with_adapter(
++        let result = run_selected_with_adapter(
+             &store,
+             &event.event_id,
+             180,
++            Selection::Review(Some(lease)),
+             &mut |actual, actual_target| {
+                 assert_eq!(actual, &event);
+                 assert_eq!(actual_target, &target);
+@@ -2184,6 +2410,10 @@ mod tests {
+                     store.delivery(&event.event_id)?.unwrap().phase,
+                     Phase::Claimed
+                 );
++                assert_eq!(
++                    store.host_lock().err().as_deref(),
++                    Some("HOST_ALREADY_RUNNING")
++                );
+                 admitted.set(true);
+                 Ok(())
+             },
+@@ -2193,6 +2423,11 @@ mod tests {
+         .unwrap();
+         assert_eq!(acknowledgments.get(), 1);
+         assert_eq!(result["phase"], "SENT");
++        assert_eq!(
++            store.delivery(&event.event_id).unwrap().unwrap().owner,
++            owner
++        );
++        assert!(store.host_lock().is_ok());
+         assert_eq!(
+             std::fs::read(store.root().join("control.json")).unwrap(),
+             before
+@@ -2318,11 +2553,145 @@ mod tests {
+             &|| Ok(()),
+             |_, _| Ok(fake),
+         );
+-        assert_eq!(result.unwrap_err(), "SCOPED_REVIEW_TIMEOUT");
++        let frame = result.unwrap();
++        assert!(is_scoped_work_timeout(&frame));
++        assert_eq!(frame["action"], "scoped_review_run");
++        assert_eq!(frame["deliveryPhase"], "ATTENTION");
++        assert_eq!(frame["receiptPresent"], false);
+         assert!(start.elapsed() < Duration::from_secs(3));
+         assert_eq!(ack.get(), 0);
+     }
+ 
++    #[test]
++    fn scoped_review_timeout_keeps_unknown_and_allows_independent_project() {
++        let (store, event, target) = fixture("review-response-timeout");
++        assert_generation_timeout(
++            &store,
++            &event,
++            &target,
++            || Selection::Review(None),
++            "scoped_review_run",
++        );
++    }
++
++    #[test]
++    fn scoped_task_continuation_timeout_keeps_unknown_and_allows_independent_project() {
++        let (store, _, target) = fixture("task-continuation-response-timeout");
++        let event = continuation(&store, &target);
++        assert_generation_timeout(
++            &store,
++            &event,
++            &target,
++            || Selection::TaskContinuation(&event, &target),
++            "scoped_task_continuation_run",
++        );
++    }
++
++    fn assert_generation_timeout<'a>(
++        store: &Store,
++        event: &Event,
++        target: &Target,
++        selection: impl Fn() -> Selection<'a>,
++        expected_action: &str,
++    ) {
++        let beta = store.config().unwrap().targets["beta"].clone();
++        let beta_event = work_event(store, "beta", &beta);
++        let mut fake = adapter(event, target);
++        fake.frames = [
++            json!({"stage":"BEFORE_SUBMIT"}),
++            json!({"stage":"SUBMISSION_ACCEPTED"}),
++        ]
++        .into_iter()
++        .chain((0..100).map(|_| json!({"stage":"GENERATION_ACTIVE"})))
++        .collect();
++        fake.terminal_refusal = Some(json!({"stage":"GENERATION_ACTIVE"}));
++        fake.delay = Duration::from_millis(25);
++        let admitted = fake.admitted.clone();
++        let ack = fake.ack_count.clone();
++        let consumes = Cell::new(0);
++        let frame = run_selected_with_adapter(
++            store,
++            &event.event_id,
++            1,
++            selection(),
++            &mut |_, _| {
++                consumes.set(consumes.get() + 1);
++                admitted.set(true);
++                Ok(())
++            },
++            &|| Ok(()),
++            |_, _| Ok(fake),
++        )
++        .unwrap();
++        assert!(is_scoped_work_timeout(&frame));
++        assert_eq!(frame["action"], expected_action);
++        assert_eq!(frame["eventId"], event.event_id);
++        assert_eq!(
++            frame["messageSha256"],
++            crate::protocol::digest(&event.message)
++        );
++        assert_eq!(frame["deliveryPhase"], "SUBMITTING");
++        assert_eq!(frame["receiptPresent"], false);
++        assert_eq!(frame["submissionOutcome"], "UNKNOWN");
++        assert_eq!(frame["retryAuthorized"], false);
++        assert_eq!(frame["diagnosis"]["lastAdapterStage"], "GENERATION_ACTIVE");
++        assert_eq!(consumes.get(), 1);
++        assert_eq!(ack.get(), 1);
++        assert_eq!(
++            store
++                .timer(&event.event_id)
++                .unwrap()
++                .unwrap()
++                .response_state,
++            ResponseState::Observing
++        );
++        let retained = fs::read(
++            store
++                .root()
++                .join("deliveries")
++                .join(format!("{}.json", event.event_id)),
++        )
++        .unwrap();
++        let replay = run_selected_with_adapter::<FakeAdapter>(
++            store,
++            &event.event_id,
++            1,
++            selection(),
++            &mut |_, _| panic!("do not consume another grant"),
++            &|| Ok(()),
++            |_, _| panic!("do not open another browser"),
++        );
++        assert_eq!(replay.unwrap_err(), "SCOPED_REVIEW_REPLAY_REFUSED");
++        let beta_fake = adapter(&beta_event, &beta);
++        let beta_admitted = beta_fake.admitted.clone();
++        let beta_result = run_selected_with_adapter(
++            store,
++            &beta_event.event_id,
++            1,
++            Selection::WorkRequest(&beta_event, &beta),
++            &mut |_, _| {
++                beta_admitted.set(true);
++                Ok(())
++            },
++            &|| Ok(()),
++            |_, _| Ok(beta_fake),
++        )
++        .unwrap();
++        assert_eq!(beta_result["phase"], "SENT");
++        assert_eq!(
++            retained,
++            fs::read(
++                store
++                    .root()
++                    .join("deliveries")
++                    .join(format!("{}.json", event.event_id))
++            )
++            .unwrap()
++        );
++        assert_eq!(consumes.get(), 1);
++        assert_eq!(ack.get(), 1);
++    }
++
+     #[test]
+     fn scoped_guard_rechecks_deadline_after_slow_metadata_guard() {
+         let mut before = |_: &Event, _: &Target| Ok(());
+@@ -2333,6 +2702,7 @@ mod tests {
+         let guard = ScopedReviewGuard {
+             deadline: Instant::now() + Duration::from_millis(10),
+             review_event: false,
++            manual_end_turn: false,
+             before_submit: &mut before,
+             keep_running: &keep,
+         };
+@@ -2443,7 +2813,7 @@ mod tests {
+             &target,
+             &delivery,
+             &status,
+-            (false, 1),
++            ("scoped_work_request_run", 1),
+             Duration::from_secs(1),
+             (
+                 &ScopedCallbackTiming::default(),
+diff --git a/wake/src/runtime_snapshot.rs b/wake/src/runtime_snapshot.rs
+index 0c15dd8..8e7a146 100644
+--- a/wake/src/runtime_snapshot.rs
++++ b/wake/src/runtime_snapshot.rs
+@@ -209,7 +209,11 @@ fn snapshot(
+                     .min(Duration::from_secs(30)),
+                 guard,
+                 phase,
+-                AdapterResponseBudget::SourceSnapshot,
++                if delivered_review.is_some() && !needs_sent_event {
++                    AdapterResponseBudget::SourceReviewSnapshot
++                } else {
++                    AdapterResponseBudget::SourceSnapshot
++                },
+             )
+         },
+     )
+diff --git a/wake/src/store.rs b/wake/src/store.rs
+index ec479a0..68216ff 100644
+--- a/wake/src/store.rs
++++ b/wake/src/store.rs
+@@ -21,6 +21,8 @@ mod submission_deadline_tests;
+ const MAX_FILE: u64 = 1024 * 1024;
+ pub const MANUAL_TURN_PREFIX: &str = "manual-turn-";
+ const MAX_SOURCE_PROGRESS_ITEMS: usize = 100_000;
++const STALE_OPERATOR: &str = "OPERATOR_RETIRED";
++const STALE_EXPIRED_TASK_WAKE: &str = "TASK_WAKE_EXPIRED_UNSUBMITTED";
+ pub fn now() -> u64 {
+     SystemTime::now()
+         .duration_since(UNIX_EPOCH)
+@@ -259,6 +261,46 @@ impl TurnTimer {
+ }
+ 
+ impl Delivery {
++    /// Reports a previously observed failure only for an exact committed USER receipt.
++    pub fn persisted_response_error(&self) -> Option<&'static str> {
++        (self.phase == Phase::Sent
++            && self
++                .receipt
++                .as_ref()
++                .is_some_and(|receipt| receipt.evidence == "EXACT_USER_MESSAGE_APPENDED")
++            && self.reason.as_deref() == Some("RESPONSE_LOAD_ERROR"))
++        .then_some("RESPONSE_LOAD_ERROR")
++    }
++
++    pub(crate) fn exact_task_manual_wake(&self) -> Result<bool> {
++        let event = &self.event;
++        let Some(metadata) = event.wake_metadata()? else {
++            return Ok(false);
++        };
++        Ok(event.event_type == "engineering_attention"
++            && event.audit_references.len() == 5
++            && metadata.purpose == WakePurpose::ManualEndTurn
++            && metadata.source_turn_id.len() <= 128
++            && metadata
++                .source_event_id
++                .strip_prefix("web-work-")
++                .is_some_and(|hash| {
++                    hash.len() == 64
++                        && hash
++                            .bytes()
++                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++                })
++            && WakeIntent {
++                purpose: metadata.purpose,
++                source_event_id: &metadata.source_event_id,
++                source_turn_id: &metadata.source_turn_id,
++                priority: metadata.priority,
++                ttl_seconds: 1,
++            }
++            .event_id(&event.project_id)?
++                == event.event_id)
++    }
++
+     fn validate(&self) -> Result<()> {
+         self.event.validate()?;
+         self.target.validate()?;
+@@ -1745,9 +1787,130 @@ impl Store {
+         let _lock = self.read_lock()?;
+         self.read_delivery(id)
+     }
++
++    /// Read one untouched, task-owned manual Wake. Its caller must hold the
++    /// same project lease as the scoped sender while acting on this evidence.
++    pub fn unclaimed_task_manual_wake(
++        &self,
++        id: &str,
++        project: &str,
++        target: &Target,
++    ) -> Result<Option<Event>> {
++        if !valid_id(id) || !valid_id(project) {
++            return Err("QUEUE_EVENT_INVALID".into());
++        }
++        let _lock = self.read_lock()?;
++        self.unclaimed_task_manual_wake_locked(id, project, target)
++    }
++
++    fn unclaimed_task_manual_wake_locked(
++        &self,
++        id: &str,
++        project: &str,
++        target: &Target,
++    ) -> Result<Option<Event>> {
++        if self.read_config()?.targets.get(project) != Some(target) {
++            return Err("TARGET_GENERATION_STALE".into());
++        }
++        for witness in [
++            self.delivery_path(id),
++            self.archive_path(id),
++            self.submission_start_path(id),
++            self.timer_path(id),
++            self.pre_edit_refusal_path(id),
++        ] {
++            match fs::symlink_metadata(witness) {
++                Ok(_) => return Ok(None),
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++                Err(_) => return Err("SUBMISSION_RETRY_EVIDENCE_UNAVAILABLE".into()),
++            }
++        }
++        let queue = self.event_path(id);
++        match fs::symlink_metadata(&queue) {
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
++            Err(_) => return Err("QUEUE_UNAVAILABLE".into()),
++            Ok(_) => {}
++        }
++        let event: Event = read(&queue)?;
++        event.validate()?;
++        if event.event_id != id
++            || event.project_id != project
++            || event.target_generation != target.generation
++            || !event.requires_scoped_manual_wake()?
++        {
++            return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
++        }
++        Ok(Some(event))
++    }
++
+     /// A host holds a separate lifetime lock. Only after that lock is acquired
+     /// can it reclaim pre-submit work. Submitting/Sent/Attention are never replayed.
+     pub fn claim(&self, event: &Event, lease: &HostLease) -> Result<Delivery> {
++        self.claim_inner(event, lease, false)
++    }
++
++    pub(crate) fn claim_scoped(&self, event: &Event, lease: &HostLease) -> Result<Delivery> {
++        self.claim_inner(event, lease, true)
++    }
++
++    /// A review admission check can see an unresolved send even when the
++    /// interruption happened before an acceptance timer was committed.
++    pub fn has_unresolved_scoped_submission(
++        &self,
++        project: &str,
++        target: &Target,
++        selected_event_id: &str,
++    ) -> Result<bool> {
++        if !valid_id(project) || !valid_id(selected_event_id) {
++            return Err("QUEUE_EVENT_INVALID".into());
++        }
++        let _lock = self.read_lock()?;
++        if self.read_config()?.targets.get(project) != Some(target) {
++            return Err("TARGET_GENERATION_STALE".into());
++        }
++        self.unresolved_scoped_submission_locked(project, target, selected_event_id)
++    }
++
++    fn unresolved_scoped_submission_locked(
++        &self,
++        project: &str,
++        target: &Target,
++        selected_event_id: &str,
++    ) -> Result<bool> {
++        // A durable claim precedes writing a submission witness. Read the
++        // delivery journal so unrelated queue payloads stay outside admission.
++        for entry in
++            fs::read_dir(self.root.join("deliveries")).map_err(|_| "RECEIPT_UNAVAILABLE")?
++        {
++            let path = entry.map_err(|_| "RECEIPT_UNAVAILABLE")?.path();
++            if path.extension().and_then(|value| value.to_str()) != Some("json") {
++                continue;
++            }
++            let delivery: Delivery = read(&path)?;
++            if delivery.event.project_id != project
++                || delivery.target.generation != target.generation
++            {
++                continue;
++            }
++            delivery.validate()?;
++            let id = &delivery.event.event_id;
++            if delivery.target != *target
++                || path.file_stem().and_then(|value| value.to_str()) != Some(id)
++            {
++                return Err("RECEIPT_BINDING_MISMATCH".into());
++            }
++            if id != selected_event_id
++                && delivery.phase != Phase::Sent
++                && (delivery.phase == Phase::Submitting
++                    || self.has_submission_witness_locked(id)?)
++            {
++                return Ok(true);
++            }
++        }
++        Ok(false)
++    }
++
++    fn claim_inner(&self, event: &Event, lease: &HostLease, scoped: bool) -> Result<Delivery> {
+         event.validate()?;
+         if lease.root != self.root {
+             return Err("HOST_LEASE_ROOT_MISMATCH".into());
+@@ -1780,6 +1943,15 @@ impl Store {
+         if self.has_submission_witness_locked(&event.event_id)? {
+             return Err("SUBMISSION_RECONCILIATION_REQUIRED".into());
+         }
++        if scoped
++            && self.unresolved_scoped_submission_locked(
++                &event.project_id,
++                target,
++                &event.event_id,
++            )?
++        {
++            return Err("SCOPED_PROJECT_SUBMISSION_UNRESOLVED".into());
++        }
+         let delivery = Delivery {
+             schema_version: PROTOCOL_VERSION,
+             event: event.clone(),
+@@ -1971,7 +2143,8 @@ impl Store {
+         self.reconcile_submitting_sent_inner(id, receipt, Some(expected), false)
+     }
+ 
+-    /// The same receipt CAS for an exact task-context continuation. The caller
++    /// The same receipt CAS for an exact task-context continuation or task
++    /// manual Wake. The caller
+     /// retains the task/project lease and supplies fresh read-only browser proof.
+     /// This creates no task, producer authority, retry permission or USER input.
+     pub fn reconcile_task_continuation_sent_expected(
+@@ -1999,28 +2172,29 @@ impl Store {
+                     .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+         };
+         let selected_kind = if task_continuation {
+-            id.strip_prefix("wake-intent-").is_some_and(exact_hash)
+-                && delivery.event.audit_references.len() == 5
+-                && delivery.event.wake_metadata()?.is_some_and(|metadata| {
+-                    metadata.purpose == crate::protocol::WakePurpose::NewTask
+-                        && metadata
+-                            .source_event_id
+-                            .strip_prefix("web-work-")
+-                            .is_some_and(exact_hash)
+-                        && metadata
+-                            .source_turn_id
+-                            .strip_prefix("initial-context-")
+-                            .is_some_and(exact_hash)
+-                        && crate::store::WakeIntent {
+-                            purpose: metadata.purpose,
+-                            source_event_id: &metadata.source_event_id,
+-                            source_turn_id: &metadata.source_turn_id,
+-                            priority: metadata.priority,
+-                            ttl_seconds: 1,
+-                        }
+-                        .event_id(&delivery.event.project_id)
+-                        .is_ok_and(|expected_id| expected_id == id)
+-                })
++            delivery.exact_task_manual_wake()?
++                || (id.strip_prefix("wake-intent-").is_some_and(exact_hash)
++                    && delivery.event.audit_references.len() == 5
++                    && delivery.event.wake_metadata()?.is_some_and(|metadata| {
++                        metadata.purpose == crate::protocol::WakePurpose::NewTask
++                            && metadata
++                                .source_event_id
++                                .strip_prefix("web-work-")
++                                .is_some_and(exact_hash)
++                            && metadata
++                                .source_turn_id
++                                .strip_prefix("initial-context-")
++                                .is_some_and(exact_hash)
++                            && crate::store::WakeIntent {
++                                purpose: metadata.purpose,
++                                source_event_id: &metadata.source_event_id,
++                                source_turn_id: &metadata.source_turn_id,
++                                priority: metadata.priority,
++                                ttl_seconds: 1,
++                            }
++                            .event_id(&delivery.event.project_id)
++                            .is_ok_and(|expected_id| expected_id == id)
++                    }))
+         } else {
+             delivery.event.audit_references.is_empty()
+                 && id.strip_prefix("web-work-").is_some_and(exact_hash)
+@@ -2052,6 +2226,11 @@ impl Store {
+         {
+             return Err("RECEIPT_BINDING_MISMATCH".into());
+         }
++        if expected.is_some() {
++            // Prepare the bound timer before committing the receipt. Failure
++            // leaves the original SUBMITTING fence and queued event intact.
++            self.record_exact_receipt_timer_locked(&delivery, &receipt)?;
++        }
+         delivery.phase = Phase::Sent;
+         delivery.receipt = Some(receipt);
+         delivery.reason = None;
+@@ -2116,6 +2295,14 @@ impl Store {
+     pub fn record_exact_receipt_timer(&self, id: &str, receipt: &Receipt) -> Result<()> {
+         let _lock = self.lock()?;
+         let delivery = self.read_delivery(id)?.ok_or("TIMER_EVENT_MISSING")?;
++        self.record_exact_receipt_timer_locked(&delivery, receipt)
++    }
++
++    fn record_exact_receipt_timer_locked(
++        &self,
++        delivery: &Delivery,
++        receipt: &Receipt,
++    ) -> Result<()> {
+         if !matches!(delivery.phase, Phase::Submitting | Phase::Sent)
+             || receipt.schema_version != PROTOCOL_VERSION
+             || receipt.evidence != "EXACT_USER_MESSAGE_APPENDED"
+@@ -2160,7 +2347,11 @@ impl Store {
+             target_digest: delivery.target.digest.clone(),
+             started_utc: receipt.sent_utc,
+             completed_utc: None,
+-            response_state: ResponseState::Observing,
++            response_state: if delivery.persisted_response_error().is_some() {
++                ResponseState::Attention
++            } else {
++                ResponseState::Observing
++            },
+         };
+         timer.validate()?;
+         atomic(&path, &timer)
+@@ -2294,7 +2485,8 @@ impl Store {
+     }
+ 
+     pub fn retry_pre_submit(&self, id: &str) -> Result<()> {
+-        self.retry_pre_submit_inner(id, None, None).map(|_| ())
++        self.retry_pre_submit_inner(id, None, None, false)
++            .map(|_| ())
+     }
+ 
+     /// Local operator recovery after qualifying the original acknowledgment
+@@ -2306,7 +2498,7 @@ impl Store {
+         expected: &Delivery,
+         expected_sha256: &str,
+     ) -> Result<Delivery> {
+-        self.retry_pre_submit_inner(id, Some((expected, expected_sha256)), None)
++        self.retry_pre_submit_inner(id, Some((expected, expected_sha256)), None, false)
+     }
+ 
+     /// Explicit recovery of an ordinary scoped timeout at the input barrier.
+@@ -2325,6 +2517,22 @@ impl Store {
+             id,
+             Some((expected, expected_sha256)),
+             Some((timeout_bytes, timeout_sha256)),
++            false,
++        )
++    }
++
++    /// Caller must retain the project, Wake host and browser leases. This only
++    /// recovers an exact startup refusal before any submission witness.
++    pub fn retry_task_manual_wake_startup_expected(
++        &self,
++        expected: &Delivery,
++        expected_sha256: &str,
++    ) -> Result<Delivery> {
++        self.retry_pre_submit_inner(
++            &expected.event.event_id,
++            Some((expected, expected_sha256)),
++            None,
++            true,
+         )
+     }
+ 
+@@ -2333,6 +2541,7 @@ impl Store {
+         id: &str,
+         expected: Option<(&Delivery, &str)>,
+         timeout_proof: Option<(&[u8], &str)>,
++        manual_startup: bool,
+     ) -> Result<Delivery> {
+         let _lock = self.lock()?;
+         let mut delivery = self.read_delivery(id)?.ok_or("SUBMISSION_CLAIM_MISSING")?;
+@@ -2386,7 +2595,19 @@ impl Store {
+             {
+                 return Err("SUBMISSION_RETRY_CAS_CHANGED".into());
+             }
+-            if delivery.event.event_type != "engineering_attention"
++            if manual_startup {
++                let control: crate::runtime::Control = read(&self.root.join("control.json"))?;
++                if control.schema_version != 1 || control.desired != "STOPPED" {
++                    return Err("WEB_WORK_RECOVERY_HOST_NOT_STOPPED".into());
++                }
++                if !delivery.event.requires_scoped_manual_wake()?
++                    || delivery.reason.as_deref() != Some("BROWSER_ADAPTER_START_FAILED")
++                    || delivery.event.is_expired_at(now())?
++                    || read::<Event>(&self.event_path(id))? != delivery.event
++                {
++                    return Err("TASK_MANUAL_WAKE_STARTUP_RETRY_REFUSED".into());
++                }
++            } else if delivery.event.event_type != "engineering_attention"
+                 || !delivery.event.audit_references.is_empty()
+                 || delivery.reason.as_deref()
+                     != Some(if timeout.is_some() {
+@@ -2413,19 +2634,36 @@ impl Store {
+             self.submission_start_path(id),
+             self.timer_path(id),
+             self.archive_path(id),
++            self.pre_edit_refusal_path(id),
+         ] {
+-            if path
+-                .try_exists()
+-                .map_err(|_| "SUBMISSION_RETRY_EVIDENCE_UNAVAILABLE")?
+-            {
+-                return Err("SUBMISSION_RETRY_REFUSED".into());
++            match fs::symlink_metadata(path) {
++                Ok(_) => return Err("SUBMISSION_RETRY_REFUSED".into()),
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++                Err(_) => return Err("SUBMISSION_RETRY_EVIDENCE_UNAVAILABLE".into()),
+             }
+         }
+         if self.read_config()?.targets.get(&delivery.event.project_id) != Some(&delivery.target) {
+             return Err("TARGET_GENERATION_STALE".into());
+         }
++        if !manual_startup && delivery.event.requires_scoped_manual_wake()? {
++            return Err("TASK_MANUAL_WAKE_SCOPED_RETRY_REQUIRED".into());
++        }
++        if manual_startup
++            && self.unresolved_scoped_submission_locked(
++                &delivery.event.project_id,
++                &delivery.target,
++                id,
++            )?
++        {
++            return Err("SCOPED_PROJECT_SUBMISSION_UNRESOLVED".into());
++        }
+         if let Some((_, hash)) = expected {
+-            let mut evidence = serde_json::json!({"schemaVersion":1,"purpose":"ORDINARY_PRE_SUBMIT_RECOVERY_PRIOR_DELIVERY",
++            let purpose = if manual_startup {
++                "TASK_MANUAL_WAKE_STARTUP_RETRY_PRIOR_DELIVERY"
++            } else {
++                "ORDINARY_PRE_SUBMIT_RECOVERY_PRIOR_DELIVERY"
++            };
++            let mut evidence = serde_json::json!({"schemaVersion":1,"purpose":purpose,
+                 "deliverySha256":hash,"delivery":delivery});
+             if let Some(value) = &timeout {
+                 evidence["timeoutEvidence"] = value.clone();
+@@ -2620,7 +2858,7 @@ impl Store {
+             return Err("QUEUE_EVENT_INVALID".into());
+         }
+         let _lock = self.lock()?;
+-        self.retire_stale_locked(id, None)
++        self.retire_stale_locked(id, None, STALE_OPERATOR)
+     }
+ 
+     /// Retire an exact, receiptless request during a durable caller-side closure.
+@@ -2645,10 +2883,98 @@ impl Store {
+         }
+         expected_target.validate()?;
+         let _lock = self.lock()?;
+-        self.retire_stale_locked(id, Some((project, expected_target, message_sha256)))
++        self.retire_stale_locked(
++            id,
++            Some((project, expected_target, message_sha256)),
++            STALE_OPERATOR,
++        )
++    }
++
++    /// The caller has attributed this event to the exact task journal under
++    /// its project lease. Only expired, untouched intents can enter this
++    /// typed retirement. The same archive transaction handles interruptions.
++    pub fn retire_expired_task_manual_wake(&self, event: &Event, target: &Target) -> Result<()> {
++        event.validate()?;
++        target.validate()?;
++        let id = &event.event_id;
++        let project = &event.project_id;
++        let _lock = self.lock()?;
++        if event.target_generation != target.generation
++            || !event.requires_scoped_manual_wake()?
++            || self.read_config()?.targets.get(project) != Some(target)
++        {
++            return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
++        }
++        if !event.is_expired_at(now())? {
++            return Err("TASK_MANUAL_WAKE_NOT_EXPIRED".into());
++        }
++        match self.read_delivery(id)? {
++            Some(prior)
++                if prior.event == *event
++                    && prior.target == *target
++                    && self.expired_task_manual_wake_locked(&prior)? => {}
++            None if self
++                .unclaimed_task_manual_wake_locked(id, project, target)?
++                .as_ref()
++                == Some(event) => {}
++            _ => return Err("TASK_MANUAL_WAKE_RETIREMENT_UNPROVEN".into()),
++        }
++        self.retire_stale_locked(
++            id,
++            Some((project, target, &digest(&event.message))),
++            STALE_EXPIRED_TASK_WAKE,
++        )
++    }
++
++    fn expired_task_manual_wake_locked(&self, delivery: &Delivery) -> Result<bool> {
++        if delivery.phase != Phase::Stale
++            || delivery.receipt.is_some()
++            || delivery.owner != "operator-retire"
++            || delivery.reason.as_deref() != Some(STALE_EXPIRED_TASK_WAKE)
++            || !delivery.event.requires_scoped_manual_wake()?
++            || !delivery.event.is_expired_at(delivery.updated_utc)?
++        {
++            return Ok(false);
++        }
++        for witness in [
++            self.submission_start_path(&delivery.event.event_id),
++            self.timer_path(&delivery.event.event_id),
++            self.pre_edit_refusal_path(&delivery.event.event_id),
++        ] {
++            match fs::symlink_metadata(witness) {
++                Ok(_) => return Ok(false),
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++                Err(_) => return Err("SUBMISSION_RETRY_EVIDENCE_UNAVAILABLE".into()),
++            }
++        }
++        Ok(true)
++    }
++
++    /// A partial retirement is never treated as a settled task Wake.
++    pub fn expired_task_manual_wake_archived(&self, delivery: &Delivery) -> Result<bool> {
++        delivery.validate()?;
++        let _lock = self.read_lock()?;
++        let id = &delivery.event.event_id;
++        if self.read_delivery(id)?.as_ref() != Some(delivery)
++            || !self.expired_task_manual_wake_locked(delivery)?
++        {
++            return Ok(false);
++        }
++        match fs::symlink_metadata(self.event_path(id)) {
++            Ok(_) => return Ok(false),
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++            Err(_) => return Err("QUEUE_UNAVAILABLE".into()),
++        }
++        let archived: Event = read(&self.archive_path(id))?;
++        Ok(archived == delivery.event)
+     }
+ 
+-    fn retire_stale_locked(&self, id: &str, expected: Option<(&str, &Target, &str)>) -> Result<()> {
++    fn retire_stale_locked(
++        &self,
++        id: &str,
++        expected: Option<(&str, &Target, &str)>,
++        reason: &'static str,
++    ) -> Result<()> {
+         if self
+             .pre_edit_refusal_path(id)
+             .try_exists()
+@@ -2696,7 +3022,7 @@ impl Store {
+                 if prior.event == archived
+                     && prior.phase == Phase::Stale
+                     && prior.receipt.is_none()
+-                    && prior.reason.as_deref() == Some("OPERATOR_RETIRED")
++                    && prior.reason.as_deref() == Some(reason)
+                     && expected.is_none_or(|(_, target, message_digest)| {
+                         prior.target == *target && prior.message_digest == message_digest
+                     })
+@@ -2719,6 +3045,9 @@ impl Store {
+         if event.event_id != id {
+             return Err("QUEUE_ID_MISMATCH".into());
+         }
++        if reason == STALE_OPERATOR && event.requires_scoped_manual_wake()? {
++            return Err("TASK_MANUAL_WAKE_RETIREMENT_REQUIRES_EXACT_SCOPE".into());
++        }
+         if let Some((project, target, message_digest)) = expected {
+             require_expected_retirement_event(&event, project, target, message_digest)?;
+         }
+@@ -2726,8 +3055,7 @@ impl Store {
+         let prior = self.read_delivery(id)?;
+         if expected.is_some()
+             && prior.as_ref().is_some_and(|delivery| {
+-                delivery.phase == Phase::Stale
+-                    && delivery.reason.as_deref() != Some("OPERATOR_RETIRED")
++                delivery.phase == Phase::Stale && delivery.reason.as_deref() != Some(reason)
+             })
+         {
+             return Err("STALE_RETIREMENT_PARTIAL".into());
+@@ -2742,7 +3070,7 @@ impl Store {
+                     delivery.event != event
+                         || delivery.phase != Phase::Stale
+                         || delivery.receipt.is_some()
+-                        || delivery.reason.as_deref() != Some("OPERATOR_RETIRED")
++                        || delivery.reason.as_deref() != Some(reason)
+                 })
+             {
+                 return Err("STALE_RETIREMENT_PARTIAL".into());
+@@ -2796,13 +3124,39 @@ impl Store {
+             updated_utc: now(),
+             message_digest: digest(&event.message),
+             receipt: None,
+-            reason: Some("OPERATOR_RETIRED".into()),
++            reason: Some(reason.into()),
+         };
+         delivery.validate()?;
+-        atomic(&self.delivery_path(id), &delivery)?;
++        if reason != STALE_EXPIRED_TASK_WAKE || prior.is_none() {
++            atomic(&self.delivery_path(id), &delivery)?;
++        }
+         atomic(&self.archive_path(id), &event)?;
+         fs::remove_file(self.event_path(id)).map_err(|_| "QUEUE_ARCHIVE_FAILED".into())
+     }
++    /// Advisory snapshot only. An existing owner excludes this shared read,
++    /// but an idle observation never reserves the host for a later operation.
++    pub fn observe_host_idle(&self) -> Result<()> {
++        let path = self.root.join("host.lock");
++        reject_link(&path)?;
++        let file = match File::open(path) {
++            Ok(file) => file,
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
++            Err(_) => return Err("HOST_LOCK_UNAVAILABLE".into()),
++        };
++        if !file
++            .metadata()
++            .map_err(|_| "HOST_LOCK_UNAVAILABLE")?
++            .is_file()
++        {
++            return Err("HOST_LOCK_UNAVAILABLE".into());
++        }
++        match file.try_lock_shared() {
++            Ok(()) => Ok(()),
++            Err(std::fs::TryLockError::WouldBlock) => Err("HOST_ALREADY_RUNNING".into()),
++            Err(_) => Err("HOST_LOCK_UNAVAILABLE".into()),
++        }
++    }
++
+     pub fn host_lock(&self) -> Result<HostLease> {
+         if self.read_only {
+             return Err("STATE_READ_ONLY".into());
+@@ -2835,6 +3189,13 @@ mod task_continuation_receipt_tests {
+     use super::*;
+ 
+     fn fixture() -> (Store, Delivery, Receipt) {
++        fixture_for(
++            WakePurpose::NewTask,
++            &format!("initial-context-{}", "b".repeat(64)),
++        )
++    }
++
++    fn fixture_for(purpose: WakePurpose, source_turn: &str) -> (Store, Delivery, Receipt) {
+         let base = std::env::temp_dir().join(format!(
+             "task-continuation-receipt-{}-{}",
+             std::process::id(),
+@@ -2852,9 +3213,9 @@ mod task_continuation_receipt_tests {
+                 "frozen task continuation",
+                 &target,
+                 WakeIntent {
+-                    purpose: WakePurpose::NewTask,
++                    purpose,
+                     source_event_id: &format!("web-work-{}", "a".repeat(64)),
+-                    source_turn_id: &format!("initial-context-{}", "b".repeat(64)),
++                    source_turn_id: source_turn,
+                     priority: 0,
+                     ttl_seconds: 600,
+                 },
+@@ -2884,6 +3245,51 @@ mod task_continuation_receipt_tests {
+         (store, delivery, receipt)
+     }
+ 
++    #[test]
++    fn manual_wake_receipt_reconciles_one_exact_submitting_event() {
++        let (store, prior, receipt) = fixture_for(WakePurpose::ManualEndTurn, "fixture-turn");
++        let id = &prior.event.event_id;
++        let mut wrong_generation = receipt.clone();
++        wrong_generation.target_generation += 1;
++        assert!(
++            store
++                .reconcile_task_continuation_sent_expected(id, wrong_generation, &prior)
++                .is_err()
++        );
++        assert_eq!(store.delivery(id).unwrap(), Some(prior.clone()));
++        assert!(store.timer(id).unwrap().is_none());
++        let witness = fs::read(store.submission_start_path(id)).unwrap();
++        let queued = fs::read(store.event_path(id)).unwrap();
++        // A non-file timer destination models a failed timer write/read before
++        // receipt commit. The existing submission fence remains authoritative.
++        fs::create_dir(store.timer_path(id)).unwrap();
++        assert!(
++            store
++                .reconcile_task_continuation_sent_expected(id, receipt.clone(), &prior)
++                .is_err()
++        );
++        assert_eq!(store.delivery(id).unwrap(), Some(prior.clone()));
++        assert_eq!(fs::read(store.event_path(id)).unwrap(), queued);
++        assert_eq!(fs::read(store.submission_start_path(id)).unwrap(), witness);
++        fs::remove_dir(store.timer_path(id)).unwrap();
++        let recovered = store
++            .reconcile_task_continuation_sent_expected(id, receipt.clone(), &prior)
++            .unwrap();
++        assert_eq!(recovered.phase, Phase::Sent);
++        assert_eq!(recovered.receipt, Some(receipt.clone()));
++        let timer = store.timer(id).unwrap().unwrap();
++        assert_eq!(timer.response_state, ResponseState::Observing);
++        assert_eq!(timer.started_utc, receipt.sent_utc);
++        assert!(timer.completed_utc.is_none());
++        assert_eq!(fs::read(store.submission_start_path(id)).unwrap(), witness);
++        assert!(
++            store
++                .reconcile_task_continuation_sent_expected(id, receipt, &prior)
++                .is_err()
++        );
++        assert_eq!(store.delivery(id).unwrap(), Some(recovered));
++    }
++
+     #[test]
+     fn exact_task_continuation_receipt_reuses_cas_and_never_authorizes_replay() {
+         let (store, prior, receipt) = fixture();
+@@ -3506,6 +3912,23 @@ pub fn atomic<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+ }
+ 
+ pub(crate) fn atomic_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
++    atomic_bytes_with_publish(path, bytes, replace)
++}
++
++// Publish and flush a new Windows state record without replacing an earlier
++// attempt. The filesystem, rather than a check before rename, picks the winner.
++#[cfg(windows)]
++pub(crate) fn atomic_create_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
++    atomic_bytes_with_publish(path, bytes, |from, to| {
++        move_with_write_through(from, to, false)
++    })
++}
++
++fn atomic_bytes_with_publish(
++    path: &Path,
++    bytes: &[u8],
++    publish: impl FnOnce(&Path, &Path) -> Result<()>,
++) -> Result<()> {
+     reject_link(path)?;
+     if bytes.len() as u64 > MAX_FILE {
+         return Err("STATE_TOO_LARGE".into());
+@@ -3525,7 +3948,7 @@ pub(crate) fn atomic_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
+             .and_then(|_| file.sync_all())
+             .map_err(|_| "STATE_WRITE_FAILED")?;
+         drop(file);
+-        replace(&tmp, path)
++        publish(&tmp, path)
+     })();
+     if result.is_err() {
+         let _ = fs::remove_file(&tmp);
+@@ -3540,6 +3963,11 @@ fn transient_replace_error(code: u32) -> bool {
+ 
+ #[cfg(windows)]
+ fn replace(from: &Path, to: &Path) -> Result<()> {
++    move_with_write_through(from, to, true)
++}
++
++#[cfg(windows)]
++fn move_with_write_through(from: &Path, to: &Path, replace_existing: bool) -> Result<()> {
+     use std::os::windows::ffi::OsStrExt;
+     #[link(name = "kernel32")]
+     unsafe extern "system" {
+@@ -3548,15 +3976,22 @@ fn replace(from: &Path, to: &Path) -> Result<()> {
+     }
+     let from: Vec<u16> = from.as_os_str().encode_wide().chain(Some(0)).collect();
+     let to: Vec<u16> = to.as_os_str().encode_wide().chain(Some(0)).collect();
+-    // Same-directory replacement, with write-through before acknowledging commit.
+-    // Windows readers/AV can briefly hold the destination without FILE_SHARE_DELETE.
+-    // Retry only known transient sharing/access errors and remain fail-closed otherwise.
++    const MOVEFILE_REPLACE_EXISTING: u32 = 1;
++    const MOVEFILE_WRITE_THROUGH: u32 = 8;
++    let flags = MOVEFILE_WRITE_THROUGH
++        | if replace_existing {
++            MOVEFILE_REPLACE_EXISTING
++        } else {
++            0
++        };
++    // Preserve the bounded sharing-error handling for replacement. Creating
++    // an attempt fence gets one publication attempt and never replaces a leaf.
+     for attempt in 0..20 {
+-        if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 1 | 8) } != 0 {
++        if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), flags) } != 0 {
+             return Ok(());
+         }
+         let code = unsafe { GetLastError() };
+-        if !transient_replace_error(code) || attempt == 19 {
++        if !replace_existing || !transient_replace_error(code) || attempt == 19 {
+             return Err("STATE_REPLACE_FAILED".into());
+         }
+         std::thread::sleep(std::time::Duration::from_millis(10));
+@@ -4089,6 +4524,39 @@ mod read_only_store_tests {
+         fs::remove_dir_all(&root).unwrap();
+     }
+ 
++    #[test]
++    fn host_idle_observation_does_not_create_lock_and_respects_live_owner() {
++        let root = root();
++        let writer = Store::open(&root).unwrap();
++        let reader = Store::open_read_only(&root).unwrap();
++        let lock = root.join("host.lock");
++        reader.observe_host_idle().unwrap();
++        assert!(!lock.exists());
++
++        let owner = writer.host_lock().unwrap();
++        let before = fs::metadata(&lock).unwrap();
++        assert_eq!(
++            reader.observe_host_idle().unwrap_err(),
++            "HOST_ALREADY_RUNNING"
++        );
++        assert_eq!(
++            reader.observe_host_idle().unwrap_err(),
++            "HOST_ALREADY_RUNNING"
++        );
++        drop(owner);
++        reader.observe_host_idle().unwrap();
++        assert_eq!(fs::metadata(&lock).unwrap().len(), before.len());
++        assert!(writer.host_lock().is_ok());
++
++        fs::remove_file(&lock).unwrap();
++        fs::create_dir(&lock).unwrap();
++        assert_eq!(
++            reader.observe_host_idle().unwrap_err(),
++            "HOST_LOCK_UNAVAILABLE"
++        );
++        fs::remove_dir_all(&root).unwrap();
++    }
++
+     #[test]
+     fn scoped_snapshot_allows_readers_holds_writers_and_releases_on_error() {
+         let root = root();
+diff --git a/wake/src/store_reobserve.rs b/wake/src/store_reobserve.rs
+index de822ef..d970d53 100644
+--- a/wake/src/store_reobserve.rs
++++ b/wake/src/store_reobserve.rs
+@@ -9,6 +9,48 @@ pub(crate) struct ResponseReobservation {
+ }
+ 
+ impl Store {
++    /// Restore only a missing derivative after an older receipt committed
++    /// before its timer. The current exact delivery and original witness are
++    /// still authority, and a restored timer does not prove a response.
++    pub(crate) fn restore_missing_sent_response_timer(
++        &self,
++        project: &str,
++        target: &Target,
++        event: &str,
++    ) -> Result<bool> {
++        target.validate()?;
++        let _lock = self.lock()?;
++        if self.read_timer(event)?.is_some() {
++            return Ok(false);
++        }
++        let delivery = self
++            .read_delivery(event)?
++            .ok_or("RESPONSE_REOBSERVE_SENT_REQUIRED")?;
++        if delivery.phase != Phase::Sent
++            || delivery.event.project_id != project
++            || delivery.target != *target
++            || self.read_config()?.targets.get(project) != Some(target)
++        {
++            return Err("RESPONSE_REOBSERVE_SCOPE_INVALID".into());
++        }
++        let receipt = delivery
++            .receipt
++            .as_ref()
++            .ok_or("RESPONSE_PROBE_RECEIPT_REQUIRED")?;
++        if !self.submission_start_path(event).is_file() {
++            return Err("RESPONSE_REOBSERVE_SUBMISSION_WITNESS_REQUIRED".into());
++        }
++        let started = self.submission_started_utc(&delivery)?;
++        if started < delivery.event.created_utc
++            || started > receipt.sent_utc
++            || receipt.sent_utc > now()
++        {
++            return Err("RESPONSE_REOBSERVE_SCOPE_INVALID".into());
++        }
++        self.record_exact_receipt_timer_locked(&delivery, receipt)?;
++        Ok(true)
++    }
++
+     pub(crate) fn sent_response_scope(
+         &self,
+         project: &str,

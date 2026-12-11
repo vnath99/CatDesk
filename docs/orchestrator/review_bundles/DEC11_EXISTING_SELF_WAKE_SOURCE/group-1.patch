@@ -1,0 +1,3081 @@
+diff --git a/src/daemon_reload.rs b/src/daemon_reload.rs
+index 80f45d0..23f2e0f 100644
+--- a/src/daemon_reload.rs
++++ b/src/daemon_reload.rs
+@@ -21,11 +21,13 @@ use serde::{Deserialize, Serialize};
+ use sha2::{Digest, Sha256};
+ use uuid::Uuid;
+ 
+-use crate::reviewed_build::validate_producer_attestation;
+ use crate::reviewed_source_snapshot::{
+     ReviewedSourceSnapshotExpectedV1, validate_committed_snapshot,
+ };
+ 
++#[path = "promotion_producer.rs"]
++pub(crate) mod producer;
++
+ #[path = "promotion_retirement.rs"]
+ #[cfg(windows)]
+ pub(crate) mod retirement;
+@@ -490,18 +492,19 @@ pub fn prepare_reviewed_promotion_with_profile(
+     // The shared validator recomputes the completion/output/baseline binding
+     // and every byte-object digest.  Legacy sibling `<session>.json` state is
+     // intentionally never read.
+-    let snapshot = validate_committed_snapshot(&workspace, snapshot_expected)
++    let producer =
++        producer::for_relative(&workspace, &candidate_relative_path, local_backend_only)?;
++    let snapshot = validate_committed_snapshot(producer.workspace(), snapshot_expected)
+         .map_err(|_| "REVIEWED_SOURCE_SNAPSHOT_REQUIRED".to_string())?;
+-    let attestation = validate_producer_attestation(
+-        &workspace,
+-        review_session_id,
+-        review_record_id,
+-        review_record_sha256,
+-        snapshot_expected,
+-        &candidate_relative_path,
+-        &candidate_sha256,
+-    )
+-    .map_err(|_| "reviewed build attestation is unavailable".to_string())?;
++    let attestation = producer
++        .validate_attestation(
++            review_session_id,
++            review_record_id,
++            review_record_sha256,
++            snapshot_expected,
++            &candidate_sha256,
++        )
++        .map_err(|_| "reviewed build attestation is unavailable".to_string())?;
+     if attestation.snapshot_id != snapshot.snapshot_id
+         || attestation.snapshot_authority_digest != snapshot.authority_digest
+         || attestation.snapshot_manifest_digest != snapshot.manifest_digest
+@@ -567,6 +570,15 @@ pub fn prepare_reviewed_promotion_with_profile(
+             return Ok(existing);
+         }
+         if existing.authorization.review_record_id == preflight.authorization.review_record_id {
++            #[cfg(windows)]
++            {
++                // Every review, snapshot, tool and canonical check above ran
++                // again. Only an expired, never-confirmed identical preflight
++                // may receive fresh one-shot identifiers; retain its bytes.
++                renew_unclaimed_reviewed_preflight(&workspace, &existing, &preflight)?;
++                return Ok(preflight);
++            }
++            #[cfg(not(windows))]
+             return Err("reviewed promotion binding is already immutable".into());
+         }
+     }
+@@ -580,6 +592,165 @@ pub fn prepare_reviewed_promotion_with_profile(
+     Ok(preflight)
+ }
+ 
++/// Called with the existing promotion mutation lease held, after fresh source
++/// and producer validation. Absence is safe only before *any* confirmation
++/// evidence. Archives are exact create-once bytes, not renewed release authority.
++#[cfg(windows)]
++fn renew_unclaimed_reviewed_preflight(
++    workspace: &Path,
++    existing: &ReviewedPromotionPreflightV1,
++    fresh: &ReviewedPromotionPreflightV1,
++) -> Result<(), String> {
++    use crate::windows_protected_fs::{
++        ProtectedDirectoryGuard, read_optional_relative_regular, read_relative_regular,
++        write_new_regular_in, write_unique_regular_for_atomic_replace,
++    };
++    const LABEL: &str = "reviewed promotion unclaimed preflight renewal";
++    const REFUSED: &str = "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED";
++    let valid_id = |value: &str| {
++        value.len() == 32
++            && value
++                .bytes()
++                .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())
++    };
++    let now = now_unix();
++    if existing.schema_version != 1
++        || fresh.schema_version != 1
++        || existing.expires_at_unix >= now
++        || existing.expires_at_unix != existing.authorization.expires_at_unix
++        || fresh.expires_at_unix < now
++        || fresh.expires_at_unix != fresh.authorization.expires_at_unix
++        || existing.authorization.schema_version != 1
++        || fresh.authorization.schema_version != 1
++        || existing.authorization.generation == 0
++        || fresh.authorization.generation <= existing.authorization.generation
++        || !same_reviewed_promotion_evidence(&existing.authorization, &fresh.authorization)
++        || [
++            (&existing.confirmation_token, &fresh.confirmation_token),
++            (
++                &existing.authorization.authorization_id,
++                &fresh.authorization.authorization_id,
++            ),
++            (
++                &existing.authorization.transaction_id,
++                &fresh.authorization.transaction_id,
++            ),
++            (
++                &existing.authorization.claim_id,
++                &fresh.authorization.claim_id,
++            ),
++        ]
++        .iter()
++        .any(|(old, new)| !valid_id(old) || !valid_id(new) || old == new)
++    {
++        return Err("reviewed promotion binding is already immutable".into());
++    }
++    let mut metadata = ProtectedDirectoryGuard::acquire(workspace, LABEL)?;
++    metadata.descend_existing(".catdesk", LABEL)?;
++    let mut control = metadata.try_clone(LABEL)?;
++    control.descend_existing("promotion-control", LABEL)?;
++    let require_unclaimed = || -> Result<(), String> {
++        for name in [
++            "authorization.json",
++            "claim.json",
++            "worker-owner",
++            "result.json",
++            "reviewed-build-attestation.json",
++        ] {
++            if read_optional_relative_regular(&control, name, 65536, LABEL)?.is_some() {
++                return Err(REFUSED.into());
++            }
++        }
++        let mut recovery = metadata.try_clone(LABEL)?;
++        if recovery.descend_optional_existing("promotion-recovery", LABEL)? {
++            for name in ["promotion-transaction.json", ".promotion-transaction.tmp"] {
++                if read_optional_relative_regular(&recovery, name, 65536, LABEL)?.is_some() {
++                    return Err(REFUSED.into());
++                }
++            }
++        }
++        Ok(())
++    };
++    require_unclaimed()?;
++    let original = read_relative_regular(&control, "preflight.json", 8192, LABEL)?;
++    let recorded: ReviewedPromotionPreflightV1 =
++        serde_json::from_slice(&original).map_err(|_| REFUSED)?;
++    if &recorded != existing {
++        return Err(REFUSED.into());
++    }
++    let archive = format!("expired-preflight-{:x}.json", Sha256::digest(&original));
++    match read_optional_relative_regular(&control, &archive, 8192, LABEL)? {
++        Some(bytes) if bytes != original => return Err(REFUSED.into()),
++        Some(_) => {}
++        None => write_new_regular_in(&control, &archive, &original, LABEL)?,
++    }
++    // A crash after archive publication leaves the old expired preflight in
++    // place. A later freshly validated request can reuse only that exact archive.
++    require_unclaimed()?;
++    if read_relative_regular(&control, "preflight.json", 8192, LABEL)? != original
++        || read_relative_regular(&control, &archive, 8192, LABEL)? != original
++    {
++        return Err(REFUSED.into());
++    }
++    let encoded = serde_json::to_vec_pretty(fresh).map_err(|_| REFUSED)?;
++    write_unique_regular_for_atomic_replace(&control, &encoded, LABEL)?
++        .commit_replace("preflight.json", LABEL)
++}
++
++#[cfg(windows)]
++const LOCAL_PROMOTION_PAIR_UNPROVEN: &str = "REVIEWED_PROMOTION_SOURCE_PAIR_UNPROVEN";
++
++#[cfg(windows)]
++struct LocalPromotionSourcePair {
++    _release: crate::windows_protected_fs::ProtectedDirectoryGuard,
++    _sidecar: crate::windows_protected_fs::RetainedReviewedArtifact,
++    _binary: crate::windows_protected_fs::RetainedReviewedArtifact,
++}
++
++#[cfg(windows)]
++fn pin_local_promotion_source_pair(
++    workspace: &Path,
++    expected_sha256: &str,
++) -> Result<LocalPromotionSourcePair, String> {
++    use crate::windows_protected_fs::{
++        ProtectedDirectoryGuard, read_relative_regular, retain_reviewed_regular_artifact,
++    };
++
++    let label = LOCAL_PROMOTION_PAIR_UNPROVEN;
++    let pins = (|| -> Result<_, String> {
++        let mut release = ProtectedDirectoryGuard::acquire(workspace, label)?;
++        release.descend_existing("target", label)?;
++        release.descend_existing("release", label)?;
++        let fingerprint = read_relative_regular(&release, "catdesk.exe.sha256", 128, label)?;
++        if release_sidecar_value(&fingerprint)? != expected_sha256 {
++            return Err(label.into());
++        }
++        let sidecar = retain_reviewed_regular_artifact(
++            &release,
++            "catdesk.exe.sha256",
++            &sha256_bytes(&fingerprint),
++            128,
++            label,
++        )?;
++        let binary = retain_reviewed_regular_artifact(
++            &release,
++            "catdesk.exe",
++            expected_sha256,
++            128 * 1024 * 1024,
++            label,
++        )?;
++        Ok(LocalPromotionSourcePair {
++            _release: release,
++            _sidecar: sidecar,
++            _binary: binary,
++        })
++    })();
++    pins.map_err(|_| label.into())
++}
++
++/// Retain the exact interpreter frozen at preflight until this phase exits.
++/// The normal trusted resolver still selects the executable; this adds no
++/// caller-selectable program or replacement authority.
+ fn retain_reviewed_promotion_interpreter(
+     authorization: &ReviewedPromotionAuthorizationV1,
+     current: &Path,
+@@ -655,6 +826,15 @@ pub fn confirm_reviewed_promotion(
+     {
+         return Ok(outcome);
+     }
++    #[cfg(windows)]
++    let source_pair = if preflight.authorization.local_backend_only {
++        Some(pin_local_promotion_source_pair(
++            &workspace,
++            &preflight.authorization.prior_canonical_sha256,
++        )?)
++    } else {
++        None
++    };
+     let canonical = canonical_workspace_file(
+         &workspace,
+         &workspace.join("target/release/catdesk.exe"),
+@@ -669,16 +849,16 @@ pub fn confirm_reviewed_promotion(
+         .map_err(|_| "trusted promotion PowerShell is unavailable".to_string())?;
+     let _powershell_pin =
+         retain_reviewed_promotion_interpreter(&preflight.authorization, &powershell)?;
+-    let attestation = validate_producer_attestation(
+-        &workspace,
+-        &preflight.authorization.review_session_id,
+-        &preflight.authorization.review_record_id,
+-        &preflight.authorization.review_record_sha256,
+-        &preflight.authorization.snapshot_expected,
+-        &relative,
+-        &preflight.authorization.candidate_sha256,
+-    )
+-    .map_err(|_| "reviewed promotion evidence drifted".to_string())?;
++    let producer = producer::for_authorization(&workspace, &preflight.authorization)?;
++    let attestation = producer
++        .validate_attestation(
++            &preflight.authorization.review_session_id,
++            &preflight.authorization.review_record_id,
++            &preflight.authorization.review_record_sha256,
++            &preflight.authorization.snapshot_expected,
++            &preflight.authorization.candidate_sha256,
++        )
++        .map_err(|_| "reviewed promotion evidence drifted".to_string())?;
+     if attestation.attestation_digest != preflight.authorization.build_attestation_sha256
+         || attestation.build_attempt_id != preflight.authorization.build_attempt_id
+         || attestation.snapshot_id != preflight.authorization.snapshot_id
+@@ -691,7 +871,9 @@ pub fn confirm_reviewed_promotion(
+     {
+         return Err("reviewed promotion evidence drifted".into());
+     }
+-    if sha256_file(&canonical)? != preflight.authorization.prior_canonical_sha256
++    let pair_already_verified = cfg!(windows) && preflight.authorization.local_backend_only;
++    if (!pair_already_verified
++        && sha256_file(&canonical)? != preflight.authorization.prior_canonical_sha256)
+         || sha256_file(&script)? != preflight.authorization.promotion_script_sha256
+     {
+         return Err("reviewed promotion evidence drifted".into());
+@@ -721,16 +903,12 @@ pub fn confirm_reviewed_promotion(
+                 .and_then(|_| file.sync_all())
+                 .map_err(|_| "reviewed promotion claim is unavailable".to_string())?;
+         }
+-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+-            let existing: ReviewedPromotionClaimV1 =
+-                read_bounded_json(&claim_path, "reviewed promotion claim")?;
+-            if existing != claim {
+-                return Err("reviewed promotion claim is unavailable".into());
+-            }
+-            return reviewed_promotion_claim_outcome(&workspace, &preflight.authorization);
+-        }
+         Err(_) => return Err("reviewed promotion claim is unavailable".into()),
+     }
++    // Keep both files stable through claim publication. The guarded worker
++    // repeats its own checks and must be free to replace the exact old pair.
++    #[cfg(windows)]
++    drop(source_pair);
+     let current = std::env::current_exe()
+         .map_err(|_| "reviewed promotion helper is unavailable".to_string())?;
+     let mut command = Command::new(current);
+@@ -773,6 +951,31 @@ pub fn reviewed_promotion_preflight_authority(
+     Ok(preflight.authorization)
+ }
+ 
++#[cfg(windows)]
++pub(crate) fn require_new_local_promotion(
++    workspace: &Path,
++    candidate_sha256: &str,
++) -> Result<(), String> {
++    if reviewed_promotion_claim_path(workspace)
++        .try_exists()
++        .map_err(|_| "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED")?
++    {
++        return Err("REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".into());
++    }
++    let canonical = canonical_workspace_file(
++        workspace,
++        &workspace.join("target/release/catdesk.exe"),
++        "canonical release",
++    )?;
++    if sha256_file(&canonical)? == candidate_sha256 {
++        return Err("REVIEWED_PROMOTION_CANDIDATE_ALREADY_AT_CANONICAL_PATH".into());
++    }
++    Ok(())
++}
++
++/// Persist ambiguity for a failure after exclusive worker ownership.
++/// The original claim and owner remain; this never proves zero side effects
++/// or grants permission to replay the attempt.
+ fn record_promotion_worker_failure<T>(
+     workspace: &Path,
+     authorization: &ReviewedPromotionAuthorizationV1,
+@@ -815,25 +1018,19 @@ pub fn run_reviewed_promotion_worker(args: ReviewedPromotionWorkerArgsV1) -> Res
+         &reviewed_promotion_claim_path(&workspace),
+         "reviewed promotion claim",
+     )?;
+-    if claim.schema_version != 1
+-        || claim.state != "CLAIMED_PENDING"
+-        || claim.authorization_id != authorization.authorization_id
+-        || claim.claim_id != authorization.claim_id
+-        || claim.transaction_id != authorization.transaction_id
+-        || claim.candidate_relative_path != authorization.candidate_relative_path
+-    {
++    if !promotion_claim_matches(&claim, &authorization) {
+         return Err("reviewed promotion claim is unavailable".into());
+     }
+-    let attestation = validate_producer_attestation(
+-        &workspace,
+-        &authorization.review_session_id,
+-        &authorization.review_record_id,
+-        &authorization.review_record_sha256,
+-        &authorization.snapshot_expected,
+-        &authorization.candidate_relative_path,
+-        &authorization.candidate_sha256,
+-    )
+-    .map_err(|_| "reviewed promotion authorization is unavailable".to_string())?;
++    let producer = producer::for_authorization(&workspace, &authorization)?;
++    let attestation = producer
++        .validate_attestation(
++            &authorization.review_session_id,
++            &authorization.review_record_id,
++            &authorization.review_record_sha256,
++            &authorization.snapshot_expected,
++            &authorization.candidate_sha256,
++        )
++        .map_err(|_| "reviewed promotion authorization is unavailable".to_string())?;
+     if attestation.attestation_digest != authorization.build_attestation_sha256
+         || attestation.build_attempt_id != authorization.build_attempt_id
+         || attestation.snapshot_id != authorization.snapshot_id
+@@ -891,11 +1088,15 @@ pub fn run_reviewed_promotion_worker(args: ReviewedPromotionWorkerArgsV1) -> Res
+     // its existing bounded headless mode. The normal handoff/promotion remains
+     // the sole writer of the canonical pair and release authority.
+     #[cfg(windows)]
+-    let mut source_bridge = match source_bridge::start_if_required(&workspace, &authorization) {
+-        Ok(bridge) => bridge,
+-        Err(error) => {
+-            return record_promotion_worker_failure(&workspace, &authorization, Err(error));
++    let (_lifecycle, mut source_bridge) = if authorization.local_backend_only {
++        match source_bridge::prepare_local_source(&workspace, &authorization) {
++            Ok((lease, bridge)) => (Some(lease), bridge),
++            Err(error) => {
++                return record_promotion_worker_failure(&workspace, &authorization, Err(error));
++            }
+         }
++    } else {
++        (None, None)
+     };
+     let result = crate::operator_facade::run_fixed_powershell_invocation_blocking(invocation);
+     #[cfg(windows)]
+@@ -964,26 +1165,226 @@ pub fn reviewed_promotion_result(
+         return Ok(None);
+     }
+     let result: ReviewedPromotionResultV1 = read_bounded_json(&path, "reviewed promotion result")?;
+-    if result.schema_version != 1
+-        || !matches!(
++    if !valid_promotion_result(&result) {
++        return Err("reviewed promotion result is malformed".into());
++    }
++    Ok(Some(result))
++}
++
++fn valid_promotion_result(result: &ReviewedPromotionResultV1) -> bool {
++    result.schema_version == 1
++        && matches!(
+             result.state.as_str(),
+             "PROMOTION_COMPLETED" | "PROMOTION_FAILED_OR_AMBIGUOUS"
+         )
+-        || result.candidate_sha256.len() != 64
+-        || result.transaction_id.len() != 32
+-        || !result
++        && result.candidate_sha256.len() == 64
++        && result
++            .candidate_sha256
++            .bytes()
++            .all(|byte| byte.is_ascii_hexdigit())
++        && result.transaction_id.len() == 32
++        && result
+             .transaction_id
+             .bytes()
+             .all(|byte| byte.is_ascii_hexdigit())
+-        || result
+-            .serving_state
+-            .as_deref()
+-            .is_some_and(|state| !matches!(state, "STOPPED_AFTER_BOUNDED_OWNER" | "UNVERIFIED"))
+-        || (result.serving_state.is_some() && result.state != "PROMOTION_COMPLETED")
++        && result.serving_state.as_deref().is_none_or(|state| {
++            result.state == "PROMOTION_COMPLETED"
++                && matches!(state, "STOPPED_AFTER_BOUNDED_OWNER" | "UNVERIFIED")
++        })
++}
++
++fn promotion_claim_matches(
++    claim: &ReviewedPromotionClaimV1,
++    authorization: &ReviewedPromotionAuthorizationV1,
++) -> bool {
++    claim.schema_version == 1
++        && claim.state == "CLAIMED_PENDING"
++        && claim.authorization_id == authorization.authorization_id
++        && claim.claim_id == authorization.claim_id
++        && claim.transaction_id == authorization.transaction_id
++        && claim.candidate_relative_path == authorization.candidate_relative_path
++}
++
++#[cfg(windows)]
++enum LocalPromotionObservation {
++    Missing,
++    UnboundResult,
++    Claimed {
++        candidate_sha256: String,
++        generation: u64,
++        transaction_id: String,
++    },
++    Recorded(ReviewedPromotionResultV1),
++}
++
++#[cfg(windows)]
++fn read_local_promotion(workspace: &Path) -> Result<LocalPromotionObservation, String> {
++    use crate::windows_protected_fs::{
++        ProtectedDirectoryGuard, read_optional_relative_regular, read_relative_regular,
++    };
++
++    const LABEL: &str = "reviewed promotion readback";
++    const UNVERIFIED: &str = "REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY";
++
++    let workspace = canonical_directory(workspace, LABEL)?;
++    let mut control = ProtectedDirectoryGuard::acquire_read_only(&workspace, LABEL)?;
++    if !control.descend_optional_existing(".catdesk", LABEL)?
++        || !control.descend_optional_existing("promotion-control", LABEL)?
+     {
+-        return Err("reviewed promotion result is malformed".into());
++        return Ok(LocalPromotionObservation::Missing);
++    }
++    let Some(claim) = read_optional_relative_regular(&control, "claim.json", 8192, LABEL)? else {
++        let result = read_optional_relative_regular(&control, "result.json", 4096, LABEL)?;
++        return Ok(if result.is_some() {
++            LocalPromotionObservation::UnboundResult
++        } else {
++            LocalPromotionObservation::Missing
++        });
++    };
++    let claim: ReviewedPromotionClaimV1 = serde_json::from_slice(&claim).map_err(|_| UNVERIFIED)?;
++    let authorization: ReviewedPromotionAuthorizationV1 = serde_json::from_slice(
++        &read_relative_regular(&control, "authorization.json", 8192, LABEL)?,
++    )
++    .map_err(|_| UNVERIFIED)?;
++    if authorization.schema_version != 1
++        || authorization.generation == 0
++        || normalize_sha256(&authorization.candidate_sha256)? != authorization.candidate_sha256
++        || !promotion_claim_matches(&claim, &authorization)
++        || authorization.transaction_id.len() != 32
++        || !authorization
++            .transaction_id
++            .bytes()
++            .all(|byte| byte.is_ascii_hexdigit())
++    {
++        return Err(UNVERIFIED.into());
++    }
++    let Some(result) = read_optional_relative_regular(&control, "result.json", 4096, LABEL)? else {
++        return Ok(LocalPromotionObservation::Claimed {
++            candidate_sha256: authorization.candidate_sha256,
++            generation: authorization.generation,
++            transaction_id: authorization.transaction_id,
++        });
++    };
++    let result: ReviewedPromotionResultV1 =
++        serde_json::from_slice(&result).map_err(|_| UNVERIFIED)?;
++    if !valid_promotion_result(&result)
++        || result.candidate_sha256 != authorization.candidate_sha256
++        || result.transaction_id != authorization.transaction_id
++        || result.authorization_generation != authorization.generation
++        || (!authorization.local_backend_only && result.serving_state.is_some())
++        || (authorization.local_backend_only
++            && result.state == "PROMOTION_COMPLETED"
++            && result.serving_state.is_none())
++    {
++        return Err(UNVERIFIED.into());
++    }
++    Ok(LocalPromotionObservation::Recorded(result))
++}
++
++/// Observe the active claimed promotion or the exact retained retirement
++/// without a mutation lease or a running canonical executable.
++#[cfg(windows)]
++pub(crate) fn observe_local_reviewed_promotion(
++    workspace: &Path,
++    expected_sha256: &str,
++) -> Result<serde_json::Value, String> {
++    use serde_json::json;
++
++    let sha = normalize_sha256(expected_sha256)?;
++    Ok(match read_local_promotion(workspace)? {
++        LocalPromotionObservation::Claimed {
++            candidate_sha256,
++            generation,
++            transaction_id,
++        } if candidate_sha256 == sha => json!({
++            "state":"PROMOTION_RESULT_PENDING_NO_RETRY", "candidateSha256":sha,
++            "authorizationGeneration":generation, "transactionId":transaction_id, "readOnly":true
++        }),
++        LocalPromotionObservation::Recorded(result) if result.candidate_sha256 == sha => json!({
++            "state":result.state, "candidateSha256":sha,
++            "authorizationGeneration":result.authorization_generation,
++            "transactionId":result.transaction_id, "recordedServingState":result.serving_state,
++            "readOnly":true
++        }),
++        LocalPromotionObservation::Missing
++        | LocalPromotionObservation::Claimed { .. }
++        | LocalPromotionObservation::Recorded(_) => {
++            retirement::observe_retired_promotion(workspace, &sha)?.unwrap_or_else(|| {
++                json!({
++                    "state":"PROMOTION_RESULT_NOT_LOCATED_NO_RETRY", "candidateSha256":sha,
++                    "readOnly":true
++                })
++            })
++        }
++        _ => json!({
++            "state":"PROMOTION_RESULT_NOT_LOCATED_NO_RETRY", "candidateSha256":sha,
++            "readOnly":true
++        }),
++    })
++}
++
++/// Admit only an exact terminal receipt for an idempotent one-hash response.
++/// An unbound receipt or unfinished claim requires reconciliation before any new attempt.
++#[cfg(windows)]
++pub(crate) fn existing_local_promotion_result(
++    workspace: &Path,
++    candidate_sha256: &str,
++) -> Result<Option<ReviewedPromotionResultV1>, String> {
++    const RECONCILE: &str = "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED";
++    let sha = normalize_sha256(candidate_sha256)?;
++    match read_local_promotion(workspace).map_err(|_| RECONCILE)? {
++        LocalPromotionObservation::Recorded(result) if result.candidate_sha256 == sha => {
++            Ok(Some(result))
++        }
++        LocalPromotionObservation::Missing | LocalPromotionObservation::Recorded(_) => Ok(None),
++        LocalPromotionObservation::Claimed { .. } | LocalPromotionObservation::UnboundResult => {
++            Err(RECONCILE.into())
++        }
++    }
++}
++
++/// Project only the fields needed by the one-hash command to reuse a
++/// retained terminal result. This does not attest the current installed pair.
++#[cfg(windows)]
++pub(crate) fn existing_local_promotion_receipt(
++    workspace: &Path,
++    candidate_sha256: &str,
++) -> Result<Option<serde_json::Value>, String> {
++    let sha = normalize_sha256(candidate_sha256)?;
++    if let Some(result) = existing_local_promotion_result(workspace, &sha)? {
++        return Ok(Some(serde_json::json!({
++            "state": result.state,
++            "candidateSha256": result.candidate_sha256,
++            "existingResult": true,
++            "authorizationGeneration": result.authorization_generation,
++            "servingState": result.serving_state,
++        })));
++    }
++    // A hash alone cannot distinguish an old invocation from a deliberate
++    // request to reinstall a retired release. Keep retirement read-only here.
++    let retired = retirement::observe_retired_promotion(workspace, &sha)
++        .map_err(|_| "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED")?;
++    match retired {
++        Some(result) if result["archived"] == true => {
++            Err("REVIEWED_PROMOTION_ALREADY_RETIRED_INSPECT_RESULT".into())
++        }
++        Some(_) => Err("REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".into()),
++        None => Ok(None),
+     }
+-    Ok(Some(result))
++}
++
++#[cfg(windows)]
++pub(crate) fn reviewed_promotion_result_for_transaction(
++    workspace: &Path,
++    transaction_id: &str,
++    generation: u64,
++    candidate_sha256: &str,
++) -> Result<Option<ReviewedPromotionResultV1>, String> {
++    Ok(reviewed_promotion_result(workspace)?.filter(|result| {
++        result.transaction_id == transaction_id
++            && result.authorization_generation == generation
++            && result.candidate_sha256 == candidate_sha256
++    }))
+ }
+ 
+ #[cfg(windows)]
+@@ -1239,16 +1640,16 @@ fn validate_release_pair_review_freshness(
+         workspace,
+         &reviewed.authorization,
+     )?;
+-    let attestation = validate_producer_attestation(
+-        workspace,
+-        &reviewed.authorization.review_session_id,
+-        &reviewed.authorization.review_record_id,
+-        &reviewed.authorization.review_record_sha256,
+-        &reviewed.authorization.snapshot_expected,
+-        &authorization.candidate_relative_path,
+-        &authorization.candidate_sha256,
+-    )
+-    .map_err(|_| "release-pair reviewed build attestation drifted".to_string())?;
++    let producer = producer::for_authorization(workspace, &reviewed.authorization)?;
++    let attestation = producer
++        .validate_attestation(
++            &reviewed.authorization.review_session_id,
++            &reviewed.authorization.review_record_id,
++            &reviewed.authorization.review_record_sha256,
++            &reviewed.authorization.snapshot_expected,
++            &authorization.candidate_sha256,
++        )
++        .map_err(|_| "release-pair reviewed build attestation drifted".to_string())?;
+     if attestation.attestation_digest != reviewed.authorization.build_attestation_sha256
+         || attestation.build_attempt_id != reviewed.authorization.build_attempt_id
+         || attestation.snapshot_id != reviewed.authorization.snapshot_id
+@@ -3120,18 +3521,8 @@ fn reviewed_promotion_worker_owner_path(workspace: &Path) -> PathBuf {
+     reviewed_promotion_control_dir(workspace).join("worker-owner")
+ }
+ 
+-fn promotion_claim_matches(
+-    claim: &ReviewedPromotionClaimV1,
+-    authorization: &ReviewedPromotionAuthorizationV1,
+-) -> bool {
+-    claim.schema_version == 1
+-        && claim.state == "CLAIMED_PENDING"
+-        && claim.authorization_id == authorization.authorization_id
+-        && claim.claim_id == authorization.claim_id
+-        && claim.transaction_id == authorization.transaction_id
+-        && claim.candidate_relative_path == authorization.candidate_relative_path
+-}
+-
++/// Confirmation holds the promotion mutation lease. A consumed token can only
++/// observe its original claim and authorization, even after the pair changed.
+ fn observe_existing_promotion_confirmation(
+     workspace: &Path,
+     authorization: &ReviewedPromotionAuthorizationV1,
+@@ -3424,6 +3815,32 @@ mod tests {
+         root
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn routine_promote_preserves_an_existing_claim_and_selected_binary() {
++        let root = temp_workspace("promotion-reconciliation");
++        let root = root.canonicalize().unwrap();
++        let binary = root.join("target/release/catdesk.exe");
++        fs::create_dir_all(binary.parent().unwrap()).unwrap();
++        fs::write(&binary, b"previously installed test fixture").unwrap();
++        let digest = sha256_file(&binary).unwrap();
++        assert_eq!(
++            require_new_local_promotion(&root, &digest).unwrap_err(),
++            "REVIEWED_PROMOTION_CANDIDATE_ALREADY_AT_CANONICAL_PATH"
++        );
++        assert!(require_new_local_promotion(&root, &"1".repeat(64)).is_ok());
++        let claim = reviewed_promotion_claim_path(&root);
++        fs::create_dir_all(claim.parent().unwrap()).unwrap();
++        fs::write(&claim, b"unresolved exact claim").unwrap();
++        assert_eq!(
++            require_new_local_promotion(&root, &"1".repeat(64)).unwrap_err(),
++            "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED"
++        );
++        assert_eq!(fs::read(&claim).unwrap(), b"unresolved exact claim");
++        assert_eq!(sha256_file(&binary).unwrap(), digest);
++        fs::remove_dir_all(root).unwrap();
++    }
++
+     #[test]
+     fn reviewed_promotion_serving_projection_preserves_legacy_and_refuses_false_health() {
+         let root = temp_workspace("promotion-serving-projection");
+@@ -3474,6 +3891,169 @@ mod tests {
+         fs::remove_dir_all(root).unwrap();
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn routine_promote_wait_matches_the_confirmed_transaction() {
++        let root = temp_workspace("promotion-result-binding");
++        let path = reviewed_promotion_result_path(&root);
++        fs::create_dir_all(path.parent().unwrap()).unwrap();
++        let result = ReviewedPromotionResultV1 {
++            schema_version: 1,
++            state: "PROMOTION_COMPLETED".into(),
++            authorization_generation: 42,
++            candidate_sha256: "a".repeat(64),
++            transaction_id: "b".repeat(32),
++            serving_state: Some("STOPPED_AFTER_BOUNDED_OWNER".into()),
++        };
++        atomic_json_write(&path, &result).unwrap();
++        let read = |id: &str, generation, sha: &str| {
++            reviewed_promotion_result_for_transaction(&root, id, generation, sha).unwrap()
++        };
++        assert!(read(&result.transaction_id, 42, &result.candidate_sha256).is_some());
++        assert!(read(&"c".repeat(32), 42, &result.candidate_sha256).is_none());
++        assert!(read(&result.transaction_id, 41, &result.candidate_sha256).is_none());
++        assert!(read(&result.transaction_id, 42, &"d".repeat(64)).is_none());
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[tokio::test]
++    async fn routine_promote_result_reads_only_the_bound_native_records_offline() {
++        use crate::operator_facade::{execute_operator_action, parse_operator_action};
++
++        let root = temp_workspace("promotion-offline");
++        let mut authorization = sample_reviewed_promotion_authorization();
++        authorization.local_backend_only = true;
++        authorization.expires_at_unix = 0;
++        let digest = authorization.candidate_sha256.clone();
++        let reenter = |sha: &str| existing_local_promotion_result(&root, sha);
++        let reconcile = "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED";
++        let command = |verb: &str, sha: &str| {
++            let action = parse_operator_action(["operator", verb, sha].map(str::to_owned))
++                .unwrap()
++                .unwrap();
++            execute_operator_action(action, &root)
++        };
++        let run = |sha: &str| command("promote-result", sha);
++        let resolve = |sha: &str| command("promote-resolve", sha);
++        assert!(resolve(&digest).await.is_err());
++        assert_eq!(
++            run(&digest).await.unwrap()["state"],
++            "PROMOTION_RESULT_NOT_LOCATED_NO_RETRY"
++        );
++        assert!(reenter(&digest).unwrap().is_none());
++        assert!(!root.join(".catdesk").exists());
++        let control = reviewed_promotion_control_dir(&root);
++        fs::create_dir_all(&control).unwrap();
++        let claim = ReviewedPromotionClaimV1 {
++            schema_version: 1,
++            authorization_id: authorization.authorization_id.clone(),
++            claim_id: authorization.claim_id.clone(),
++            transaction_id: authorization.transaction_id.clone(),
++            candidate_relative_path: authorization.candidate_relative_path.clone(),
++            state: "CLAIMED_PENDING".into(),
++        };
++        let mut result = ReviewedPromotionResultV1 {
++            schema_version: 1,
++            state: "PROMOTION_COMPLETED".into(),
++            authorization_generation: authorization.generation,
++            candidate_sha256: digest.clone(),
++            transaction_id: authorization.transaction_id.clone(),
++            serving_state: Some("STOPPED_AFTER_BOUNDED_OWNER".into()),
++        };
++        let result_path = reviewed_promotion_result_path(&root);
++        let auth_path = reviewed_promotion_authorization_path(&root);
++        let claim_path = reviewed_promotion_claim_path(&root);
++        atomic_json_write(&result_path, &result).unwrap();
++        // A bare receipt cannot identify an active attempt. The old one-hash
++        // shortcut would have accepted this receipt by artifact hash alone.
++        assert_eq!(
++            reviewed_promotion_result(&root)
++                .unwrap()
++                .unwrap()
++                .candidate_sha256,
++            digest
++        );
++        assert_eq!(reenter(&digest).unwrap_err(), reconcile);
++        assert_eq!(reenter(&"0".repeat(64)).unwrap_err(), reconcile);
++        assert_eq!(
++            run(&digest).await.unwrap()["state"],
++            "PROMOTION_RESULT_NOT_LOCATED_NO_RETRY"
++        );
++        fs::remove_file(&result_path).unwrap();
++        atomic_json_write(&auth_path, &authorization).unwrap();
++        atomic_json_write(&claim_path, &claim).unwrap();
++        assert_eq!(reenter(&digest).unwrap_err(), reconcile);
++        assert_eq!(reenter(&"0".repeat(64)).unwrap_err(), reconcile);
++        let pending = run(&digest).await.unwrap();
++        assert_eq!(pending["state"], "PROMOTION_RESULT_PENDING_NO_RETRY");
++        assert_eq!(pending["transactionId"], authorization.transaction_id);
++        for hash in [&digest, &"0".repeat(64)] {
++            assert_eq!(resolve(hash).await.unwrap_err(), reconcile);
++        }
++        assert_eq!(
++            run(&"0".repeat(64)).await.unwrap()["state"],
++            "PROMOTION_RESULT_NOT_LOCATED_NO_RETRY"
++        );
++        atomic_json_write(&result_path, &result).unwrap();
++        let before = [&auth_path, &claim_path, &result_path].map(|path| fs::read(path).unwrap());
++        assert_eq!(reenter(&digest).unwrap().unwrap(), result);
++        assert!(reenter(&"0".repeat(64)).unwrap().is_none());
++        let read = run(&digest.to_ascii_uppercase()).await.unwrap();
++        assert_eq!(read["state"], "PROMOTION_COMPLETED");
++        assert_eq!(read["recordedServingState"], "STOPPED_AFTER_BOUNDED_OWNER");
++        assert_eq!(read["authorizationGeneration"], authorization.generation);
++        assert_eq!(read["readOnly"], true);
++        let resolved = resolve(&digest).await.unwrap();
++        assert_eq!(resolved["state"], "PROMOTION_COMPLETED");
++        assert_eq!(resolved["candidateSha256"], digest);
++        assert_eq!(resolved["existingResult"], true);
++        assert_eq!(
++            resolved["authorizationGeneration"],
++            authorization.generation
++        );
++        assert_eq!(resolved["servingState"], "STOPPED_AFTER_BOUNDED_OWNER");
++        assert!(resolved.get("buildAttemptId").is_none());
++        assert!(resolve(&"0".repeat(64)).await.is_err());
++        assert_eq!(command("promote", &digest).await.unwrap(), resolved);
++        assert_eq!(
++            [&auth_path, &claim_path, &result_path].map(|path| fs::read(path).unwrap()),
++            before
++        );
++        assert_eq!(fs::read_dir(&control).unwrap().count(), 3);
++        assert!(!root.join("target").exists());
++        result.state = "PROMOTION_FAILED_OR_AMBIGUOUS".into();
++        result.serving_state = None;
++        atomic_json_write(&result_path, &result).unwrap();
++        let ambiguous = resolve(&digest).await.unwrap();
++        assert_eq!(ambiguous["state"], "PROMOTION_FAILED_OR_AMBIGUOUS");
++        assert_eq!(ambiguous["existingResult"], true);
++        for (transaction, generation) in [
++            ("9".repeat(32), authorization.generation),
++            (
++                authorization.transaction_id.clone(),
++                authorization.generation + 1,
++            ),
++        ] {
++            result.transaction_id = transaction;
++            result.authorization_generation = generation;
++            atomic_json_write(&result_path, &result).unwrap();
++            assert_eq!(reenter(&digest).unwrap_err(), reconcile);
++            assert_eq!(
++                run(&digest).await.unwrap_err(),
++                "REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY"
++            );
++        }
++        fs::remove_file(&result_path).unwrap();
++        fs::create_dir(&result_path).unwrap();
++        assert_eq!(reenter(&digest).unwrap_err(), reconcile);
++        assert_eq!(
++            run(&digest).await.unwrap_err(),
++            "REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY"
++        );
++        fs::remove_dir_all(root).unwrap();
++    }
++
+     fn sample_release_pair_authorization() -> ReleasePairReconcileAuthorizationV1 {
+         ReleasePairReconcileAuthorizationV1 {
+             schema_version: 1,
+@@ -3547,6 +4127,36 @@ mod tests {
+         }
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn nested_producer_authorization_binds_attempt_and_keeps_existing_wire() {
++        let root = temp_workspace("nested-producer-authorization");
++        fs::create_dir(root.join("review")).unwrap();
++        let mut authorization = sample_reviewed_promotion_authorization();
++        authorization.local_backend_only = true;
++        authorization.build_attempt_id = "a".repeat(32);
++        authorization.candidate_relative_path = format!(
++            "review/target/reviewed-builds/{}/catdesk.exe",
++            authorization.build_attempt_id,
++        );
++        {
++            let pinned = producer::for_authorization(&root, &authorization).unwrap();
++            assert_eq!(
++                pinned.workspace().canonicalize().unwrap(),
++                root.join("review").canonicalize().unwrap()
++            );
++            let wire = serde_json::to_value(&authorization).unwrap();
++            assert!(wire.get("producerWorkspace").is_none());
++            assert!(wire.get("sourceWorkspace").is_none());
++            authorization.build_attempt_id = "b".repeat(32);
++            assert!(producer::for_authorization(&root, &authorization).is_err());
++            authorization.build_attempt_id = "a".repeat(32);
++            authorization.local_backend_only = false;
++            assert!(producer::for_authorization(&root, &authorization).is_err());
++        }
++        fs::remove_dir_all(root).unwrap();
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn reviewed_promotion_retains_exact_interpreter_and_refuses_post_preflight_changes() {
+@@ -3692,6 +4302,154 @@ mod tests {
+         fs::remove_dir_all(resolved).unwrap();
+     }
+ 
++    #[cfg(windows)]
++    fn renewal_fixture() -> (
++        PathBuf,
++        ReviewedPromotionPreflightV1,
++        ReviewedPromotionPreflightV1,
++    ) {
++        let root = temp_workspace("expired-unclaimed-preflight");
++        let mut old_auth = sample_reviewed_promotion_authorization();
++        old_auth.generation = 1;
++        old_auth.expires_at_unix = now_unix() - 10;
++        let old = ReviewedPromotionPreflightV1 {
++            schema_version: 1,
++            confirmation_token: "5".repeat(32),
++            expires_at_unix: old_auth.expires_at_unix,
++            authorization: old_auth,
++        };
++        let mut fresh = old.clone();
++        fresh.confirmation_token = "6".repeat(32);
++        fresh.expires_at_unix = now_unix() + 120;
++        fresh.authorization.expires_at_unix = fresh.expires_at_unix;
++        fresh.authorization.generation = now_unix();
++        fresh.authorization.authorization_id = "7".repeat(32);
++        fresh.authorization.claim_id = "8".repeat(32);
++        fresh.authorization.transaction_id = "9".repeat(32);
++        atomic_json_write(&reviewed_promotion_preflight_path(&root), &old).unwrap();
++        (root, old, fresh)
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn expired_unclaimed_preflight_renews_with_original_bytes_preserved_and_old_token_invalid() {
++        let (root, old, fresh) = renewal_fixture();
++        let path = reviewed_promotion_preflight_path(&root);
++        // Formatting is evidence too; do not reconstruct the old JSON.
++        let original = serde_json::to_vec(&old).unwrap();
++        fs::write(&path, &original).unwrap();
++        let archive = path.parent().unwrap().join(format!(
++            "expired-preflight-{:x}.json",
++            Sha256::digest(&original)
++        ));
++        // Models an interruption after exact archive publication, before CAS.
++        fs::write(&archive, &original).unwrap();
++        renew_unclaimed_reviewed_preflight(&root, &old, &fresh).unwrap();
++        assert_eq!(fs::read(&archive).unwrap(), original);
++        let current: ReviewedPromotionPreflightV1 = read_bounded_json(&path, "current").unwrap();
++        assert_eq!(current, fresh);
++        assert!(
++            confirm_reviewed_promotion(
++                &root,
++                &root.join("missing-candidate"),
++                &fresh.authorization.candidate_sha256,
++                &old.confirmation_token,
++            )
++            .is_err()
++        );
++        assert!(!reviewed_promotion_claim_path(&root).exists());
++        assert!(renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err());
++        assert_eq!(fs::read(&archive).unwrap(), original);
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn expired_preflight_refuses_every_confirmation_or_transaction_marker_without_mutation() {
++        for (folder, name) in [
++            ("promotion-control", "authorization.json"),
++            ("promotion-control", "claim.json"),
++            ("promotion-control", "worker-owner"),
++            ("promotion-control", "result.json"),
++            ("promotion-control", "reviewed-build-attestation.json"),
++            ("promotion-recovery", "promotion-transaction.json"),
++            ("promotion-recovery", ".promotion-transaction.tmp"),
++        ] {
++            let (root, old, fresh) = renewal_fixture();
++            let original = fs::read(reviewed_promotion_preflight_path(&root)).unwrap();
++            let marker = root.join(".catdesk").join(folder).join(name);
++            fs::create_dir_all(marker.parent().unwrap()).unwrap();
++            fs::write(&marker, b"uncertain operation - preserve").unwrap();
++            assert!(
++                renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err(),
++                "{name}"
++            );
++            assert_eq!(
++                fs::read(reviewed_promotion_preflight_path(&root)).unwrap(),
++                original
++            );
++            assert_eq!(
++                fs::read(&marker).unwrap(),
++                b"uncertain operation - preserve"
++            );
++            fs::remove_file(&marker).unwrap();
++            // A substituted directory is not absence.
++            fs::create_dir(&marker).unwrap();
++            assert!(
++                renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err(),
++                "{name}"
++            );
++            assert_eq!(
++                fs::read(reviewed_promotion_preflight_path(&root)).unwrap(),
++                original
++            );
++            fs::remove_dir_all(root).unwrap();
++        }
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn expired_preflight_refuses_changed_scope_active_token_malformed_identity_and_archive_collision()
++     {
++        for case in 0..10 {
++            let (root, mut old, mut fresh) = renewal_fixture();
++            match case {
++                0 => fresh.authorization.candidate_sha256 = "e".repeat(64),
++                1 => fresh.authorization.review_record_sha256 = "d".repeat(64),
++                2 => fresh.authorization.local_backend_only = !old.authorization.local_backend_only,
++                3 => {
++                    old.expires_at_unix = now_unix() + 60;
++                    old.authorization.expires_at_unix = old.expires_at_unix;
++                }
++                4 => old.authorization.expires_at_unix += 1,
++                5 => fresh.confirmation_token = old.confirmation_token.clone(),
++                6 => old.authorization.transaction_id = "not-a-native-id".into(),
++                7 => fresh.authorization.generation = old.authorization.generation,
++                8 => fresh.authorization.snapshot_manifest_digest = "e".repeat(64),
++                _ => {}
++            }
++            atomic_json_write(&reviewed_promotion_preflight_path(&root), &old).unwrap();
++            let original = fs::read(reviewed_promotion_preflight_path(&root)).unwrap();
++            if case == 9 {
++                let archive = reviewed_promotion_control_dir(&root).join(format!(
++                    "expired-preflight-{:x}.json",
++                    Sha256::digest(&original)
++                ));
++                fs::write(archive, b"collision - retain").unwrap();
++            }
++            assert!(
++                renew_unclaimed_reviewed_preflight(&root, &old, &fresh).is_err(),
++                "case {case}"
++            );
++            assert_eq!(
++                fs::read(reviewed_promotion_preflight_path(&root)).unwrap(),
++                original
++            );
++            assert!(!reviewed_promotion_claim_path(&root).exists());
++            fs::remove_dir_all(root).unwrap();
++        }
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn repeated_promotion_confirmation_observes_the_original_claim_without_rewriting_it() {
+diff --git a/src/main.rs b/src/main.rs
+index ebeaf79..18d0de5 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -2810,6 +2810,7 @@ fn operator_web_error_code(error: &str) -> &str {
+             | "SCOPED_RECONCILE_RECEIPT_UNPROVEN"
+             | "SCOPED_RECONCILE_SCOPE_CHANGED"
+             | "SCOPED_RECONCILE_TIMEOUT"
++            | "SCOPED_PROJECT_SUBMISSION_UNRESOLVED"
+             | "SCOPED_REVIEW_ARGUMENTS_INVALID"
+             | "SCOPED_REVIEW_DUPLICATE_SUBMIT"
+             | "SCOPED_REVIEW_EVENT_INVALID"
+@@ -2828,6 +2829,11 @@ fn operator_web_error_code(error: &str) -> &str {
+             | "SUBMISSION_RETRY_EVIDENCE_UNAVAILABLE"
+             | "SUBMISSION_RETRY_PRIOR_EVIDENCE_CONFLICT"
+             | "CONVERSATION_NATIVE_ENTRY_REQUIRED"
++            | "PROJECT_TASK_REGISTRATION_UNAVAILABLE"
++            | "PROJECT_TASK_PREFLIGHT_REQUIRES_UNBOUND_ASSIGNMENT"
++            | "PROJECT_TASK_PREFLIGHT_EXISTING_OR_UNAVAILABLE_STATE"
++            | "PROJECT_TASK_ASSIGNMENT_UNAVAILABLE"
++            | "PROJECT_TASK_ASSIGNMENT_TOO_LARGE"
+             | "PROJECT_TASK_ASSIGNMENT_INVALID"
+             | "PROJECT_TASK_ASSIGNMENT_DIGEST_CHANGED"
+             | "PROJECT_TASK_CONTRACT_INVALID"
+@@ -2835,6 +2841,7 @@ fn operator_web_error_code(error: &str) -> &str {
+             | "PROJECT_TASK_COMMAND_AUTHORITY_INVALID"
+             | "PROJECT_TASK_COMMAND_AUTHORITY_CHANGED"
+             | "PROJECT_TASK_COMMAND_PROFILE_NOT_ASSIGNED"
++            | "PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED"
+             | "PROJECT_TASK_REQUIRES_SEPARATE_LINKED_WORKTREE"
+             | "PROJECT_TASK_WORKTREE_IDENTITY_MISMATCH"
+             | "PROJECT_TASK_WORKTREE_UNAVAILABLE"
+@@ -2966,6 +2973,45 @@ fn operator_release_pair_error_code(error: &str) -> &'static str {
+     }
+ }
+ 
++fn operator_promote_error_code(error: &str) -> &'static str {
++    match error {
++        "operator promote requires one full artifact SHA-256"
++        | "REVIEWED_PROMOTION_ARTIFACT_SHA256_REQUIRED" => {
++            "REVIEWED_PROMOTION_ARTIFACT_SHA256_REQUIRED"
++        }
++        "REVIEWED_PROMOTION_NO_ACTIVE_ATTESTED_BUILD" => {
++            "REVIEWED_PROMOTION_NO_ACTIVE_ATTESTED_BUILD"
++        }
++        "REVIEWED_PROMOTION_ACTIVE_ARTIFACT_MISMATCH" => {
++            "REVIEWED_PROMOTION_ACTIVE_ARTIFACT_MISMATCH"
++        }
++        "REVIEWED_PROMOTION_USE_ATTESTED_CANDIDATE_CONTROLLER" => {
++            "REVIEWED_PROMOTION_USE_ATTESTED_CANDIDATE_CONTROLLER"
++        }
++        "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED" => {
++            "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED"
++        }
++        "REVIEWED_PROMOTION_ALREADY_RETIRED_INSPECT_RESULT" => {
++            "REVIEWED_PROMOTION_ALREADY_RETIRED_INSPECT_RESULT"
++        }
++        "REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY" => {
++            "REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY"
++        }
++        "REVIEWED_PROMOTION_STOPPED_SOURCE_UNQUALIFIED" => {
++            "REVIEWED_PROMOTION_STOPPED_SOURCE_UNQUALIFIED"
++        }
++        "REVIEWED_PROMOTION_SOURCE_LISTENER_UNPROVEN" => {
++            "REVIEWED_PROMOTION_SOURCE_LISTENER_UNPROVEN"
++        }
++        "REVIEWED_PROMOTION_SOURCE_PAIR_UNPROVEN" => "REVIEWED_PROMOTION_SOURCE_PAIR_UNPROVEN",
++        "REVIEWED_PROMOTION_CANDIDATE_ALREADY_AT_CANONICAL_PATH" => {
++            "REVIEWED_PROMOTION_CANDIDATE_ALREADY_AT_CANONICAL_PATH"
++        }
++        "independent review authority is unavailable" => "REVIEWED_PROMOTION_REVIEW_REQUIRED",
++        _ => "REVIEWED_PROMOTION_REFUSED_INSPECT_RESULT",
++    }
++}
++
+ #[tokio::main]
+ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+     let args: Vec<String> = std::env::args().skip(1).collect();
+@@ -2976,12 +3022,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+         && args.get(1).is_some_and(|arg| arg == "web-dev-runtime");
+     let operator_web = args.first().is_some_and(|arg| arg == "operator")
+         && args.get(1).is_some_and(|arg| arg == "web");
++    let operator_wake_broker = args.first().is_some_and(|arg| arg == "operator")
++        && args.get(1).is_some_and(|arg| arg == "wake-broker");
+     let operator_project = args.first().is_some_and(|arg| arg == "operator")
+         && args.get(1).is_some_and(|arg| arg == "project");
+     let operator_installed_backend = args.first().is_some_and(|arg| arg == "operator")
+         && args.get(1).is_some_and(|arg| arg == "installed-backend");
+     let operator_release_pair = args.first().is_some_and(|arg| arg == "operator")
+         && args.get(1).is_some_and(|arg| arg == "release-pair");
++    let operator_promote = args.first().is_some_and(|arg| arg == "operator")
++        && args.get(1).is_some_and(|arg| {
++            matches!(
++                arg.as_str(),
++                "promote" | "promote-resolve" | "promote-result"
++            )
++        });
+     match operator_facade::parse_operator_action(args.clone()) {
+         Ok(Some(action)) => {
+             let workspace = std::env::current_dir()?;
+@@ -2997,7 +3052,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+                     return Ok(());
+                 }
+                 Err(error) => {
+-                    if operator_codex || operator_web_development {
++                    if operator_wake_broker {
++                        println!("{}", operator_facade::wake_broker_refusal(&error));
++                    } else if operator_codex || operator_web_development {
+                         println!(
+                             "{}",
+                             serde_json::json!({"status":"attention","error":error})
+@@ -3022,6 +3079,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+                             "{}",
+                             serde_json::json!({"status":"attention","errorCode":operator_release_pair_error_code(&error)})
+                         );
++                    } else if operator_promote {
++                        println!(
++                            "{}",
++                            serde_json::json!({"status":"attention","errorCode":operator_promote_error_code(&error)})
++                        );
+                     } else {
+                         println!("{{\"status\":\"attention\"}}");
+                     }
+@@ -3031,7 +3093,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+         }
+         Ok(None) => {}
+         Err(error) => {
+-            if operator_codex || operator_web_development {
++            if operator_wake_broker {
++                println!("{}", operator_facade::wake_broker_refusal(&error));
++            } else if operator_codex || operator_web_development {
+                 println!(
+                     "{}",
+                     serde_json::json!({"status":"attention","error":error})
+@@ -3056,6 +3120,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+                     "{}",
+                     serde_json::json!({"status":"attention","errorCode":operator_release_pair_error_code(&error)})
+                 );
++            } else if operator_promote {
++                println!(
++                    "{}",
++                    serde_json::json!({"status":"attention","errorCode":operator_promote_error_code(&error)})
++                );
+             } else {
+                 println!("{{\"status\":\"attention\"}}");
+             }
+@@ -4056,6 +4125,11 @@ mod tests {
+     #[test]
+     fn project_assignment_error_codes_keep_fixed_categories_without_private_details() {
+         for code in [
++            "PROJECT_TASK_REGISTRATION_UNAVAILABLE",
++            "PROJECT_TASK_PREFLIGHT_REQUIRES_UNBOUND_ASSIGNMENT",
++            "PROJECT_TASK_PREFLIGHT_EXISTING_OR_UNAVAILABLE_STATE",
++            "PROJECT_TASK_ASSIGNMENT_UNAVAILABLE",
++            "PROJECT_TASK_ASSIGNMENT_TOO_LARGE",
+             "PROJECT_TASK_ASSIGNMENT_INVALID",
+             "PROJECT_TASK_ASSIGNMENT_DIGEST_CHANGED",
+             "PROJECT_TASK_CONTRACT_INVALID",
+@@ -4336,6 +4410,7 @@ mod tests {
+         );
+         for code in [
+             "RESPONSE_EXACT_USER_MISSING_OR_AMBIGUOUS",
++            "SCOPED_PROJECT_SUBMISSION_UNRESOLVED",
+             "SCOPED_REVIEW_ARGUMENTS_INVALID",
+             "SCOPED_REVIEW_DUPLICATE_SUBMIT",
+             "SCOPED_REVIEW_EVENT_INVALID",
+diff --git a/src/mcp.rs b/src/mcp.rs
+index 2c64975..1db70ab 100644
+--- a/src/mcp.rs
++++ b/src/mcp.rs
+@@ -3696,7 +3696,19 @@ fn project_scope_read_failure_code(
+                 "WEB_TARGET_CONTROL_WORKSPACE_CHANGED"
+             }
+             "CatDesk control Git identity is unavailable" => "WEB_TARGET_CONTROL_GIT_UNAVAILABLE",
++            "CatDesk control workspace is missing" => "WEB_TARGET_CONTROL_WORKSPACE_MISSING",
++            "CatDesk control Git pointer is unverified" => {
++                "WEB_TARGET_CONTROL_GIT_POINTER_UNVERIFIED"
++            }
++            "CatDesk control Git origin does not match" => "WEB_TARGET_CONTROL_GIT_ORIGIN_MISMATCH",
+             "project is not registered" => "WEB_TARGET_PROJECT_NOT_REGISTERED",
++            "registered project workspace is missing" => "WEB_TARGET_PROJECT_WORKSPACE_MISSING",
++            "registered project Git pointer is unverified" => {
++                "WEB_TARGET_PROJECT_GIT_POINTER_UNVERIFIED"
++            }
++            "registered project Git origin does not match" => {
++                "WEB_TARGET_PROJECT_GIT_ORIGIN_MISMATCH"
++            }
+             "registered project Git identity is unavailable" => {
+                 "WEB_TARGET_PROJECT_GIT_UNAVAILABLE"
+             }
+@@ -4905,7 +4917,14 @@ fn handle_turn_timer(req: &JsonRpcRequest, workspace_root: &str) -> JsonRpcRespo
+                 .and_then(|root| catdesk_wake::store::Store::open_read_only(&root))
+                 .and_then(|store| store.delivery(&status.event_id))
+                 {
+-                    Ok(Some(delivery)) => ("PRESENT", Some(delivery)),
++                    Ok(Some(delivery))
++                        if delivery.event.project_id == project_id
++                            && delivery.target.generation == target_generation
++                            && delivery.target.digest == target_digest =>
++                    {
++                        ("PRESENT", Some(delivery))
++                    }
++                    Ok(Some(_)) => ("IDENTITY_CONFLICT", None),
+                     Ok(None) => ("MISSING", None),
+                     Err(_) => ("READ_FAILED", None),
+                 }
+@@ -4938,6 +4957,7 @@ fn handle_turn_timer(req: &JsonRpcRequest, workspace_root: &str) -> JsonRpcRespo
+                     "deliveryPhase": delivery.as_ref().map(|value| format!("{:?}", value.phase).to_uppercase()),
+                     "deliveryUpdatedUtc": delivery.as_ref().map(|value| value.updated_utc),
+                     "deliveryHasReceipt": receipt.is_some(),
++                    "lastObservedResponseError": delivery.as_ref().and_then(|value| value.persisted_response_error()),
+                     "receiptEvidence": receipt.map(|value| value.evidence.clone()),
+                     "receiptTargetGeneration": receipt.map(|value| value.target_generation),
+                     "receiptTargetDigest": receipt.map(|value| value.target_digest.clone()),
+@@ -6524,6 +6544,7 @@ fn web_project_registry_status_with(
+             let mut rollover = rollover_status(workspace, project_id);
+             annotate_rollover_current_target(&mut rollover, paired_target);
+             let mut work = crate::web_work_state::WorkLedger::status(workspace, project_id);
++            work["executionLane"] = crate::web_work_state::execution_lane::status(workspace, project_id);
+             work["delivery"] = match &wake_progress {
+                 Ok((events, deliveries)) => {
+                     web_work_delivery_progress(project_id, &work, paired_target, events, deliveries)
+@@ -7038,6 +7059,7 @@ fn web_work_refusal(req: &JsonRpcRequest, error: &str, message: &str) -> JsonRpc
+             | "WAKE_PROJECT_TARGET_MISMATCH"
+             | "WAKE_HISTORICAL_EVENT_RETAINED"
+             | "WAKE_PROJECT_TARGET_CHANGED"
++            | "PROJECT_TASK_RECOVERY_REQUIRED"
+             | "QUEUE_EVENT_ID_CONFLICT" => error,
+             _ => "WEB_WORK_REQUEST_UNAVAILABLE",
+         }
+@@ -12406,7 +12428,7 @@ mod tests {
+     #[cfg(windows)]
+     #[test]
+     fn shared_turn_timer_status_is_independent_of_central_target_and_preserves_mutation_scope() {
+-        use catdesk_wake::store::{MANUAL_TURN_PREFIX, Phase};
++        use catdesk_wake::store::{MANUAL_TURN_PREFIX, Phase, Receipt, ResponseState, TurnTimer};
+         let (control, _, wake, _, event) = crate::web_work::tests::assignment_fixture_for("alpha");
+         assert!(!wake.config().unwrap().targets.contains_key("catdesk"));
+         // This models Wake's existing project-specific submission timer. It is
+@@ -12479,6 +12501,7 @@ mod tests {
+             assert_eq!(value["bindingEvidence"], "STORED_TIMER_METADATA");
+             assert_eq!(value["timerAloneProvesDelivery"], false);
+             assert_eq!(value["timerAloneGrantsExecution"], false);
++            assert!(value["lastObservedResponseError"].is_null());
+             if project == "alpha" {
+                 assert_eq!(value["deliveryPhase"], "SUBMITTING");
+                 assert_eq!(value["deliveryHasReceipt"], false);
+@@ -12528,6 +12551,68 @@ mod tests {
+         for (path, bytes) in paths.iter().zip(before).skip(1) {
+             assert_eq!(std::fs::read(path).unwrap(), bytes);
+         }
++        let receipt = Receipt {
++            schema_version: 1,
++            event_id: event.event_id.clone(),
++            target_generation: delivery.target.generation,
++            target_digest: delivery.target.digest.clone(),
++            message_digest: delivery.message_digest.clone(),
++            sent_utc: catdesk_wake::store::now(),
++            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++        };
++        wake.record_exact_receipt_timer(&event.event_id, &receipt)
++            .unwrap();
++        wake.set_timer_response_state(&event.event_id, ResponseState::Attention)
++            .unwrap();
++        wake.transition(
++            &event.event_id,
++            &delivery.owner,
++            Phase::Sent,
++            Some(receipt.clone()),
++            Some("RESPONSE_LOAD_ERROR".into()),
++        )
++        .unwrap();
++        let status_request = tool_call_request(
++            "catdesk_turn_timer",
++            json!({"action":"STATUS","timerId":event.event_id}),
++        );
++        let readback = || {
++            handle_turn_timer(&status_request, control.to_str().unwrap())
++                .result
++                .unwrap()["structuredContent"]
++                .clone()
++        };
++        let error_record = std::fs::read(&paths[1]).unwrap();
++        let attention_timer = std::fs::read(&paths[2]).unwrap();
++        let failed = readback();
++        assert_eq!(failed["projectId"], "alpha");
++        assert_eq!(failed["deliveryReadState"], "PRESENT");
++        assert_eq!(failed["deliveryPhase"], "SENT");
++        assert_eq!(failed["receiptMessageDigest"], receipt.message_digest);
++        assert_eq!(failed["state"], "ATTENTION");
++        assert_eq!(failed["lastObservedResponseError"], "RESPONSE_LOAD_ERROR");
++        assert_eq!(std::fs::read(&paths[1]).unwrap(), error_record);
++        assert_eq!(std::fs::read(&paths[2]).unwrap(), attention_timer);
++
++        // A valid timer file for a different target must never inherit the receipt.
++        let mut wrong_target: TurnTimer = serde_json::from_slice(&attention_timer).unwrap();
++        wrong_target.target_generation += 1;
++        std::fs::write(&paths[2], serde_json::to_vec(&wrong_target).unwrap()).unwrap();
++        let conflict = readback();
++        assert_eq!(conflict["deliveryReadState"], "IDENTITY_CONFLICT");
++        assert_eq!(conflict["deliveryHasReceipt"], false);
++        assert!(conflict["lastObservedResponseError"].is_null());
++        std::fs::write(&paths[2], attention_timer).unwrap();
++
++        // A subsequently recovered response completes the timer while retaining history.
++        wake.complete_timer(&event.event_id).unwrap();
++        let recovered = readback();
++        assert_eq!(recovered["state"], "COMPLETE");
++        assert_eq!(
++            recovered["lastObservedResponseError"],
++            "RESPONSE_LOAD_ERROR"
++        );
++        assert_eq!(std::fs::read(&paths[1]).unwrap(), error_record);
+         let start = tool_call_request("catdesk_turn_timer", json!({"action":"START"}));
+         let started = handle_turn_timer(&start, control.to_str().unwrap())
+             .result
+@@ -12998,6 +13083,91 @@ mod tests {
+         );
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn project_web_target_reports_missing_backing_without_changing_bindings() {
++        use crate::delegated::autonomy_projects::AutonomousProjectRegistryStoreV1;
++        let (control, assignment, wake, _, source) =
++            crate::web_work::tests::assignment_fixture_for("alpha");
++        let registry_path = control.join(".catdesk/projects");
++        let registry = AutonomousProjectRegistryStoreV1::open_read_only(&registry_path)
++            .unwrap()
++            .load_registry()
++            .unwrap();
++        let project = registry
++            .projects
++            .iter()
++            .find(|project| project.project_id == "alpha")
++            .unwrap();
++        let workspace = &project.workspace;
++        let expect_code = |code| {
++            assert_eq!(
++                operator_read_project_web_target_diagnosed(&control, "alpha")
++                    .unwrap_err()
++                    .code,
++                code
++            );
++            assert_eq!(crate::operator_web_error_code(code), code);
++        };
++        let registry_bytes = fs::read(registry_path.join("projects.json")).unwrap();
++        let wake_bytes = fs::read(wake.root().join("config.json")).unwrap();
++        let existing = operator_read_project_web_target_diagnosed(&control, "alpha")
++            .unwrap()
++            .unwrap();
++
++        let saved_workspace = workspace.with_file_name("saved-target-fixture");
++        fs::rename(workspace, &saved_workspace).unwrap();
++        expect_code("WEB_TARGET_PROJECT_WORKSPACE_MISSING");
++        fs::create_dir(workspace).unwrap();
++        let git_pointer = workspace.join(".git");
++        // A plain pointer to absent Git administrative state. Never replace the
++        // original fixture workspace or publish this synthetic marker.
++        fs::write(&git_pointer, b"gitdir: missing-administrative-state\n").unwrap();
++        expect_code("WEB_TARGET_PROJECT_GIT_POINTER_UNVERIFIED");
++        assert_eq!(
++            fs::read(&git_pointer).unwrap(),
++            b"gitdir: missing-administrative-state\n"
++        );
++        fs::remove_file(git_pointer).unwrap();
++        fs::remove_dir(workspace).unwrap();
++        fs::rename(&saved_workspace, workspace).unwrap();
++
++        let config = workspace.join(".git/config");
++        let original_config = fs::read(&config).unwrap();
++        let different_config = String::from_utf8(original_config.clone())
++            .unwrap()
++            .replace(&project.git_identity, "https://example.test/wrong.git");
++        assert_ne!(different_config.as_bytes(), original_config);
++        fs::write(&config, different_config.as_bytes()).unwrap();
++        expect_code("WEB_TARGET_PROJECT_GIT_ORIGIN_MISMATCH");
++        assert_eq!(fs::read(&config).unwrap(), different_config.as_bytes());
++        fs::write(&config, original_config).unwrap();
++
++        let control_marker = control.join(".git");
++        let saved_control_marker = control.join("saved-git-fixture");
++        fs::rename(&control_marker, &saved_control_marker).unwrap();
++        fs::write(&control_marker, b"gitdir: missing-controller-state\n").unwrap();
++        expect_code("WEB_TARGET_CONTROL_GIT_POINTER_UNVERIFIED");
++        fs::remove_file(&control_marker).unwrap();
++        fs::rename(&saved_control_marker, &control_marker).unwrap();
++
++        assert_eq!(
++            operator_read_project_web_target_diagnosed(&control, "alpha").unwrap(),
++            Some(existing)
++        );
++        assert_eq!(
++            fs::read(registry_path.join("projects.json")).unwrap(),
++            registry_bytes
++        );
++        assert_eq!(
++            fs::read(wake.root().join("config.json")).unwrap(),
++            wake_bytes
++        );
++        assert!(wake.delivery(&source.event_id).unwrap().is_none());
++        assert!(wake.timer(&source.event_id).unwrap().is_none());
++        fs::remove_dir_all(assignment.parent().unwrap()).unwrap();
++    }
++
+     #[test]
+     fn project_web_target_scope_diagnostics_only_emit_fixed_codes() {
+         use crate::delegated::runtime::RuntimeError;
+diff --git a/src/ngrok.rs b/src/ngrok.rs
+index 5d05fda..a9b1b5b 100644
+--- a/src/ngrok.rs
++++ b/src/ngrok.rs
+@@ -1,12 +1,12 @@
+ use crate::openai_tunnel::{
+-    OPENAI_TUNNEL_READINESS_TIMEOUT, OfficialRuntimeRecoveryStateV1, OfficialRuntimeStatus,
+-    RuntimeMonitorConfig, RuntimeMonitorState, TunnelClientDiscoveryOptions,
+-    build_runtime_connect_command, classify_official_runtime_recovery_state,
+-    connect_official_runtime, credential_environment_present, default_user_tools_dir,
+-    discover_tunnel_client, monitor_health_from_status, official_runtime_status,
+-    probe_tunnel_client_readiness, run_tunnel_client_doctor, should_attempt_recovery,
+-    spawn_tunnel_client_run, trusted_tunnel_client_executable_fingerprint,
+-    tunnel_id_environment_present, verified_official_runtime_recovery_identity,
++    OPENAI_TUNNEL_READINESS_TIMEOUT, OfficialRuntimeRecoveryStateV1, RuntimeMonitorConfig,
++    RuntimeMonitorState, TunnelClientDiscoveryOptions, build_runtime_connect_command,
++    classify_official_runtime_recovery_state, connect_official_runtime,
++    credential_environment_present, default_user_tools_dir, discover_tunnel_client,
++    monitor_health_from_status, official_runtime_status, probe_tunnel_client_readiness,
++    run_tunnel_client_doctor, should_attempt_recovery, spawn_tunnel_client_run,
++    trusted_tunnel_client_executable_fingerprint, tunnel_id_environment_present,
++    verified_official_runtime_recovery_identity,
+ };
+ use crate::state::{SharedState, load_ngrok_authtoken, user_home_dir};
+ use crate::tunnel::{
+@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
+ 
+ const EXISTING_RUNTIME_NOT_READY_WARNING: &str =
+     "Official tunnel-client runtime exists but is not ready; CatDesk will monitor it";
++const OFFICIAL_RUNTIME_STATUS_UNVERIFIED: &str = "OFFICIAL_RUNTIME_STATUS_UNVERIFIED";
+ 
+ fn recovery_is_eligible_for_official_runtime(
+     health: TransportHealth,
+@@ -29,11 +30,12 @@ fn recovery_is_eligible_for_official_runtime(
+     credential_present: bool,
+     tunnel_id_present: bool,
+ ) -> bool {
+-    if !auto_recover || !local_mcp_ready || !credential_present || !tunnel_id_present {
+-        return false;
+-    }
+-    matches!(health, TransportHealth::Disconnected)
+-        || (matches!(health, TransportHealth::Degraded) && runtime_is_running)
++    auto_recover
++        && local_mcp_ready
++        && credential_present
++        && tunnel_id_present
++        && !runtime_is_running
++        && matches!(health, TransportHealth::Disconnected)
+ }
+ 
+ fn clear_existing_runtime_not_ready_warning(warnings: &mut Vec<String>) {
+@@ -192,13 +194,12 @@ async fn configure_official_runtime_mode(
+     state: SharedState,
+     client_path: PathBuf,
+ ) -> Result<(), String> {
+-    let (alias, profile, auto_connect, auto_recover, local_mcp_url, mcp_auth_token) = {
++    let (alias, profile, auto_connect, local_mcp_url, mcp_auth_token) = {
+         let app = state.lock().await;
+         (
+             app.openai_tunnel_config.runtime_alias.clone(),
+             app.openai_tunnel_config.profile_name.clone(),
+             app.openai_tunnel_config.auto_connect,
+-            app.openai_tunnel_config.auto_recover,
+             format!(
+                 "http://{}:{}{}",
+                 app.mcp_bind_host,
+@@ -235,22 +236,6 @@ async fn configure_official_runtime_mode(
+             );
+         }
+         Ok(status) if status.process_running => {
+-            let local_mcp_ready = crate::tunnel::run_mcp_endpoint_self_check(
+-                &local_mcp_url,
+-                mcp_auth_token.as_deref(),
+-                crate::tunnel::MCP_SELF_CHECK_TIMEOUT,
+-                false,
+-            )
+-            .await
+-            .is_ok();
+-            let recovery_identity = verified_official_runtime_recovery_identity(
+-                &client_path,
+-                &trusted_client_identity,
+-                &alias,
+-                &profile,
+-                &status,
+-            )
+-            .ok();
+             let mut app = state.lock().await;
+             app.ngrok_running = false;
+             app.ngrok_url = None;
+@@ -258,56 +243,23 @@ async fn configure_official_runtime_mode(
+             app.transport_health =
+                 TransportHealthSnapshot::configured_unverified(app.tunnel_config.remote_self_check);
+             app.transport_health.health = TransportHealth::Connecting;
+-            app.transport_health.redacted_reason = Some(if !local_mcp_ready {
+-                "OFFICIAL_RUNTIME_REATTACH_WAITING_LOCAL_MCP".into()
+-            } else if !auto_recover {
+-                "OFFICIAL_RUNTIME_REATTACH_DISABLED".into()
+-            } else if recovery_identity.is_none() {
+-                "OFFICIAL_RUNTIME_IDENTITY_UNAVAILABLE".into()
+-            } else if !tunnel_id_environment_present(|name| std::env::var_os(name)) {
+-                "OFFICIAL_RUNTIME_TUNNEL_REFERENCE_UNAVAILABLE".into()
+-            } else if !credential_environment_present(|name| std::env::var_os(name)) {
+-                "OFFICIAL_RUNTIME_CREDENTIAL_REFERENCE_UNAVAILABLE".into()
+-            } else {
+-                "OFFICIAL_RUNTIME_REATTACH_PENDING".into()
+-            });
++            // Same-tunnel connect reuses a running owner. It cannot reload
++            // that owner's environment and still writes native profile state.
++            app.transport_health.redacted_reason =
++                Some("OFFICIAL_RUNTIME_RUNNING_NOT_READY".into());
+             app.transport_health
+                 .warnings
+                 .push(EXISTING_RUNTIME_NOT_READY_WARNING.into());
+-            let reconnect_now = local_mcp_ready
+-                && auto_recover
+-                && recovery_identity.is_some()
+-                && tunnel_id_environment_present(|name| std::env::var_os(name))
+-                && credential_environment_present(|name| std::env::var_os(name));
+-            if reconnect_now {
+-                app.log(
+-                    "WARN",
+-                    "Attempting bounded official runtime reattach through the configured alias"
+-                        .into(),
+-                );
+-            }
+-            drop(app);
+-            if reconnect_now {
+-                if let Ok(tunnel_id) = std::env::var("CATDESK_OPENAI_TUNNEL_ID") {
+-                    if connect_official_runtime(
+-                        &client_path,
+-                        &alias,
+-                        &tunnel_id,
+-                        &local_mcp_url,
+-                        mcp_auth_token.as_deref(),
+-                    )
+-                    .await
+-                    .is_err()
+-                    {
+-                        let mut app = state.lock().await;
+-                        app.transport_health.health = TransportHealth::Degraded;
+-                        app.transport_health.redacted_reason =
+-                            Some("OFFICIAL_RUNTIME_REATTACH_FAILED".into());
+-                    }
+-                }
+-            }
+         }
+-        Ok(_) | Err(_) => {
++        Err(_) => {
++            set_transport_health(
++                &state,
++                TransportHealth::Degraded,
++                OFFICIAL_RUNTIME_STATUS_UNVERIFIED,
++            )
++            .await;
++        }
++        Ok(_) => {
+             if !auto_connect {
+                 set_transport_health(
+                     &state,
+@@ -442,10 +394,8 @@ async fn start_openai_runtime_monitor_if_needed(
+             if !should_continue {
+                 break;
+             }
+-            let runtime = official_runtime_status(&client_path, &alias)
+-                .await
+-                .unwrap_or_else(|error| OfficialRuntimeStatus::stopped(&alias, error.to_string()));
+-            let (local_endpoint, health_base_url, auto_recover, mcp_auth_token) = {
++            let runtime = official_runtime_status(&client_path, &alias).await;
++            let (local_endpoint, auto_recover, mcp_auth_token) = {
+                 let app = monitor_state.lock().await;
+                 (
+                     format!(
+@@ -454,7 +404,6 @@ async fn start_openai_runtime_monitor_if_needed(
+                         app.port,
+                         app.mcp_path()
+                     ),
+-                    runtime.health_base_url.clone(),
+                     app.openai_tunnel_config.auto_recover,
+                     app.mcp_auth_token.clone(),
+                 )
+@@ -467,6 +416,24 @@ async fn start_openai_runtime_monitor_if_needed(
+             )
+             .await
+             .is_ok();
++            let runtime = match runtime {
++                Ok(runtime) => runtime,
++                Err(_) => {
++                    {
++                        let mut app = monitor_state.lock().await;
++                        app.transport_health.health = TransportHealth::Degraded;
++                        app.transport_health.local_mcp =
++                            if local_mcp_ready { "READY" } else { "FAILED" }.into();
++                        app.transport_health.last_checked_at =
++                            Some(crate::tunnel::current_startup_time());
++                        app.transport_health.redacted_reason =
++                            Some(OFFICIAL_RUNTIME_STATUS_UNVERIFIED.into());
++                    }
++                    tokio::time::sleep(config.degraded_interval).await;
++                    continue;
++                }
++            };
++            let health_base_url = runtime.health_base_url.clone();
+             let readiness = if let Some(health_base_url) = health_base_url.as_deref() {
+                 probe_tunnel_client_readiness(health_base_url, OPENAI_TUNNEL_READINESS_TIMEOUT)
+                     .await
+@@ -508,13 +475,19 @@ async fn start_openai_runtime_monitor_if_needed(
+                 runtime_for_health.redacted_reason =
+                     Some("OFFICIAL_RUNTIME_IDENTITY_UNAVAILABLE".into());
+             }
+-            let (health, reason) = monitor_health_from_status(
++            let (mut health, mut reason) = monitor_health_from_status(
+                 &runtime_for_health,
+                 local_mcp_ready,
+                 &mut state_tracker,
+                 &config,
+                 Instant::now(),
+             );
++            if health == TransportHealth::ConnectedVerified
++                && let Some(note) = readiness.and_then(|report| report.redacted_reason)
++            {
++                health = TransportHealth::ConfiguredUnverified;
++                reason = Some(note);
++            }
+             {
+                 let mut app = monitor_state.lock().await;
+                 app.transport_health.health = health;
+@@ -539,8 +512,7 @@ async fn start_openai_runtime_monitor_if_needed(
+                 auto_recover,
+                 credential_environment_present(|name| std::env::var_os(name)),
+                 tunnel_id_environment_present(|name| std::env::var_os(name)),
+-            ) && (!runtime_for_health.process_running || existing_runtime_identity.is_some())
+-                && should_attempt_recovery(&mut state_tracker, &config, Instant::now())
++            ) && should_attempt_recovery(&mut state_tracker, &config, Instant::now())
+             {
+                 if let Ok(tunnel_id) = std::env::var("CATDESK_OPENAI_TUNNEL_ID") {
+                     let command = build_runtime_connect_command(
+@@ -614,8 +586,12 @@ pub async fn refresh_openai_readiness_from_admin_url(state: &SharedState) {
+     match probe_tunnel_client_readiness(&admin_url, OPENAI_TUNNEL_READINESS_TIMEOUT).await {
+         Ok(report) if report.ready => {
+             let mut app = state.lock().await;
+-            app.transport_health.health = TransportHealth::ConnectedVerified;
+-            app.transport_health.redacted_reason = None;
++            app.transport_health.health = if report.redacted_reason.is_some() {
++                TransportHealth::ConfiguredUnverified
++            } else {
++                TransportHealth::ConnectedVerified
++            };
++            app.transport_health.redacted_reason = report.redacted_reason;
+             app.transport_health.last_checked_at = Some(crate::tunnel::current_startup_time());
+             clear_existing_runtime_not_ready_warning(&mut app.transport_health.warnings);
+             let ready_warning = "OpenAI tunnel-client /readyz returned ready".to_string();
+@@ -832,12 +808,12 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn existing_degraded_runtime_recovery_requires_every_safety_gate_and_budget() {
++    fn automatic_runtime_recovery_requires_absence_and_every_safety_gate() {
+         let config = monitor_config();
+         let now = Instant::now();
+         let mut tracker = RuntimeMonitorState::default();
+ 
+-        assert!(recovery_is_eligible_for_official_runtime(
++        assert!(!recovery_is_eligible_for_official_runtime(
+             TransportHealth::Degraded,
+             true,
+             true,
+@@ -859,8 +835,8 @@ mod tests {
+             (true, true, true, false),
+         ] {
+             assert!(!recovery_is_eligible_for_official_runtime(
+-                TransportHealth::Degraded,
+-                true,
++                TransportHealth::Disconnected,
++                false,
+                 local_mcp_ready,
+                 auto_recover,
+                 credential_present,
+@@ -891,6 +867,14 @@ mod tests {
+             true,
+             true,
+         ));
++        assert!(!recovery_is_eligible_for_official_runtime(
++            TransportHealth::Disconnected,
++            true,
++            true,
++            true,
++            true,
++            true,
++        ));
+     }
+ 
+     #[test]
+diff --git a/src/openai_tunnel.rs b/src/openai_tunnel.rs
+index bdcc910..e76a4f6 100644
+--- a/src/openai_tunnel.rs
++++ b/src/openai_tunnel.rs
+@@ -1133,7 +1133,22 @@ pub async fn official_runtime_status(
+         ],
+         None,
+     )
+-    .await?;
++    .await;
++    let output = match output {
++        Ok(output) => output,
++        Err(status_error) => {
++            // An unregistered alias can make status exit nonzero. A timeout
++            // or other failed query for a registered alias proves no such thing.
++            let inventory = run_client_command(path, ["runtimes", "list", "--json"]).await?;
++            if runtime_alias_is_registered(alias, &inventory)? {
++                return Err(status_error);
++            }
++            return Ok(OfficialRuntimeStatus::stopped(
++                alias,
++                "official runtime alias is not registered",
++            ));
++        }
++    };
+     let mut status = parse_runtime_status_json(alias, &output)?;
+     if status.health_base_url.is_none() {
+         status.health_base_url = runtime_health_url_from_file(alias, &output)?;
+@@ -1141,6 +1156,25 @@ pub async fn official_runtime_status(
+     Ok(status)
+ }
+ 
++fn runtime_alias_is_registered(alias: &str, text: &str) -> Result<bool, OpenaiTunnelError> {
++    let invalid = || OpenaiTunnelError::Command("runtime inventory was not valid".into());
++    if text.len() > MAX_CHILD_OUTPUT_BYTES {
++        return Err(invalid());
++    }
++    let inventory: Value = serde_json::from_str(text).map_err(|_| invalid())?;
++    let aliases = inventory["aliases"].as_array().ok_or_else(invalid)?;
++    let mut found = false;
++    for entry in aliases {
++        let listed = entry["alias"].as_str().ok_or_else(invalid)?;
++        validate_safe_alias(listed, "listed runtime alias").map_err(|_| invalid())?;
++        if listed != listed.trim() {
++            return Err(invalid());
++        }
++        found |= alias.eq_ignore_ascii_case(listed);
++    }
++    Ok(found)
++}
++
+ pub async fn stop_official_runtime(path: &Path, alias: &str) -> Result<String, OpenaiTunnelError> {
+     validate_safe_alias(alias, "runtime alias")?;
+     run_client_command_vec(
+@@ -1196,8 +1230,26 @@ pub fn parse_runtime_status_json(
+         .and_then(Value::as_str)
+         .unwrap_or_default()
+         .to_ascii_lowercase();
+-    let process_running = lookup_bool(&["process_running", "processRunning", "running"])
+-        || matches!(status_text.as_str(), "running" | "ready" | "connected");
++    let mut process_running = match status_text.as_str() {
++        "running" | "ready" | "connected" => Some(true),
++        "stopped" | "not_running" => Some(false),
++        _ => None,
++    };
++    for field in ["process_running", "processRunning", "running"] {
++        if let Some(value) = object.get(field) {
++            let running = value.as_bool().ok_or_else(|| {
++                OpenaiTunnelError::Command("runtime process status was not a boolean".into())
++            })?;
++            if process_running.is_some_and(|observed| observed != running) {
++                return Err(OpenaiTunnelError::Command(
++                    "runtime process status disagreed".into(),
++                ));
++            }
++            process_running = Some(running);
++        }
++    }
++    let process_running = process_running
++        .ok_or_else(|| OpenaiTunnelError::Command("runtime process status was missing".into()))?;
+     let healthy = lookup_bool(&["healthy", "health_ok", "healthOk"])
+         || matches!(status_text.as_str(), "healthy" | "ready" | "connected");
+     let ready =
+@@ -1361,11 +1413,12 @@ pub async fn probe_tunnel_client_readiness(
+         }
+ 
+         match client.get(ready_url.clone()).send().await {
+-            Ok(response) if response.status().is_success() && health_live => {
++            Ok(mut response) if response.status().is_success() && health_live => {
++                let reason = read_successful_readyz_note(&mut response).await;
+                 return Ok(OpenaiTunnelReadiness {
+                     ready: true,
+                     health_live,
+-                    redacted_reason: None,
++                    redacted_reason: reason.map(str::to_owned),
+                 });
+             }
+             Ok(response) if response.status().is_success() => {
+@@ -1396,6 +1449,34 @@ pub async fn probe_tunnel_client_readiness(
+     })
+ }
+ 
++async fn read_successful_readyz_note(response: &mut reqwest::Response) -> Option<&'static str> {
++    const MAX_READYZ_BYTES: usize = 1024;
++    const UNVERIFIED: &str = "OFFICIAL_RUNTIME_MCP_PROBE_UNVERIFIED";
++    let mut body = Vec::new();
++    loop {
++        match response.chunk().await {
++            Ok(Some(chunk)) if body.len() + chunk.len() <= MAX_READYZ_BYTES => {
++                body.extend_from_slice(&chunk)
++            }
++            Ok(None) => break,
++            Ok(Some(_)) | Err(_) => return Some(UNVERIFIED),
++        }
++    }
++    let Ok(text) = std::str::from_utf8(&body) else {
++        return Some(UNVERIFIED);
++    };
++    let text = text.trim();
++    if text == "ready" {
++        None
++    } else if text.starts_with("ready (mcp initialize requires auth:") {
++        Some("OFFICIAL_RUNTIME_MCP_INITIALIZE_REQUIRES_AUTH")
++    } else if text.starts_with("ready (mcp startup probe timed out:") {
++        Some("OFFICIAL_RUNTIME_MCP_PROBE_TIMED_OUT")
++    } else {
++        Some(UNVERIFIED)
++    }
++}
++
+ pub fn normalize_admin_base_url(value: &str) -> Result<reqwest::Url, OpenaiTunnelError> {
+     let trimmed = value.trim().trim_end_matches('/');
+     let without_ui = trimmed.strip_suffix("/ui").unwrap_or(trimmed);
+@@ -2525,9 +2606,45 @@ mod tests {
+                 .expect("probe");
+         assert!(report.health_live);
+         assert!(report.ready);
++        assert!(report.redacted_reason.is_none());
+         server.abort();
+     }
+ 
++    #[tokio::test]
++    async fn readiness_retains_only_fixed_mcp_probe_notes() {
++        use axum::{Router, routing::get};
++        for (body, expected) in [
++            (
++                "ready (mcp initialize requires auth: fixture response)".into(),
++                "OFFICIAL_RUNTIME_MCP_INITIALIZE_REQUIRES_AUTH",
++            ),
++            (
++                "ready (mcp startup probe timed out: fixture response)".into(),
++                "OFFICIAL_RUNTIME_MCP_PROBE_TIMED_OUT",
++            ),
++            (
++                "unexpected readiness format".into(),
++                "OFFICIAL_RUNTIME_MCP_PROBE_UNVERIFIED",
++            ),
++            ("x".repeat(2048), "OFFICIAL_RUNTIME_MCP_PROBE_UNVERIFIED"),
++        ] {
++            let app = Router::new()
++                .route("/healthz", get(|| async { "live" }))
++                .route("/readyz", get(move || async move { body }));
++            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++            let addr = listener.local_addr().unwrap();
++            let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
++            let report =
++                probe_tunnel_client_readiness(&format!("http://{addr}"), Duration::from_secs(1))
++                    .await
++                    .unwrap();
++            server.abort();
++            let _ = server.await;
++            assert!(report.health_live && report.ready);
++            assert_eq!(report.redacted_reason.as_deref(), Some(expected));
++        }
++    }
++
+     #[test]
+     fn tunnel_output_redacts_credentials_and_routes() {
+         let output = redact_tunnel_output(
+@@ -2650,6 +2767,52 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn runtime_process_status_must_be_explicit_and_consistent() {
++        for ambiguous in [
++            r#"{}"#,
++            r#"{"error":"unavailable","ready":false}"#,
++            r#"{"process_running":"false"}"#,
++            r#"{"process_running":false,"running":true}"#,
++            r#"{"process_running":false,"status":"ready"}"#,
++        ] {
++            assert!(parse_runtime_status_json("fixture-alias", ambiguous).is_err());
++        }
++        let stopped =
++            parse_runtime_status_json("fixture-alias", r#"{"process_running":false}"#).unwrap();
++        assert!(!stopped.process_running);
++    }
++
++    #[cfg(windows)]
++    #[tokio::test]
++    async fn runtime_status_failure_requires_inventory_before_recovery() {
++        let root = temp_dir("runtime-inventory");
++        let path = root.join("fixture-client.cmd");
++        for (inventory, expect_absent) in [
++            (r#"{"aliases":[{"alias":"other-alias"}]}"#, true),
++            (r#"{"aliases":[]}"#, true),
++            (r#"{"aliases":[{"alias":"FIXTURE-ALIAS"}]}"#, false),
++            (r#"{"aliases":[{}]}"#, false),
++            (r#"{"error":"inventory unavailable"}"#, false),
++        ] {
++            std::fs::write(
++                &path,
++                format!(
++                    "@echo off\r\nif \"%1 %2 %3\"==\"runtimes list --json\" (echo {inventory} & exit /b 0)\r\nexit /b 1\r\n"
++                ),
++            )
++            .unwrap();
++            match official_runtime_status(&path, "fixture-alias").await {
++                Ok(status) => {
++                    assert!(expect_absent);
++                    assert!(!status.process_running);
++                }
++                Err(_) => assert!(!expect_absent),
++            }
++        }
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
+     #[test]
+     fn stale_runtime_reconnect_requires_exact_client_alias_and_runtime_identity() {
+         let path =
+diff --git a/src/operator_facade.rs b/src/operator_facade.rs
+index 5cf2842..83317d2 100644
+--- a/src/operator_facade.rs
++++ b/src/operator_facade.rs
+@@ -21,6 +21,12 @@ mod development_backend;
+ 
+ #[path = "operator_installed_backend.rs"]
+ mod installed_backend;
++#[path = "operator_wake_broker.rs"]
++mod wake_broker;
++
++pub(crate) fn wake_broker_refusal(error: &str) -> serde_json::Value {
++    wake_broker::refusal(error)
++}
+ #[cfg(windows)]
+ #[path = "operator_review_observation.rs"]
+ mod review_observation;
+@@ -119,6 +125,7 @@ const MAX_REPAIR_OUTPUT_BYTES: usize = 64 * 1024;
+ 
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub(crate) enum OperatorAction {
++    WakeBroker(wake_broker::Action),
+     Codex(crate::operator_codex_cli::OperatorCodexAction),
+     Web(web::WebAction),
+     WebDevelopment(WebDevelopmentAction),
+@@ -136,6 +143,15 @@ pub(crate) enum OperatorAction {
+         expected_current_target_sha256: String,
+     },
+     ReviewedBuild(ReviewedBuildOperatorAction),
++    PromoteReviewedBackend {
++        candidate_sha256: String,
++    },
++    ResolveReviewedBackendPromotion {
++        candidate_sha256: String,
++    },
++    ObserveReviewedBackendPromotion {
++        candidate_sha256: String,
++    },
+     ReleasePair(ReleasePairOperatorAction),
+     RepairWakeBridgeEnvironment,
+     CoreHostAcceptancePreflight,
+@@ -170,9 +186,11 @@ pub(crate) enum WebDevelopmentAction {
+     },
+     Login {
+         project_id: String,
++        initial_intent_id: Option<String>,
+     },
+     InspectReadiness {
+         project_id: String,
++        initial_intent_id: Option<String>,
+         frozen_request: Option<(PathBuf, String)>,
+     },
+     InspectReviewRequest {
+@@ -183,6 +201,7 @@ pub(crate) enum WebDevelopmentAction {
+     },
+     ReconcileLogin {
+         project_id: String,
++        initial_intent_id: Option<String>,
+         marker_sha256: String,
+         execute: bool,
+     },
+@@ -244,6 +263,7 @@ pub(crate) enum ReleasePairOperatorAction {
+     },
+     InspectCompletedPromotion {
+         transaction_id: String,
++        receipt_sha256: Option<String>,
+     },
+     RetireFailedPromotion {
+         transaction_id: String,
+@@ -252,6 +272,7 @@ pub(crate) enum ReleasePairOperatorAction {
+     RetireCompletedPromotion {
+         transaction_id: String,
+         evidence_sha256: String,
++        receipt_sha256: Option<String>,
+     },
+     InspectCompletedHandoff {
+         transaction_id: String,
+@@ -291,6 +312,7 @@ pub(crate) fn parse_operator_action(
+         return Ok(None);
+     }
+     match args.get(1).map(String::as_str) {
++        Some("wake-broker") => wake_broker::parse(&args).map(OperatorAction::WakeBroker).map(Some),
+         Some("installed-backend") => {
+             if args.get(2).map(String::as_str) == Some("run-central") {
+                 return installed_backend::parse_central_options(&args)
+@@ -326,6 +348,25 @@ pub(crate) fn parse_operator_action(
+         Some("wake-target") => parse_wake_target_action(&args),
+         Some("designated-chat-target") => parse_designated_chat_target_action(&args),
+         Some("reviewed-build") => parse_reviewed_build_action(&args),
++        Some(action @ ("promote" | "promote-resolve" | "promote-result"))
++            if args.len() == 3
++                && args[2].len() == 64
++                && args[2].bytes().all(|byte| byte.is_ascii_hexdigit()) =>
++        {
++            let candidate_sha256 = args[2].to_ascii_lowercase();
++            Ok(Some(match action {
++                "promote-resolve" => {
++                    OperatorAction::ResolveReviewedBackendPromotion { candidate_sha256 }
++                }
++                "promote-result" => {
++                    OperatorAction::ObserveReviewedBackendPromotion { candidate_sha256 }
++                }
++                _ => OperatorAction::PromoteReviewedBackend { candidate_sha256 },
++            }))
++        }
++        Some("promote" | "promote-resolve" | "promote-result") => {
++            Err("operator promote requires one full artifact SHA-256".into())
++        }
+         Some("release-pair") => parse_release_pair_action(&args),
+         Some("repair-wake-bridge-environment") if args.len() == 2 => {
+             Ok(Some(OperatorAction::RepairWakeBridgeEnvironment))
+@@ -339,6 +380,15 @@ pub(crate) fn parse_operator_action(
+ }
+ 
+ fn parse_web_development_action(args: &[String]) -> Result<WebDevelopmentAction, String> {
++    let initial_intent = |args: &[String]| -> Result<Option<String>, String> {
++        match args {
++            [] => Ok(None),
++            [flag, id] if flag == "--initial-intent-id" && catdesk_wake::protocol::valid_id(id) => {
++                Ok(Some(id.clone()))
++            }
++            _ => Err("DEV_LOGIN_INITIAL_INTENT_ARGUMENTS_INVALID".into()),
++        }
++    };
+     match args.get(2).map(String::as_str) {
+         Some("reconcile-root-view") => {
+             let hash = |v: &str| v.len() == 64
+@@ -357,21 +407,29 @@ fn parse_web_development_action(args: &[String]) -> Result<WebDevelopmentAction,
+                 _ => Err("reconcile-root-view requires --expected-authority-sha256 <sha256>; execution additionally requires --expected-root-view-sha256 <sha256> --execute".into()),
+             }
+         }
+-        Some("reconcile-login") if matches!(args.len(), 7 | 8)
++        Some("reconcile-login") if (7..=10).contains(&args.len())
+             && args[3] == "--project-id" && args[5] == "--expected-marker-sha256"
+             && catdesk_wake::protocol::valid_id(&args[4])
+             && args[6].len() == 64
+             && args[6].bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+-            && (args.len() == 7 || args[7] == "--execute") => Ok(WebDevelopmentAction::ReconcileLogin {
+-                project_id: args[4].clone(), marker_sha256: args[6].clone(), execute: args.len() == 8,
+-            }),
++            => {
++                let execute = args.last().is_some_and(|last| last == "--execute");
++                Ok(WebDevelopmentAction::ReconcileLogin {
++                    project_id: args[4].clone(), marker_sha256: args[6].clone(), execute,
++                    initial_intent_id: initial_intent(&args[7..args.len()-usize::from(execute)])?,
++                })
++            }
++        Some("inspect-readiness") if args.len() == 7 && args[3] == "--project-id"
++            && catdesk_wake::protocol::valid_id(&args[4]) =>
++            Ok(WebDevelopmentAction::InspectReadiness { project_id: args[4].clone(),
++                initial_intent_id: initial_intent(&args[5..])?, frozen_request: None }),
+         Some("inspect-readiness") if matches!(args.len(),5|9) && args[3]=="--project-id"
+             && catdesk_wake::protocol::valid_id(&args[4])
+             && (args.len()==5 || (args[5]=="--frozen-observation-file" && args[7]=="--expected-request-sha256"
+                 && !args[6].is_empty() && args[6].len()<=4096 && !args[6].chars().any(char::is_control)
+                 && args[8].len()==64
+                 && args[8].bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)))) =>
+-            Ok(WebDevelopmentAction::InspectReadiness {project_id:args[4].clone(),
++            Ok(WebDevelopmentAction::InspectReadiness {project_id:args[4].clone(), initial_intent_id:None,
+                 frozen_request:if args.len()==9 {Some((PathBuf::from(&args[6]),args[8].clone()))}else{None}}),
+         Some("inspect-review-request") if matches!(args.len(),9|10) && args[3]=="--workflow-intent"
+             && args[5]=="--expected-workflow-sha256" && args[7]=="--turn"
+@@ -382,10 +440,10 @@ fn parse_web_development_action(args: &[String]) -> Result<WebDevelopmentAction,
+             Ok(WebDevelopmentAction::InspectReviewRequest {workflow:PathBuf::from(&args[4]),
+                 expected_sha256:args[6].clone(),turn:args[8].parse().map_err(|_|"review turn required")?,
+                 preflight_only:args.len()==10}),
+-        Some("login") if args.len() == 5
++        Some("login") if matches!(args.len(), 5 | 7)
+             && args[3] == "--project-id"
+             && catdesk_wake::protocol::valid_id(&args[4]) => Ok(WebDevelopmentAction::Login {
+-                project_id: args[4].clone(),
++                project_id: args[4].clone(), initial_intent_id: initial_intent(&args[5..])?,
+             }),
+         Some("retry") if args.len() == 7
+             && args[3] == "--project-id" && args[5] == "--event-id"
+@@ -452,16 +510,32 @@ fn parse_web_development_action(args: &[String]) -> Result<WebDevelopmentAction,
+                 .ok_or("WEB_DEVELOPMENT_PAUSED_BUDGET_INVALID")?;
+             Ok(WebDevelopmentAction::RunPausedBounded { maximum_seconds })
+         }
+-        _ => Err("WEB_DEVELOPMENT_ARGUMENTS_INVALID: use prepare --package <directory> --python-runtime <directory>, update-package --package <directory>, recover-package, record-verification --input-file <file>, login --project-id <id>, enqueue --project-id <id> --event-id <id> --message-file <file>, retry --project-id <id> --event-id dev-<id>, status, start, stop, run, run-paused --max-runtime-seconds <1..180>, or run-backend [--max-runtime-seconds <1..900>]".into()),
++        _ => Err("WEB_DEVELOPMENT_ARGUMENTS_INVALID: use prepare --package <directory> --python-runtime <directory>, update-package --package <directory>, recover-package, record-verification --input-file <file>, login --project-id <id> [--initial-intent-id <id>], enqueue --project-id <id> --event-id <id> --message-file <file>, retry --project-id <id> --event-id dev-<id>, status, start, stop, run, run-paused --max-runtime-seconds <1..180>, or run-backend [--max-runtime-seconds <1..900>]".into()),
+     }
+ }
+ 
+-fn login_web_development(workspace: &Path, project_id: &str) -> Result<serde_json::Value, String> {
++fn login_web_development(
++    workspace: &Path,
++    project_id: &str,
++    initial_intent: Option<&str>,
++) -> Result<serde_json::Value, String> {
+     let workspace = workspace
+         .canonicalize()
+         .map_err(|_| "DEV_WORKSPACE_UNAVAILABLE")?;
+     let root = catdesk_wake::development_runtime::root_for_workspace(&workspace)?
+         .ok_or("DEV_RUNTIME_NOT_PREPARED")?;
++    if let Some(intent) = initial_intent {
++        #[cfg(not(windows))]
++        {
++            let _ = intent;
++            return Err("DEV_RUNTIME_PLATFORM_UNSUPPORTED".into());
++        }
++        #[cfg(windows)]
++        {
++            let (proof, check) = web::prepared_login(&workspace, project_id, intent)?;
++            return catdesk_wake::development_runtime::login_initial(&workspace, &proof, check);
++        }
++    }
+     let target = mcp::operator_read_project_web_target(&workspace, project_id)
+         .map_err(|_| "DEV_RUNTIME_PAIRED_TARGET_REQUIRED")?
+         .ok_or("DEV_RUNTIME_PAIRED_TARGET_REQUIRED")?;
+@@ -477,12 +551,33 @@ fn inspect_web_development_readiness(
+     workspace: &Path,
+     project_id: &str,
+     frozen_request: Option<(&Path, &str)>,
++    initial_intent: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
+     let workspace = workspace
+         .canonicalize()
+         .map_err(|_| "DEV_WORKSPACE_UNAVAILABLE")?;
+     let root = catdesk_wake::development_runtime::root_for_workspace(&workspace)?
+         .ok_or("DEV_RUNTIME_NOT_PREPARED")?;
++    if let Some(intent) = initial_intent {
++        if frozen_request.is_some() {
++            return Err("DEV_INITIAL_READINESS_ARGUMENTS_INVALID".into());
++        }
++        #[cfg(windows)]
++        {
++            let (proof, check) = web::prepared_login(&workspace, project_id, intent)?;
++            let mut result = catdesk_wake::development_runtime::inspect_initial_readiness(
++                &workspace, &proof, check,
++            )?;
++            result["projectId"] = json!(project_id);
++            result["intentId"] = json!(intent);
++            return Ok(result);
++        }
++        #[cfg(not(windows))]
++        {
++            let _ = intent;
++            return Err("DEV_RUNTIME_PLATFORM_UNSUPPORTED".into());
++        }
++    }
+     let lease = acquire_web_work_lease(&workspace, project_id)?;
+     let target = mcp::operator_read_project_web_target(&workspace, project_id)
+         .map_err(|_| "DEV_RUNTIME_PAIRED_TARGET_REQUIRED")?
+@@ -523,7 +618,26 @@ fn reconcile_web_development_login(
+     project: &str,
+     marker_sha256: &str,
+     execute: bool,
++    initial_intent: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
++    if let Some(intent) = initial_intent {
++        #[cfg(not(windows))]
++        {
++            let _ = intent;
++            return Err("DEV_RUNTIME_PLATFORM_UNSUPPORTED".into());
++        }
++        #[cfg(windows)]
++        {
++            let (proof, check) = web::prepared_login(workspace, project, intent)?;
++            return catdesk_wake::development_runtime::reconcile_initial_login(
++                workspace,
++                marker_sha256,
++                execute,
++                &proof,
++                check,
++            );
++        }
++    }
+     let mut result = catdesk_wake::development_runtime::reconcile_login(
+         workspace,
+         marker_sha256,
+@@ -806,7 +920,14 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
+             }
+         }
+         Some(command @ ("inspect-failed-promotion" | "inspect-completed-promotion"))
+-            if args.len() == 5
++            if (args.len() == 5
++                || (command == "inspect-completed-promotion"
++                    && args.len() == 7
++                    && args[5] == "--expected-receipt-sha256"
++                    && args[6].len() == 64
++                    && args[6]
++                        .bytes()
++                        .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())))
+                 && args[3] == "--transaction-id"
+                 && args[4].len() == 32
+                 && args[4]
+@@ -816,6 +937,7 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
+             if command == "inspect-completed-promotion" {
+                 ReleasePairOperatorAction::InspectCompletedPromotion {
+                     transaction_id: args[4].clone(),
++                    receipt_sha256: args.get(6).cloned(),
+                 }
+             } else {
+                 ReleasePairOperatorAction::InspectFailedPromotion {
+@@ -827,7 +949,14 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
+             command @ ("retire-failed-promotion"
+             | "retire-completed-promotion"
+             | "qualify-promotion-source"),
+-        ) if args.len() == 7
++        ) if (args.len() == 7
++            || (command == "retire-completed-promotion"
++                && args.len() == 9
++                && args[7] == "--expected-receipt-sha256"
++                && args[8].len() == 64
++                && args[8]
++                    .bytes()
++                    .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())))
+             && args[3] == "--transaction-id"
+             && args[5] == "--expected-evidence-sha256"
+             && args[4].len() == 32
+@@ -848,6 +977,7 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
+                 ReleasePairOperatorAction::RetireCompletedPromotion {
+                     transaction_id: args[4].clone(),
+                     evidence_sha256: args[6].clone(),
++                    receipt_sha256: args.get(8).cloned(),
+                 }
+             } else {
+                 ReleasePairOperatorAction::RetireFailedPromotion {
+@@ -1110,6 +1240,7 @@ pub(crate) async fn execute_operator_action(
+         return Err("WEB_DEVELOPMENT_INSTALLED_OPERATION_UNAVAILABLE".into());
+     }
+     match action {
++        OperatorAction::WakeBroker(action) => wake_broker::execute(action),
+         OperatorAction::WebDevelopment(action) => {
+             use catdesk_wake::development_runtime;
+             match action {
+@@ -1135,11 +1266,13 @@ pub(crate) async fn execute_operator_action(
+                     project_id,
+                     event_id,
+                 } => retry_web_development(workspace, &project_id, &event_id),
+-                WebDevelopmentAction::Login { project_id } => {
+-                    login_web_development(workspace, &project_id)
+-                }
++                WebDevelopmentAction::Login {
++                    project_id,
++                    initial_intent_id,
++                } => login_web_development(workspace, &project_id, initial_intent_id.as_deref()),
+                 WebDevelopmentAction::InspectReadiness {
+                     project_id,
++                    initial_intent_id,
+                     frozen_request,
+                 } => inspect_web_development_readiness(
+                     workspace,
+@@ -1147,14 +1280,20 @@ pub(crate) async fn execute_operator_action(
+                     frozen_request
+                         .as_ref()
+                         .map(|(path, hash)| (path.as_path(), hash.as_str())),
++                    initial_intent_id.as_deref(),
+                 ),
+                 WebDevelopmentAction::ReconcileLogin {
+                     project_id,
++                    initial_intent_id,
+                     marker_sha256,
+                     execute,
+-                } => {
+-                    reconcile_web_development_login(workspace, &project_id, &marker_sha256, execute)
+-                }
++                } => reconcile_web_development_login(
++                    workspace,
++                    &project_id,
++                    &marker_sha256,
++                    execute,
++                    initial_intent_id.as_deref(),
++                ),
+                 WebDevelopmentAction::InspectReviewRequest {
+                     workflow,
+                     expected_sha256,
+@@ -1257,6 +1396,57 @@ pub(crate) async fn execute_operator_action(
+                 "targetUrl": result.url,
+             }))
+         }
++        OperatorAction::ResolveReviewedBackendPromotion { candidate_sha256 } => {
++            #[cfg(windows)]
++            {
++                if let Some(receipt) = crate::daemon_reload::existing_local_promotion_receipt(
++                    workspace,
++                    &candidate_sha256,
++                )? {
++                    return Ok(receipt);
++                }
++                let release = crate::reviewed_build::active_reviewed_promotion_candidate(
++                    workspace,
++                    &candidate_sha256,
++                )?;
++                Ok(json!({
++                    "state":"PROMOTION_CANDIDATE_RESOLVED",
++                    "buildAttemptId":release.build_attempt_id,
++                    "candidateSha256":release.candidate_sha256,
++                }))
++            }
++            #[cfg(not(windows))]
++            {
++                let _ = candidate_sha256;
++                Err("reviewed backend promotion requires Windows".into())
++            }
++        }
++        OperatorAction::ObserveReviewedBackendPromotion { candidate_sha256 } => {
++            #[cfg(windows)]
++            {
++                crate::daemon_reload::observe_local_reviewed_promotion(workspace, &candidate_sha256)
++                    .map_err(|_| "REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY".into())
++            }
++            #[cfg(not(windows))]
++            {
++                let _ = candidate_sha256;
++                Err("REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY".into())
++            }
++        }
++        OperatorAction::PromoteReviewedBackend { candidate_sha256 } => {
++            #[cfg(windows)]
++            {
++                crate::delegated::autonomy_supervisor::promote_active_backend(
++                    workspace,
++                    &candidate_sha256,
++                )
++            }
++            #[cfg(not(windows))]
++            {
++                let _ = candidate_sha256;
++                Err("reviewed backend promotion requires Windows".into())
++            }
++        }
+         OperatorAction::ReviewedBuild(action) => {
+             let workspace = workspace
+                 .canonicalize()
+@@ -1415,25 +1605,30 @@ pub(crate) async fn execute_operator_action(
+                         Err("promotion retirement requires Windows".into())
+                     }
+                 }
+-                ReleasePairOperatorAction::InspectCompletedPromotion { transaction_id } => {
++                ReleasePairOperatorAction::InspectCompletedPromotion {
++                    transaction_id,
++                    receipt_sha256,
++                } => {
+                     #[cfg(windows)]
+                     return tokio::task::spawn_blocking(move || {
+                         crate::daemon_reload::retirement::inspect_completed(
+                             &workspace,
+                             &transaction_id,
++                            receipt_sha256.as_deref(),
+                         )
+                     })
+                     .await
+                     .map_err(|_| "completed promotion inspection failed")?;
+                     #[cfg(not(windows))]
+                     {
+-                        let _ = transaction_id;
++                        let _ = (transaction_id, receipt_sha256);
+                         Err("completed promotion retirement requires Windows".into())
+                     }
+                 }
+                 ReleasePairOperatorAction::RetireCompletedPromotion {
+                     transaction_id,
+                     evidence_sha256,
++                    receipt_sha256,
+                 } => {
+                     #[cfg(windows)]
+                     return tokio::task::spawn_blocking(move || {
+@@ -1441,13 +1636,14 @@ pub(crate) async fn execute_operator_action(
+                             &workspace,
+                             &transaction_id,
+                             &evidence_sha256,
++                            receipt_sha256.as_deref(),
+                         )
+                     })
+                     .await
+                     .map_err(|_| "completed promotion retirement requires recovery")?;
+                     #[cfg(not(windows))]
+                     {
+-                        let _ = (transaction_id, evidence_sha256);
++                        let _ = (transaction_id, evidence_sha256, receipt_sha256);
+                         Err("completed promotion retirement requires Windows".into())
+                     }
+                 }
+@@ -2319,6 +2515,64 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn completed_promotion_receipt_option_is_explicit_exact_and_completed_only() {
++        let tx = "a".repeat(32);
++        let evidence = "b".repeat(64);
++        let receipt = "c".repeat(64);
++        let inspect = vec![
++            "operator",
++            "release-pair",
++            "inspect-completed-promotion",
++            "--transaction-id",
++            &tx,
++            "--expected-receipt-sha256",
++            &receipt,
++        ]
++        .into_iter()
++        .map(str::to_string)
++        .collect::<Vec<_>>();
++        let retire = vec![
++            "operator",
++            "release-pair",
++            "retire-completed-promotion",
++            "--transaction-id",
++            &tx,
++            "--expected-evidence-sha256",
++            &evidence,
++            "--expected-receipt-sha256",
++            &receipt,
++        ]
++        .into_iter()
++        .map(str::to_string)
++        .collect::<Vec<_>>();
++        assert!(matches!(
++            parse_operator_action(inspect.clone()).unwrap(),
++            Some(OperatorAction::ReleasePair(ReleasePairOperatorAction::InspectCompletedPromotion {
++                transaction_id, receipt_sha256: Some(bound)
++            })) if transaction_id == tx && bound == receipt
++        ));
++        assert!(matches!(
++            parse_operator_action(retire.clone()).unwrap(),
++            Some(OperatorAction::ReleasePair(ReleasePairOperatorAction::RetireCompletedPromotion {
++                transaction_id, evidence_sha256, receipt_sha256: Some(bound)
++            })) if transaction_id == tx && evidence_sha256 == evidence && bound == receipt
++        ));
++        for original in [inspect, retire] {
++            for invalid in ["", "../receipt", &"F".repeat(64)] {
++                let mut wrong = original.clone();
++                *wrong.last_mut().unwrap() = invalid.into();
++                assert!(parse_operator_action(wrong).is_err());
++            }
++            let mut duplicate = original.clone();
++            duplicate.extend(["--expected-receipt-sha256".into(), receipt.clone()]);
++            assert!(parse_operator_action(duplicate).is_err());
++            let mut foreign_mode = original;
++            foreign_mode[2] = foreign_mode[2].replace("completed", "failed");
++            assert!(parse_operator_action(foreign_mode).is_err());
++        }
++    }
++
+     #[test]
+     fn completed_handoff_cli_requires_frozen_receipt_and_explicit_retirement_evidence() {
+         let id = "a".repeat(32);
+@@ -2708,7 +2962,7 @@ mod tests {
+                     .map(str::to_string)
+             ),
+             Ok(Some(OperatorAction::WebDevelopment(
+-                WebDevelopmentAction::Login { project_id }
++                WebDevelopmentAction::Login { project_id, initial_intent_id: None }
+             ))) if project_id == "alpha"
+         ));
+         assert!(matches!(
+@@ -3209,17 +3463,102 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn initial_home_readiness_cli_requires_explicit_project_intent_and_refuses_extra_modes() {
++        let mut args = [
++            "operator",
++            "web-dev-runtime",
++            "inspect-readiness",
++            "--project-id",
++            "alpha",
++            "--initial-intent-id",
++            "first",
++        ]
++        .map(str::to_string)
++        .to_vec();
++        assert!(
++            matches!(parse_operator_action(args.clone()), Ok(Some(OperatorAction::WebDevelopment(
++            WebDevelopmentAction::InspectReadiness { project_id, initial_intent_id: Some(intent), frozen_request:None }
++        ))) if project_id=="alpha" && intent=="first")
++        );
++        for extra in [
++            "--send",
++            "--url",
++            "--profile",
++            "--inspect-app-menu",
++            "--frozen-observation-file",
++        ] {
++            let mut extended = args.clone();
++            extended.push(extra.into());
++            assert!(parse_operator_action(extended).is_err());
++        }
++        args[6] = "../other".into();
++        assert!(parse_operator_action(args).is_err());
++    }
++
++    #[test]
++    fn initial_login_arguments_require_project_intent_and_fixed_destination() {
++        let login = [
++            "operator",
++            "web-dev-runtime",
++            "login",
++            "--project-id",
++            "alpha",
++        ];
++        let args = |suffix: &[&str]| {
++            login
++                .iter()
++                .chain(suffix)
++                .map(|s| s.to_string())
++                .collect::<Vec<_>>()
++        };
++        assert!(
++            matches!(parse_operator_action(args(&["--initial-intent-id", "first"])),
++            Ok(Some(OperatorAction::WebDevelopment(WebDevelopmentAction::Login {
++                project_id, initial_intent_id: Some(intent) }))) if project_id == "alpha" && intent == "first")
++        );
++        for suffix in [
++            vec!["--initial-intent-id"],
++            vec!["--initial-intent-id", "../first"],
++            vec!["--url", "https://chatgpt.com/"],
++            vec!["--initial-intent-id", "first", "--send"],
++        ] {
++            assert!(parse_operator_action(args(&suffix)).is_err());
++        }
++        let hash = "a".repeat(64);
++        let base = [
++            "operator",
++            "web-dev-runtime",
++            "reconcile-login",
++            "--project-id",
++            "alpha",
++            "--expected-marker-sha256",
++            &hash,
++            "--initial-intent-id",
++            "first",
++        ]
++        .map(str::to_string)
++        .to_vec();
++        let mut execute = base.clone();
++        execute.push("--execute".into());
++        for (args, committed) in [(base, false), (execute, true)] {
++            assert!(matches!(parse_operator_action(args),
++                Ok(Some(OperatorAction::WebDevelopment(WebDevelopmentAction::ReconcileLogin {
++                    initial_intent_id: Some(intent), execute, .. }))) if intent == "first" && execute == committed));
++        }
++    }
++
+     #[test]
+     fn web_development_login_requires_prepared_root_before_any_browser_action() {
+         let workspace =
+             std::env::temp_dir().join(format!("catdesk-login-unprepared-{}", Uuid::new_v4()));
+         fs::create_dir(&workspace).unwrap();
+         assert_eq!(
+-            login_web_development(&workspace, "alpha").unwrap_err(),
++            login_web_development(&workspace, "alpha", None).unwrap_err(),
+             "DEV_RUNTIME_NOT_PREPARED"
+         );
+         assert_eq!(
+-            inspect_web_development_readiness(&workspace, "alpha", None).unwrap_err(),
++            inspect_web_development_readiness(&workspace, "alpha", None, None).unwrap_err(),
+             "DEV_RUNTIME_NOT_PREPARED"
+         );
+         fs::remove_dir(workspace).unwrap();
+@@ -3591,6 +3930,39 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn routine_promote_operator_only_accepts_an_exact_artifact_hash() {
++        let digest = "Ab".repeat(32);
++        assert_eq!(
++            parse_operator_action(["operator", "promote", &digest].map(str::to_string)),
++            Ok(Some(OperatorAction::PromoteReviewedBackend {
++                candidate_sha256: digest.to_ascii_lowercase(),
++            }))
++        );
++        assert_eq!(
++            parse_operator_action(["operator", "promote-resolve", &digest].map(str::to_string)),
++            Ok(Some(OperatorAction::ResolveReviewedBackendPromotion {
++                candidate_sha256: digest.to_ascii_lowercase(),
++            }))
++        );
++        for args in [
++            vec!["operator", "promote"],
++            vec![
++                "operator",
++                "promote",
++                "56aa9912fe790bc50084329aa4932b02c0bbfc4e",
++            ],
++            vec!["operator", "promote", "./target/release/catdesk.exe"],
++            vec!["operator", "promote", &digest, "--force"],
++            vec!["operator", "promote-resolve", &digest, "--workspace"],
++            vec!["operator", "promote-result"],
++            vec!["operator", "promote-result", "./target/release/catdesk.exe"],
++            vec!["operator", "promote-result", &digest, "--workspace"],
++        ] {
++            assert!(parse_operator_action(args.into_iter().map(str::to_string)).is_err());
++        }
++    }
++
+     #[test]
+     fn reviewed_build_bridge_constructs_only_fixed_supervisor_requests() {
+         let prepare = reviewed_build_request(&ReviewedBuildOperatorAction::Prepare {
+diff --git a/src/operator_installed_backend.rs b/src/operator_installed_backend.rs
+index c068bb0..00498f2 100644
+--- a/src/operator_installed_backend.rs
++++ b/src/operator_installed_backend.rs
+@@ -245,6 +245,140 @@ fn hash(path: &Path) -> Result<String, String> {
+     }
+     Ok(format!("{:x}", sha.finalize()))
+ }
++#[cfg(windows)]
++fn verify_helper_pins(
++    root: &Path,
++    authority: &Value,
++    reconcile: &Path,
++    recovery: &Path,
++    powershell: &Path,
++    installed_sha: &str,
++) -> Result<Option<CompletedPromotionInterpreterPins>, String> {
++    let powershell_sha = hash(powershell)?;
++    match verify_helper_digests(
++        authority,
++        &hash(reconcile)?,
++        &hash(recovery)?,
++        &powershell_sha,
++    ) {
++        Ok(()) => Ok(None),
++        Err(reason) if reason == "INSTALLED_BACKEND_POWERSHELL_IDENTITY_CHANGED" => {
++            pin_completed_promotion_interpreter(root, powershell, &powershell_sha, installed_sha)
++                .map(Some)
++                .map_err(|_| reason)
++        }
++        Err(reason) => Err(reason),
++    }
++}
++
++#[cfg(windows)]
++struct CompletedPromotionInterpreterPins {
++    _control: crate::windows_protected_fs::ProtectedDirectoryGuard,
++    _recovery: crate::windows_protected_fs::ProtectedDirectoryGuard,
++    _files: [fs::File; 4],
++}
++
++#[cfg(windows)]
++fn pin_completed_promotion_interpreter(
++    root: &Path,
++    powershell: &Path,
++    powershell_sha: &str,
++    installed_sha: &str,
++) -> Result<CompletedPromotionInterpreterPins, String> {
++    use crate::windows_protected_fs::{
++        ProtectedDirectoryGuard, open_relative_regular_file, read_optional_relative_regular,
++        read_relative_regular,
++    };
++    const LABEL: &str = "installed serving interpreter proof";
++    const UNPROVEN: &str = "INSTALLED_BACKEND_AUTHORITY_UNPROVEN";
++    let mut control = ProtectedDirectoryGuard::acquire_read_only(root, LABEL)?;
++    control.descend_existing(".catdesk", LABEL)?;
++    control.descend_existing("promotion-control", LABEL)?;
++    let mut recovery = ProtectedDirectoryGuard::acquire_read_only(root, LABEL)?;
++    recovery.descend_existing(".catdesk", LABEL)?;
++    recovery.descend_existing("promotion-recovery", LABEL)?;
++    let files = [
++        open_relative_regular_file(&control, "authorization.json", LABEL)?,
++        open_relative_regular_file(&control, "claim.json", LABEL)?,
++        open_relative_regular_file(&control, "result.json", LABEL)?,
++        open_relative_regular_file(&recovery, "reviewed-promotion.json", LABEL)?,
++    ];
++    if read_optional_relative_regular(&recovery, "promotion-transaction.json", 4096, LABEL)?
++        .is_some()
++    {
++        return Err(UNPROVEN.into());
++    }
++    let authorization: crate::daemon_reload::ReviewedPromotionAuthorizationV1 =
++        serde_json::from_slice(&read_relative_regular(
++            &control,
++            "authorization.json",
++            8192,
++            LABEL,
++        )?)
++        .map_err(|_| UNPROVEN)?;
++    let handoff: Value = serde_json::from_slice(&read_relative_regular(
++        &recovery,
++        "reviewed-promotion.json",
++        2048,
++        LABEL,
++    )?)
++    .map_err(|_| UNPROVEN)?;
++    let result = crate::daemon_reload::existing_local_promotion_result(root, installed_sha)?
++        .ok_or(UNPROVEN)?;
++    if authorization.trusted_powershell_sha256 != powershell_sha
++        || Path::new(&authorization.trusted_powershell_path) != powershell
++        || !serving_promotion_handoff_matches(&handoff, &authorization, &result, installed_sha)
++    {
++        return Err(UNPROVEN.into());
++    }
++    Ok(CompletedPromotionInterpreterPins {
++        _control: control,
++        _recovery: recovery,
++        _files: files,
++    })
++}
++
++#[cfg(any(windows, test))]
++fn serving_promotion_handoff_matches(
++    handoff: &Value,
++    authorization: &crate::daemon_reload::ReviewedPromotionAuthorizationV1,
++    result: &crate::daemon_reload::ReviewedPromotionResultV1,
++    installed_sha: &str,
++) -> bool {
++    handoff.as_object().is_some_and(|object| object.len() == 7)
++        && handoff["schemaVersion"] == 1
++        && handoff["stage"] == "CANONICAL_HANDOFF_PROVEN"
++        && handoff["canonicalRelativePath"] == r"target\release\catdesk.exe"
++        && handoff["candidateHash"] == installed_sha
++        && handoff["canonicalSha256"] == installed_sha
++        && handoff["transactionId"] == authorization.transaction_id
++        && handoff["authorizationId"] == authorization.authorization_id
++        && result.state == "PROMOTION_COMPLETED"
++        && result.candidate_sha256 == installed_sha
++        && authorization.candidate_sha256 == installed_sha
++        && result.transaction_id == authorization.transaction_id
++        && result.authorization_generation == authorization.generation
++}
++
++#[cfg(any(windows, test))]
++fn verify_helper_digests(
++    authority: &Value,
++    reconcile: &str,
++    recovery: &str,
++    powershell: &str,
++) -> Result<(), String> {
++    let authorization = &authority["authorization"];
++    if authorization["scriptSha256"] != reconcile
++        || authorization["recoveryHelperSha256"] != recovery
++    {
++        return Err("INSTALLED_BACKEND_HELPER_UNQUALIFIED".into());
++    }
++    if authorization["powershellSha256"] != powershell {
++        return Err("INSTALLED_BACKEND_POWERSHELL_IDENTITY_CHANGED".into());
++    }
++    Ok(())
++}
++
+ fn regular(root: &Path, relative: &str, maximum: u64) -> Result<PathBuf, String> {
+     let path = root.join(relative);
+     let m = fs::symlink_metadata(&path).map_err(|_| "INSTALLED_BACKEND_FILE_UNAVAILABLE")?;
+@@ -666,6 +800,7 @@ pub(crate) fn diagnostic_error_code(error: &str) -> &str {
+         | "INSTALLED_BACKEND_BUDGET_INVALID"
+         | "INSTALLED_BACKEND_AUTHORITY_UNPROVEN"
+         | "INSTALLED_BACKEND_HELPER_UNQUALIFIED"
++        | "INSTALLED_BACKEND_POWERSHELL_IDENTITY_CHANGED"
+         | "INSTALLED_BACKEND_INPUT_CHANGED"
+         | "INSTALLED_BACKEND_INPUT_PIN_FAILED"
+         | "INSTALLED_BACKEND_INSUFFICIENT_BUDGET"
+@@ -1005,12 +1140,6 @@ fn run_owned(
+         131072,
+     )?;
+     let powershell = super::trusted_windows_powershell(&root)?;
+-    if authority["authorization"]["scriptSha256"] != hash(&reconcile)?
+-        || authority["authorization"]["recoveryHelperSha256"] != hash(&recovery)?
+-        || authority["authorization"]["powershellSha256"] != hash(&powershell)?
+-    {
+-        return Err("INSTALLED_BACKEND_HELPER_UNQUALIFIED".into());
+-    }
+     let _pins = [&binary, &recovery, &reconcile, &powershell]
+         .into_iter()
+         .map(|path| {
+@@ -1023,13 +1152,17 @@ fn run_owned(
+         .collect::<Result<Vec<_>, _>>()?;
+     // The handles prevent further replacement; bind the bytes they now pin
+     // before any helper is executed, rather than relying on an earlier read.
+-    if hash(&binary)? != expected
+-        || authority["authorization"]["scriptSha256"] != hash(&reconcile)?
+-        || authority["authorization"]["recoveryHelperSha256"] != hash(&recovery)?
+-        || authority["authorization"]["powershellSha256"] != hash(&powershell)?
+-    {
++    if hash(&binary)? != expected {
+         return Err("INSTALLED_BACKEND_INPUT_CHANGED".into());
+     }
++    let _promotion_interpreter_pins = verify_helper_pins(
++        &root,
++        &authority,
++        &reconcile,
++        &recovery,
++        &powershell,
++        &expected,
++    )?;
+     let mut command = ps_command(&root, trust_command(&root, &recovery))?;
+     command.stdin(Stdio::piped());
+     let mut holder = OwnedCandidateChild::spawn(&mut command)?;
+@@ -1232,6 +1365,146 @@ fn run_owned(_: &Path, _: u64, _: &str, _: Option<&CentralOptions>) -> Result<Va
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++
++    #[cfg(windows)]
++    #[test]
++    fn completed_promotion_pins_interpreter_only_for_its_proven_installed_release() {
++        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().simple().to_string());
++        let control = root.join(".catdesk/promotion-control");
++        let recovery = root.join(".catdesk/promotion-recovery");
++        fs::create_dir_all(&control).unwrap();
++        fs::create_dir_all(&recovery).unwrap();
++        let powershell = root.join("fixture-fixed-host.exe");
++        let digest = "a".repeat(64);
++        let interpreter_digest = "b".repeat(64);
++        let transaction = "c".repeat(32);
++        let authorization_id = "d".repeat(32);
++        let claim_id = "e".repeat(32);
++        let authorization = json!({
++            "schemaVersion":1, "generation":3, "authorizationId":authorization_id,
++            "expiresAtUnix":1, "candidateRelativePath":"candidate.exe",
++            "candidateSha256":digest, "priorCanonicalSha256":"prior",
++            "promotionScriptSha256":"script", "trustedPowershellPath":powershell,
++            "trustedPowershellSha256":interpreter_digest, "reviewSessionId":"review",
++            "reviewRecordId":"report", "reviewRecordSha256":"review-digest",
++            "transactionId":transaction, "claimId":claim_id, "buildAttestationSha256":"build",
++            "buildAttemptId":"build", "snapshotId":"snapshot", "snapshotAuthorityDigest":"authority",
++            "snapshotManifestDigest":"manifest", "buildPolicySha256":"policy",
++            "cargoSha256":"cargo", "rustcSha256":"rust",
++            "snapshotExpected":{"session_id":"review","project_id":"catdesk",
++                "approved_contract_hash":"review","logical_task_id":"review","completion_artifact_ids":[],
++                "current_outputs":[],"baseline_observations":[]}
++        });
++        let claim = json!({
++            "schemaVersion":1, "authorizationId":authorization_id, "claimId":claim_id,
++            "transactionId":transaction, "candidateRelativePath":"candidate.exe",
++            "state":"CLAIMED_PENDING"
++        });
++        let result = json!({
++            "schemaVersion":1, "state":"PROMOTION_COMPLETED", "authorizationGeneration":3,
++            "candidateSha256":digest, "transactionId":transaction
++        });
++        let handoff = json!({
++            "schemaVersion":1, "authorizationId":authorization_id, "transactionId":transaction,
++            "stage":"CANONICAL_HANDOFF_PROVEN", "candidateHash":digest,
++            "canonicalSha256":digest, "canonicalRelativePath":r"target\release\catdesk.exe"
++        });
++        let inputs = [
++            (control.join("authorization.json"), authorization),
++            (control.join("claim.json"), claim),
++            (control.join("result.json"), result),
++            (recovery.join("reviewed-promotion.json"), handoff),
++        ];
++        for (path, value) in &inputs {
++            fs::write(path, value.to_string()).unwrap();
++        }
++        let pins =
++            pin_completed_promotion_interpreter(&root, &powershell, &interpreter_digest, &digest)
++                .unwrap();
++        assert!(fs::write(&inputs[0].0, b"replacement").is_err());
++        drop(pins);
++        assert!(
++            pin_completed_promotion_interpreter(&root, &powershell, &"f".repeat(64), &digest)
++                .is_err()
++        );
++        assert!(
++            pin_completed_promotion_interpreter(
++                &root,
++                &powershell,
++                &interpreter_digest,
++                &"f".repeat(64)
++            )
++            .is_err()
++        );
++        for (index, field, changed) in [
++            (0, "trustedPowershellPath", json!(root.join("other.exe"))),
++            (1, "transactionId", json!("f".repeat(32))),
++            (2, "state", json!("PROMOTION_FAILED_OR_AMBIGUOUS")),
++            (2, "authorizationGeneration", json!(2)),
++            (3, "authorizationId", json!("f".repeat(32))),
++        ] {
++            let (path, value) = &inputs[index];
++            let mut different = value.clone();
++            different[field] = changed;
++            fs::write(path, different.to_string()).unwrap();
++            assert!(
++                pin_completed_promotion_interpreter(
++                    &root,
++                    &powershell,
++                    &interpreter_digest,
++                    &digest
++                )
++                .is_err(),
++                "a change to {field} must refuse"
++            );
++            fs::write(path, value.to_string()).unwrap();
++        }
++        let pending = recovery.join("promotion-transaction.json");
++        fs::write(&pending, "{}").unwrap();
++        assert!(
++            pin_completed_promotion_interpreter(&root, &powershell, &interpreter_digest, &digest)
++                .is_err()
++        );
++        fs::remove_file(pending).unwrap();
++        for (path, _) in inputs {
++            fs::remove_file(path).unwrap();
++        }
++        fs::remove_dir(control).unwrap();
++        fs::remove_dir(recovery).unwrap();
++        fs::remove_dir(root.join(".catdesk")).unwrap();
++        fs::remove_dir(root).unwrap();
++    }
++
++    #[test]
++    fn installed_helper_pins_distinguish_interpreter_drift() {
++        let reconcile = "a".repeat(64);
++        let recovery = "b".repeat(64);
++        let powershell = "c".repeat(64);
++        let changed = "d".repeat(64);
++        let authority = json!({"authorization":{
++            "scriptSha256":reconcile,
++            "recoveryHelperSha256":recovery,
++            "powershellSha256":powershell
++        }});
++        verify_helper_digests(&authority, &reconcile, &recovery, &powershell).unwrap();
++        assert_eq!(
++            verify_helper_digests(&authority, &reconcile, &recovery, &changed).unwrap_err(),
++            "INSTALLED_BACKEND_POWERSHELL_IDENTITY_CHANGED"
++        );
++        assert_eq!(
++            verify_helper_digests(&authority, &changed, &recovery, &powershell).unwrap_err(),
++            "INSTALLED_BACKEND_HELPER_UNQUALIFIED"
++        );
++        assert_eq!(
++            verify_helper_digests(&authority, &reconcile, &changed, &powershell).unwrap_err(),
++            "INSTALLED_BACKEND_HELPER_UNQUALIFIED"
++        );
++        assert_eq!(
++            diagnostic_error_code("INSTALLED_BACKEND_POWERSHELL_IDENTITY_CHANGED: private detail"),
++            "INSTALLED_BACKEND_POWERSHELL_IDENTITY_CHANGED"
++        );
++    }
++
+     #[test]
+     fn readiness_diagnostics_keep_every_gate_and_never_export_child_text() {
+         let root = std::env::temp_dir()
+diff --git a/src/operator_installed_project.rs b/src/operator_installed_project.rs
+index 677f247..6c81a37 100644
+--- a/src/operator_installed_project.rs
++++ b/src/operator_installed_project.rs
+@@ -557,14 +557,8 @@ pub(super) fn run_owned(
+         131072,
+     )?;
+     let powershell = super::super::trusted_windows_powershell(&root)?;
+-    if auth["authorization"]["scriptSha256"] != hash(&reconcile)?
+-        || auth["authorization"]["recoveryHelperSha256"] != hash(&recovery)?
+-        || auth["authorization"]["powershellSha256"] != hash(&powershell)?
+-    {
+-        return Err("INSTALLED_BACKEND_HELPER_UNQUALIFIED".into());
+-    }
+     use std::os::windows::fs::OpenOptionsExt;
+-    let fixed_inputs = [&recovery, &reconcile, &powershell]
++    let fixed_inputs = [&binary, &recovery, &reconcile, &powershell]
+         .into_iter()
+         .map(|path| Ok((path.clone(), hash(path)?)))
+         .collect::<Result<Vec<_>, String>>()?;
+@@ -579,12 +573,14 @@ pub(super) fn run_owned(
+         })
+         .collect::<Result<Vec<_>, _>>()?;
+     verify_pins(&fixed_inputs)?;
+-    if auth["authorization"]["scriptSha256"] != hash(&reconcile)?
+-        || auth["authorization"]["recoveryHelperSha256"] != hash(&recovery)?
+-        || auth["authorization"]["powershellSha256"] != hash(&powershell)?
+-    {
+-        return Err("INSTALLED_BACKEND_HELPER_UNQUALIFIED".into());
+-    }
++    let _promotion_interpreter_pins = verify_helper_pins(
++        &root,
++        &auth,
++        &reconcile,
++        &recovery,
++        &powershell,
++        &hash(&binary)?,
++    )?;
+     let rt = tokio::runtime::Builder::new_current_thread()
+         .enable_all()
+         .build()

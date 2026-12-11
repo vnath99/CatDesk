@@ -1,0 +1,2266 @@
+diff --git a/src/operator_wake_broker.rs b/src/operator_wake_broker.rs
+new file mode 100644
+index 0000000..f298862
+--- /dev/null
++++ b/src/operator_wake_broker.rs
+@@ -0,0 +1,508 @@
++//! Signed maintenance submission in the existing CatDesk controller process.
++//!
++//! The legacy inventory intentionally refuses live CatDeskWakeHost.exe actors.
++//! A Host-named installer client waiting for that broker therefore cannot be
++//! the submission process. This closed controller action uses the existing
++//! native client directly; it does not rename a Host, exempt a PID, start the
++//! service, sign, retry, or replace the broker's independent admission checks.
++
++use serde::Deserialize;
++use serde_json::Value;
++use sha2::{Digest, Sha256};
++use std::{fs::File, io::Read, path::PathBuf};
++
++const MAX_ENVELOPE: usize = 16 * 1024;
++const ARGUMENTS: &str = "WAKE_MAINTENANCE_ARGUMENTS_INVALID";
++
++pub(crate) fn refusal(error: &str) -> Value {
++    // Forward only native category tokens, never an arbitrary OS/path/body.
++    let code = if (error.starts_with("WAKE_")
++        || error.starts_with("HOST_INSTALL_")
++        || error == "WEB_DEVELOPMENT_INSTALLED_OPERATION_UNAVAILABLE")
++        && (3..=96).contains(&error.len())
++        && error
++            .bytes()
++            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
++    {
++        error
++    } else {
++        "WAKE_MAINTENANCE_REFUSED_INSPECT_RECORDS"
++    };
++    serde_json::json!({"error":code})
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub(crate) enum Action {
++    Preflight,
++    Submit(Submission),
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub(crate) struct Submission {
++    approval: PathBuf,
++    expected_sha256: String,
++}
++
++pub(crate) fn parse(args: &[String]) -> Result<Action, String> {
++    if args == ["operator", "wake-broker", "preflight"] {
++        return Ok(Action::Preflight);
++    }
++    if args.len() != 7
++        || args[..4]
++            != [
++                "operator",
++                "wake-broker",
++                "submit-signed-selection",
++                "--approval-file",
++            ]
++        || args[5] != "--expected-approval-sha256"
++        || args[4].len() > 4096
++        || args[4].chars().any(char::is_control)
++        || !local_absolute_path(&args[4])
++        || args[6].len() != 64
++        || !args[6]
++            .bytes()
++            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++    {
++        return Err(ARGUMENTS.into());
++    }
++    Ok(Action::Submit(Submission {
++        approval: args[4].clone().into(),
++        expected_sha256: args[6].clone(),
++    }))
++}
++
++fn local_absolute_path(value: &str) -> bool {
++    use std::path::{Component, Path};
++    let path = Path::new(value);
++    if !path.is_absolute()
++        || path
++            .components()
++            .any(|c| matches!(c, Component::CurDir | Component::ParentDir))
++    {
++        return false;
++    }
++    #[cfg(windows)]
++    {
++        use std::path::Prefix;
++        matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
++    }
++    #[cfg(not(windows))]
++    true
++}
++
++fn require_controller_role(image: &std::path::Path) -> Result<(), String> {
++    if !image
++        .file_name()
++        .and_then(|n| n.to_str())
++        .is_some_and(|n| n.eq_ignore_ascii_case("catdesk.exe"))
++    {
++        return Err("WAKE_MAINTENANCE_CONTROLLER_ROLE_REQUIRED".into());
++    }
++    Ok(())
++}
++
++#[derive(Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct SignedFrame {
++    payload: Value,
++    signature_hex: String,
++}
++
++fn with_frozen_request(
++    action: Submission,
++    submit_once: impl FnOnce(&[u8]) -> Result<Value, String>,
++) -> Result<Value, String> {
++    let mut options = std::fs::OpenOptions::new();
++    options.read(true);
++    #[cfg(windows)]
++    {
++        use std::os::windows::fs::OpenOptionsExt;
++        // Hold the exact consumed bytes against write/delete while the one
++        // native submission runs. No later operation consumes the pathname.
++        options.share_mode(1).custom_flags(0x0020_0000);
++    }
++    let mut file = options
++        .open(&action.approval)
++        .map_err(|_| "WAKE_MAINTENANCE_ENVELOPE_UNAVAILABLE")?;
++    let metadata = file
++        .metadata()
++        .map_err(|_| "WAKE_MAINTENANCE_ENVELOPE_UNAVAILABLE")?;
++    #[cfg(windows)]
++    {
++        use std::os::windows::fs::MetadataExt;
++        if metadata.file_attributes() & 0x400 != 0 {
++            return Err("WAKE_MAINTENANCE_ENVELOPE_UNSAFE".into());
++        }
++    }
++    if !metadata.is_file() || metadata.len() == 0 || metadata.len() > MAX_ENVELOPE as u64 {
++        return Err("WAKE_MAINTENANCE_ENVELOPE_SIZE_INVALID".into());
++    }
++    let raw = read_bounded(&mut file)?;
++    if raw.len() as u64 != metadata.len()
++        || format!("{:x}", Sha256::digest(&raw)) != action.expected_sha256
++    {
++        return Err("WAKE_MAINTENANCE_ENVELOPE_HASH_MISMATCH".into());
++    }
++    let frame: SignedFrame =
++        serde_json::from_slice(&raw).map_err(|_| "WAKE_MAINTENANCE_SIGNED_FRAME_INVALID")?;
++    if frame.signature_hex.len() != 128
++        || !frame
++            .signature_hex
++            .bytes()
++            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++        || frame.payload["schemaVersion"] != 3
++        || frame.payload["operation"] != "SELECT_SAME_STATE_RELEASE"
++    {
++        return Err("WAKE_MAINTENANCE_SIGNED_FRAME_INVALID".into());
++    }
++    // This framing/hash check grants no signature or transaction authority.
++    // Native policy/service/pipe attestation and the broker verify the original
++    // complete signed bytes. The wrapper retains its durable one-shot fence.
++    let result = submit_once(&raw);
++    drop(file);
++    result
++}
++
++fn read_bounded(file: &mut File) -> Result<Vec<u8>, String> {
++    let mut bytes = Vec::new();
++    file.take(MAX_ENVELOPE as u64 + 1)
++        .read_to_end(&mut bytes)
++        .map_err(|_| "WAKE_MAINTENANCE_ENVELOPE_UNAVAILABLE")?;
++    if bytes.len() > MAX_ENVELOPE {
++        return Err("WAKE_MAINTENANCE_ENVELOPE_SIZE_INVALID".into());
++    }
++    Ok(bytes)
++}
++
++pub(crate) fn execute(action: Action) -> Result<Value, String> {
++    require_controller_role(
++        &std::env::current_exe().map_err(|_| "WAKE_MAINTENANCE_CONTROLLER_ROLE_UNAVAILABLE")?,
++    )?;
++    #[cfg(windows)]
++    {
++        match action {
++            Action::Preflight => {
++                let broker =
++                    catdesk_wake::install_broker_preflight::inspect_fixed_broker_read_only()?;
++                let policy =
++                    catdesk_wake::install_broker_policy::load_fixed_broker_policy_read_only()?;
++                Ok(serde_json::json!({
++                    "action":"wake_broker_maintenance_preflight",
++                    "contract":"CATDESK_WAKE_BROKER_MAINTENANCE_V1",
++                    "signedSelectionSubmissionSupported":true,
++                    "broker":broker,"policy":policy.readback()?,
++                    "sameState":policy.same_state_configuration_status()?,
++                    "stateStoreOpened":false,"serviceStarted":false,
++                    "approvalSubmitted":false,"installationAttempted":false
++                }))
++            }
++            Action::Submit(submission) => with_frozen_request(submission, |raw| {
++                catdesk_wake::install_broker_preflight::inspect_fixed_broker_read_only()?;
++                let policy =
++                    catdesk_wake::install_broker_policy::load_fixed_broker_policy_read_only()?;
++                catdesk_wake::install_broker_client::connect_fixed_broker_for_approval(&policy)?
++                    .submit_same_state_approval_v3(raw)
++            }),
++        }
++    }
++    #[cfg(not(windows))]
++    {
++        let _ = action;
++        Err("WAKE_BROKER_WINDOWS_REQUIRED".into())
++    }
++}
++
++#[cfg(all(test, windows))]
++mod tests {
++    use super::*;
++    use std::os::windows::process::CommandExt;
++    use std::process::{Child, Command, Stdio};
++    use std::sync::atomic::{AtomicUsize, Ordering};
++    static NEXT: AtomicUsize = AtomicUsize::new(0);
++
++    struct Fixture {
++        root: PathBuf,
++        input: PathBuf,
++    }
++    impl Fixture {
++        fn new(raw: &[u8]) -> (Self, Submission) {
++            let root = std::env::temp_dir().join(format!(
++                "catdesk-maintenance-frame-{}-{}",
++                std::process::id(),
++                NEXT.fetch_add(1, Ordering::SeqCst)
++            ));
++            std::fs::create_dir(&root).unwrap();
++            let input = root.join("envelope.json");
++            std::fs::write(&input, raw).unwrap();
++            let action = Submission {
++                approval: input.clone(),
++                expected_sha256: format!("{:x}", Sha256::digest(raw)),
++            };
++            (Self { root, input }, action)
++        }
++    }
++    impl Drop for Fixture {
++        fn drop(&mut self) {
++            let cleanup =
++                std::fs::remove_file(&self.input).and_then(|()| std::fs::remove_dir(&self.root));
++            if let Err(error) = cleanup {
++                eprintln!("fixture retained after cleanup refusal: {error}");
++                if !std::thread::panicking() {
++                    panic!("fixture cleanup did not complete: {error}");
++                }
++            }
++        }
++    }
++    fn raw() -> Vec<u8> {
++        serde_json::to_vec(&serde_json::json!({"payload":{"schemaVersion":3,"operation":"SELECT_SAME_STATE_RELEASE"},"signatureHex":"a".repeat(128)})).unwrap()
++    }
++    fn arguments() -> Vec<String> {
++        [
++            "operator",
++            "wake-broker",
++            "submit-signed-selection",
++            "--approval-file",
++            r"C:\fixed\envelope.json",
++            "--expected-approval-sha256",
++            &"a".repeat(64),
++        ]
++        .into_iter()
++        .map(str::to_owned)
++        .collect()
++    }
++    #[test]
++    fn exact_closed_arguments_and_controller_role() {
++        assert!(parse(&arguments()).is_ok());
++        assert_eq!(
++            parse(&["operator".into(), "wake-broker".into(), "preflight".into()]),
++            Ok(Action::Preflight)
++        );
++        assert!(matches!(
++            crate::operator_facade::parse_operator_action(arguments()),
++            Ok(Some(crate::operator_facade::OperatorAction::WakeBroker(_)))
++        ));
++        for index in 0..7 {
++            let mut args = arguments();
++            match index {
++                0 => {
++                    args.push("--start".into());
++                }
++                1 => args[2] = "retry".into(),
++                2 => args[4] = "relative.json".into(),
++                3 => args[6] = "A".repeat(64),
++                4 => args[5] = "--hash".into(),
++                5 => args[4] = r"\\untrusted\share\envelope.json".into(),
++                _ => args[4] = r"C:\fixed\..\envelope.json".into(),
++            }
++            assert!(parse(&args).is_err());
++        }
++        assert!(require_controller_role(std::path::Path::new(r"C:\qualified\catdesk.exe")).is_ok());
++        assert!(
++            require_controller_role(std::path::Path::new(r"C:\qualified\CatDeskWakeHost.exe"))
++                .is_err()
++        );
++    }
++    #[test]
++    fn refusal_preserves_native_categories_without_arbitrary_diagnostics() {
++        for code in [
++            ARGUMENTS,
++            "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY",
++            "WAKE_BROKER_CLIENT_TOKEN_UNPROVEN",
++            "HOST_INSTALL_ACCESS_DENIED",
++            "WEB_DEVELOPMENT_INSTALLED_OPERATION_UNAVAILABLE",
++        ] {
++            assert_eq!(refusal(code), serde_json::json!({"error":code}));
++        }
++        for private in [
++            r"WAKE_REFUSED: C:\private\path",
++            "WAKE_REFUSED\nPRIVATE_BODY",
++            "PRIVATE_EXECUTION_KEY",
++            "WAKE_lowercase",
++            &format!("WAKE_{}", "X".repeat(96)),
++        ] {
++            assert_eq!(
++                refusal(private),
++                serde_json::json!({"error":"WAKE_MAINTENANCE_REFUSED_INSPECT_RECORDS"})
++            );
++        }
++    }
++    #[test]
++    fn other_operations_and_invalid_signatures_refuse_before_transport() {
++        for (field, value) in [
++            (
++                "operation",
++                Value::String("ROLLBACK_SAME_STATE_RELEASE".into()),
++            ),
++            ("schemaVersion", Value::from(2)),
++        ] {
++            let mut frame: Value = serde_json::from_slice(&raw()).unwrap();
++            frame["payload"][field] = value;
++            let (_f, action) = Fixture::new(&serde_json::to_vec(&frame).unwrap());
++            assert!(with_frozen_request(action, |_| panic!("must not submit")).is_err());
++        }
++        let mut frame: Value = serde_json::from_slice(&raw()).unwrap();
++        frame["signatureHex"] = Value::String("g".repeat(128));
++        let (_f, action) = Fixture::new(&serde_json::to_vec(&frame).unwrap());
++        assert!(with_frozen_request(action, |_| panic!("must not submit")).is_err());
++    }
++    #[test]
++    fn hash_or_frame_refusal_never_reaches_submission() {
++        let (_f, mut action) = Fixture::new(&raw());
++        action.expected_sha256 = "0".repeat(64);
++        assert_eq!(
++            with_frozen_request(action, |_| panic!("must not submit")).unwrap_err(),
++            "WAKE_MAINTENANCE_ENVELOPE_HASH_MISMATCH"
++        );
++        for raw in [b"{}".to_vec(), vec![b'x';MAX_ENVELOPE+1], b"".to_vec(), serde_json::to_vec(&serde_json::json!({"payload":{"schemaVersion":3,"operation":"SELECT_SAME_STATE_RELEASE"},"signatureHex":"a".repeat(128),"authorization":"LOCAL_USER_POLICY"})).unwrap()] {
++            let (_f,action)=Fixture::new(&raw);
++            assert!(with_frozen_request(action, |_| panic!("must not submit")).is_err());
++        }
++    }
++    #[test]
++    fn exact_bytes_held_and_single_call_even_on_unknown_result() {
++        let bytes = raw();
++        let (f, action) = Fixture::new(&bytes);
++        let mut calls = 0;
++        let error = with_frozen_request(action, |received| {
++            calls += 1;
++            assert_eq!(received, bytes);
++            assert!(std::fs::write(&f.input, b"changed").is_err());
++            Err("WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY".into())
++        })
++        .unwrap_err();
++        assert_eq!(calls, 1);
++        assert_eq!(error, "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY");
++        std::fs::write(&f.input, b"released").unwrap();
++    }
++
++    struct InertActor {
++        child: Option<Child>,
++        image: PathBuf,
++    }
++    impl InertActor {
++        fn start(root: &std::path::Path, name: &str) -> Self {
++            let image = root.join(name);
++            // Test-only inert OS fixture, never a proposed renamed installer.
++            std::fs::copy(r"C:\Windows\System32\cmd.exe", &image).unwrap();
++            let child = Command::new(&image)
++                .args(["/d", "/q", "/c", "set /p CATDESK_FIXTURE_WAIT="])
++                .stdin(Stdio::piped())
++                .stdout(Stdio::null())
++                .stderr(Stdio::null())
++                .creation_flags(0x0800_0000)
++                .spawn()
++                .unwrap();
++            Self {
++                child: Some(child),
++                image,
++            }
++        }
++        fn process(&mut self) -> &mut Child {
++            self.child.as_mut().unwrap()
++        }
++        fn finish(&mut self) -> std::io::Result<()> {
++            if let Some(mut child) = self.child.take() {
++                // This exact owned set/p fixture exits on its stdin EOF.
++                drop(child.stdin.take());
++                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
++                while child.try_wait()?.is_none() && std::time::Instant::now() < deadline {
++                    std::thread::sleep(std::time::Duration::from_millis(10));
++                }
++                if child.try_wait()?.is_none() {
++                    child.kill()?;
++                }
++                child.wait()?;
++                drop(child); // Close the retained image/process handle first.
++            }
++            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
++            loop {
++                match std::fs::remove_file(&self.image) {
++                    Ok(()) => return Ok(()),
++                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
++                    Err(e)
++                        if matches!(e.raw_os_error(), Some(5 | 32 | 33))
++                            && std::time::Instant::now() < deadline =>
++                    {
++                        std::thread::sleep(std::time::Duration::from_millis(10))
++                    }
++                    Err(e) => return Err(e),
++                }
++            }
++        }
++    }
++    impl Drop for InertActor {
++        fn drop(&mut self) {
++            if let Err(error) = self.finish() {
++                eprintln!("owned actor/image retained after cleanup refusal: {error}");
++                if !std::thread::panicking() {
++                    panic!("owned actor cleanup unproven: {error}");
++                }
++            }
++        }
++    }
++    #[test]
++    fn real_native_inventory_refuses_host_named_client_but_keeps_controller_separate() {
++        use catdesk_wake::install_broker_legacy_owner::{
++            LegacyOwnerDispositionV1, inspect_legacy_owner_candidates,
++        };
++        let (fixture, _) = Fixture::new(&raw());
++        let mut host = InertActor::start(&fixture.root, "CatDeskWakeHost.exe");
++        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
++        loop {
++            assert!(
++                host.process().try_wait().unwrap().is_none(),
++                "inert named actor exited before observation"
++            );
++            let observed = inspect_legacy_owner_candidates();
++            if observed
++                .processes
++                .iter()
++                .any(|p| p.pid == host.process().id())
++            {
++                assert_ne!(
++                    observed.disposition,
++                    LegacyOwnerDispositionV1::NoMatchingNamedProcessInSnapshot
++                );
++                break;
++            }
++            assert!(
++                std::time::Instant::now() < deadline,
++                "named fixture not observed by actual native inventory"
++            );
++            std::thread::sleep(std::time::Duration::from_millis(10));
++        }
++        drop(host);
++        let mut controller = InertActor::start(&fixture.root, "catdesk.exe");
++        assert!(controller.process().try_wait().unwrap().is_none());
++        assert!(
++            !inspect_legacy_owner_candidates()
++                .processes
++                .iter()
++                .any(|p| p.pid == controller.process().id())
++        );
++        drop(controller);
++    }
++    #[test]
++    fn busy_fixture_image_is_preserved_until_its_exact_handle_is_released() {
++        use std::os::windows::fs::OpenOptionsExt;
++        let (fixture, _) = Fixture::new(&raw());
++        let image = fixture.root.join("owned-inert-image.exe");
++        std::fs::write(&image, b"inert fixture").unwrap();
++        let held = std::fs::OpenOptions::new()
++            .read(true)
++            .share_mode(0)
++            .open(&image)
++            .unwrap();
++        let mut actor = InertActor {
++            child: None,
++            image: image.clone(),
++        };
++        assert!(actor.finish().is_err());
++        assert!(image.is_file());
++        drop(held);
++        actor.finish().unwrap();
++        assert!(!image.exists());
++        drop(actor);
++    }
++}
+diff --git a/src/operator_web_onboarding.rs b/src/operator_web_onboarding.rs
+index c815089..b0e7b8c 100644
+--- a/src/operator_web_onboarding.rs
++++ b/src/operator_web_onboarding.rs
+@@ -294,8 +294,16 @@ fn summary(record: &InitialConversation) -> Value {
+ }
+ 
+ fn unbound(workspace: &Path, wake: &Store, record: &InitialConversation) -> Result<(), String> {
++    unbound_with_config(workspace, &wake.config()?, record)
++}
++
++fn unbound_with_config(
++    workspace: &Path,
++    config: &catdesk_wake::store::Config,
++    record: &InitialConversation,
++) -> Result<(), String> {
+     if registered_project(workspace, &record.project_id)? != record.registration
+-        || wake.config()?.targets.contains_key(&record.project_id)
++        || config.targets.contains_key(&record.project_id)
+     {
+         return Err("WEB_INITIAL_REGISTRATION_CHANGED".into());
+     }
+@@ -306,6 +314,62 @@ fn unbound(workspace: &Path, wake: &Store, record: &InitialConversation) -> Resu
+     Ok(())
+ }
+ 
++/// Hold the same project lease as initialize/execute throughout interactive
++/// login or marker recovery. Re-read the frozen intent and the selected store
++/// under the browser owner's locks before admitting either operation.
++#[cfg(windows)]
++pub(crate) fn prepared_login<'a>(
++    workspace: &'a Path,
++    project: &'a str,
++    intent: &str,
++) -> Result<
++    (
++        catdesk_wake::development_runtime::InitialLogin,
++        impl Fn(&Store) -> Result<(), String> + 'a,
++    ),
++    String,
++> {
++    let store = ProjectStore::open_existing(workspace, project)?;
++    let (proof, check_pin) = catdesk_wake::development_runtime::InitialLogin::pin(
++        project,
++        intent,
++        &store.root.join(FILE),
++    )?;
++    let record = load(&store)?.ok_or("WEB_INITIAL_INTENT_REQUIRED")?;
++    if record.intent_id != intent
++        || record.phase != Phase::Prepared
++        || record.registration.verification_profile != "web_only_v1"
++        || store.active()?.is_some()
++        || store.handoff_request()?.is_some()
++    {
++        return Err("WEB_INITIAL_LOGIN_PREPARED_INTENT_REQUIRED".into());
++    }
++    let journal_sha256 = recovery_hash(&record)?;
++    Ok((proof, move |wake: &Store| {
++        check_pin()?;
++        let current = load(&store)?.ok_or("WEB_INITIAL_INTENT_REQUIRED")?;
++        let registered = resolve_registered_project_from_control_root(workspace, project)
++            .map_err(|_| "WEB_INITIAL_REGISTERED_SCOPE_REQUIRED")?;
++        if recovery_hash(&current)? != journal_sha256 || registered.project != current.registration
++        {
++            return Err("WEB_INITIAL_LOGIN_INTENT_CHANGED".into());
++        }
++        wake.with_config_read_only(|config| {
++            unbound_with_config(workspace, config, &current)?;
++            if config.retired_targets.contains_key(project)
++                || config
++                    .history
++                    .iter()
++                    .any(|entry| entry.project_id == project)
++            {
++                return Err("WEB_INITIAL_LOGIN_TARGET_HISTORY_PRESENT".into());
++            }
++            admission::require_initial_login_eligible(wake.root(), &current.identity())
++        })?;
++        check_pin()
++    }))
++}
++
+ pub(crate) fn prepare(
+     workspace: &Path,
+     project: &str,
+@@ -877,6 +941,88 @@ mod first_conversation_tests {
+         (parent, control, wake, input)
+     }
+ 
++    #[test]
++    fn initial_login_closed_stdin_checks_real_admission_and_leaves_project_state_unchanged() {
++        use std::io::IsTerminal;
++        use std::process::{Command, Stdio};
++        const CHILD: &str = "CATDESK_TEST_INITIAL_LOGIN_CLOSED_STDIN";
++        if std::env::var_os(CHILD).is_none() {
++            let test = std::thread::current();
++            let result = Command::new(std::env::current_exe().unwrap())
++                .args(["--exact", test.name().unwrap()])
++                .env(CHILD, "1")
++                .stdin(Stdio::null())
++                .output()
++                .unwrap();
++            assert!(
++                result.status.success(),
++                "{}{}",
++                String::from_utf8_lossy(&result.stdout),
++                String::from_utf8_lossy(&result.stderr)
++            );
++            assert!(String::from_utf8_lossy(&result.stdout).contains("1 passed"));
++            return;
++        }
++        assert!(!std::io::stdin().is_terminal());
++        let (_parent, control, wake) = fixture();
++        prepare(&control, "first", "initial-first", context("first")).unwrap();
++        let path = control.join(".catdesk/web-rollovers/first").join(FILE);
++        let config = wake.join("config.json");
++        let journal = fs::read(&path).unwrap();
++        let binding = fs::read(&config).unwrap();
++        for (project, intent) in [("first", Some("initial-first")), ("alpha", None)] {
++            assert_eq!(
++                crate::operator_facade::login_web_development(&control, project, intent)
++                    .unwrap_err(),
++                "DEV_LOGIN_INTERACTIVE_TERMINAL_REQUIRED"
++            );
++        }
++        assert_eq!(fs::read(path).unwrap(), journal);
++        assert_eq!(fs::read(config).unwrap(), binding);
++        assert!(
++            !control
++                .join(".catdesk/web-development/login-active.json")
++                .exists()
++        );
++        assert!(!wake.join("rollover-admission.json").exists());
++    }
++
++    #[test]
++    fn initial_login_holds_prepared_project_lease_and_rechecks_exact_registration() {
++        let (_parent, control, wake) = fixture();
++        prepare(&control, "first", "initial-first", context("first")).unwrap();
++        let path = control.join(".catdesk/web-rollovers/first").join(FILE);
++        let original = fs::read(&path).unwrap();
++        let wake_writer = Store::open(&wake).unwrap();
++        let wake = Store::open_read_only(&wake).unwrap();
++        assert!(prepared_login(&control, "second", "initial-first").is_err());
++        assert!(prepared_login(&control, "first", "other").is_err());
++        let (_proof, check) = prepared_login(&control, "first", "initial-first").unwrap();
++        check(&wake).unwrap();
++        assert!(ProjectStore::open_existing(&control, "first").is_err());
++        assert_eq!(fs::read(&path).unwrap(), original);
++        assert!(!wake.root().join("rollover-admission.json").exists());
++        let lock = File::open(wake.root().join("transaction.lock")).unwrap();
++        lock.try_lock().unwrap();
++        assert_eq!(check(&wake).unwrap_err(), "CONFIG_LOCK_BUSY");
++        drop(lock);
++        wake_writer
++            .set_target("first", 0, "https://chatgpt.com/c/stray")
++            .unwrap();
++        assert!(check(&wake).is_err());
++        assert_eq!(fs::read(&path).unwrap(), original);
++    }
++
++    #[test]
++    fn initial_login_refuses_uncertain_first_submission_without_mutation() {
++        let (_parent, control, _, _) = unknown_fixture();
++        let path = control.join(".catdesk/web-rollovers/first").join(FILE);
++        let before = fs::read(&path).unwrap();
++        assert!(matches!(prepared_login(&control, "first", "initial-first"),
++            Err(error) if error == "WEB_INITIAL_LOGIN_PREPARED_INTENT_REQUIRED"));
++        assert_eq!(fs::read(&path).unwrap(), before);
++    }
++
+     fn observed(record: &InitialConversation, input: &RecoveryInput) -> runtime::BootstrapReceipt {
+         let mut complete = record.clone();
+         completed(&mut complete);
+diff --git a/src/wake_protocol_client.rs b/src/wake_protocol_client.rs
+index 98aad8a..4371af7 100644
+--- a/src/wake_protocol_client.rs
++++ b/src/wake_protocol_client.rs
+@@ -293,6 +293,7 @@ pub(crate) fn preflight_prepared_invitation(
+ }
+ 
+ pub(crate) fn publish_registered_scoped_review(
++    store: &Store,
+     control_workspace: &Path,
+     project: &str,
+     event_id: &str,
+@@ -300,8 +301,22 @@ pub(crate) fn publish_registered_scoped_review(
+     expected: &Target,
+     grant_id: &str,
+ ) -> Result<Event, String> {
+-    preflight_registered_invitation(control_workspace, project, expected)?;
+-    let store = Store::open(&wake_root_for_workspace(control_workspace)?)?;
++    let (selected_store, activation, url, digest) =
++        registered_publication_context(control_workspace, project)?;
++    if selected_store.root() != store.root() {
++        return Err("WAKE_REVIEW_STORE_CHANGED".into());
++    }
++    if publication_target(
++        store,
++        &activation,
++        project,
++        &url,
++        &digest,
++        catdesk_wake::store::now(),
++    )? != *expected
++    {
++        return Err("WAKE_PROJECT_TARGET_CHANGED".into());
++    }
+     store.produce_expected_with_audit(
+         event_id,
+         project,
+diff --git a/src/web_development_tests.rs b/src/web_development_tests.rs
+index f07ab96..a20ee97 100644
+--- a/src/web_development_tests.rs
++++ b/src/web_development_tests.rs
+@@ -203,8 +203,29 @@ async fn scoped_review_preflight_preserves_runtime_and_keeps_projects_independen
+     let before_config = fs::read(wake_root.join("config.json")).unwrap();
+     let before_control = fs::read(wake_root.join("control.json")).unwrap();
+     let before_registry = fs::read(control.join(".catdesk/projects/projects.json")).unwrap();
++    assert_eq!(
++        crate::web_work::review_route_preflight(&control, "catdesk", "new-review").unwrap_err(),
++        "WEB_REVIEW_PAIRED_TARGET_REQUIRED"
++    );
+     let mut inputs = Vec::new();
+     for id in ["alpha", "beta"] {
++        let route = web_action(
++            &control,
++            &[
++                "operator",
++                "web",
++                "review",
++                "route-preflight",
++                "--project-id",
++                id,
++                "--request-id",
++                "routine-review",
++            ],
++        )
++        .await;
++        assert_eq!(route["status"], "REVIEW_ROUTE_PREFLIGHT_ONLY");
++        assert_eq!(route["reviewAuthorized"], false);
++        assert_eq!(route["connectorVerified"], false);
+         let target = Store::open(&wake_root).unwrap().config().unwrap().targets[id].clone();
+         let request = json!({"projectId":id,"requestId":"routine-review",
+             "expectedTargetGeneration":target.generation,"expectedTargetSha256":target.digest,
+@@ -253,12 +274,61 @@ async fn scoped_review_preflight_preserves_runtime_and_keeps_projects_independen
+         crate::web_work::review_action(&control, "preflight", changed).unwrap_err(),
+         "WEB_REVIEW_GRANT_SCOPE_CHANGED"
+     );
+-    assert!(
+-        Store::open(&wake_root)
+-            .unwrap()
+-            .events()
+-            .unwrap()
+-            .is_empty()
++    let store = Store::open(&wake_root).unwrap();
++    assert!(store.events().unwrap().is_empty());
++    let target = &store.config().unwrap().targets["beta"];
++    let published_event = format!(
++        "web-work-{}",
++        catdesk_wake::protocol::digest("beta\0existing-beta-send")
++    );
++    let previous = store
++        .produce_expected(
++            &published_event,
++            "beta",
++            "engineering_attention",
++            "Prior fixture work",
++            target,
++        )
++        .unwrap();
++    let owner = store.host_lock().unwrap();
++    store.claim(&previous, &owner).unwrap();
++    let unresolved = store
++        .transition(
++            &previous.event_id,
++            owner.owner(),
++            catdesk_wake::store::Phase::Submitting,
++            None,
++            None,
++        )
++        .unwrap();
++    drop(owner);
++    assert!(store.timer(&previous.event_id).unwrap().is_none());
++    assert_eq!(
++        crate::web_work::review_route_preflight(&control, "beta", "existing-beta-send")
++            .unwrap_err(),
++        "WEB_REVIEW_REQUEST_ALREADY_PUBLISHED"
++    );
++    assert_eq!(
++        crate::web_work::review_route_preflight(&control, "beta", "routine-review").unwrap_err(),
++        "SCOPED_PROJECT_SUBMISSION_UNRESOLVED"
++    );
++    assert_eq!(
++        crate::web_work::review_route_preflight(&control, "alpha", "routine-review").unwrap()["status"],
++        "REVIEW_ROUTE_PREFLIGHT_ONLY"
++    );
++    for operation in ["preflight", "run"] {
++        assert_eq!(
++            crate::web_work::review_action(&control, operation, inputs[1].clone()).unwrap_err(),
++            "SCOPED_PROJECT_SUBMISSION_UNRESOLVED"
++        );
++    }
++    assert_eq!(
++        store.events().unwrap().as_slice(),
++        std::slice::from_ref(&previous)
++    );
++    assert_eq!(
++        store.delivery(&previous.event_id).unwrap(),
++        Some(unresolved)
+     );
+     assert_eq!(
+         fs::read(wake_root.join("config.json")).unwrap(),
+diff --git a/wake/src/bin/CatDeskWakeHost.rs b/wake/src/bin/CatDeskWakeHost.rs
+index 5e40962..1149c49 100644
+--- a/wake/src/bin/CatDeskWakeHost.rs
++++ b/wake/src/bin/CatDeskWakeHost.rs
+@@ -10,6 +10,10 @@ use std::path::Path;
+ #[derive(Debug, Eq, PartialEq)]
+ enum InstallBrokerAction {
+     Preflight,
++    Result {
++        generation: u64,
++        request_sha256: String,
++    },
+     StartOnce,
+     StartLocalOnce,
+     Bootstrap {
+@@ -20,6 +24,11 @@ enum InstallBrokerAction {
+     },
+     Submit(std::path::PathBuf),
+     SubmitLocal(std::path::PathBuf),
++    PreflightSignedSelection(std::path::PathBuf),
++    PreflightSigningInput(std::path::PathBuf),
++    PreflightLocalIntake(std::path::PathBuf),
++    PreflightLocalUpdate(std::path::PathBuf),
++    UpdateLocalOnce(std::path::PathBuf),
+ }
+ 
+ #[cfg(windows)]
+@@ -29,6 +38,23 @@ fn parse_install_broker_action(args: &[String]) -> Result<Option<InstallBrokerAc
+     }
+     match args {
+         [_, action] if action == "preflight" => Ok(Some(InstallBrokerAction::Preflight)),
++        [_, action, generation, hash]
++            if action == "result"
++                && generation.bytes().all(|b| b.is_ascii_digit())
++                && hash.len() == 64
++                && hash
++                    .bytes()
++                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) =>
++        {
++            Ok(Some(InstallBrokerAction::Result {
++                generation: generation
++                    .parse::<u64>()
++                    .ok()
++                    .filter(|n| *n > 0)
++                    .ok_or("WAKE_INSTALL_BROKER_ARGUMENTS_INVALID")?,
++                request_sha256: hash.clone(),
++            }))
++        }
+         [_, action] if action == "start-once" => Ok(Some(InstallBrokerAction::StartOnce)),
+         [_, action] if action == "start-local-once" => {
+             Ok(Some(InstallBrokerAction::StartLocalOnce))
+@@ -64,33 +90,93 @@ fn parse_install_broker_action(args: &[String]) -> Result<Option<InstallBrokerAc
+             }))
+         }
+         [_, action, flag, path]
+-            if ((action == "submit" && flag == "--approval-file")
+-                || (action == "submit-local" && flag == "--request-file"))
++            if ((matches!(action.as_str(), "submit" | "preflight-signed-selection")
++                && flag == "--approval-file")
++                || (matches!(
++                    action.as_str(),
++                    "submit-local"
++                        | "preflight-local-intake"
++                        | "preflight-local-update"
++                        | "update-local-once"
++                ) && flag == "--request-file")
++                || (action == "preflight-signing-input" && flag == "--payload-file"))
+                 && !path.is_empty()
+                 && !path.chars().any(char::is_control)
+                 && Path::new(path).is_absolute() =>
+         {
+-            Ok(Some(if action == "submit-local" {
+-                InstallBrokerAction::SubmitLocal(path.into())
+-            } else {
+-                InstallBrokerAction::Submit(path.into())
++            Ok(Some(match action.as_str() {
++                "submit-local" => InstallBrokerAction::SubmitLocal(path.into()),
++                "preflight-signing-input" => {
++                    InstallBrokerAction::PreflightSigningInput(path.into())
++                }
++                "preflight-signed-selection" => {
++                    InstallBrokerAction::PreflightSignedSelection(path.into())
++                }
++                "preflight-local-intake" => InstallBrokerAction::PreflightLocalIntake(path.into()),
++                "preflight-local-update" => InstallBrokerAction::PreflightLocalUpdate(path.into()),
++                "update-local-once" => InstallBrokerAction::UpdateLocalOnce(path.into()),
++                _ => InstallBrokerAction::Submit(path.into()),
+             }))
+         }
+         _ => Err("WAKE_INSTALL_BROKER_ARGUMENTS_INVALID".into()),
+     }
+ }
+ 
++#[cfg(windows)]
++fn read_frozen_broker_request(path: &Path) -> Result<Vec<u8>> {
++    use std::{
++        io::Read,
++        os::windows::fs::{MetadataExt, OpenOptionsExt},
++    };
++    let metadata =
++        std::fs::symlink_metadata(path).map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
++    if !metadata.is_file()
++        || metadata.file_attributes() & 0x400 != 0
++        || metadata.len() == 0
++        || metadata.len() > 16 * 1024
++    {
++        return Err("WAKE_INSTALL_APPROVAL_INVALID".into());
++    }
++    let mut file = std::fs::OpenOptions::new()
++        .read(true)
++        .share_mode(1)
++        .custom_flags(0x0020_0000)
++        .open(path)
++        .map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
++    let mut bytes = Vec::new();
++    (&mut file)
++        .take(16 * 1024 + 1)
++        .read_to_end(&mut bytes)
++        .map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
++    if bytes.is_empty() || bytes.len() > 16 * 1024 {
++        return Err("WAKE_INSTALL_APPROVAL_INVALID".into());
++    }
++    Ok(bytes)
++}
++
+ #[cfg(windows)]
+ fn install_broker_action(args: &[String]) -> Result<Option<serde_json::Value>> {
+     use catdesk_wake::{
+-        install_broker_client::connect_fixed_broker_for_approval,
++        install_broker_client::{
++            connect_fixed_broker_for_approval, submit_fixed_local_update_on_running_broker,
++        },
+         install_broker_policy::load_fixed_broker_policy_read_only,
+         install_broker_preflight::inspect_fixed_broker_read_only,
+     };
+-    use std::{io::Read, os::windows::fs::OpenOptionsExt};
+     let Some(action) = parse_install_broker_action(args)? else {
+         return Ok(None);
+     };
++    if let InstallBrokerAction::Result {
++        generation,
++        request_sha256,
++    } = &action
++    {
++        return catdesk_wake::install_broker_ledger::inspect_fixed_same_state_result(
++            *generation,
++            request_sha256,
++        )
++        .map(Some);
++    }
+     // First provisioning cannot require the already-installed broker. Its
+     // separate native entry verifies exact frozen enrollment, elevated owner,
+     // existing state identity, absent destinations and pinned parent safety.
+@@ -111,6 +197,10 @@ fn install_broker_action(args: &[String]) -> Result<Option<serde_json::Value>> {
+         }
+         .map(Some);
+     }
++    if let InstallBrokerAction::PreflightSigningInput(path) = &action {
++        let bytes = read_frozen_broker_request(path)?;
++        return catdesk_wake::install_broker_approval::same_state::inspect_unsigned_signing_input_v3(&bytes).map(Some);
++    }
+     if action == InstallBrokerAction::StartOnce {
+         return catdesk_wake::install_broker_lifecycle::start_fixed_broker_once().map(Some);
+     }
+@@ -118,6 +208,26 @@ fn install_broker_action(args: &[String]) -> Result<Option<serde_json::Value>> {
+         return catdesk_wake::install_broker_lifecycle::start_fixed_broker_for_local_update()
+             .map(Some);
+     }
++    if let InstallBrokerAction::PreflightSignedSelection(path) = &action {
++        let request = read_frozen_broker_request(path)?;
++        return catdesk_wake::install_broker_client::inspect_fresh_signed_selection(&request)
++            .map(Some);
++    }
++    if let InstallBrokerAction::PreflightLocalIntake(path) = &action {
++        let request = read_frozen_broker_request(path)?;
++        return catdesk_wake::install_broker_client::inspect_local_user_review_intake(&request)
++            .map(Some);
++    }
++    if let InstallBrokerAction::PreflightLocalUpdate(path) = &action {
++        let request = read_frozen_broker_request(path)?;
++        return catdesk_wake::install_broker_client::inspect_fresh_local_user_update(&request)
++            .map(Some);
++    }
++    if let InstallBrokerAction::UpdateLocalOnce(path) = &action {
++        let request = read_frozen_broker_request(path)?;
++        return catdesk_wake::install_broker_client::update_fixed_broker_local_once(&request)
++            .map(Some);
++    }
+     let preflight = inspect_fixed_broker_read_only()?;
+     let policy = load_fixed_broker_policy_read_only()?;
+     let local_update = matches!(action, InstallBrokerAction::SubmitLocal(_));
+@@ -128,37 +238,15 @@ fn install_broker_action(args: &[String]) -> Result<Option<serde_json::Value>> {
+             "stateStoreOpened":false,"serviceStarted":false,"installationAttempted":false}),
+         )),
+         InstallBrokerAction::Submit(path) | InstallBrokerAction::SubmitLocal(path) => {
+-            let metadata = std::fs::symlink_metadata(&path)
+-                .map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
+-            use std::os::windows::fs::MetadataExt;
+-            if !metadata.is_file()
+-                || metadata.file_attributes() & 0x400 != 0
+-                || metadata.len() == 0
+-                || metadata.len() > 16 * 1024
+-            {
+-                return Err("WAKE_INSTALL_APPROVAL_INVALID".into());
+-            }
+-            let mut file = std::fs::OpenOptions::new()
+-                .read(true)
+-                .share_mode(1)
+-                .custom_flags(0x0020_0000)
+-                .open(path)
+-                .map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
+-            let mut bytes = Vec::new();
+-            (&mut file)
+-                .take(16 * 1024 + 1)
+-                .read_to_end(&mut bytes)
+-                .map_err(|_| "WAKE_INSTALL_APPROVAL_UNAVAILABLE")?;
+-            if bytes.is_empty() || bytes.len() > 16 * 1024 {
+-                return Err("WAKE_INSTALL_APPROVAL_INVALID".into());
+-            }
++            let bytes = read_frozen_broker_request(&path)?;
+             // Fixed policy/service/pipe attestation precedes the one write.
+             // No state-root, service-start, signing or settings argument exists.
+-            let client = connect_fixed_broker_for_approval(&policy)?;
+             if local_update {
+-                client.submit_local_user_selection_v1(&bytes).map(Some)
++                submit_fixed_local_update_on_running_broker(&policy, &bytes).map(Some)
+             } else {
+-                client.submit_same_state_approval_v3(&bytes).map(Some)
++                connect_fixed_broker_for_approval(&policy)?
++                    .submit_same_state_approval_v3(&bytes)
++                    .map(Some)
+             }
+         }
+         _ => Err("WAKE_INSTALL_BROKER_ARGUMENTS_INVALID".into()),
+@@ -478,6 +566,146 @@ mod install_broker_cli_tests {
+             parse_install_broker_action(&args(&["install-broker", "start-local-once"])).unwrap(),
+             Some(InstallBrokerAction::StartLocalOnce)
+         );
++        assert_eq!(
++            parse_install_broker_action(&args(&[
++                "install-broker",
++                "preflight-local-intake",
++                "--request-file",
++                r"C:\frozen.json"
++            ]))
++            .unwrap(),
++            Some(InstallBrokerAction::PreflightLocalIntake(
++                r"C:\frozen.json".into()
++            ))
++        );
++        for values in [
++            vec![
++                "install-broker",
++                "preflight-local-intake",
++                "--request-file",
++                "relative.json",
++            ],
++            vec![
++                "install-broker",
++                "preflight-local-intake",
++                "--root",
++                r"C:\state",
++            ],
++            vec![
++                "install-broker",
++                "preflight-local-intake",
++                "--request-file",
++                r"C:\frozen.json",
++                "--start",
++            ],
++        ] {
++            assert!(parse_install_broker_action(&args(&values)).is_err());
++        }
++        assert_eq!(
++            parse_install_broker_action(&args(&[
++                "install-broker",
++                "preflight-local-update",
++                "--request-file",
++                r"C:\frozen.json"
++            ]))
++            .unwrap(),
++            Some(InstallBrokerAction::PreflightLocalUpdate(
++                r"C:\frozen.json".into()
++            ))
++        );
++        assert!(
++            parse_install_broker_action(&args(&[
++                "install-broker",
++                "preflight-local-update",
++                "--root",
++                r"C:\state"
++            ]))
++            .is_err()
++        );
++        assert_eq!(
++            parse_install_broker_action(&args(&[
++                "install-broker",
++                "update-local-once",
++                "--request-file",
++                r"C:\frozen.json"
++            ]))
++            .unwrap(),
++            Some(InstallBrokerAction::UpdateLocalOnce(
++                r"C:\frozen.json".into()
++            ))
++        );
++        for (flag, path) in [("--root", r"C:\state"), ("--request-file", "relative.json")] {
++            assert!(
++                parse_install_broker_action(&args(&[
++                    "install-broker",
++                    "update-local-once",
++                    flag,
++                    path
++                ]))
++                .is_err()
++            );
++        }
++        let unsigned = [
++            "install-broker",
++            "preflight-signing-input",
++            "--payload-file",
++            r"C:\unsigned.json",
++        ];
++        assert_eq!(
++            parse_install_broker_action(&args(&unsigned)).unwrap(),
++            Some(InstallBrokerAction::PreflightSigningInput(
++                r"C:\unsigned.json".into()
++            ))
++        );
++        for (flag, path) in [
++            ("--approval-file", r"C:\unsigned.json"),
++            ("--payload-file", "relative.json"),
++        ] {
++            assert!(
++                parse_install_broker_action(&args(&[
++                    "install-broker",
++                    "preflight-signing-input",
++                    flag,
++                    path
++                ]))
++                .is_err()
++            );
++        }
++        let preflight = [
++            "install-broker",
++            "preflight-signed-selection",
++            "--approval-file",
++            r"C:\frozen.json",
++        ];
++        assert_eq!(
++            parse_install_broker_action(&args(&preflight)).unwrap(),
++            Some(InstallBrokerAction::PreflightSignedSelection(
++                r"C:\frozen.json".into()
++            ))
++        );
++        for (flag, file) in [
++            ("--root", r"C:\state"),
++            ("--approval-file", "relative.json"),
++        ] {
++            assert!(
++                parse_install_broker_action(&args(&[
++                    "install-broker",
++                    "preflight-signed-selection",
++                    flag,
++                    file
++                ]))
++                .is_err()
++            );
++        }
++        let digest = "a".repeat(64);
++        assert_eq!(
++            parse_install_broker_action(&args(&["install-broker", "result", "3", &digest]))
++                .unwrap(),
++            Some(InstallBrokerAction::Result {
++                generation: 3,
++                request_sha256: digest.clone(),
++            })
++        );
+         assert!(matches!(
+             parse_install_broker_action(&args(&[
+                 "install-broker",
+@@ -501,6 +729,9 @@ mod install_broker_cli_tests {
+         for values in [
+             vec!["install-broker"],
+             vec!["install-broker", "preflight", "--start"],
++            vec!["install-broker", "result", "0", &digest],
++            vec!["install-broker", "result", "3", "short"],
++            vec!["install-broker", "result", "3", &digest, "--start"],
+             vec![
+                 "install-broker",
+                 "submit",
+diff --git a/wake/src/lib.rs b/wake/src/lib.rs
+index ef8af39..7aad4bc 100644
+--- a/wake/src/lib.rs
++++ b/wake/src/lib.rs
+@@ -54,6 +54,8 @@ pub(crate) mod install_broker_source;
+ #[cfg(windows)]
+ pub mod install_broker_stage_writer;
+ pub mod process_job;
++#[cfg(windows)]
++pub(crate) mod profile_login_owner;
+ pub mod readiness_probe;
+ #[cfg(not(windows))]
+ pub mod development_runtime {
+diff --git a/wake/src/runtime_same_state_install_tests.rs b/wake/src/runtime_same_state_install_tests.rs
+index a5aeef7..6ae6188 100644
+--- a/wake/src/runtime_same_state_install_tests.rs
++++ b/wake/src/runtime_same_state_install_tests.rs
+@@ -2,6 +2,7 @@
+ use super::*;
+ use crate::install_broker_approval::{ArtifactV1, PackageManifestV1, same_state::*};
+ use crate::install_broker_ledger::BrokerLedgerGuard;
++use crate::install_broker_legacy_owner::inspect_fixture_owner_candidates;
+ use ed25519_dalek::SigningKey;
+ use std::os::windows::{
+     fs::OpenOptionsExt,
+@@ -11,6 +12,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
+ 
+ static NEXT: AtomicU64 = AtomicU64::new(1);
+ 
++fn acquire_fixture_resources(
++    grant: PolicyVerifiedSameStateSelectionV3<'_>,
++) -> Result<SameStateInstallResources<'_>> {
++    // Fixture images are inert and never launched. Exercise the real process
++    // census without coupling disposable transactions to installed Wake.
++    let name = format!("catdesk-inert-wake-fixture-{}.exe", std::process::id());
++    SameStateInstallResources::acquire_with_legacy_inventory(grant, || {
++        inspect_fixture_owner_candidates(&name)
++    })
++}
++
+ fn receipt(role: &str, payload: &SameStateRootSelectionApprovalV3) -> Value {
+     let release = if role.starts_with("candidate-") {
+         &payload.candidate
+@@ -376,13 +388,20 @@ impl Fixture {
+         }
+     }
+     fn pins(&self, admission: &SameStateLedgerAdmissionV3) -> SameStateReadPinsV3 {
++        self.observe(admission, None).unwrap()
++    }
++    fn observe(
++        &self,
++        admission: &SameStateLedgerAdmissionV3,
++        local_previous: Option<&str>,
++    ) -> Result<SameStateReadPinsV3> {
+         SameStateReadPinsV3::observe_with_mode(
+             &self.policy,
+             admission,
+             SameStateIntakeV3::Isolated(self.intake.clone()),
+             self.payload.operation == "ROLLBACK_SAME_STATE_RELEASE",
++            local_previous,
+         )
+-        .unwrap()
+     }
+     fn rollback() -> Self {
+         Self::qualified_selection(false, true)
+@@ -473,6 +492,14 @@ impl Fixture {
+         &'p self,
+         admission: &SameStateLedgerAdmissionV3,
+         envelope: Vec<u8>,
++    ) -> PolicyVerifiedSameStateSelectionV3<'p> {
++        self.grant_with_pins(admission, envelope, self.pins(admission))
++    }
++    fn grant_with_pins<'p>(
++        &'p self,
++        admission: &SameStateLedgerAdmissionV3,
++        envelope: Vec<u8>,
++        pins: SameStateReadPinsV3,
+     ) -> PolicyVerifiedSameStateSelectionV3<'p> {
+         let operator = crate::install_broker_operator::isolated_same_state_operator_fixture(
+             &self.policy.readback().unwrap().operator_sid_sha256,
+@@ -480,7 +507,7 @@ impl Fixture {
+         let frame =
+             crate::install_broker_request::isolated_same_state_frame_fixture(envelope, operator);
+         self.policy
+-            .verify_same_state_selection_v3(&frame, self.pins(admission), admission)
++            .verify_same_state_selection_v3(&frame, pins, admission)
+             .unwrap()
+     }
+     fn preserved(&self) {
+@@ -495,6 +522,56 @@ impl Fixture {
+     }
+ }
+ 
++#[test]
++fn missing_review_receipt_refuses_a_fresh_request_before_intent() {
++    let mut fixture = Fixture::qualified_selection(true, false);
++    let handle = fixture.handle.try_clone().unwrap();
++    let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++    let request = fixture.local_request(&guard);
++    let admission = guard
++        .same_state_admission_v3(&digest(&request), 1000)
++        .unwrap();
++    assert!(admission.resume_binding.is_none());
++    let receipt_dir = fixture.intake.join("receipts");
++    let mut review = SameStateReviewIntakeV3::new(receipt_dir.clone());
++    review.pin_receipts(&fixture.payload, false, false).unwrap();
++    review.revalidate().unwrap();
++    // The real fixture is user-writable. Correct bytes alone do not establish
++    // the protected review publisher's ownership.
++    assert!(review.require_protected_review_intake().is_err());
++    drop(review);
++    std::fs::rename(
++        fixture.intake.join("receipts/candidate-review.json"),
++        fixture.path.join("retained-candidate-review.json"),
++    )
++    .unwrap();
++    assert_eq!(
++        SameStateReviewIntakeV3::new(receipt_dir)
++            .pin_receipts(&fixture.payload, false, false)
++            .unwrap_err(),
++        "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE"
++    );
++    let operator = crate::install_broker_operator::isolated_same_state_operator_fixture(
++        &fixture.policy.readback().unwrap().operator_sid_sha256,
++    );
++    let frame = crate::install_broker_request::isolated_same_state_frame_fixture(request, operator);
++    let error = fixture
++        .policy
++        .verify_same_state_selection_v3(&frame, fixture.pins(&admission), &admission)
++        .err()
++        .unwrap();
++    assert_eq!(error, "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE");
++    assert_eq!(std::fs::read_dir(&fixture.broker).unwrap().count(), 2);
++    assert_eq!(
++        std::fs::read(fixture.state.join("current.json")).unwrap(),
++        fixture.before
++    );
++    fixture.preserved();
++    drop(guard);
++    drop(handle);
++    fixture.cleanup();
++}
++
+ #[test]
+ fn same_state_local_user_unenrolled_policy_refuses_before_intent() {
+     let mut fixture = Fixture::qualified_selection(false, false);
+@@ -540,8 +617,7 @@ fn same_state_local_user_enrolled_select_and_rollback_preserve_state() {
+         let admission = guard
+             .same_state_admission_v3(&digest(&request), 1000)
+             .unwrap();
+-        let resources =
+-            SameStateInstallResources::acquire(fixture.grant(&admission, request)).unwrap();
++        let resources = acquire_fixture_resources(fixture.grant(&admission, request)).unwrap();
+         let original = resources.grant().original_selection_bytes().unwrap();
+         let mut ledger = guard
+             .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -573,6 +649,573 @@ fn same_state_local_user_enrolled_select_and_rollback_preserve_state() {
+     }
+ }
+ 
++#[test]
++fn same_state_local_user_gives_current_a_working_fallback_under_exclusive_pins() {
++    for matches_binding in [false, true] {
++        let mut fixture = Fixture::qualified_selection(true, false);
++        let unrelated: Value = serde_json::from_slice(&fixture.before).unwrap();
++        let unrelated = install_id(&unrelated).unwrap();
++        assert!(fixture.state.join("versions").join(unrelated).is_dir());
++        std::fs::rename(
++            fixture.intake.join("previous"),
++            fixture.path.join("unused-previous"),
++        )
++        .unwrap();
++        assert!(!fixture.intake.join("previous").exists());
++        let working = fixture.payload.rollback_authority.release().clone();
++        let mut original_release = working.clone();
++        original_release.working_evidence = None;
++        if !matches_binding {
++            original_release.source_commit = "a".repeat(40);
++        }
++        let mut current = same_state_release_pointer_v3(&working).unwrap();
++        current["selection"] = json!({
++            "schemaVersion":2,"generation":7,
++            "current":{"pointer":current.clone(),
++                "qualificationSha256":same_state_release_qualification_sha256(&original_release).unwrap()},
++            "previous":null
++        });
++        fixture.before = serde_json::to_vec(&current).unwrap();
++        let current_path = fixture.state.join("current.json");
++        std::fs::write(&current_path, &fixture.before).unwrap();
++        let handle = fixture.handle.try_clone().unwrap();
++        let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++        let preliminary = guard
++            .same_state_admission_v3(&"0".repeat(64), 1000)
++            .unwrap();
++        assert_eq!(
++            fixture
++                .observe(&preliminary, Some(unrelated))
++                .err()
++                .as_deref(),
++            Some("WAKE_SAME_STATE_LOCAL_PREDECESSOR_INVALID")
++        );
++        let id = working.manifest.package_id.as_str();
++        let mut pins = fixture.observe(&preliminary, Some(id)).unwrap();
++        fixture.payload.state_snapshot = pins.snapshot().clone();
++        let observed = pins.observed(&fixture.policy, &fixture.payload, &preliminary);
++        drop(pins);
++        if matches_binding {
++            fixture.payload.planned_selection_sha256 = observed.unwrap().planned_selection_sha256;
++            let request = encode_local_user_selection_request_v1(&fixture.payload).unwrap();
++            let admission = guard
++                .same_state_admission_v3(&digest(&request), 1000)
++                .unwrap();
++            let pins = fixture.observe(&admission, Some(id)).unwrap();
++            let resources =
++                acquire_fixture_resources(fixture.grant_with_pins(&admission, request, pins))
++                    .unwrap();
++            let previous_dir = fixture
++                .state
++                .join("versions")
++                .join(&working.manifest.package_id);
++            for image in ["CatDeskWakeHost.exe", "CatDeskBinagotchy.exe"] {
++                assert_eq!(
++                    File::open(previous_dir.join(image))
++                        .unwrap_err()
++                        .raw_os_error(),
++                    Some(32) // ERROR_SHARING_VIOLATION
++                );
++            }
++            let original = resources.grant().original_selection_bytes().unwrap();
++            let mut ledger = guard
++                .begin_same_state_v3(resources.grant(), &admission, &original)
++                .unwrap();
++            let result = resources.commit_selection(&mut ledger).unwrap();
++            assert_eq!(result["status"], "SELECTED_STOPPED");
++            let selected: Value =
++                serde_json::from_slice(&std::fs::read(&current_path).unwrap()).unwrap();
++            assert_eq!(
++                selected["selection"]["previous"]["pointer"],
++                same_state_release_pointer_v3(&working).unwrap()
++            );
++            assert_eq!(
++                selected["selection"]["previous"]["qualificationSha256"],
++                same_state_release_qualification_sha256(&working).unwrap()
++            );
++            assert_eq!(ledger.phase(), InstallPhaseV1::Complete);
++            drop(ledger);
++            {
++                // The next native transaction must be able to use the exact
++                // fallback this update left in the new pointer.
++                fixture.payload.operation = "ROLLBACK_SAME_STATE_RELEASE".into();
++                fixture.payload.approval_id = "rollback-adopted-working-current".into();
++                fixture.payload.candidate = working.clone();
++                let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++                let preliminary = guard
++                    .same_state_admission_v3(&"0".repeat(64), 1000)
++                    .unwrap();
++                fixture.payload.install_generation = preliminary.install_generation;
++                fixture.payload.state_snapshot = fixture.pins(&preliminary).snapshot().clone();
++                let request = fixture.local_request(&guard);
++                let admission = guard
++                    .same_state_admission_v3(&digest(&request), 1000)
++                    .unwrap();
++                let resources =
++                    acquire_fixture_resources(fixture.grant(&admission, request)).unwrap();
++                let original = resources.grant().original_selection_bytes().unwrap();
++                let mut ledger = guard
++                    .begin_same_state_v3(resources.grant(), &admission, &original)
++                    .unwrap();
++                assert_eq!(
++                    resources.commit_selection(&mut ledger).unwrap()["status"],
++                    "ROLLED_BACK_STOPPED"
++                );
++                let restored: Value =
++                    serde_json::from_slice(&std::fs::read(&current_path).unwrap()).unwrap();
++                assert_eq!(
++                    restored["selection"]["current"]["pointer"],
++                    same_state_release_pointer_v3(&working).unwrap()
++                );
++                assert_eq!(ledger.phase(), InstallPhaseV1::Complete);
++            }
++        } else {
++            assert_eq!(
++                observed.err().as_deref(),
++                Some("HOST_INSTALL_PREVIOUS_QUALIFICATION_REQUIRED")
++            );
++            assert_eq!(std::fs::read(&current_path).unwrap(), fixture.before);
++            assert_eq!(std::fs::read_dir(&fixture.broker).unwrap().count(), 2);
++            drop(guard);
++        }
++        fixture.preserved();
++        drop(handle);
++        fixture.cleanup();
++    }
++}
++
++#[test]
++fn earlier_signed_selection_supplies_its_exact_manual_rollback_qualification() {
++    let mut fixture = Fixture::with_local_updates(true);
++    let working = fixture.payload.rollback_authority.release().clone();
++    let handle = fixture.handle.try_clone().unwrap();
++    let current_path = fixture.state.join("current.json");
++    {
++        let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++        let envelope = fixture.signed(&guard);
++        let admission = guard
++            .same_state_admission_v3(&digest(&envelope), 1000)
++            .unwrap();
++        let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
++        let original = resources.grant().original_selection_bytes().unwrap();
++        let mut ledger = guard
++            .begin_same_state_v3(resources.grant(), &admission, &original)
++            .unwrap();
++        assert_eq!(
++            resources.commit_selection(&mut ledger).unwrap()["status"],
++            "SELECTED_STOPPED"
++        );
++        assert_eq!(ledger.phase(), InstallPhaseV1::Complete);
++    }
++    fixture.payload.operation = "ROLLBACK_SAME_STATE_RELEASE".into();
++    fixture.payload.approval_id = "rollback-signed-retained-working".into();
++    fixture.payload.candidate = working.clone();
++    fixture.payload.rollback_authority = SameStateRollbackAuthorityV3::VerifiedWorkingPrevious {
++        release: working.clone(),
++    };
++    let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++    let preliminary = guard
++        .same_state_admission_v3(&"0".repeat(64), 1000)
++        .unwrap();
++    fixture.payload.install_generation = preliminary.install_generation;
++    fixture.payload.state_snapshot = fixture.pins(&preliminary).snapshot().clone();
++    let request = fixture.local_request(&guard);
++    let admission = guard
++        .same_state_admission_v3(&digest(&request), 1000)
++        .unwrap();
++    let approval_key_sha256 = fixture
++        .policy
++        .readback()
++        .unwrap()
++        .approval_public_key_sha256;
++    let expected = rollback_authority_sha256(&fixture.payload).unwrap();
++    let selected_bytes = std::fs::read(&current_path).unwrap();
++    assert_eq!(
++        retained_local_rollback_review_sha256(
++            &admission,
++            &selected_bytes,
++            &fixture.payload,
++            &approval_key_sha256
++        )
++        .unwrap()
++        .as_deref(),
++        Some(expected.as_str())
++    );
++    for drift in [
++        "policy",
++        "root",
++        "generation",
++        "working evidence",
++        "pointer",
++    ] {
++        let mut changed = fixture.payload.clone();
++        match drift {
++            "policy" => changed.policy_sha256 = "a".repeat(64),
++            "root" => changed.state_snapshot.root.volume_serial += 1,
++            "generation" => changed.install_generation += 1,
++            "working evidence" => {
++                let mut previous = working.clone();
++                previous.working_evidence.as_mut().unwrap().receipt_sha256 = "b".repeat(64);
++                changed.candidate = previous.clone();
++                changed.rollback_authority =
++                    SameStateRollbackAuthorityV3::VerifiedWorkingPrevious { release: previous };
++            }
++            _ => changed.state_snapshot.current.sha256 = "d".repeat(64),
++        }
++        assert!(
++            retained_local_rollback_review_sha256(
++                &admission,
++                &selected_bytes,
++                &changed,
++                &approval_key_sha256,
++            )
++            .unwrap()
++            .is_none(),
++            "{drift}"
++        );
++    }
++    assert!(
++        retained_local_rollback_review_sha256(
++            &admission,
++            &selected_bytes,
++            &fixture.payload,
++            &"f".repeat(64),
++        )
++        .unwrap()
++        .is_none()
++    );
++    let receipts = fixture.intake.join("receipts");
++    let retained = fixture.path.join("retained-receipts");
++    std::fs::rename(&receipts, &retained).unwrap();
++    let mut pins = fixture.pins(&admission);
++    assert_eq!(
++        pins.observed(&fixture.policy, &fixture.payload, &admission)
++            .unwrap_err(),
++        "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE"
++    );
++    pins.local_user = true;
++    pins.observed(&fixture.policy, &fixture.payload, &admission)
++        .unwrap();
++    pins.require_protected_review_intake().unwrap();
++    let resources =
++        acquire_fixture_resources(fixture.grant_with_pins(&admission, request, pins)).unwrap();
++    let original = resources.grant().original_selection_bytes().unwrap();
++    let mut ledger = guard
++        .begin_same_state_v3(resources.grant(), &admission, &original)
++        .unwrap();
++    assert_eq!(
++        resources.commit_selection(&mut ledger).unwrap()["status"],
++        "ROLLED_BACK_STOPPED"
++    );
++    assert_eq!(ledger.phase(), InstallPhaseV1::Complete);
++    let selected =
++        install_selection::inspect_install_selection(&std::fs::read(&current_path).unwrap())
++            .unwrap();
++    assert_eq!(
++        selected["current"],
++        same_state_release_pointer_v3(&working).unwrap()
++    );
++    assert!(!receipts.exists());
++    assert!(retained.join("previous-review.json").is_file());
++    fixture.preserved();
++    drop(ledger);
++    drop(handle);
++    fixture.cleanup();
++}
++
++#[test]
++fn first_local_update_reuses_only_exact_signed_predecessor_review() {
++    let mut fixture = Fixture::with_local_updates(true);
++    let signed_candidate = fixture.payload.candidate.clone();
++    let handle = fixture.handle.try_clone().unwrap();
++    let current_path = fixture.state.join("current.json");
++    {
++        let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++        let envelope = fixture.signed(&guard);
++        let admission = guard
++            .same_state_admission_v3(&digest(&envelope), 1000)
++            .unwrap();
++        let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
++        let original = resources.grant().original_selection_bytes().unwrap();
++        let mut ledger = guard
++            .begin_same_state_v3(resources.grant(), &admission, &original)
++            .unwrap();
++        assert_eq!(
++            resources.commit_selection(&mut ledger).unwrap()["status"],
++            "SELECTED_STOPPED"
++        );
++        assert_eq!(ledger.phase(), InstallPhaseV1::Complete);
++    }
++    let before = std::fs::read(&current_path).unwrap();
++    let protected_records = std::fs::read_dir(&fixture.broker).unwrap().count();
++    let candidate_path = fixture.intake.join("candidate");
++    let receipts = fixture.intake.join("receipts");
++    std::fs::rename(&candidate_path, fixture.path.join("signed-candidate")).unwrap();
++    let prior_receipts = fixture.path.join("signed-receipts");
++    std::fs::rename(&receipts, &prior_receipts).unwrap();
++    std::fs::create_dir(&receipts).unwrap();
++    let mut previous = signed_candidate.clone();
++    previous.working_evidence = Some(SameStateWorkingEvidenceV3 {
++        source_commit: previous.source_commit.clone(),
++        manifest_sha256: same_state_manifest_sha256(&previous.manifest).unwrap(),
++        observed_utc_seconds: 1001,
++        ..fixture
++            .payload
++            .rollback_authority
++            .release()
++            .working_evidence
++            .clone()
++            .unwrap()
++    });
++    fixture.payload.candidate = write_package(&candidate_path, "1.0.0-dev.893", 49, false);
++    fixture.payload.approval_id = "first-local-update-after-signed".into();
++    fixture.payload.rollback_authority =
++        SameStateRollbackAuthorityV3::VerifiedWorkingPrevious { release: previous };
++    let mandatory = [
++        "candidate-local.json",
++        "candidate-review.json",
++        "previous-working.json",
++    ];
++    for role in mandatory {
++        let raw = serde_json::to_vec(&receipt(role, &fixture.payload)).unwrap();
++        let hash = digest(&raw);
++        std::fs::write(receipts.join(role), raw).unwrap();
++        match role {
++            "candidate-local.json" => {
++                fixture.payload.candidate.local_qualification.receipt_sha256 = hash
++            }
++            "candidate-review.json" => {
++                fixture.payload.candidate.independent_review.receipt_sha256 = hash
++            }
++            _ => {
++                let SameStateRollbackAuthorityV3::VerifiedWorkingPrevious { release } =
++                    &mut fixture.payload.rollback_authority
++                else {
++                    unreachable!()
++                };
++                release.working_evidence.as_mut().unwrap().receipt_sha256 = hash;
++            }
++        }
++    }
++    let previous_id = &signed_candidate.manifest.package_id;
++    let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++    let preliminary = guard
++        .same_state_admission_v3(&"0".repeat(64), 1001)
++        .unwrap();
++    fixture.payload.install_generation = preliminary.install_generation;
++    let mut pins = fixture.observe(&preliminary, Some(previous_id)).unwrap();
++    fixture.payload.state_snapshot = pins.snapshot().clone();
++    assert_eq!(
++        pins.observed(&fixture.policy, &fixture.payload, &preliminary)
++            .unwrap_err(),
++        "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE"
++    );
++    drop(pins);
++    let mut changed = fixture.payload.clone();
++    let SameStateRollbackAuthorityV3::VerifiedWorkingPrevious { release } =
++        &mut changed.rollback_authority
++    else {
++        unreachable!()
++    };
++    release.independent_review.receipt_sha256 = "e".repeat(64);
++    let mut pins = fixture.observe(&preliminary, Some(previous_id)).unwrap();
++    pins.local_user = true;
++    assert_eq!(
++        pins.observed(&fixture.policy, &changed, &preliminary)
++            .unwrap_err(),
++        "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE"
++    );
++    drop(pins);
++    for role in mandatory {
++        let receipt_path = receipts.join(role);
++        let removed = fixture.path.join(role);
++        std::fs::rename(&receipt_path, &removed).unwrap();
++        let mut pins = fixture.observe(&preliminary, Some(previous_id)).unwrap();
++        pins.local_user = true;
++        assert_eq!(
++            pins.observed(&fixture.policy, &fixture.payload, &preliminary)
++                .unwrap_err(),
++            "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE",
++            "{role}"
++        );
++        drop(pins);
++        std::fs::rename(&removed, &receipt_path).unwrap();
++    }
++    assert_eq!(std::fs::read(&current_path).unwrap(), before);
++    assert_eq!(
++        std::fs::read_dir(&fixture.broker).unwrap().count(),
++        protected_records
++    );
++    let mut pins = fixture.observe(&preliminary, Some(previous_id)).unwrap();
++    pins.local_user = true;
++    fixture.payload.planned_selection_sha256 = pins
++        .observed(&fixture.policy, &fixture.payload, &preliminary)
++        .unwrap()
++        .planned_selection_sha256;
++    assert!(pins.require_protected_review_intake().is_err());
++    drop(pins);
++
++    let request = encode_local_user_selection_request_v1(&fixture.payload).unwrap();
++    let admission = guard
++        .same_state_admission_v3(&digest(&request), 1001)
++        .unwrap();
++    let mut pins = fixture.observe(&admission, Some(previous_id)).unwrap();
++    pins.local_user = true;
++    let resources =
++        acquire_fixture_resources(fixture.grant_with_pins(&admission, request, pins)).unwrap();
++    let original = resources.grant().original_selection_bytes().unwrap();
++    assert_eq!(original, before);
++    let mut ledger = guard
++        .begin_same_state_v3(resources.grant(), &admission, &original)
++        .unwrap();
++    assert_eq!(
++        resources.commit_selection(&mut ledger).unwrap()["status"],
++        "SELECTED_STOPPED"
++    );
++    assert!(ledger.binding().local_user_authorized());
++    assert_eq!(ledger.phase(), InstallPhaseV1::Complete);
++    drop(ledger);
++    let selected: Value = serde_json::from_slice(&std::fs::read(&current_path).unwrap()).unwrap();
++    assert_eq!(
++        selected["selection"]["current"]["pointer"],
++        same_state_release_pointer_v3(&fixture.payload.candidate).unwrap()
++    );
++    let fallback = fixture.payload.rollback_authority.release();
++    assert_eq!(
++        selected["selection"]["previous"]["pointer"],
++        same_state_release_pointer_v3(fallback).unwrap()
++    );
++    assert_eq!(
++        selected["selection"]["previous"]["qualificationSha256"],
++        same_state_release_qualification_sha256(fallback).unwrap()
++    );
++    assert!(prior_receipts.join("candidate-local.json").is_file());
++    assert!(prior_receipts.join("candidate-review.json").is_file());
++    fixture.preserved();
++    drop(handle);
++    fixture.cleanup();
++}
++
++#[test]
++fn same_state_local_user_can_update_after_completed_rollback() {
++    let mut fixture = Fixture::qualified_selection(true, true);
++    let handle = fixture.handle.try_clone().unwrap();
++    let current_path = fixture.state.join("current.json");
++    let working = fixture.payload.rollback_authority.release().clone();
++    let working_pointer = same_state_release_pointer_v3(&working).unwrap();
++    let working_qualification = same_state_release_qualification_sha256(&working).unwrap();
++    let (rollback_request, rollback_generation) = {
++        let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++        let request = fixture.local_request(&guard);
++        let admission = guard
++            .same_state_admission_v3(&digest(&request), 1000)
++            .unwrap();
++        let resources =
++            acquire_fixture_resources(fixture.grant(&admission, request.clone())).unwrap();
++        let original = resources.grant().original_selection_bytes().unwrap();
++        let mut ledger = guard
++            .begin_same_state_v3(resources.grant(), &admission, &original)
++            .unwrap();
++        assert_eq!(
++            resources.commit_selection(&mut ledger).unwrap()["status"],
++            "ROLLED_BACK_STOPPED"
++        );
++        assert_eq!(ledger.phase(), InstallPhaseV1::Complete);
++        (request, admission.install_generation)
++    };
++    let rollback_records: Vec<_> = std::fs::read_dir(&fixture.broker)
++        .unwrap()
++        .map(|file| {
++            let path = file.unwrap().path();
++            let bytes = std::fs::read(&path).unwrap();
++            (path, bytes)
++        })
++        .collect();
++    let restored_raw = std::fs::read(&current_path).unwrap();
++    let restored: Value = serde_json::from_slice(&restored_raw).unwrap();
++    assert_eq!(restored["selection"]["current"]["pointer"], working_pointer);
++    assert!(restored["selection"]["previous"].is_null());
++    fixture.preserved();
++
++    let candidate_path = fixture.intake.join("candidate");
++    std::fs::rename(&candidate_path, fixture.path.join("earlier-candidate")).unwrap();
++    fixture.payload.candidate = write_package(&candidate_path, "1.0.0-dev.893", 49, false);
++    fixture.payload.operation = "SELECT_SAME_STATE_RELEASE".into();
++    fixture.payload.approval_id = "post-rollback-qualified-update".into();
++    for role in ["candidate-local.json", "candidate-review.json"] {
++        let raw = serde_json::to_vec(&receipt(role, &fixture.payload)).unwrap();
++        std::fs::write(fixture.intake.join("receipts").join(role), &raw).unwrap();
++        if role == "candidate-local.json" {
++            fixture.payload.candidate.local_qualification.receipt_sha256 = digest(&raw);
++        } else {
++            fixture.payload.candidate.independent_review.receipt_sha256 = digest(&raw);
++        }
++    }
++    assert!(!fixture.intake.join("previous").exists());
++    let next_pointer = same_state_release_pointer_v3(&fixture.payload.candidate).unwrap();
++    let previous_id = &working.manifest.package_id;
++    let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++    let preliminary = guard
++        .same_state_admission_v3(&"0".repeat(64), 1001)
++        .unwrap();
++    assert_eq!(preliminary.install_generation, rollback_generation + 1);
++    fixture.payload.install_generation = preliminary.install_generation;
++    let mut pins = fixture.observe(&preliminary, Some(previous_id)).unwrap();
++    fixture.payload.state_snapshot = pins.snapshot().clone();
++    fixture.payload.planned_selection_sha256 = pins
++        .observed(&fixture.policy, &fixture.payload, &preliminary)
++        .unwrap()
++        .planned_selection_sha256;
++    drop(pins);
++    let request = encode_local_user_selection_request_v1(&fixture.payload).unwrap();
++    let admission = guard
++        .same_state_admission_v3(&digest(&request), 1001)
++        .unwrap();
++    assert!(admission.resume_binding.is_none());
++    let pins = fixture.observe(&admission, Some(previous_id)).unwrap();
++    let resources =
++        acquire_fixture_resources(fixture.grant_with_pins(&admission, request, pins)).unwrap();
++    let original = resources.grant().original_selection_bytes().unwrap();
++    assert_eq!(original, restored_raw);
++    let mut ledger = guard
++        .begin_same_state_v3(resources.grant(), &admission, &original)
++        .unwrap();
++    let result = resources.commit_selection(&mut ledger).unwrap();
++    assert_eq!(result["status"], "SELECTED_STOPPED");
++    assert_eq!(result["workingAcceptance"], false);
++    assert!(ledger.binding().local_user_authorized());
++    assert_eq!(ledger.phase(), InstallPhaseV1::Complete);
++    drop(ledger);
++
++    let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++    let historical = guard
++        .same_state_admission_v3(&digest(&rollback_request), 1001)
++        .unwrap();
++    assert_eq!(historical.install_generation, rollback_generation);
++    assert_eq!(
++        historical.original_envelope.as_deref(),
++        Some(rollback_request.as_slice())
++    );
++    drop(guard);
++    for (path, bytes) in rollback_records {
++        assert_eq!(std::fs::read(path).unwrap(), bytes);
++    }
++    let selected: Value = serde_json::from_slice(&std::fs::read(&current_path).unwrap()).unwrap();
++    assert_eq!(selected["selection"]["generation"], 9);
++    assert_eq!(selected["selection"]["current"]["pointer"], next_pointer);
++    assert_eq!(
++        selected["selection"]["previous"]["pointer"],
++        working_pointer
++    );
++    assert_eq!(
++        selected["selection"]["previous"]["qualificationSha256"],
++        working_qualification
++    );
++    fixture.preserved();
++    drop(handle);
++    fixture.cleanup();
++}
++
+ #[test]
+ fn same_state_local_user_pointer_interruptions_resume_only_the_original_request() {
+     for rollback in [false, true] {
+@@ -588,8 +1231,7 @@ fn same_state_local_user_pointer_interruptions_resume_only_the_original_request(
+                 .same_state_admission_v3(&digest(&request), 1000)
+                 .unwrap();
+             let resources =
+-                SameStateInstallResources::acquire(fixture.grant(&admission, request.clone()))
+-                    .unwrap();
++                acquire_fixture_resources(fixture.grant(&admission, request.clone())).unwrap();
+             let original = resources.grant().original_selection_bytes().unwrap();
+             let mut ledger = guard
+                 .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -635,8 +1277,7 @@ fn same_state_local_user_pointer_interruptions_resume_only_the_original_request(
+                     .local_user_authorized()
+             );
+             let resources =
+-                SameStateInstallResources::acquire(fixture.grant(&admission, request.clone()))
+-                    .unwrap();
++                acquire_fixture_resources(fixture.grant(&admission, request.clone())).unwrap();
+             let original = resources.grant().original_selection_bytes().unwrap();
+             let mut ledger = guard
+                 .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -653,8 +1294,7 @@ fn same_state_local_user_pointer_interruptions_resume_only_the_original_request(
+                 .same_state_admission_v3(&digest(&request), 1002)
+                 .unwrap();
+             assert_eq!(admission.install_generation, 1);
+-            let resources =
+-                SameStateInstallResources::acquire(fixture.grant(&admission, request)).unwrap();
++            let resources = acquire_fixture_resources(fixture.grant(&admission, request)).unwrap();
+             let original = resources.grant().original_selection_bytes().unwrap();
+             let mut ledger = guard
+                 .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -682,8 +1322,7 @@ fn same_state_local_user_unknown_pointer_is_preserved_after_interruption() {
+     let admission = guard
+         .same_state_admission_v3(&digest(&request), 1000)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, request.clone())).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, request.clone())).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -706,7 +1345,8 @@ fn same_state_local_user_unknown_pointer_is_preserved_after_interruption() {
+             &fixture.policy,
+             &admission,
+             SameStateIntakeV3::Isolated(fixture.intake.clone()),
+-            true
++            true,
++            None,
+         )
+         .err()
+         .unwrap(),
+@@ -766,6 +1406,65 @@ fn same_state_local_user_reconstruction_refuses_before_intent() {
+     fixture.cleanup();
+ }
+ 
++#[test]
++fn fresh_signed_selection_readback_verifies_exact_intake_without_intent() {
++    let mut fixture = Fixture::new();
++    let handle = fixture.handle.try_clone().unwrap();
++    let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++    let envelope = fixture.signed(&guard);
++    drop(guard);
++    let inspect = |bytes: &[u8]| {
++        crate::install_broker_ledger::with_fresh_same_state_readback(
++            &handle,
++            fixture.payload.install_generation,
++            &digest(bytes),
++            1000,
++            |admission| {
++                let pins = fixture.pins(admission);
++                fixture.policy.inspect_fresh_signed_selection_v3(
++                    bytes,
++                    &fixture.payload,
++                    pins,
++                    admission,
++                )
++            },
++        )
++    };
++    let pair = inspect(&envelope).unwrap();
++    assert_eq!(pair.0, fixture.payload.approval_id);
++    assert_eq!(pair.1.len(), 64);
++
++    let mut changed = envelope.clone();
++    let last_digit = changed.len() - 3;
++    changed[last_digit] = if changed[last_digit] == b'0' {
++        b'1'
++    } else {
++        b'0'
++    };
++    assert_eq!(
++        inspect(&changed).unwrap_err(),
++        "WAKE_SELECTION_SIGNATURE_INVALID"
++    );
++
++    std::fs::rename(
++        fixture.intake.join("receipts/candidate-review.json"),
++        fixture.path.join("original-candidate-review.json"),
++    )
++    .unwrap();
++    assert_eq!(
++        inspect(&envelope).unwrap_err(),
++        "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE"
++    );
++    assert_eq!(std::fs::read_dir(&fixture.broker).unwrap().count(), 2);
++    assert_eq!(
++        std::fs::read(fixture.state.join("current.json")).unwrap(),
++        fixture.before
++    );
++    fixture.preserved();
++    drop(handle);
++    fixture.cleanup();
++}
++
+ #[test]
+ fn same_state_real_files_signed_reconstruction_selects_stopped_and_preserves_state() {
+     let mut fixture = Fixture::new();
+@@ -776,7 +1475,7 @@ fn same_state_real_files_signed_reconstruction_selects_stopped_and_preserves_sta
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+     let grant = fixture.grant(&admission, envelope);
+-    let resources = SameStateInstallResources::acquire(grant).unwrap();
++    let resources = acquire_fixture_resources(grant).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -840,6 +1539,45 @@ fn same_state_receipt_misrepresentation_refuses_before_intent() {
+     fixture.cleanup();
+ }
+ 
++#[test]
++fn same_state_live_matching_process_refuses_before_intent() {
++    let mut fixture = Fixture::new();
++    let handle = fixture.handle.try_clone().unwrap();
++    let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++    let envelope = fixture.signed(&guard);
++    let admission = guard
++        .same_state_admission_v3(&digest(&envelope), 1000)
++        .unwrap();
++    let grant = fixture.grant(&admission, envelope);
++    let image = std::env::current_exe().unwrap();
++    let name = image.file_name().unwrap().to_str().unwrap();
++    let inventory = inspect_fixture_owner_candidates(name);
++    assert!(
++        inventory
++            .processes
++            .iter()
++            .any(|process| process.pid == std::process::id()),
++        "the Windows census must find the running test executable"
++    );
++    assert_eq!(
++        SameStateInstallResources::acquire_with_legacy_inventory(grant, || {
++            inspect_fixture_owner_candidates(name)
++        })
++        .err()
++        .unwrap(),
++        "WAKE_SAME_STATE_LEGACY_OWNER_UNPROVEN"
++    );
++    assert_eq!(
++        std::fs::read(fixture.state.join("current.json")).unwrap(),
++        fixture.before
++    );
++    assert_eq!(std::fs::read_dir(&fixture.broker).unwrap().count(), 2);
++    fixture.preserved();
++    drop(guard);
++    drop(handle);
++    fixture.cleanup();
++}
++
+ #[test]
+ fn same_state_existing_legacy_handoff_is_preserved_before_new_intent() {
+     let mut fixture = Fixture::new();
+@@ -865,7 +1603,7 @@ fn same_state_existing_legacy_handoff_is_preserved_before_new_intent() {
+     .unwrap();
+     let before = std::fs::read(&path).unwrap();
+     assert_eq!(
+-        SameStateInstallResources::acquire(grant).err().unwrap(),
++        acquire_fixture_resources(grant).err().unwrap(),
+         "HOST_INSTALL_HANDOFF_CONFLICT"
+     );
+     assert_eq!(std::fs::read(path).unwrap(), before);
+@@ -1143,8 +1881,7 @@ fn with_staged_publication(
+     let envelope = fixture.signed(&guard);
+     let envelope_sha = digest(&envelope);
+     let admission = guard.same_state_admission_v3(&envelope_sha, 1000).unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1599,8 +2336,7 @@ fn same_state_publication_collision_and_interruption_are_no_replay() {
+     let envelope = fixture.signed(&guard);
+     let envelope_sha = digest(&envelope);
+     let admission = guard.same_state_admission_v3(&envelope_sha, 1000).unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope.clone())).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope.clone())).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1616,8 +2352,7 @@ fn same_state_publication_collision_and_interruption_are_no_replay() {
+     drop(ledger);
+     let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
+     let admission = guard.same_state_admission_v3(&envelope_sha, 1001).unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1654,7 +2389,7 @@ fn same_state_rollback_real_damaged_current_selects_only_intact_previous() {
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+     let grant = fixture.grant(&admission, envelope);
+-    let resources = SameStateInstallResources::acquire(grant).unwrap();
++    let resources = acquire_fixture_resources(grant).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1718,8 +2453,7 @@ fn same_state_rollback_missing_current_reports_supported_selector_absence_bounda
+     let admission = guard
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1778,7 +2512,8 @@ fn same_state_rollback_altered_previous_or_current_cas_refuses_without_intent()
+             &fixture.policy,
+             &admission,
+             SameStateIntakeV3::Isolated(fixture.intake.clone()),
+-            true
++            true,
++            None,
+         )
+         .is_err()
+     );
+@@ -1810,7 +2545,7 @@ fn same_state_rollback_failed_image_in_use_refuses_without_killing_or_intent() {
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+     assert_eq!(
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope))
++        acquire_fixture_resources(fixture.grant(&admission, envelope))
+             .err()
+             .unwrap(),
+         "WAKE_OFFLINE_LAUNCH_IMAGE_UNAVAILABLE"
+@@ -1841,8 +2576,7 @@ fn same_state_rollback_real_before_and_after_pointer_interruptions_resume_exactl
+             .same_state_admission_v3(&digest(&envelope), 1000)
+             .unwrap();
+         let resources =
+-            SameStateInstallResources::acquire(fixture.grant(&admission, envelope.clone()))
+-                .unwrap();
++            acquire_fixture_resources(fixture.grant(&admission, envelope.clone())).unwrap();
+         let original = resources.grant().original_selection_bytes().unwrap();
+         let mut ledger = guard
+             .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1866,8 +2600,7 @@ fn same_state_rollback_real_before_and_after_pointer_interruptions_resume_exactl
+             .same_state_admission_v3(&digest(&envelope), 1001)
+             .unwrap();
+         let resources =
+-            SameStateInstallResources::acquire(fixture.grant(&admission, envelope.clone()))
+-                .unwrap();
++            acquire_fixture_resources(fixture.grant(&admission, envelope.clone())).unwrap();
+         let original = resources.grant().original_selection_bytes().unwrap();
+         let mut ledger = guard
+             .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1882,8 +2615,7 @@ fn same_state_rollback_real_before_and_after_pointer_interruptions_resume_exactl
+             .same_state_admission_v3(&digest(&envelope), 1002)
+             .unwrap();
+         assert_eq!(admission.install_generation, 1);
+-        let resources =
+-            SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++        let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+         let original = resources.grant().original_selection_bytes().unwrap();
+         let mut ledger = guard
+             .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1912,8 +2644,7 @@ fn same_state_rollback_resume_refuses_changed_failed_image_observation() {
+     let admission = guard
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope.clone())).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope.clone())).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1929,8 +2660,7 @@ fn same_state_rollback_resume_refuses_changed_failed_image_observation() {
+     let admission = guard
+         .same_state_admission_v3(&digest(&envelope), 1001)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1969,8 +2699,7 @@ fn same_state_rollback_complete_readback_retains_original_failed_image_diagnosti
+     let admission = guard
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope.clone())).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope.clone())).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1989,8 +2718,7 @@ fn same_state_rollback_complete_readback_retains_original_failed_image_diagnosti
+     let admission = guard
+         .same_state_admission_v3(&digest(&envelope), 1001)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)

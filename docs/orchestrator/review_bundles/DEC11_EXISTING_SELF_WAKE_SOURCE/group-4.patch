@@ -1,0 +1,4336 @@
+diff --git a/src/delegated/autonomous_controller.rs b/src/delegated/autonomous_controller.rs
+index c03dae4..8932a23 100644
+--- a/src/delegated/autonomous_controller.rs
++++ b/src/delegated/autonomous_controller.rs
+@@ -1839,6 +1839,18 @@ impl<P: WorkerProviderV1 + LocalQwenFallbackProviderV1, V: AutonomousVerifierV1>
+                 );
+             }
+         };
++        if super::autonomy_supervisor::validate_source_review_completion(
++            &self.policy,
++            expected_snapshot.as_ref(),
++        )
++        .is_err()
++        {
++            self.set_current_task_state(super::autonomy_state::AutonomousQueueTaskStateV1::Ready)?;
++            return self.stop(
++                AutonomousSessionStateV1::WaitingForChatgpt,
++                "independent_source_review_format_incomplete",
++            );
++        }
+         let checkpoint = match self.passed_verification_checkpoint(
+             DIRECT_CHATGPT_EXECUTOR_ID,
+             verification,
+@@ -6039,6 +6051,222 @@ mod tests {
+         );
+     }
+ 
++    #[cfg(windows)]
++    fn source_review_direct_fixture() -> AutonomousControllerV1<FakeWorkerProviderV1, Verifier> {
++        let mut controller = setup(VerificationStatusV1::Passed, "source review fixture diff");
++        explicit_direct_policy(&mut controller);
++        let root = controller.policy.contract().workspace.clone();
++        fs::create_dir_all(root.join("wake/src")).unwrap();
++        for (path, text) in [
++            (
++                "Cargo.toml",
++                "[package]\nname='catdesk'\nversion='0.1.0'\nedition='2024'\n",
++            ),
++            ("Cargo.lock", "version = 4\n"),
++            ("src/main.rs", "fn main() {}\n"),
++            (
++                "wake/Cargo.toml",
++                "[package]\nname='catdesk-wake'\nversion='1.0.0'\nedition='2024'\n",
++            ),
++            ("wake/src/lib.rs", "pub const FIXTURE: bool = true;\n"),
++        ] {
++            fs::write(root.join(path), text).unwrap();
++        }
++        let mut contract = controller.policy.contract().clone();
++        contract.base_commit = "a".repeat(40);
++        contract.verification_policy.profile = "independent-web-source-review".into();
++        contract.completion_artifact_ids = vec!["src/review.json".into()];
++        controller.policy = AutonomousPolicyEngineV1::new(contract).unwrap();
++        controller
++            .store
++            .save_contract("session-1", controller.policy.contract())
++            .unwrap();
++        let mut approved = controller.store.load_session("session-1").unwrap();
++        approved.approved_contract_hash = Some(controller.policy.contract_hash().into());
++        controller.store.save_session(&approved).unwrap();
++        controller
++    }
++
++    #[cfg(windows)]
++    fn source_review_fixture_report(verdict: &str) -> serde_json::Value {
++        json!({"schemaVersion":1,"contractId":"adc-1","sourceCommit":"a".repeat(40),
++            "verdict":verdict,"verdictScope":"CUMULATIVE_BACKEND_SOURCE_REVIEW",
++            "reviewReportComplete":true,"substantiveCoverageComplete":verdict=="PASS",
++            "independentReviewPassed":verdict=="PASS","limitations":["Synthetic unit fixture, no genuine review authority."]})
++    }
++
++    #[cfg(windows)]
++    fn retire_source_review_fixture(root: std::path::PathBuf) {
++        let canonical = root.canonicalize().unwrap();
++        assert_eq!(
++            canonical.parent(),
++            Some(std::env::temp_dir().canonicalize().unwrap().as_path())
++        );
++        assert!(
++            canonical
++                .file_name()
++                .unwrap()
++                .to_string_lossy()
++                .starts_with("catdesk-controller-")
++        );
++        let mut pending = vec![canonical.clone()];
++        while let Some(directory) = pending.pop() {
++            for entry in fs::read_dir(directory).unwrap() {
++                let entry = entry.unwrap();
++                let metadata = fs::symlink_metadata(entry.path()).unwrap();
++                assert_eq!(
++                    metadata.file_attributes() & 0x400,
++                    0,
++                    "fixture reparse point"
++                );
++                if metadata.is_dir() {
++                    pending.push(entry.path());
++                }
++            }
++        }
++        // All fixture writes and snapshot copies belong to this synchronous
++        // test. PREPARE never launches the compiler or a runtime owner.
++        fs::remove_dir_all(canonical).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn malformed_source_review_is_correctable_under_the_original_direct_claim() {
++        let mut controller = source_review_direct_fixture();
++        let root = controller.policy.contract().workspace.clone();
++        let approved_hash = controller.policy.contract_hash().to_owned();
++        controller.claim_direct_chatgpt_work(10).unwrap();
++        let mut wrong_identity = source_review_fixture_report("PASS");
++        wrong_identity["contractId"] = json!("another-contract");
++        let duplicated = serde_json::to_string(&source_review_fixture_report("PASS"))
++            .unwrap()
++            .replace(
++                "\"verdict\":\"PASS\"",
++                "\"verdict\":\"FAIL\",\"verdict\":\"PASS\"",
++            );
++        for (index, report) in [
++            json!({"sourceCommit":"a".repeat(40),"verdict":"PASS"}).to_string(),
++            wrong_identity.to_string(),
++            duplicated,
++        ]
++        .into_iter()
++        .enumerate()
++        {
++            fs::write(root.join("src/review.json"), report).unwrap();
++            let outcome = controller
++                .finalize_direct_chatgpt_work(11 + index as u64)
++                .unwrap();
++            assert_eq!(outcome.state, AutonomousSessionStateV1::WaitingForChatgpt);
++            assert!(
++                controller
++                    .store
++                    .load_passed_verification_checkpoint("session-1")
++                    .unwrap()
++                    .is_none()
++            );
++            assert!(
++                controller
++                    .store
++                    .load_completion_artifacts("session-1")
++                    .is_err()
++            );
++            assert!(controller.store.all_review_inbox().unwrap().is_empty());
++            let state = controller.store.load_session("session-1").unwrap();
++            assert_eq!(
++                state.approved_contract_hash.as_deref(),
++                Some(approved_hash.as_str())
++            );
++            assert_eq!(state.provider_turn_count, 1);
++            assert!(
++                direct_task_is_claimed(
++                    controller.policy.contract(),
++                    &state,
++                    &controller.store,
++                    "session-1"
++                )
++                .unwrap()
++            );
++        }
++        fs::write(
++            root.join("src/review.json"),
++            source_review_fixture_report("PASS").to_string(),
++        )
++        .unwrap();
++        assert_eq!(
++            controller.finalize_direct_chatgpt_work(14).unwrap().state,
++            AutonomousSessionStateV1::CompletedVerified
++        );
++        let records = controller.store.all_review_inbox().unwrap();
++        assert_eq!(records.len(), 1);
++        let record_id = &records[0].record_id;
++        super::super::autonomy_supervisor::handle_tool(
++            "autonomy_review_inbox_ack",
++            json!({"recordId":record_id}),
++            &root,
++        )
++        .unwrap();
++        let prepared = super::super::autonomy_supervisor::handle_tool(
++            "catdesk_reviewed_build",
++            json!({"action":"PREPARE","recordId":record_id}),
++            &root,
++        )
++        .unwrap();
++        assert_eq!(prepared["state"], "PREPARED");
++        assert_eq!(
++            controller
++                .store
++                .load_session("session-1")
++                .unwrap()
++                .provider_turn_count,
++            1
++        );
++        assert!(!root.join("target/release/catdesk.exe").exists());
++        drop(controller);
++        retire_source_review_fixture(root);
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn complete_nonpassing_source_reports_never_become_producer_authority() {
++        for verdict in ["FAIL", "INCONCLUSIVE"] {
++            let mut controller = source_review_direct_fixture();
++            let root = controller.policy.contract().workspace.clone();
++            controller.claim_direct_chatgpt_work(10).unwrap();
++            fs::write(
++                root.join("src/review.json"),
++                source_review_fixture_report(verdict).to_string(),
++            )
++            .unwrap();
++            assert_eq!(
++                controller.finalize_direct_chatgpt_work(11).unwrap().state,
++                AutonomousSessionStateV1::CompletedVerified
++            );
++            let records = controller.store.all_review_inbox().unwrap();
++            assert_eq!(records.len(), 1);
++            let record_id = &records[0].record_id;
++            super::super::autonomy_supervisor::handle_tool(
++                "autonomy_review_inbox_ack",
++                json!({"recordId":record_id}),
++                &root,
++            )
++            .unwrap();
++            let refusal = super::super::autonomy_supervisor::handle_tool(
++                "catdesk_reviewed_build",
++                json!({"action":"PREPARE","recordId":record_id}),
++                &root,
++            )
++            .unwrap_err();
++            assert_eq!(refusal, "INDEPENDENT_SOURCE_REVIEW_NOT_PASSING");
++            assert!(
++                !root
++                    .join(".catdesk/reviewed-build-control/attempt.json")
++                    .exists()
++            );
++            drop(controller);
++            retire_source_review_fixture(root);
++        }
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn explicit_direct_completion_reaches_existing_source_snapshot_and_build_preflight() {
+diff --git a/src/delegated/autonomy_projects.rs b/src/delegated/autonomy_projects.rs
+index 65775ce..10ec350 100644
+--- a/src/delegated/autonomy_projects.rs
++++ b/src/delegated/autonomy_projects.rs
+@@ -312,8 +312,16 @@ impl PreparedProjectScopeV1 {
+             control_path,
+             &controller.git_identity,
+         )
+-        .map_err(|_| {
+-            RuntimeError::Validation("CatDesk control Git identity is unavailable".into())
++        .map_err(|reason| {
++            let reason = match reason.as_str() {
++                "WORKSPACE_MISSING" => "CatDesk control workspace is missing",
++                "GIT_POINTER_UNVERIFIED" => "CatDesk control Git pointer is unverified",
++                "candidate Git origin does not match expected identity" => {
++                    "CatDesk control Git origin does not match"
++                }
++                _ => "CatDesk control Git identity is unavailable",
++            };
++            RuntimeError::Validation(reason.into())
+         })?;
+         if observed_control != control_workspace {
+             return Err(RuntimeError::Validation(
+@@ -332,8 +340,16 @@ impl PreparedProjectScopeV1 {
+             registered_path,
+             &project.git_identity,
+         )
+-        .map_err(|_| {
+-            RuntimeError::Validation("registered project Git identity is unavailable".into())
++        .map_err(|reason| {
++            let reason = match reason.as_str() {
++                "WORKSPACE_MISSING" => "registered project workspace is missing",
++                "GIT_POINTER_UNVERIFIED" => "registered project Git pointer is unverified",
++                "candidate Git origin does not match expected identity" => {
++                    "registered project Git origin does not match"
++                }
++                _ => "registered project Git identity is unavailable",
++            };
++            RuntimeError::Validation(reason.into())
+         })?;
+         if observed_workspace != project.workspace {
+             return Err(RuntimeError::Validation(
+diff --git a/src/delegated/autonomy_supervisor.rs b/src/delegated/autonomy_supervisor.rs
+index eec58f4..c11b7de 100644
+--- a/src/delegated/autonomy_supervisor.rs
++++ b/src/delegated/autonomy_supervisor.rs
+@@ -406,6 +406,95 @@ fn registration_runtime_error(error: super::runtime::RuntimeError) -> String {
+     super::codex_app_server::registration_error_code(code).into()
+ }
+ 
++/// Local-only convenience entry. Keep the review, producer, resource and
++/// transaction checks in the same paths used by the existing promoter.
++#[cfg(windows)]
++pub(crate) fn promote_active_backend(
++    workspace: &Path,
++    expected_sha256: &str,
++) -> Result<Value, String> {
++    use std::time::{Duration, Instant};
++
++    let workspace = workspace
++        .canonicalize()
++        .map_err(|_| "reviewed promotion workspace is unavailable".to_string())?;
++    if let Some(receipt) =
++        crate::daemon_reload::existing_local_promotion_receipt(&workspace, expected_sha256)?
++    {
++        return Ok(receipt);
++    }
++    let release =
++        crate::reviewed_build::active_reviewed_promotion_candidate(&workspace, expected_sha256)?;
++    let candidate = workspace.join(&release.candidate_relative_path);
++    let current = std::env::current_exe()
++        .and_then(|path| path.canonicalize())
++        .map_err(|_| "REVIEWED_PROMOTION_CONTROLLER_UNPROVEN".to_string())?;
++    if candidate.canonicalize().ok().as_ref() != Some(&current) {
++        return Err("REVIEWED_PROMOTION_USE_ATTESTED_CANDIDATE_CONTROLLER".into());
++    }
++    let supervisor = AutonomousSupervisorV1::open(&workspace)?;
++    let reviewed =
++        supervisor.resolve_reviewed_promotion_review_authority(&release.review_record_id)?;
++    if reviewed.session_id != release.review_session_id
++        || reviewed.digest != release.review_authority_sha256
++    {
++        return Err("independent review authority is unavailable".into());
++    }
++    crate::daemon_reload::source_bridge::check_local_source_before_claim(&workspace, None)?;
++    crate::daemon_reload::retirement::archive_completed_predecessor(&workspace, expected_sha256)
++        .map_err(|_| "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".to_string())?;
++    crate::daemon_reload::require_new_local_promotion(&workspace, expected_sha256)?;
++    let prepared = supervisor.reviewed_build_promotion(&json!({
++        "action":"PREFLIGHT",
++        "buildPath":candidate,
++        "expectedSha256":expected_sha256,
++        "recordId":release.review_record_id,
++        "localBackendOnly":true
++    }))?;
++    let token = required_str(&prepared, "confirmationToken")?;
++    let binding = crate::daemon_reload::reviewed_promotion_preflight_authority(&workspace)?;
++    crate::daemon_reload::source_bridge::check_local_source_before_claim(
++        &workspace,
++        Some(&binding),
++    )?;
++    let confirmation = supervisor.reviewed_build_promotion(&json!({
++        "action":"CONFIRM",
++        "buildPath":candidate,
++        "expectedSha256":expected_sha256,
++        "confirmationToken":token
++    }))?;
++    if confirmation["state"] != "PROMOTION_SCHEDULED" {
++        return Ok(confirmation);
++    }
++    let generation = confirmation["authorizationGeneration"]
++        .as_u64()
++        .filter(|generation| *generation == binding.generation)
++        .ok_or("REVIEWED_PROMOTION_RECONCILIATION_REQUIRED")?;
++    // Keep the invoking owner alive while the existing bounded worker runs.
++    // The worker itself preserves its inherited Windows Job and writes the
++    // only terminal receipt. An observation deadline never reschedules it.
++    let deadline = Instant::now() + Duration::from_secs(660);
++    loop {
++        if let Some(result) = crate::daemon_reload::reviewed_promotion_result_for_transaction(
++            &workspace,
++            &binding.transaction_id,
++            generation,
++            expected_sha256,
++        )? {
++            return Ok(json!({
++                "state":result.state,
++                "candidateSha256":result.candidate_sha256,
++                "authorizationGeneration":generation,
++                "servingState":result.serving_state,
++            }));
++        }
++        if Instant::now() >= deadline {
++            return Err("REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".into());
++        }
++        std::thread::sleep(Duration::from_secs(1));
++    }
++}
++
+ pub fn handle_tool(name: &str, args: Value, workspace: &Path) -> Result<Value, String> {
+     let workspace = workspace
+         .canonicalize()
+@@ -616,11 +705,14 @@ pub(crate) fn revalidate_release_pair_review_authority(
+     let workspace = workspace
+         .canonicalize()
+         .map_err(|_| "independent review authority is unavailable".to_string())?;
++    let producer = crate::daemon_reload::producer::for_authorization(&workspace, authorization)?;
++    let _review_store = producer.pin_existing_review_store()?;
++    let workspace = producer.workspace();
+     let store_root = workspace.join(".catdesk").join("autonomy");
+     if !store_root.is_dir() || fs::symlink_metadata(&store_root).is_err() {
+         return Err("independent review authority is unavailable".into());
+     }
+-    let supervisor = AutonomousSupervisorV1::open(&workspace)
++    let supervisor = AutonomousSupervisorV1::open_existing(workspace)
+         .map_err(|_| "independent review authority is unavailable".to_string())?;
+     let reviewed =
+         supervisor.resolve_reviewed_promotion_review_authority(&authorization.review_record_id)?;
+@@ -672,6 +764,14 @@ impl AutonomousSupervisorV1 {
+         })
+     }
+ 
++    fn open_existing(workspace: &Path) -> Result<Self, String> {
++        Ok(Self {
++            store: AutonomousStateStoreV1::open_existing(workspace.join(".catdesk/autonomy"))
++                .map_err(|_| "independent review authority is unavailable".to_string())?,
++            workspace: workspace.into(),
++        })
++    }
++
+     fn project_registry(&self) -> Result<AutonomousProjectRegistryStoreV1, String> {
+         let store = AutonomousProjectRegistryStoreV1::open(
+             self.workspace.join(".catdesk").join("projects"),
+@@ -2266,7 +2366,15 @@ impl AutonomousSupervisorV1 {
+                     .as_bool()
+                     .ok_or("reviewed promotion profile is invalid")?,
+             };
+-            let review_authority = self.resolve_reviewed_promotion_review_authority(record_id)?;
++            let producer = crate::daemon_reload::producer::for_candidate(
++                &self.workspace,
++                &candidate,
++                local_backend_only,
++            )?;
++            let _review_store = producer.pin_existing_review_store()?;
++            let authority_owner = AutonomousSupervisorV1::open_existing(producer.workspace())?;
++            let review_authority =
++                authority_owner.resolve_reviewed_promotion_review_authority(record_id)?;
+             let preflight = if local_backend_only {
+                 crate::daemon_reload::prepare_reviewed_promotion_with_profile(
+                     &self.workspace,
+@@ -2296,7 +2404,10 @@ impl AutonomousSupervisorV1 {
+         }
+         let bound = crate::daemon_reload::reviewed_promotion_preflight_authority(&self.workspace)
+             .map_err(|_| "reviewed promotion confirmation was rejected".to_string())?;
+-        let review_authority = self
++        let producer = crate::daemon_reload::producer::for_authorization(&self.workspace, &bound)?;
++        let _review_store = producer.pin_existing_review_store()?;
++        let authority_owner = AutonomousSupervisorV1::open_existing(producer.workspace())?;
++        let review_authority = authority_owner
+             .resolve_reviewed_promotion_review_authority(&bound.review_record_id)
+             .map_err(|_| "reviewed promotion confirmation was rejected".to_string())?;
+         if review_authority.session_id != bound.review_session_id
+@@ -3988,6 +4099,7 @@ pub(crate) fn web_task_worktree_witness(
+ enum ProjectOriginProbeFailure {
+     WorkspaceUnbounded,
+     WorkspaceNotAbsolute,
++    WorkspaceMissing,
+     WorkspaceUnavailable,
+     WorkspaceReparseOrSymlink,
+     WorkspaceCanonicalizationFailed,
+@@ -3996,6 +4108,7 @@ enum ProjectOriginProbeFailure {
+     OriginMissing,
+     GitExecutableUnavailable,
+     GitCommandFailed,
++    GitPointerUnverified,
+     GitMetadataOversized,
+     GitMetadataNonUtf8,
+     GitMetadataInvalid,
+@@ -4007,6 +4120,7 @@ impl ProjectOriginProbeFailure {
+         match self {
+             Self::WorkspaceUnbounded => "WORKSPACE_UNBOUNDED",
+             Self::WorkspaceNotAbsolute => "WORKSPACE_NOT_ABSOLUTE",
++            Self::WorkspaceMissing => "WORKSPACE_MISSING",
+             Self::WorkspaceUnavailable => "WORKSPACE_UNAVAILABLE",
+             Self::WorkspaceReparseOrSymlink => "WORKSPACE_REPARSE_OR_SYMLINK",
+             Self::WorkspaceCanonicalizationFailed => "WORKSPACE_CANONICALIZATION_FAILED",
+@@ -4015,6 +4129,7 @@ impl ProjectOriginProbeFailure {
+             Self::OriginMissing => "ORIGIN_MISSING",
+             Self::GitExecutableUnavailable => "GIT_EXECUTABLE_UNAVAILABLE",
+             Self::GitCommandFailed => "GIT_COMMAND_FAILED",
++            Self::GitPointerUnverified => "GIT_POINTER_UNVERIFIED",
+             Self::GitMetadataOversized => "GIT_METADATA_OVERSIZED",
+             Self::GitMetadataNonUtf8 => "GIT_METADATA_NON_UTF8",
+             Self::GitMetadataInvalid => "GIT_METADATA_INVALID",
+@@ -4049,22 +4164,34 @@ fn project_origin_workspace_probe(
+     if !raw.is_absolute() {
+         return Err(ProjectOriginProbeFailure::WorkspaceNotAbsolute);
+     }
+-    let metadata = std::fs::symlink_metadata(&raw)
+-        .map_err(|_| ProjectOriginProbeFailure::WorkspaceUnavailable)?;
++    let metadata = std::fs::symlink_metadata(&raw).map_err(|error| {
++        if error.kind() == std::io::ErrorKind::NotFound {
++            ProjectOriginProbeFailure::WorkspaceMissing
++        } else {
++            ProjectOriginProbeFailure::WorkspaceUnavailable
++        }
++    })?;
+     if path_is_reparse_or_symlink(&metadata) {
+         return Err(ProjectOriginProbeFailure::WorkspaceReparseOrSymlink);
+     }
+     let workspace = raw
+         .canonicalize()
+         .map_err(|_| ProjectOriginProbeFailure::WorkspaceCanonicalizationFailed)?;
+-    let has_git_marker = std::fs::symlink_metadata(workspace.join(".git")).is_ok();
+     let top_level = match bounded_git_metadata(
+         &workspace,
+         GitMetadataStage::TopLevel,
+         ["rev-parse", "--show-toplevel"],
+     ) {
+-        Err(ProjectOriginProbeFailure::GitCommandFailed) if !has_git_marker => {
+-            return Err(ProjectOriginProbeFailure::NotGitRoot);
++        Err(ProjectOriginProbeFailure::GitCommandFailed) => {
++            return Err(match std::fs::symlink_metadata(workspace.join(".git")) {
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
++                    ProjectOriginProbeFailure::NotGitRoot
++                }
++                Ok(marker) if marker.is_file() && !path_is_reparse_or_symlink(&marker) => {
++                    ProjectOriginProbeFailure::GitPointerUnverified
++                }
++                _ => ProjectOriginProbeFailure::GitCommandFailed,
++            });
+         }
+         other => other?,
+     };
+@@ -4272,11 +4399,11 @@ struct IndependentSourceReviewVerdictV1 {
+     final_verdict: Option<String>,
+ }
+ 
+-fn require_passing_source_review(
++fn read_source_review_verdict(
+     policy: &AutonomousPolicyEngineV1,
+     artifact_id: &str,
+     expected_sha256: &str,
+-) -> Result<(), String> {
++) -> Result<IndependentSourceReviewVerdictV1, String> {
+     let unavailable = || "INDEPENDENT_SOURCE_REVIEW_UNAVAILABLE".to_string();
+     if safe_task_output_hash(policy, artifact_id)
+         .map_err(|_| unavailable())?
+@@ -4318,6 +4445,46 @@ fn require_passing_source_review(
+     {
+         return Err("INDEPENDENT_SOURCE_REVIEW_IDENTITY_INVALID".into());
+     }
++    Ok(report)
++}
++
++/// Check the existing producer's report format before completion freezes its
++/// hash. A finished FAIL or INCONCLUSIVE review is still a valid report; only
++/// the separate, unchanged producer admission may require a passing verdict.
++pub(super) fn validate_source_review_completion(
++    policy: &AutonomousPolicyEngineV1,
++    expected: Option<&crate::reviewed_source_snapshot::ReviewedSourceSnapshotExpectedV1>,
++) -> Result<(), String> {
++    if policy.contract().project_id != "catdesk"
++        || policy.contract().verification_policy.profile != INDEPENDENT_SOURCE_REVIEW_PROFILE
++    {
++        return Ok(());
++    }
++    let expected = expected.ok_or("INDEPENDENT_SOURCE_REVIEW_UNAVAILABLE")?;
++    if expected.project_id != policy.contract().project_id
++        || expected.approved_contract_hash != policy.contract_hash()
++        || expected.completion_artifact_ids.len() != 1
++        || expected.current_outputs.len() != 1
++        || expected.current_outputs[0].artifact_id != expected.completion_artifact_ids[0]
++    {
++        return Err("INDEPENDENT_SOURCE_REVIEW_AMBIGUOUS".into());
++    }
++    let output = &expected.current_outputs[0];
++    let report = read_source_review_verdict(policy, &output.artifact_id, &output.sha256)?;
++    if report.verdict_scope != "CUMULATIVE_BACKEND_SOURCE_REVIEW"
++        || !matches!(report.verdict.as_str(), "PASS" | "FAIL" | "INCONCLUSIVE")
++    {
++        return Err("INDEPENDENT_SOURCE_REVIEW_NOT_PASSING".into());
++    }
++    Ok(())
++}
++
++fn require_passing_source_review(
++    policy: &AutonomousPolicyEngineV1,
++    artifact_id: &str,
++    expected_sha256: &str,
++) -> Result<(), String> {
++    let report = read_source_review_verdict(policy, artifact_id, expected_sha256)?;
+     if report.verdict != "PASS"
+         || report.verdict_scope != "CUMULATIVE_BACKEND_SOURCE_REVIEW"
+         || !report.review_report_complete
+diff --git a/src/operator_web_cli.rs b/src/operator_web_cli.rs
+index 909e6ad..bc6a19b 100644
+--- a/src/operator_web_cli.rs
++++ b/src/operator_web_cli.rs
+@@ -61,6 +61,10 @@ pub(crate) enum WebAction {
+     BrowserInspect {
+         project_id: String,
+     },
++    BrowserLogin {
++        project_id: String,
++        preflight_only: bool,
++    },
+     InitializePrepare {
+         project_id: String,
+         intent_id: String,
+@@ -155,6 +159,10 @@ pub(crate) enum WebAction {
+         operation: String,
+         input_file: PathBuf,
+     },
++    ReviewRoutePreflight {
++        project_id: String,
++        request_id: String,
++    },
+     WorkRequest {
+         project_id: String,
+         input_file: PathBuf,
+@@ -163,11 +171,16 @@ pub(crate) enum WebAction {
+         project_id: String,
+         request_id: String,
+     },
++    WorkManualWakeDeliverNext {
++        project_id: String,
++    },
+     WorkManualWakeDeliver {
+         project_id: String,
+         request_id: String,
+         call_id: String,
+         event_id: String,
++        retire_expired: bool,
++        retry_startup_sha256: Option<String>,
+     },
+     WorkInspect {
+         project_id: String,
+@@ -191,11 +204,20 @@ pub(crate) enum WebAction {
+         project_id: String,
+         input_file: PathBuf,
+     },
++    WorkLane {
++        project_id: String,
++        request_id: String,
++        action: crate::web_work_state::execution_lane::Transition,
++    },
+     WorkAssociate {
+         project_id: String,
+         input_file: PathBuf,
+         assignment_file: PathBuf,
+     },
++    WorkAssignmentPreflight {
++        project_id: String,
++        assignment_file: PathBuf,
++    },
+     WorkResumePrepare {
+         project_id: String,
+         input_file: PathBuf,
+@@ -376,7 +398,36 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
+         return Err("WEB_USAGE: invalid project ID".into());
+     }
+     match (group, verb) {
+-        ("work", "manual-wake-deliver") => {
++        ("work", "lane-select" | "lane-yield" | "lane-pause" | "lane-resume") => {
++            use crate::web_work_state::execution_lane::Transition;
++            let action = match verb {
++                "lane-select" => Transition::Select,
++                "lane-yield" => Transition::Yield,
++                "lane-pause" => Transition::Pause,
++                _ => Transition::Resume,
++            };
++            let request_id = options
++                .remove("--request-id")
++                .filter(|id| id.len() <= 128 && catdesk_wake::protocol::valid_id(id))
++                .ok_or("WEB_USAGE: --request-id is required")?;
++            if !options.is_empty() {
++                return Err("WEB_USAGE: unexpected execution lane option".into());
++            }
++            Ok(WebAction::WorkLane {
++                project_id: project_id.into(),
++                request_id: request_id.into(),
++                action,
++            })
++        }
++        ("work", "manual-wake-deliver-next") if options.is_empty() => {
++            Ok(WebAction::WorkManualWakeDeliverNext {
++                project_id: project_id.into(),
++            })
++        }
++        (
++            "work",
++            "manual-wake-deliver" | "manual-wake-retire-expired" | "manual-wake-retry-startup",
++        ) => {
+             let mut id = |option| {
+                 options
+                     .remove(option)
+@@ -386,6 +437,22 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
+             let request_id = id("--request-id")?;
+             let call_id = id("--call-id")?;
+             let event_id = id("--event-id")?;
++            let retry_startup_sha256 = if verb == "manual-wake-retry-startup" {
++                Some(
++                    options
++                        .remove("--expected-delivery-sha256")
++                        .filter(|hash| {
++                            hash.len() == 64
++                                && hash.bytes().all(|byte| {
++                                    byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
++                                })
++                        })
++                        .ok_or("WEB_USAGE: --expected-delivery-sha256 is required")?
++                        .to_owned(),
++                )
++            } else {
++                None
++            };
+             if !options.is_empty() {
+                 return Err("WEB_USAGE: unexpected manual Wake delivery option".into());
+             }
+@@ -394,11 +461,19 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
+                 request_id: request_id.into(),
+                 call_id: call_id.into(),
+                 event_id: event_id.into(),
++                retire_expired: verb == "manual-wake-retire-expired",
++                retry_startup_sha256,
+             })
+         }
+         ("browser", "inspect") if options.is_empty() => Ok(WebAction::BrowserInspect {
+             project_id: project_id.into(),
+         }),
++        ("browser", "login" | "login-preflight") if options.is_empty() => {
++            Ok(WebAction::BrowserLogin {
++                project_id: project_id.into(),
++                preflight_only: verb == "login-preflight",
++            })
++        }
+         ("work", "deliver" | "inspect" | "retry-pre-submit" | "reconcile" | "response") => {
+             let request_id = options
+                 .remove("--request-id")
+@@ -507,6 +582,23 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
+                 expected_digest,
+             })
+         }
++        ("work", "assignment-preflight") => {
++            let path = options
++                .remove("--assignment-file")
++                .filter(|path| {
++                    path.len() <= 4096
++                        && !path.chars().any(char::is_control)
++                        && Path::new(path).is_absolute()
++                })
++                .ok_or("WEB_USAGE: --assignment-file requires an absolute path")?;
++            if !options.is_empty() {
++                return Err("WEB_USAGE: unexpected assignment preflight option".into());
++            }
++            Ok(WebAction::WorkAssignmentPreflight {
++                project_id: project_id.into(),
++                assignment_file: path.into(),
++            })
++        }
+         (
+             "work",
+             "request"
+@@ -616,6 +708,19 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
+                 })
+             }
+         }
++        ("review", "route-preflight") => {
++            let request_id = options
++                .remove("--request-id")
++                .filter(|id| id.len() <= 128 && catdesk_wake::protocol::valid_id(id))
++                .ok_or("WEB_USAGE: --request-id is required")?;
++            if !options.is_empty() {
++                return Err("WEB_USAGE: unexpected review route option".into());
++            }
++            Ok(WebAction::ReviewRoutePreflight {
++                project_id: project_id.into(),
++                request_id: request_id.into(),
++            })
++        }
+         (
+             "review",
+             "authorize" | "revoke" | "preflight" | "run" | "resume" | "retry-pre-submit",
+@@ -1258,7 +1363,7 @@ fn review_text(snapshot: &Value, expected_message_digest: &str) -> Result<String
+     if assistant["role"] != "ASSISTANT"
+         || assistant["textComplete"] != true
+         || text.trim().is_empty()
+-        || text.len() > 32768
++        || text.len() > 96 * 1024
+     {
+         return Err("WEB_REVIEW_RESPONSE_NOT_COMPLETE".into());
+     }
+@@ -1346,9 +1451,12 @@ fn inspect_review_response(
+     let target =
+         catdesk_wake::protocol::Target::new(key.target_generation, key.conversation_url.clone())?;
+     let delivery = wake.delivery(event_id)?.ok_or("WEB_REVIEW_EVENT_MISSING")?;
+-    let source_event = delivery
+-        .event
+-        .wake_metadata()?
++    let metadata = delivery.event.wake_metadata()?;
++    let manual_receipt = mode == TaskObservation::ReconcileSubmission
++        && metadata.as_ref().is_some_and(|metadata| {
++            metadata.purpose == catdesk_wake::protocol::WakePurpose::ManualEndTurn
++        });
++    let source_event = metadata
+         .map(|metadata| metadata.source_event_id)
+         .unwrap_or_else(|| delivery.event.event_id.clone());
+     let task_record =
+@@ -1373,12 +1481,28 @@ fn inspect_review_response(
+     {
+         return Err("WEB_REVIEW_TASK_BINDING_REQUIRED".into());
+     }
+-    if task_record
+-        .as_ref()
+-        .is_some_and(|record| record.target != target)
++    if !manual_receipt
++        && task_record
++            .as_ref()
++            .is_some_and(|record| record.target != target)
+     {
+         return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
+     }
++    let verify_manual_receipt = || {
++        if manual_receipt {
++            let record = task_record
++                .as_ref()
++                .ok_or("WEB_REVIEW_TASK_BINDING_REQUIRED")?;
++            lease.check_source_task(&record.target, &target, &source_event)?;
++            crate::project_mcp_task::require_journaled_manual_wake(
++                prepared.scope(),
++                record,
++                &delivery,
++            )?;
++        }
++        Ok::<(), String>(())
++    };
++    verify_manual_receipt()?;
+     let guard = || {
+         prepared
+             .revalidate_registration()
+@@ -1427,6 +1551,9 @@ fn inspect_review_response(
+         if let Some(receipt) = receipt {
+             let receipt: catdesk_wake::store::Receipt =
+                 serde_json::from_value(receipt.clone()).map_err(|_| "WEB_WORK_RECEIPT_UNPROVEN")?;
++            // The project lease excludes task calls while this journal is read.
++            // Keep it outside the shared browser and registration commit locks.
++            verify_manual_receipt()?;
+             // Browser ownership has fully exited. Reuse the existing short registry
+             // lock and exact-delivery CAS; no shared lock spans browser observation.
+             let _host = wake.host_lock()?;
+@@ -1461,7 +1588,6 @@ fn inspect_review_response(
+                     receipt.clone(),
+                     &delivery,
+                 )?;
+-                wake.record_exact_receipt_timer(event_id, &receipt)?;
+                 value["deliveryPhase"] = json!(sent.phase);
+                 value["receipt"] = json!(receipt);
+                 value["receiptCreated"] = json!(true);
+@@ -1526,6 +1652,47 @@ pub(super) fn read_review_guarded(
+     )
+ }
+ 
++fn manual_wake_response_attribution(
++    workspace: &Path,
++    delivery: &catdesk_wake::store::Delivery,
++) -> Result<Option<Value>, String> {
++    let event = &delivery.event;
++    let Some(metadata) = event
++        .wake_metadata()?
++        .filter(|metadata| metadata.purpose == catdesk_wake::protocol::WakePurpose::ManualEndTurn)
++    else {
++        return Ok(None);
++    };
++    let project = &event.project_id;
++    let record = crate::web_work_state::WorkLedger::record_for_event(
++        workspace,
++        project,
++        &metadata.source_event_id,
++    )?
++    .ok_or("WEB_REVIEW_TASK_BINDING_REQUIRED")?;
++    let assignment = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_REVIEW_TASK_BINDING_REQUIRED")?;
++    let expected = crate::wake_protocol_client::registered_manual_wake_message(
++        project,
++        &record.request_id,
++        &assignment.task_id,
++        &record.event_id,
++        &metadata.source_turn_id,
++    );
++    if event.message != expected {
++        return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
++    }
++    Ok(Some(json!({
++        "basis":"WORK_ASSIGNMENT_AND_EXACT_MANUAL_WAKE_MESSAGE",
++        "projectId":project,"requestId":record.request_id,"sourceEventId":record.event_id,
++        "sourceTurnId":metadata.source_turn_id,"taskId":assignment.task_id,
++        "assignmentSha256":assignment.assignment_sha256,"scopeSha256":assignment.scope_sha256,
++        "executionVerified":false
++    })))
++}
++
+ fn read_review_using<F>(
+     workspace: &Path,
+     project: &str,
+@@ -1588,11 +1755,18 @@ where
+         wake.root(),
+         &target.url,
+     )?;
++    let task_attribution = manual_wake_response_attribution(workspace, &delivery)?;
+     keep_running()?;
+     let report = snapshotter(&wake, project, &target, event_id, &keep_running);
+     if paired_key(workspace, project)? != key {
+         return Err("WEB_REVIEW_TARGET_CHANGED".into());
+     }
++    if wake.delivery(event_id)?.as_ref() != Some(&delivery) {
++        return Err("WEB_REVIEW_DELIVERY_SCOPE_CHANGED".into());
++    }
++    if manual_wake_response_attribution(workspace, &delivery)? != task_attribution {
++        return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
++    }
+     if let Some(reason) = report.failure {
+         return Ok(json!({"action":"web_review_read", "projectId":project,
+             "eventId":event_id,"target":target,"readOnly":true,"eventVerified":false,
+@@ -1612,6 +1786,9 @@ where
+             if let Some(diagnostic) = tool_diagnostics {
+                 result["toolDiagnostics"] = diagnostic;
+             }
++            if let Some(attribution) = task_attribution {
++                result["taskAttribution"] = attribution;
++            }
+             Ok(result)
+         }
+         // Explicit local reads may expose this bounded private excerpt for
+@@ -1659,6 +1836,8 @@ pub(crate) fn registry_rollover_status(workspace: &Path, project: &str) -> Value
+ pub(crate) use rollover::WorkLease as WebWorkLease;
+ #[cfg(all(test, windows))]
+ pub(crate) use rollover::native_continuation_fixture;
++#[cfg(windows)]
++pub(super) use rollover::onboarding::prepared_login;
+ 
+ pub(crate) fn acquire_web_work_lease(
+     workspace: &Path,
+@@ -1930,7 +2109,21 @@ fn read_status_projection(workspace: &Path, include_legacy_details: bool) -> Res
+     Ok(report)
+ }
+ 
++#[derive(Clone, Copy)]
++enum ProjectBrowserAction {
++    Inspect,
++    Login { preflight_only: bool },
++}
++
+ fn inspect_project_browser(workspace: &Path, project: &str) -> Result<Value, String> {
++    project_browser_action(workspace, project, ProjectBrowserAction::Inspect)
++}
++
++fn project_browser_action(
++    workspace: &Path,
++    project: &str,
++    action: ProjectBrowserAction,
++) -> Result<Value, String> {
+     use crate::delegated::autonomy_projects::PreparedProjectScopeV1;
+     // The development inspector retains its separate production-isolation
+     // preflight. Never select the installed profile as its implicit fallback.
+@@ -1967,7 +2160,20 @@ fn inspect_project_browser(workspace: &Path, project: &str) -> Result<Value, Str
+     let wake = catdesk_wake::store::Store::open(
+         &crate::wake_protocol_client::wake_root_for_workspace(workspace)?,
+     )?;
+-    catdesk_wake::runtime::inspect_registered_readiness(&wake, project, &target, &guard)
++    match action {
++        ProjectBrowserAction::Inspect => {
++            catdesk_wake::runtime::inspect_registered_readiness(&wake, project, &target, &guard)
++        }
++        ProjectBrowserAction::Login { preflight_only } => {
++            catdesk_wake::runtime::login_registered_profile(
++                &wake,
++                project,
++                &target,
++                preflight_only,
++                &guard,
++            )
++        }
++    }
+ }
+ 
+ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value, String> {
+@@ -2007,6 +2213,14 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
+         WebAction::BrowserInspect { project_id } => {
+             inspect_project_browser(&workspace, &project_id)
+         }
++        WebAction::BrowserLogin {
++            project_id,
++            preflight_only,
++        } => project_browser_action(
++            &workspace,
++            &project_id,
++            ProjectBrowserAction::Login { preflight_only },
++        ),
+         WebAction::RetireProject {
+             project_id,
+             retirement_id,
+@@ -2134,6 +2348,10 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
+             &operation,
+             read_work_input(&input_file, &project_id)?,
+         ),
++        WebAction::ReviewRoutePreflight {
++            project_id,
++            request_id,
++        } => crate::web_work::review_route_preflight(&workspace, &project_id, &request_id),
+         WebAction::WorkRequest {
+             project_id,
+             input_file,
+@@ -2142,18 +2360,41 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
+             project_id,
+             request_id,
+         } => crate::web_work::deliver(&workspace, &project_id, &request_id),
++        WebAction::WorkLane {
++            project_id,
++            request_id,
++            action,
++        } => {
++            crate::web_work::transition_execution_lane(&workspace, &project_id, &request_id, action)
++        }
++        WebAction::WorkManualWakeDeliverNext { project_id } => {
++            crate::web_work::deliver_next_manual_wake(&workspace, &project_id)
++        }
+         WebAction::WorkManualWakeDeliver {
+             project_id,
+             request_id,
+             call_id,
+             event_id,
+-        } => crate::web_work::deliver_manual_wake(
+-            &workspace,
+-            &project_id,
+-            &request_id,
+-            &call_id,
+-            &event_id,
+-        ),
++            retire_expired,
++            retry_startup_sha256,
++        } => {
++            if let Some(hash) = retry_startup_sha256 {
++                return crate::web_work::retry_manual_wake_startup(
++                    &workspace,
++                    &project_id,
++                    &request_id,
++                    &call_id,
++                    &event_id,
++                    &hash,
++                );
++            }
++            let operation = if retire_expired {
++                crate::web_work::retire_expired_manual_wake
++            } else {
++                crate::web_work::deliver_manual_wake
++            };
++            operation(&workspace, &project_id, &request_id, &call_id, &event_id)
++        }
+         WebAction::WorkInspect {
+             project_id,
+             request_id,
+@@ -2207,6 +2448,18 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
+             read_work_input(&input_file, &project_id)?,
+             &assignment_file,
+         ),
++        WebAction::WorkAssignmentPreflight {
++            project_id,
++            assignment_file,
++        } => {
++            let project =
++                crate::delegated::autonomy_projects::resolve_registered_project_from_control_root(
++                    &workspace,
++                    &project_id,
++                )
++                .map_err(|_| "PROJECT_TASK_REGISTRATION_UNAVAILABLE")?;
++            crate::project_mcp_task::preflight_fresh_assignment(&project, &assignment_file)
++        }
+         WebAction::WorkResumePrepare {
+             project_id,
+             input_file,
+@@ -2587,6 +2840,36 @@ mod tests {
+         assert!(parse(&base[..4]).is_err());
+     }
+ 
++    #[test]
++    fn browser_login_requires_exact_registered_project_and_closed_action() {
++        for verb in ["login", "login-preflight"] {
++            let base = args(&["operator", "web", "browser", verb, "--project-id", "alpha"]);
++            assert!(
++                matches!(parse(&base), Ok(WebAction::BrowserLogin { project_id, preflight_only })
++                if project_id == "alpha" && preflight_only == (verb == "login-preflight"))
++            );
++            for option in [
++                "--conversation-url",
++                "--profile",
++                "--seconds",
++                "--runtime",
++                "--workspace",
++                "--input-file",
++            ] {
++                let mut changed = base.clone();
++                changed.extend(args(&[option, "unapproved"]));
++                assert!(parse(&changed).is_err(), "{option}");
++            }
++            let mut duplicate = base.clone();
++            duplicate.extend(args(&["--project-id", "beta"]));
++            assert!(parse(&duplicate).is_err());
++            let mut execute = base.clone();
++            execute.push("--execute".into());
++            assert!(parse(&execute).is_err());
++            assert!(parse(&base[..4]).is_err());
++        }
++    }
++
+     #[test]
+     fn work_inspection_requires_existing_request_without_message_or_route_override() {
+         let base = args(&[
+@@ -2979,6 +3262,150 @@ mod tests {
+         }
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn review_read_attributes_exact_manual_wake_and_refuses_receipt_or_assignment_drift() {
++        use catdesk_wake::{
++            protocol::{WakePurpose, digest},
++            runtime::{SnapshotDiagnostic, SnapshotReadPhase, SnapshotReadReport},
++            store::{Delivery, Phase, Receipt, WakeIntent, now},
++        };
++        let (control, assignment, wake, pins, source) =
++            crate::web_work::tests::assignment_fixture_for("alpha");
++        wake.publish(&source).unwrap();
++        let associated = crate::web_work::associate(&control, pins.clone(), &assignment).unwrap();
++        let target = wake.config().unwrap().targets["alpha"].clone();
++        let message = crate::wake_protocol_client::registered_manual_wake_message(
++            "alpha",
++            "request-a",
++            "task-fixture",
++            &source.event_id,
++            "fixture-turn",
++        );
++        let event = wake
++            .produce_expected_wake(
++                "alpha",
++                &message,
++                &target,
++                WakeIntent {
++                    purpose: WakePurpose::ManualEndTurn,
++                    source_event_id: &source.event_id,
++                    source_turn_id: "fixture-turn",
++                    priority: 1,
++                    ttl_seconds: 600,
++                },
++            )
++            .unwrap();
++        let owner = wake.host_lock().unwrap();
++        wake.claim(&event, &owner).unwrap();
++        wake.transition(
++            &event.event_id,
++            owner.owner(),
++            Phase::Submitting,
++            None,
++            None,
++        )
++        .unwrap();
++        let receipt = Receipt {
++            schema_version: 1,
++            event_id: event.event_id.clone(),
++            target_generation: target.generation,
++            target_digest: target.digest.clone(),
++            message_digest: digest(&message),
++            sent_utc: now(),
++            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++        };
++        wake.transition(
++            &event.event_id,
++            owner.owner(),
++            Phase::Sent,
++            Some(receipt),
++            None,
++        )
++        .unwrap();
++        drop(owner);
++        let report = || SnapshotReadReport {
++            snapshot: Some(json!({"messages":[
++                {"role":"USER","text":message,"textComplete":true},
++                {"role":"ASSISTANT","text":"Fixture next turn.","textComplete":true}
++            ]})),
++            failure: None,
++            diagnostic: SnapshotDiagnostic {
++                phase: SnapshotReadPhase::Complete,
++                elapsed_millis: 10,
++                budget_millis: 90000,
++            },
++        };
++        let observed = read_review_using(
++            &control,
++            "alpha",
++            &event.event_id,
++            None,
++            &|| Ok(()),
++            |_, _, _, _, _| report(),
++        )
++        .unwrap();
++        assert_eq!(observed["eventVerified"], true);
++        let attribution = &observed["taskAttribution"];
++        assert_eq!(attribution["requestId"], "request-a");
++        assert_eq!(attribution["taskId"], "task-fixture");
++        assert_eq!(attribution["sourceEventId"], source.event_id);
++        assert_eq!(attribution["sourceTurnId"], "fixture-turn");
++        assert_eq!(attribution["assignmentSha256"], pins["assignmentSha256"]);
++        assert_eq!(
++            attribution["scopeSha256"],
++            associated["taskAssignment"]["scopeSha256"]
++        );
++        assert_eq!(attribution["executionVerified"], false);
++
++        let delivery_path = wake
++            .root()
++            .join(format!("deliveries/{}.json", event.event_id));
++        let original = std::fs::read(&delivery_path).unwrap();
++        let outcome = read_review_using(
++            &control,
++            "alpha",
++            &event.event_id,
++            None,
++            &|| Ok(()),
++            |_, _, _, _, _| {
++                let mut changed: Delivery = serde_json::from_slice(&original).unwrap();
++                changed.receipt.as_mut().unwrap().sent_utc += 1;
++                std::fs::write(&delivery_path, serde_json::to_vec(&changed).unwrap()).unwrap();
++                report()
++            },
++        );
++        assert_eq!(outcome.unwrap_err(), "WEB_REVIEW_DELIVERY_SCOPE_CHANGED");
++        std::fs::write(&delivery_path, original).unwrap();
++
++        let ledger_path = control.join(".catdesk/web-work/alpha.json");
++        let ledger_bytes = std::fs::read(&ledger_path).unwrap();
++        let outcome = read_review_using(
++            &control,
++            "alpha",
++            &event.event_id,
++            None,
++            &|| Ok(()),
++            |_, _, _, _, _| {
++                let mut ledger: Value = serde_json::from_slice(&ledger_bytes).unwrap();
++                ledger["records"][0]["taskAssignment"]["scopeSha256"] = json!("e".repeat(64));
++                std::fs::write(&ledger_path, serde_json::to_vec(&ledger).unwrap()).unwrap();
++                report()
++            },
++        );
++        assert_eq!(outcome.unwrap_err(), "WEB_REVIEW_TASK_BINDING_CHANGED");
++        std::fs::write(&ledger_path, ledger_bytes).unwrap();
++        let parent = control.parent().unwrap().canonicalize().unwrap();
++        assert_eq!(
++            parent.parent(),
++            Some(std::env::temp_dir().canonicalize().unwrap().as_path())
++        );
++        let name = parent.file_name().unwrap().to_str().unwrap();
++        assert!(uuid::Uuid::parse_str(name.strip_prefix("project-task-").unwrap()).is_ok());
++        drop(wake);
++        std::fs::remove_dir_all(parent).unwrap();
++    }
++
+     #[test]
+     fn quarantine_disposition_cli_requires_explicit_unknown_ack_and_exact_identity() {
+         let prepare = args(&[
+@@ -3150,10 +3577,18 @@ mod tests {
+             {"role":"ASSISTANT","text":"r".repeat(16000),"textComplete":true}
+         ]});
+         assert_eq!(review_text(&snapshot, &expected).unwrap().len(), 16000);
++        for size in [33980, 48 * 1024, 63440, 96 * 1024] {
++            snapshot["messages"][1]["text"] = json!("r".repeat(size));
++            assert_eq!(review_text(&snapshot, &expected).unwrap().len(), size);
++        }
++        snapshot["messages"][1]["text"] = json!("😀".repeat(24576));
++        assert_eq!(review_text(&snapshot, &expected).unwrap().len(), 96 * 1024);
++        snapshot["messages"][1]["text"] = json!("😀".repeat(24577));
++        assert!(review_text(&snapshot, &expected).is_err());
+         snapshot["messages"][1]["text"] =
+             json!("A UI may say This response couldn't load. Preserve the receipt.");
+         assert!(review_text(&snapshot, &expected).is_ok());
+-        snapshot["messages"][1]["text"] = json!("r".repeat(32769));
++        snapshot["messages"][1]["text"] = json!("r".repeat(96 * 1024 + 1));
+         assert_eq!(
+             review_text(&snapshot, &expected).unwrap_err(),
+             "WEB_REVIEW_RESPONSE_NOT_COMPLETE"
+@@ -3685,6 +4120,41 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn assignment_preflight_accepts_only_a_project_and_absolute_draft() {
++        let path = std::env::temp_dir().join("assignment.json");
++        let base = args(&[
++            "operator",
++            "web",
++            "work",
++            "assignment-preflight",
++            "--project-id",
++            "alpha",
++            "--assignment-file",
++            path.to_str().unwrap(),
++        ]);
++        assert_eq!(
++            parse(&base).unwrap(),
++            WebAction::WorkAssignmentPreflight {
++                project_id: "alpha".into(),
++                assignment_file: path
++            }
++        );
++        let mut relative = base.clone();
++        *relative.last_mut().unwrap() = "assignment.json".into();
++        assert!(parse(&relative).is_err());
++        for flags in [
++            &["--execute"][..],
++            &["--allow-manual-wake"][..],
++            &["--input-file", "pins.json"][..],
++            &["--workspace", "other"][..],
++        ] {
++            let mut changed = base.clone();
++            changed.extend(args(flags));
++            assert!(parse(&changed).is_err());
++        }
++    }
++
+     #[test]
+     fn target_binding_requires_explicit_previous_authority() {
+         let base = [
+@@ -3815,8 +4285,21 @@ mod tests {
+                 request_id: "existing-one".into(),
+                 call_id: "wake-one".into(),
+                 event_id: "wake-intent-one".into(),
++                retire_expired: false,
++                retry_startup_sha256: None,
+             }
+         );
++        let mut retry = base.clone();
++        retry[3] = "manual-wake-retry-startup".into();
++        assert!(parse(&retry).is_err());
++        retry.extend(args(&["--expected-delivery-sha256", &"A".repeat(64)]));
++        assert!(parse(&retry).is_err());
++        *retry.last_mut().unwrap() = "a".repeat(64);
++        assert!(
++            matches!(parse(&retry).unwrap(), WebAction::WorkManualWakeDeliver {
++            retire_expired: false, retry_startup_sha256: Some(hash), ..
++        } if hash == "a".repeat(64))
++        );
+         for option in [
+             "--message",
+             "--conversation-url",
+@@ -3842,6 +4325,36 @@ mod tests {
+         assert!(parse(&bad).is_err());
+     }
+ 
++    #[test]
++    fn manual_wake_deliver_next_accepts_only_the_project_selector() {
++        let base = args(&[
++            "operator",
++            "web",
++            "work",
++            "manual-wake-deliver-next",
++            "--project-id",
++            "alpha",
++        ]);
++        assert_eq!(
++            parse(&base).unwrap(),
++            WebAction::WorkManualWakeDeliverNext {
++                project_id: "alpha".into()
++            }
++        );
++        for option in [
++            "--request-id",
++            "--event-id",
++            "--call-id",
++            "--message",
++            "--workspace",
++            "--force",
++        ] {
++            let mut bad = base.clone();
++            bad.extend(args(&[option, "unexpected"]));
++            assert!(parse(&bad).is_err(), "{option}");
++        }
++    }
++
+     #[test]
+     fn native_queue_permission_requires_exact_local_grant_option() {
+         let base = args(&[
+diff --git a/src/promotion_producer.rs b/src/promotion_producer.rs
+new file mode 100644
+index 0000000..67e5bf4
+--- /dev/null
++++ b/src/promotion_producer.rs
+@@ -0,0 +1,306 @@
++//! Reuse the fixed reviewed-build path to locate its original producer.
++//! The installation keeps its own canonical pair, rollback and transaction.
++//! No review record, grant, snapshot or attestation is copied between roots.
++use super::{ReviewedPromotionAuthorizationV1, ReviewedSourceSnapshotExpectedV1};
++use crate::reviewed_build::{ReviewedBuildAttestationV2, validate_producer_attestation};
++use crate::windows_protected_fs::ProtectedDirectoryGuard;
++use std::path::Path;
++
++const INVALID: &str = "REVIEWED_PROMOTION_PRODUCER_BINDING_INVALID";
++const LOCAL_ONLY: &str = "REVIEWED_PROMOTION_PRODUCER_WORKSPACE_REQUIRES_LOCAL_PROFILE";
++
++#[derive(Debug, PartialEq, Eq)]
++struct Location {
++    parents: Vec<String>,
++    candidate: String,
++    attempt: Option<String>,
++}
++
++fn location(relative: &str, local_only: bool) -> Result<Location, String> {
++    if relative.is_empty()
++        || relative.len() > 4096
++        || relative.contains(['\\', ':'])
++        || relative.chars().any(char::is_control)
++    {
++        return Err(INVALID.into());
++    }
++    let parts = relative.split('/').collect::<Vec<_>>();
++    if parts
++        .iter()
++        .any(|part| part.is_empty() || matches!(*part, "." | ".."))
++    {
++        return Err(INVALID.into());
++    }
++    let fixed = parts
++        .windows(2)
++        .any(|pair| pair == ["target", "reviewed-builds"]);
++    if !fixed {
++        // Retain existing same-workspace paths; native producer validation is
++        // still mandatory. Only the producer's fixed suffix permits descent.
++        return Ok(Location {
++            parents: vec![],
++            candidate: relative.into(),
++            attempt: None,
++        });
++    }
++    if parts.len() < 4
++        || parts[parts.len() - 4] != "target"
++        || parts[parts.len() - 3] != "reviewed-builds"
++        || parts[parts.len() - 1] != "catdesk.exe"
++    {
++        return Err(INVALID.into());
++    }
++    let id = parts[parts.len() - 2];
++    if id.len() != 32
++        || !id
++            .bytes()
++            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++    {
++        return Err(INVALID.into());
++    }
++    let parents = &parts[..parts.len() - 4];
++    if !parents.is_empty() && !local_only {
++        return Err(LOCAL_ONLY.into());
++    }
++    if parents.len() > 8
++        || parents.iter().any(|part| {
++            part.len() > 128
++                || !part
++                    .bytes()
++                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
++                || ["target", "target-verify", "wake"]
++                    .iter()
++                    .any(|reserved| part.eq_ignore_ascii_case(reserved))
++        })
++    {
++        return Err(INVALID.into());
++    }
++    Ok(Location {
++        parents: parents.iter().map(|part| (*part).into()).collect(),
++        candidate: parts[parts.len() - 4..].join("/"),
++        attempt: Some(id.into()),
++    })
++}
++
++/// Keep the entire installation-to-producer directory chain pinned while its
++/// review, immutable snapshot, tools and candidate are revalidated.
++pub(crate) struct ProducerBinding {
++    guard: ProtectedDirectoryGuard,
++    location: Location,
++}
++
++impl ProducerBinding {
++    pub(crate) fn workspace(&self) -> &Path {
++        self.guard.path()
++    }
++
++    pub(crate) fn is_nested(&self) -> bool {
++        !self.location.parents.is_empty()
++    }
++
++    pub(crate) fn pin_existing_review_store(&self) -> Result<ProtectedDirectoryGuard, String> {
++        self.guard.assert_stable(INVALID)?;
++        let mut store = ProtectedDirectoryGuard::acquire(self.workspace(), INVALID)?;
++        store.descend_existing(".catdesk", INVALID)?;
++        store.descend_existing("autonomy", INVALID)?;
++        Ok(store)
++    }
++
++    pub(crate) fn validate_attestation(
++        &self,
++        session: &str,
++        record: &str,
++        authority: &str,
++        snapshot: &ReviewedSourceSnapshotExpectedV1,
++        candidate_sha256: &str,
++    ) -> Result<ReviewedBuildAttestationV2, String> {
++        self.guard.assert_stable(INVALID)?;
++        let attestation = validate_producer_attestation(
++            self.workspace(),
++            session,
++            record,
++            authority,
++            snapshot,
++            &self.location.candidate,
++            candidate_sha256,
++        )?;
++        if self
++            .location
++            .attempt
++            .as_deref()
++            .is_some_and(|id| id != attestation.build_attempt_id)
++        {
++            return Err(INVALID.into());
++        }
++        self.guard.assert_stable(INVALID)?;
++        Ok(attestation)
++    }
++}
++
++pub(crate) fn for_relative(
++    installation: &Path,
++    relative: &str,
++    local_only: bool,
++) -> Result<ProducerBinding, String> {
++    let location = location(relative, local_only)?;
++    let mut guard = ProtectedDirectoryGuard::acquire(installation, INVALID)?;
++    for name in &location.parents {
++        guard.descend_existing(name, INVALID)?;
++    }
++    guard.assert_stable(INVALID)?;
++    Ok(ProducerBinding { guard, location })
++}
++
++pub(crate) fn for_candidate(
++    installation: &Path,
++    candidate: &Path,
++    local_only: bool,
++) -> Result<ProducerBinding, String> {
++    let root = super::canonical_directory(installation, INVALID)?;
++    let full = super::canonical_workspace_file(&root, candidate, INVALID)?;
++    let relative = full
++        .strip_prefix(&root)
++        .map_err(|_| INVALID)?
++        .to_str()
++        .ok_or(INVALID)?
++        .replace('\\', "/");
++    let binding = for_relative(&root, &relative, local_only)?;
++    // New nested requests use the exact installation-relative fixed path.
++    // This excludes alternate absolute/normalized/reparse spellings at the
++    // external boundary; saved authorizations already carry this exact path.
++    if binding.is_nested()
++        && (candidate.is_absolute() || candidate.to_str() != Some(relative.as_str()))
++    {
++        return Err(INVALID.into());
++    }
++    Ok(binding)
++}
++
++pub(crate) fn for_authorization(
++    installation: &Path,
++    authorization: &ReviewedPromotionAuthorizationV1,
++) -> Result<ProducerBinding, String> {
++    let binding = for_relative(
++        installation,
++        &authorization.candidate_relative_path,
++        authorization.local_backend_only,
++    )?;
++    if binding
++        .location
++        .attempt
++        .as_deref()
++        .is_some_and(|id| id != authorization.build_attempt_id)
++    {
++        return Err(INVALID.into());
++    }
++    Ok(binding)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::fs;
++    use std::path::PathBuf;
++
++    fn fixture() -> (PathBuf, String) {
++        let root =
++            std::env::temp_dir().join(format!("catdesk-producer-binding-{}", uuid::Uuid::new_v4()));
++        let relative = format!(
++            "review/target/reviewed-builds/{}/catdesk.exe",
++            "a".repeat(32)
++        );
++        fs::create_dir_all(root.join(&relative).parent().unwrap()).unwrap();
++        fs::write(
++            root.join(&relative),
++            b"inert candidate, not release authority",
++        )
++        .unwrap();
++        (root.canonicalize().unwrap(), relative)
++    }
++
++    #[test]
++    fn fixed_candidate_preserves_legacy_and_identifies_only_its_original_producer() {
++        let id = "a".repeat(32);
++        let same = location(&format!("target/reviewed-builds/{id}/catdesk.exe"), false).unwrap();
++        assert!(same.parents.is_empty());
++        assert_eq!(same.attempt.as_deref(), Some(id.as_str()));
++        let nested = location(
++            &format!("review/target/reviewed-builds/{id}/catdesk.exe"),
++            true,
++        )
++        .unwrap();
++        assert_eq!(nested.parents, ["review"]);
++        assert_eq!(nested.candidate, same.candidate);
++        assert!(
++            location("build/candidate.exe", false)
++                .unwrap()
++                .parents
++                .is_empty()
++        );
++        assert!(
++            location(
++                &format!("review/target/reviewed-builds/{id}/catdesk.exe"),
++                false
++            )
++            .is_err()
++        );
++    }
++
++    #[test]
++    fn producer_path_refuses_traversal_aliases_malformed_suffix_and_unbounded_descent() {
++        let suffix = format!("target/reviewed-builds/{}/catdesk.exe", "a".repeat(32));
++        for path in [
++            format!("../{suffix}"),
++            format!("./{suffix}"),
++            format!("review//{suffix}"),
++            format!("review\\{suffix}"),
++            format!(".catdesk/{suffix}"),
++            format!("wake/{suffix}"),
++            format!("TARGET/{suffix}"),
++            format!("{}/{suffix}", ["x"; 9].join("/")),
++            format!("review/{suffix}/extra.exe"),
++            format!(
++                "review/target/reviewed-builds/{}/catdesk.exe",
++                "A".repeat(32)
++            ),
++            format!("review/target/reviewed-builds/{}/other.exe", "a".repeat(32)),
++        ] {
++            assert!(location(&path, true).is_err(), "{path}");
++        }
++    }
++
++    #[test]
++    fn real_producer_directory_is_pinned_and_no_missing_root_is_created() {
++        let (root, relative) = fixture();
++        {
++            let binding = for_candidate(&root, Path::new(&relative), true).unwrap();
++            assert_eq!(
++                binding.workspace().canonicalize().unwrap(),
++                root.join("review").canonicalize().unwrap()
++            );
++            assert!(binding.is_nested());
++            assert!(binding.pin_existing_review_store().is_err());
++            assert!(
++                !root.join("review/.catdesk").exists(),
++                "inspection cannot create review authority"
++            );
++            assert!(for_candidate(&root, &root.join(&relative), true).is_err());
++            assert!(for_relative(&root, &relative.replace("review/", "missing/"), true).is_err());
++            assert!(!root.join("missing").exists());
++            binding.guard.assert_stable(INVALID).unwrap();
++        }
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn real_windows_producer_pin_prevents_rebinding_until_release() {
++        let (root, relative) = fixture();
++        let binding = for_candidate(&root, Path::new(&relative), true).unwrap();
++        assert!(fs::rename(root.join("review"), root.join("renamed")).is_err());
++        binding.guard.assert_stable(INVALID).unwrap();
++        drop(binding);
++        fs::rename(root.join("review"), root.join("renamed")).unwrap();
++        fs::remove_dir_all(root).unwrap();
++    }
++}
+diff --git a/src/promotion_retirement.rs b/src/promotion_retirement.rs
+index 8841b90..fe95c23 100644
+--- a/src/promotion_retirement.rs
++++ b/src/promotion_retirement.rs
+@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
+ 
+ const LABEL: &str = "stopped promotion retirement";
+ const JOURNAL: &str = "promotion-retirement.json";
++const RECEIPT_PREFIX: &str = "promotion-retirement-receipt-";
++const MAX_HISTORY_DIRECTORY_ENTRIES: usize = 2048;
+ const RECORDS: [&str; 6] = [
+     "authorization.json",
+     "claim.json",
+@@ -40,16 +42,64 @@ struct Plan {
+     trusted_release_evidence_sha256: String,
+     #[serde(default, skip_serializing_if = "is_false")]
+     completed_promotion: bool,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    rollback_escrow: Option<RollbackEscrowBinding>,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct RollbackEscrowBinding {
++    pointer_sha256: String,
++    selected: RollbackSlotBinding,
++    displaced: RollbackSlotBinding,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct RollbackSlotBinding {
++    slot: String,
++    generation: u64,
++    metadata_sha256: String,
++    fingerprint_sha256: String,
++}
++
++impl RollbackEscrowBinding {
++    fn valid(&self) -> bool {
++        let valid_slot = |slot: &RollbackSlotBinding| {
++            matches!(slot.slot.as_str(), "slot-a" | "slot-b")
++                && slot.generation > 0
++                && valid_digest(&slot.metadata_sha256)
++                && valid_digest(&slot.fingerprint_sha256)
++        };
++        valid_digest(&self.pointer_sha256)
++            && valid_slot(&self.selected)
++            && valid_slot(&self.displaced)
++            && self.selected.slot != self.displaced.slot
++            && self.selected.generation < self.displaced.generation
++    }
+ }
+ 
+ impl Plan {
+     fn canonical_sha256(&self) -> &str {
+-        if self.completed_promotion {
++        if self.completed_promotion && self.rollback_escrow.is_none() {
+             &self.candidate_sha256
+         } else {
+             &self.prior_sha256
+         }
+     }
++    fn valid_mode(&self) -> bool {
++        match (
++            self.schema_version,
++            self.completed_promotion,
++            &self.rollback_escrow,
++        ) {
++            (1, false, None) | (2, true, None) => true,
++            (3, true, Some(rollback)) => {
++                self.historical_handoff_sha256.is_some() && rollback.valid()
++            }
++            _ => false,
++        }
++    }
+ }
+ 
+ #[derive(Debug, Deserialize)]
+@@ -190,14 +240,17 @@ fn journal(parent: &Guard) -> Result<Option<Journal>, String> {
+     let Some(raw) = read_optional_relative_regular(parent, JOURNAL, 65536, LABEL)? else {
+         return Ok(None);
+     };
++    decode_journal(&raw).map(Some)
++}
++
++fn decode_journal(raw: &[u8]) -> Result<Journal, String> {
+     let value: Journal =
+-        serde_json::from_slice(&raw).map_err(|_| format!("{LABEL} journal invalid"))?;
++        serde_json::from_slice(raw).map_err(|_| format!("{LABEL} journal invalid"))?;
+     if value.schema_version != 1
+-        || !matches!(
+-            (value.plan.schema_version, value.plan.completed_promotion),
+-            (1, false) | (2, true)
+-        )
++        || !value.plan.valid_mode()
+         || !valid_id(&value.plan.transaction_id)
++        || !valid_digest(&value.plan.prior_sha256)
++        || !valid_digest(&value.plan.candidate_sha256)
+         || !valid_digest(&value.evidence_sha256)
+         || digest(&bytes(&value.plan)?) != value.evidence_sha256
+         || !matches!(
+@@ -207,7 +260,7 @@ fn journal(parent: &Guard) -> Result<Option<Journal>, String> {
+     {
+         return Err(format!("{LABEL} journal differs"));
+     }
+-    Ok(Some(value))
++    Ok(value)
+ }
+ 
+ #[cfg(windows)]
+@@ -271,6 +324,113 @@ fn verify_archive(parent: &Guard, value: &Journal) -> Result<(), String> {
+     Ok(())
+ }
+ 
++/// Observe the exact artifact in the current journal or retained completion
++/// receipts. Historical readback does not attest the currently serving image.
++#[cfg(windows)]
++pub(super) fn observe_retired_promotion(
++    workspace: &Path,
++    expected_sha256: &str,
++) -> Result<Option<serde_json::Value>, String> {
++    let workspace = canonical_directory(workspace, LABEL)?;
++    let mut parent = Guard::acquire_read_only(&workspace, LABEL)?;
++    if !parent.descend_optional_existing(".catdesk", LABEL)? {
++        return Ok(None);
++    }
++    if let Some(value) =
++        journal(&parent)?.filter(|value| value.plan.candidate_sha256 == expected_sha256)
++    {
++        if value.phase != "COMPLETED" {
++            return Ok(Some(serde_json::json!({
++                "state":"PROMOTION_RESULT_PENDING_NO_RETRY", "candidateSha256":expected_sha256,
++                "transactionId":value.plan.transaction_id, "retirementPhase":value.phase, "readOnly":true
++            })));
++        }
++        return read_retired_result(&parent, &value, expected_sha256).map(Some);
++    }
++    read_retained_completions(&parent, expected_sha256)
++}
++
++#[cfg(windows)]
++fn read_retained_completions(
++    parent: &Guard,
++    expected_sha256: &str,
++) -> Result<Option<serde_json::Value>, String> {
++    let entries = fs::read_dir(parent.path())
++        .map_err(|_| format!("{LABEL} history inventory unavailable"))?;
++    let mut matching = BTreeMap::new();
++    for (index, entry) in entries.enumerate() {
++        if index >= MAX_HISTORY_DIRECTORY_ENTRIES {
++            return Err(format!("{LABEL} history inventory exceeds its bound"));
++        }
++        let name = entry
++            .map_err(|_| format!("{LABEL} history inventory unavailable"))?
++            .file_name();
++        let Some(transaction) = name
++            .to_str()
++            .and_then(|name| name.strip_prefix(RECEIPT_PREFIX))
++            .and_then(|name| name.strip_suffix(".json"))
++        else {
++            continue;
++        };
++        if !valid_id(transaction) {
++            return Err(format!("{LABEL} completion receipt name invalid"));
++        }
++        let name = format!("{RECEIPT_PREFIX}{transaction}.json");
++        let value = decode_journal(&read_relative_regular(parent, &name, 65536, LABEL)?)?;
++        if value.plan.transaction_id != transaction || value.phase != "COMPLETED" {
++            return Err(format!("{LABEL} completion receipt binding differs"));
++        }
++        if value.plan.candidate_sha256 == expected_sha256 {
++            let result = read_retired_result(parent, &value, expected_sha256)?;
++            let generation = result["authorizationGeneration"]
++                .as_u64()
++                .ok_or_else(|| format!("{LABEL} completion generation missing"))?;
++            if matching.insert(generation, result).is_some() {
++                return Err(format!("{LABEL} completion generation ambiguous"));
++            }
++        }
++    }
++    Ok(matching.pop_last().map(|(_, value)| value))
++}
++
++#[cfg(windows)]
++fn read_retired_result(
++    parent: &Guard,
++    value: &Journal,
++    expected_sha256: &str,
++) -> Result<serde_json::Value, String> {
++    let transaction = &value.plan.transaction_id;
++    verify_archive(parent, value)?;
++    let archived = child(parent, &archive_name(transaction)?)?;
++    let raw = read_relative_regular(&archived, "result.json", 4096, LABEL)?;
++    if value.plan.records.get("result.json") != Some(&digest(&raw)) {
++        return Err(format!("{LABEL} result bytes changed"));
++    }
++    let result: ReviewedPromotionResultV1 =
++        serde_json::from_slice(&raw).map_err(|_| format!("{LABEL} result is invalid"))?;
++    let auth: ReviewedPromotionAuthorizationV1 = read_json(&archived, "authorization.json")?;
++    validate_terminal_binding_for_kind(
++        &auth,
++        &read_json(&archived, "preflight.json")?,
++        &read_json(&archived, "claim.json")?,
++        &result,
++        &read_relative_regular(&archived, "worker-owner", 32, LABEL)?,
++        transaction,
++        value.plan.completed_promotion,
++    )?;
++    if !valid_promotion_result(&result)
++        || result.candidate_sha256 != expected_sha256
++        || auth.prior_canonical_sha256 != value.plan.prior_sha256
++    {
++        return Err(format!("{LABEL} result binding differs"));
++    }
++    Ok(serde_json::json!({
++        "state":result.state, "candidateSha256":expected_sha256,
++        "authorizationGeneration":result.authorization_generation, "transactionId":transaction,
++        "recordedServingState":result.serving_state, "archived":true, "readOnly":true
++    }))
++}
++
+ /// A pending retirement fences new mutation; status remains readable.
+ #[cfg(windows)]
+ pub(crate) fn ensure_ready(workspace: &Path) -> Result<(), String> {
+@@ -301,12 +461,48 @@ function Test-CatDeskReleaseWorkerCommandLine([string]$Line,[string]$Root){
+  }
+  return $false
+ }
++function Get-CatDeskOwnedPromotionProcessIds($Request,$Rows,[string]$Canonical,[string]$Candidate){
++ if(!$Request.ownedWorkerPid){return}
++ $worker=@($Rows|Where-Object ProcessId -eq $Request.ownedWorkerPid)
++ $transaction=[regex]::Escape($Request.transactionId)
++ if($worker.Count -ne 1 -or !$worker[0].ExecutablePath -or !$worker[0].CreationDate -or
++    $worker[0].CommandLine -notmatch '(?:^|\s)--catdesk-reviewed-promotion-worker(?:\s|$)' -or
++    $worker[0].CommandLine -notmatch ('(?:^|\s)--transaction\s+'+$transaction+'(?:\s|$)')){throw 'owned promotion worker identity unproven'}
++ $image=[IO.Path]::GetFullPath($worker[0].ExecutablePath)
++ if($image -ine [IO.Path]::GetFullPath($Request.ownedWorkerImage) -or $image -ieq $Canonical){throw 'owned promotion worker image differs'}
++ [int]$worker[0].ProcessId
++ # The one-hash controller waits for this child to write a receipt. Admit
++ # only its earlier-created, same-image parent with the exact promote verb.
++ if($image -ieq $Candidate){
++  $parent=@($Rows|Where-Object ProcessId -eq $worker[0].ParentProcessId)
++  $hash=[regex]::Escape($Request.candidateSha256)
++  if($parent.Count -eq 1 -and $parent[0].ExecutablePath -and $parent[0].CreationDate -and
++     [IO.Path]::GetFullPath($parent[0].ExecutablePath) -ieq $Candidate -and
++     ([DateTime]$parent[0].CreationDate) -lt ([DateTime]$worker[0].CreationDate) -and
++     $parent[0].CommandLine -cmatch ('^\s*(?:"[^"]+"|\S+)\s+operator\s+promote\s+'+$hash+'\s*$')){
++   [int]$parent[0].ProcessId
++  }
++ }
++}
++$liveCanonical=$null
+ try {
+  $i=[Console]::In.ReadToEnd()|ConvertFrom-Json
+  . (Join-Path $i.workspace 'scripts/catdesk-release-recovery.ps1')
+  $pair=Get-CatDeskCanonicalPairEvidence $i.workspace
+  $trusted=Get-CatDeskLastKnownGoodRelease $i.workspace
+- if(!$trusted -or $trusted.Hash -cne $pair.Hash -or $pair.Hash -cne $i.priorSha256){throw 'untrusted'}
++ if(!$trusted -or $trusted.Hash -cne $pair.Hash){throw 'untrusted'}
++ $rollback=$null
++ if($pair.Hash -cne $i.priorSha256){
++  if(!$i.completedHandoff -or !$i.rollbackPredecessorSha256 -or $pair.Hash -cne $i.rollbackPredecessorSha256){throw 'untrusted'}
++  $pointer=Read-CatDeskLkgPointer $i.workspace
++  if(!$pointer -or $pointer.Hash -cne $pair.Hash -or $pointer.Slot -cne $trusted.Slot -or $pointer.Generation -ne $trusted.Generation){throw 'rollback selector'}
++  $other=if($trusted.Slot -ceq 'slot-a'){'slot-b'}else{'slot-a'}
++  $displaced=Read-CatDeskLkgSlot -Root $i.workspace -Slot $other
++  if(!$displaced -or $displaced.Hash -cne $i.candidateSha256 -or $displaced.Generation -le $trusted.Generation){throw 'displaced release'}
++  $rollback=@{pointerSha256=Get-CatDeskRecoverySha256 $pointer.Path;
++   selected=@{slot=$trusted.Slot;generation=$trusted.Generation;metadataSha256=Get-CatDeskRecoverySha256 $trusted.Metadata;fingerprintSha256=Get-CatDeskRecoverySha256 $trusted.Manifest};
++   displaced=@{slot=$displaced.Slot;generation=$displaced.Generation;metadataSha256=Get-CatDeskRecoverySha256 $displaced.Metadata;fingerprintSha256=Get-CatDeskRecoverySha256 $displaced.Manifest}}
++ }
+  if($i.bridgePid){
+   $p=Get-Process -Id $i.bridgePid -ErrorAction Stop
+   if(!$p.Path -or [IO.Path]::GetFullPath($p.Path) -ine [IO.Path]::GetFullPath($pair.Binary)){throw 'bridge image'}
+@@ -315,14 +511,31 @@ try {
+   @{canonicalSha256=$pair.Hash;bridgePid=$i.bridgePid;listenerVerified=$true}|ConvertTo-Json -Compress
+   exit 0
+  }
+- if(@(Get-NetTCPConnection -State Listen -ErrorAction Stop|Where-Object LocalPort -eq 3200).Count){throw 'listener'}
+  $canonical=[IO.Path]::GetFullPath($pair.Binary); $candidate=[IO.Path]::GetFullPath($i.candidate)
+- foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='catdesk.exe' OR Name='CatDeskBinagotchy.exe'" -OperationTimeoutSec 5 -ErrorAction Stop)) {
++ $listeners=@(Get-NetTCPConnection -State Listen -ErrorAction Stop|Where-Object LocalPort -eq 3200)
++ if($listeners.Count){
++  if(!$i.completedHandoff){throw 'listener'}
++  $owners=@($listeners.OwningProcess | Sort-Object -Unique)
++  if($owners.Count -ne 1 -or $owners[0] -lt 1 -or @($listeners|Where-Object LocalAddress -cnotin @('127.0.0.1','::1')).Count){throw 'canonical listener scope'}
++  $liveCanonical=Get-Process -Id $owners[0] -ErrorAction Stop
++  $null=$liveCanonical.Handle
++  if(!$liveCanonical.Path -or [IO.Path]::GetFullPath($liveCanonical.Path) -ine $canonical){throw 'canonical listener image'}
++ }
++ $rows=@(Get-CimInstance Win32_Process -Filter "Name='catdesk.exe' OR Name='CatDeskBinagotchy.exe'" -OperationTimeoutSec 5 -ErrorAction Stop)
++ $admitted=@(Get-CatDeskOwnedPromotionProcessIds $i $rows $canonical $candidate)
++ $canonicalFound=$false
++ foreach($p in $rows) {
+   if(!$p.ExecutablePath -or !$p.CommandLine){throw 'unknown image'}
++  if($admitted -contains [int]$p.ProcessId){continue}
+   $image=[IO.Path]::GetFullPath($p.ExecutablePath)
++  if($null -ne $liveCanonical -and [int]$p.ProcessId -eq $liveCanonical.Id){
++   if($canonicalFound -or $image -ine $canonical -or $p.CommandLine -cnotmatch '^\s*(?:"[^"]+"|\S+)\s+--catdesk-daemon(?:\s+--backend-only)?\s*$'){throw 'canonical listener command'}
++   $canonicalFound=$true
++   continue
++  }
+   if($image -ieq $canonical -or $image -ieq $candidate){throw 'live image'}
+   if($p.CommandLine.Contains('--catdesk-reviewed-promotion-worker') -and $p.CommandLine.Contains($i.transactionId)){
+-   if(!$i.ownedWorkerPid -or $p.ProcessId -ne $i.ownedWorkerPid -or $image -ine [IO.Path]::GetFullPath($i.ownedWorkerImage)){throw 'live promotion worker'}
++   throw 'live promotion worker'
+   }
+  }
+  foreach($p in @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -OperationTimeoutSec 5 -ErrorAction Stop)){
+@@ -349,6 +562,13 @@ try {
+    try{$p=Get-Process -Id $pidValue -ErrorAction Stop}catch{if($_.FullyQualifiedErrorId.StartsWith('NoProcessFoundForGivenId,')){$p=$null}else{throw}}
+    if($p -and $p.StartTime.ToUniversalTime() -le $completed.UtcDateTime.AddSeconds(2)){throw 'completed receipt owner'}
+   }
++  $after=@(Get-NetTCPConnection -State Listen -ErrorAction Stop|Where-Object LocalPort -eq 3200)
++  if($null -ne $liveCanonical){
++   if(!$canonicalFound -or $liveCanonical.HasExited -or $liveCanonical.StartTime.ToUniversalTime() -le $completed.UtcDateTime -or
++      !$after.Count -or @($after|Where-Object {$_.OwningProcess -ne $liveCanonical.Id -or $_.LocalAddress -cnotin @('127.0.0.1','::1')}).Count){
++    throw 'canonical listener identity changed or predates completed handoff'
++   }
++  }elseif($after.Count){throw 'listener appeared'}
+  }
+  $original=$null; $qualified=$null
+  if($i.historicalPids.Count){
+@@ -357,10 +577,14 @@ try {
+   $q=ConvertFrom-CatDeskLiteralJson ([IO.File]::ReadAllText((Join-Path $i.workspace '.catdesk/release-pair-control/qualification.json')))
+   $original=$authority.authorization.originalBinarySha256; $qualified=$q.qualifiedAtUnix
+  }
++ # The durable proof excludes a separately verified steady serving owner.
++ # It remains identical if the same terminal archive resumes with no listener.
+  $proof=@{canonicalSha256=$pair.Hash;slot=$trusted.Slot;generation=$trusted.Generation;metadataSha256=Get-CatDeskRecoverySha256 $trusted.Metadata;originalSha256=$original;qualifiedUnix=$qualified;ownersEmpty=$true}
+  if($null -ne $intentCreated){$proof.intentCreatedUnix=$intentCreated}
+- $proof|ConvertTo-Json -Compress
++ if($null -ne $rollback){$proof.rollbackEscrow=$rollback}
++ $proof|ConvertTo-Json -Compress -Depth 5
+ } catch { [Console]::Error.Write('PROMOTION_RETIREMENT_INSPECTION_REFUSED'); exit 2 }
++finally { if ($null -ne $liveCanonical) { $liveCanonical.Dispose() } }
+ "#;
+ 
+ #[cfg(windows)]
+@@ -435,12 +659,16 @@ fn inspect_owners_for_pair(
+         .stdout(Stdio::piped())
+         .stderr(Stdio::piped());
+     let mut owner = OwnedCandidateChild::spawn(&mut command)?;
++    let rollback_predecessor = (completed_handoff.is_some()
++        && expected_canonical_sha256 == auth.candidate_sha256)
++        .then_some(auth.prior_canonical_sha256.as_str());
+     let input = serde_json::json!({"workspace":crate::command::normalize_windows_verbatim_path(workspace.to_path_buf()),
+         "candidate":crate::command::normalize_windows_verbatim_path(workspace.join(&auth.candidate_relative_path)),
+-        "priorSha256":expected_canonical_sha256,"transactionId":auth.transaction_id,"historicalPids":intent.map(|v|vec![v.old_pid]).unwrap_or_else(||handoff.map(|v|vec![v.old_pid,v.new_pid.unwrap_or(0)]).unwrap_or_default()),
++        "priorSha256":expected_canonical_sha256,"candidateSha256":auth.candidate_sha256,"transactionId":auth.transaction_id,"historicalPids":intent.map(|v|vec![v.old_pid]).unwrap_or_else(||handoff.map(|v|vec![v.old_pid,v.new_pid.unwrap_or(0)]).unwrap_or_default()),
+         "historicalCompletedUnix":handoff.map(|v|v.completed_at_unix).unwrap_or(0),
+         "intentCreatedAtUtc":intent.map(|v|v.created_at_utc.as_str()),"authorizationGeneration":auth.generation,"authorizationExpires":auth.expires_at_unix,
+-        "completedHandoff":completed_handoff,"bridgePid":bridge_pid,"ownedWorkerPid":owned_worker.then_some(std::process::id()),
++        "completedHandoff":completed_handoff,"rollbackPredecessorSha256":rollback_predecessor,
++        "bridgePid":bridge_pid,"ownedWorkerPid":owned_worker.then_some(std::process::id()),
+         "ownedWorkerImage":if owned_worker {Some(crate::command::normalize_windows_verbatim_path(std::env::current_exe().map_err(|_|"promotion worker image unavailable")?))}else{None}});
+     owner
+         .child_mut()
+@@ -498,17 +726,47 @@ fn inspect_owners_for_pair(
+         Some(pid) => proof["listenerVerified"] == true && proof["bridgePid"] == pid,
+         None => proof["ownersEmpty"] == true,
+     };
+-    if !scope_matches || proof["canonicalSha256"] != expected_canonical_sha256 {
++    if !scope_matches {
+         return Err(format!("{LABEL} ownership proof differs"));
+     }
++    retirement_rollback_proof(&proof, expected_canonical_sha256, rollback_predecessor)?;
+     Ok(proof)
+ }
+ 
+-fn accepted_helper(
++fn retirement_rollback_proof(
++    proof: &serde_json::Value,
++    expected: &str,
++    rollback_predecessor: Option<&str>,
++) -> Result<Option<RollbackEscrowBinding>, String> {
++    if proof["canonicalSha256"] == expected && proof.get("rollbackEscrow").is_none() {
++        return Ok(None);
++    }
++    if rollback_predecessor.is_some_and(|predecessor| {
++        proof["canonicalSha256"] == predecessor && predecessor != expected
++    }) {
++        let observed: RollbackEscrowBinding =
++            serde_json::from_value(proof["rollbackEscrow"].clone())
++                .map_err(|_| format!("{LABEL} rollback escrow proof invalid"))?;
++        if observed.valid() {
++            return Ok(Some(observed));
++        }
++    }
++    Err(format!("{LABEL} ownership proof differs"))
++}
++
++pub(crate) fn accepted_helper(
+     workspace: &Path,
+     auth: &ReviewedPromotionAuthorizationV1,
+ ) -> Result<String, String> {
+-    validate_committed_snapshot(workspace, &auth.snapshot_expected)?
++    let producer = producer::for_authorization(workspace, auth)?;
++    accepted_helper_from_producer(&producer, &auth.snapshot_expected)
++}
++
++fn accepted_helper_from_producer(
++    producer: &producer::ProducerBinding,
++    expected: &ReviewedSourceSnapshotExpectedV1,
++) -> Result<String, String> {
++    validate_committed_snapshot(producer.workspace(), expected)?
+         .entries
+         .into_iter()
+         .find(|v| v.relative_path == "scripts/catdesk-release-recovery.ps1")
+@@ -537,19 +795,7 @@ pub(super) fn admit_stopped_source(
+     workspace: &Path,
+     auth: &ReviewedPromotionAuthorizationV1,
+ ) -> Result<(), String> {
+-    let parent = metadata(workspace)?;
+-    let j = journal(&parent)?.ok_or("promotion source requires completed explicit retirement")?;
+-    if j.phase != "COMPLETED"
+-        || j.plan.prior_sha256 != auth.prior_canonical_sha256
+-        || j.plan.candidate_sha256 != auth.candidate_sha256
+-    {
+-        return Err("promotion source retirement binding differs".into());
+-    }
+-    verify_archive(&parent, &j)?;
+-    let handoffs = child(&parent, "restart-handoff")?;
+-    if read_optional_relative_regular(&handoffs, "latest.json", 4096, LABEL)?.is_some() {
+-        return Err("promotion source has an unresolved new handoff".into());
+-    }
++    check_stopped_source_history(workspace, auth)?;
+     inspect_owners_context(
+         workspace,
+         auth,
+@@ -562,6 +808,43 @@ pub(super) fn admit_stopped_source(
+     .map(|_| ())
+ }
+ 
++pub(super) fn check_stopped_source_history(
++    workspace: &Path,
++    auth: &ReviewedPromotionAuthorizationV1,
++) -> Result<(), String> {
++    validate_stopped_source_history(&metadata(workspace)?, auth)
++}
++
++fn validate_stopped_source_history(
++    parent: &Guard,
++    auth: &ReviewedPromotionAuthorizationV1,
++) -> Result<(), String> {
++    let retired =
++        journal(parent)?.ok_or("promotion source requires completed explicit retirement")?;
++    let plan = &retired.plan;
++    let candidate_matches = if plan.completed_promotion {
++        // The successful prior release is the currently selected source.
++        // The next artifact and transaction must have their own authority.
++        plan.candidate_sha256 != auth.candidate_sha256 && plan.transaction_id != auth.transaction_id
++    } else {
++        // A retired failure can admit only a new attempt at that exact artifact.
++        plan.candidate_sha256 == auth.candidate_sha256
++    };
++    if retired.phase != "COMPLETED"
++        || plan.canonical_sha256() != auth.prior_canonical_sha256
++        || !candidate_matches
++    {
++        return Err("promotion source retirement binding differs".into());
++    }
++    verify_archive(parent, &retired)?;
++    let _rollback_pins = retain_rollback_escrow(parent, plan)?;
++    let handoffs = child(parent, "restart-handoff")?;
++    if read_optional_relative_regular(&handoffs, "latest.json", 4096, LABEL)?.is_some() {
++        return Err("promotion source has an unresolved new handoff".into());
++    }
++    Ok(())
++}
++
+ pub(crate) fn qualify_stopped_source(
+     workspace: &Path,
+     transaction: &str,
+@@ -571,7 +854,14 @@ pub(crate) fn qualify_stopped_source(
+     let _lock = create_delete_on_close_regular_lock(&parent, "promotion-operation.lock", LABEL)?;
+     let _lifecycle = super::source_bridge::lifecycle_lease(workspace)?;
+     let previous = journal(&parent)?;
+-    let plan = inspect_locked(workspace, &parent, transaction, previous.as_ref(), false)?;
++    let plan = inspect_locked(
++        workspace,
++        &parent,
++        transaction,
++        previous.as_ref(),
++        false,
++        false,
++    )?;
+     if digest(&bytes(&plan)?) != expected {
+         return Err("promotion source evidence differs".into());
+     }
+@@ -699,6 +989,7 @@ fn inspect_locked(
+     transaction: &str,
+     prior: Option<&Journal>,
+     completed: bool,
++    archive_completed_handoff: bool,
+ ) -> Result<Plan, String> {
+     if prior.is_some_and(|v| {
+         v.plan.transaction_id == transaction && v.plan.completed_promotion != completed
+@@ -747,13 +1038,12 @@ fn inspect_locked(
+             "{LABEL} disk transaction requires its original recovery"
+         ));
+     }
+-    let attestation = validate_producer_attestation(
+-        workspace,
++    let producer = producer::for_authorization(workspace, &auth)?;
++    let attestation = producer.validate_attestation(
+         &auth.review_session_id,
+         &auth.review_record_id,
+         &auth.review_record_sha256,
+         &auth.snapshot_expected,
+-        &auth.candidate_relative_path,
+         &auth.candidate_sha256,
+     )?;
+     if attestation.attestation_digest != auth.build_attestation_sha256
+@@ -767,6 +1057,34 @@ fn inspect_locked(
+         let receipt: CompletedPromotionReceipt = serde_json::from_slice(&raw)
+             .map_err(|_| format!("{LABEL} completed receipt invalid"))?;
+         validate_completed_receipt(&receipt, &auth)?;
++        let completed_handoff = if archive_completed_handoff {
++            let handoffs = child(parent, "restart-handoff")?;
++            let saved = prior
++                .filter(|j| j.plan.transaction_id == transaction)
++                .and_then(|j| j.plan.historical_handoff_sha256.as_deref());
++            let raw = match read_optional_relative_regular(&handoffs, "latest.json", 4096, LABEL)? {
++                Some(raw) => raw,
++                None => read_relative_regular(
++                    &handoffs,
++                    &format!(
++                        "retired-{}.json",
++                        saved.ok_or("completed handoff unavailable")?
++                    ),
++                    4096,
++                    LABEL,
++                )?,
++            };
++            let sha = digest(&raw);
++            if saved.is_some_and(|expected| expected != sha) {
++                return Err("completed handoff changed before retirement".into());
++            }
++            Some((
++                validate_completed_canonical_handoff(&raw, workspace, &auth)?,
++                sha,
++            ))
++        } else {
++            None
++        };
+         let helper = accepted_helper(workspace, &auth)?;
+         let mut proof = inspect_owners_for_pair(
+             workspace,
+@@ -777,18 +1095,26 @@ fn inspect_locked(
+             None,
+             None,
+             &auth.candidate_sha256,
+-            None,
++            completed_handoff.as_ref().map(|(receipt, _)| receipt),
++        )?;
++        let rollback_escrow = retirement_rollback_proof(
++            &proof,
++            &auth.candidate_sha256,
++            completed_handoff
++                .as_ref()
++                .map(|_| auth.prior_canonical_sha256.as_str()),
+         )?;
+         proof["completedReceiptSha256"] = serde_json::Value::String(digest(&raw));
+         let plan = Plan {
+-            schema_version: 2,
++            schema_version: if rollback_escrow.is_some() { 3 } else { 2 },
+             transaction_id: transaction.into(),
+             prior_sha256: auth.prior_canonical_sha256,
+             candidate_sha256: auth.candidate_sha256,
+             records: hashes,
+-            historical_handoff_sha256: None,
++            historical_handoff_sha256: completed_handoff.map(|(_, sha)| sha),
+             trusted_release_evidence_sha256: digest(&bytes(&proof)?),
+             completed_promotion: true,
++            rollback_escrow,
+         };
+         if prior.is_some_and(|j| j.plan.transaction_id == transaction && j.plan != plan) {
+             return Err(format!("{LABEL} recovery evidence changed"));
+@@ -826,24 +1152,19 @@ fn inspect_locked(
+             _ => return Err("retirement receipt mode is unknown".into()),
+         }
+     }
+-    let snapshot = validate_committed_snapshot(workspace, &auth.snapshot_expected)?;
+-    let helper = snapshot
+-        .entries
+-        .iter()
+-        .find(|v| v.relative_path == "scripts/catdesk-release-recovery.ps1")
+-        .ok_or("reviewed recovery helper is absent from the accepted snapshot")?;
++    let helper = accepted_helper_from_producer(&producer, &auth.snapshot_expected)?;
+     let proof = if intent.is_some() {
+         inspect_owners_context(
+             workspace,
+             &auth,
+             handoff.as_ref(),
+-            &helper.sha256,
++            &helper,
+             false,
+             None,
+             intent.as_ref(),
+         )?
+     } else {
+-        inspect_owners(workspace, &auth, handoff.as_ref(), &helper.sha256)?
++        inspect_owners(workspace, &auth, handoff.as_ref(), &helper)?
+     };
+     if let Some(intent) = &intent {
+         validate_failed_intent(workspace, &auth, intent, &proof)?;
+@@ -879,6 +1200,7 @@ fn inspect_locked(
+         historical_handoff_sha256: raw.as_ref().map(|v| digest(v)),
+         trusted_release_evidence_sha256: digest(&bytes(&proof)?),
+         completed_promotion: false,
++        rollback_escrow: None,
+     };
+     if prior.is_some_and(|j| j.plan.transaction_id == transaction && j.plan != plan) {
+         return Err(format!("{LABEL} recovery evidence changed"));
+@@ -888,15 +1210,16 @@ fn inspect_locked(
+ 
+ #[cfg(windows)]
+ pub(crate) fn inspect(workspace: &Path, transaction: &str) -> Result<serde_json::Value, String> {
+-    inspect_for_kind(workspace, transaction, false)
++    inspect_for_kind(workspace, transaction, false, None)
+ }
+ 
+ #[cfg(windows)]
+ pub(crate) fn inspect_completed(
+     workspace: &Path,
+     transaction: &str,
++    receipt_sha256: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
+-    inspect_for_kind(workspace, transaction, true)
++    inspect_for_kind(workspace, transaction, true, receipt_sha256)
+ }
+ 
+ #[cfg(windows)]
+@@ -904,6 +1227,7 @@ fn inspect_for_kind(
+     workspace: &Path,
+     transaction: &str,
+     completed: bool,
++    receipt_sha256: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
+     let parent = metadata(workspace)?;
+     let _lock = create_delete_on_close_regular_lock(&parent, "promotion-operation.lock", LABEL)?;
+@@ -913,6 +1237,7 @@ fn inspect_for_kind(
+             if value.plan.completed_promotion != completed {
+                 return Err(format!("{LABEL} terminal mode differs"));
+             }
++            require_requested_completed_handoff(&value.plan, receipt_sha256)?;
+             verify_archive(&parent, value)?;
+             return Ok(summary(value));
+         }
+@@ -923,7 +1248,9 @@ fn inspect_for_kind(
+         transaction,
+         previous.as_ref(),
+         completed,
++        receipt_sha256.is_some() || combined_completed_retirement(previous.as_ref(), transaction),
+     )?;
++    require_requested_completed_handoff(&plan, receipt_sha256)?;
+     Ok(summary(&Journal {
+         schema_version: 1,
+         phase: "ELIGIBLE".into(),
+@@ -993,7 +1320,7 @@ pub(crate) fn retire(
+     transaction: &str,
+     expected: &str,
+ ) -> Result<serde_json::Value, String> {
+-    retire_for_kind(workspace, transaction, expected, false)
++    retire_for_kind(workspace, transaction, expected, false, None)
+ }
+ 
+ #[cfg(windows)]
+@@ -1001,8 +1328,9 @@ pub(crate) fn retire_completed(
+     workspace: &Path,
+     transaction: &str,
+     expected: &str,
++    receipt_sha256: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
+-    retire_for_kind(workspace, transaction, expected, true)
++    retire_for_kind(workspace, transaction, expected, true, receipt_sha256)
+ }
+ 
+ #[cfg(windows)]
+@@ -1011,6 +1339,7 @@ fn retire_for_kind(
+     transaction: &str,
+     expected: &str,
+     completed: bool,
++    receipt_sha256: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
+     if !valid_digest(expected) {
+         return Err(format!("{LABEL} evidence digest invalid"));
+@@ -1026,6 +1355,7 @@ fn retire_for_kind(
+             if value.evidence_sha256 != expected {
+                 return Err(format!("{LABEL} evidence differs"));
+             }
++            require_requested_completed_handoff(&value.plan, receipt_sha256)?;
+             verify_archive(&parent, value)?;
+             return Ok(summary(value));
+         }
+@@ -1037,25 +1367,165 @@ fn retire_for_kind(
+         return Err(format!("{LABEL} another recovery is pending"));
+     }
+     // Reuse the public lifecycle's existing exclusive stopped-owner lease.
+-    use std::os::windows::fs::OpenOptionsExt;
+-    let lifecycle = child(&parent, "release-pair-control")?;
+-    let _lease = OpenOptions::new()
+-        .read(true)
+-        .write(true)
+-        .share_mode(0)
+-        .open(lifecycle.path().join("stopped-owner.lock"))
+-        .map_err(|_| format!("{LABEL} public lifecycle owner is active"))?;
++    let _lease = super::source_bridge::lifecycle_lease(workspace)?;
+     let plan = inspect_locked(
+         workspace,
+         &parent,
+         transaction,
+         previous.as_ref(),
+         completed,
++        receipt_sha256.is_some() || combined_completed_retirement(previous.as_ref(), transaction),
+     )?;
++    require_requested_completed_handoff(&plan, receipt_sha256)?;
+     let evidence = digest(&bytes(&plan)?);
+     if evidence != expected {
+         return Err(format!("{LABEL} material evidence changed"));
+     }
++    publish_retirement(workspace, &parent, previous, plan)
++}
++
++/// An explicit receipt adds the existing combined handoff proof; it never
++/// relaxes the terminal binding, live canonical owner or rollback predicates.
++fn require_requested_completed_handoff(
++    plan: &Plan,
++    receipt_sha256: Option<&str>,
++) -> Result<(), String> {
++    if let Some(expected) = receipt_sha256
++        && (!valid_digest(expected)
++            || !plan.completed_promotion
++            || plan.historical_handoff_sha256.as_deref() != Some(expected))
++    {
++        return Err("completed handoff receipt changed".into());
++    }
++    Ok(())
++}
++
++fn combined_completed_retirement(previous: Option<&Journal>, transaction: &str) -> bool {
++    previous.is_some_and(|j| {
++        j.plan.transaction_id == transaction
++            && j.plan.completed_promotion
++            && j.plan.historical_handoff_sha256.is_some()
++    })
++}
++
++/// Fold exact predecessor bookkeeping into the existing reviewed promote
++/// command. The caller has already revalidated the successor's review.
++#[cfg(windows)]
++pub(crate) fn archive_completed_predecessor(
++    workspace: &Path,
++    next_sha256: &str,
++) -> Result<(), String> {
++    let parent = metadata(workspace)?;
++    let _lock = create_delete_on_close_regular_lock(&parent, "promotion-operation.lock", LABEL)?;
++    let previous = journal(&parent)?;
++    let result = optional_child(&parent, "promotion-control")?
++        .map(|control| read_optional_relative_regular(&control, "result.json", 4096, LABEL))
++        .transpose()?
++        .flatten()
++        .map(|raw| serde_json::from_slice::<ReviewedPromotionResultV1>(&raw))
++        .transpose()
++        .map_err(|_| "completed predecessor result is unavailable")?;
++    let Some(transaction) = automatic_predecessor(previous.as_ref(), result.as_ref(), next_sha256)?
++    else {
++        return Ok(());
++    };
++    let _lease = super::source_bridge::lifecycle_lease(workspace)?;
++    let plan = inspect_locked(
++        workspace,
++        &parent,
++        transaction,
++        previous.as_ref(),
++        true,
++        true,
++    )?;
++    if plan.candidate_sha256 == next_sha256 {
++        return Err("completed predecessor is the requested artifact".into());
++    }
++    publish_retirement(workspace, &parent, previous, plan)?;
++    Ok(())
++}
++
++fn automatic_predecessor<'a>(
++    previous: Option<&'a Journal>,
++    result: Option<&'a ReviewedPromotionResultV1>,
++    next_sha256: &str,
++) -> Result<Option<&'a str>, String> {
++    if let Some(j) = previous.filter(|j| j.phase != "COMPLETED") {
++        if !combined_completed_retirement(Some(j), &j.plan.transaction_id)
++            || j.plan.candidate_sha256 == next_sha256
++        {
++            return Err("stopped promotion retirement requires explicit resume".into());
++        }
++        return Ok(Some(&j.plan.transaction_id));
++    }
++    Ok(result
++        .filter(|value| {
++            value.state == "PROMOTION_COMPLETED"
++                && value.serving_state.as_deref() == Some("STOPPED_AFTER_BOUNDED_OWNER")
++                && value.candidate_sha256 != next_sha256
++        })
++        .map(|value| value.transaction_id.as_str()))
++}
++
++#[cfg(windows)]
++fn retain_rollback_escrow(
++    parent: &Guard,
++    plan: &Plan,
++) -> Result<Vec<crate::windows_protected_fs::RetainedReviewedArtifact>, String> {
++    use crate::windows_protected_fs::retain_reviewed_regular_artifact as retain;
++    let Some(binding) = &plan.rollback_escrow else {
++        return Ok(Vec::new());
++    };
++    if !plan.valid_mode() {
++        return Err(format!("{LABEL} rollback plan invalid"));
++    }
++    let escrow = child(parent, "release-recovery")?;
++    let mut pins = vec![retain(
++        &escrow,
++        "current.json",
++        &binding.pointer_sha256,
++        2048,
++        LABEL,
++    )?];
++    for (slot, sha256) in [
++        (&binding.selected, &plan.prior_sha256),
++        (&binding.displaced, &plan.candidate_sha256),
++    ] {
++        let directory = child(&escrow, &slot.slot)?;
++        pins.push(retain(
++            &directory,
++            "catdesk.exe",
++            sha256,
++            128 * 1024 * 1024,
++            LABEL,
++        )?);
++        pins.push(retain(
++            &directory,
++            "manifest.json",
++            &slot.metadata_sha256,
++            8192,
++            LABEL,
++        )?);
++        pins.push(retain(
++            &directory,
++            "catdesk.exe.sha256",
++            &slot.fingerprint_sha256,
++            128,
++            LABEL,
++        )?);
++    }
++    Ok(pins)
++}
++
++#[cfg(windows)]
++fn publish_retirement(
++    workspace: &Path,
++    parent: &Guard,
++    previous: Option<Journal>,
++    plan: Plan,
++) -> Result<serde_json::Value, String> {
++    let transaction = plan.transaction_id.clone();
++    let evidence = digest(&bytes(&plan)?);
+     // Retain the actual trusted disk pair through every metadata transition.
+     // These handles forbid writes/deletes and never replace executable bytes.
+     let mut release = Guard::acquire(workspace, LABEL)?;
+@@ -1084,18 +1554,16 @@ fn retire_for_kind(
+         128,
+         LABEL,
+     )?;
++    let _rollback_pins = retain_rollback_escrow(parent, &plan)?;
+     if let Some(old) = &previous {
+         if old.phase == "COMPLETED" {
+-            verify_archive(&parent, old)?;
++            verify_archive(parent, old)?;
+             // Previous completion remains durable before replacing the current journal.
+-            let name = format!(
+-                "promotion-retirement-receipt-{}.json",
+-                old.plan.transaction_id
+-            );
++            let name = format!("{RECEIPT_PREFIX}{}.json", old.plan.transaction_id);
+             let encoded = bytes(old)?;
+-            match read_optional_relative_regular(&parent, &name, 65536, LABEL)? {
++            match read_optional_relative_regular(parent, &name, 65536, LABEL)? {
+                 Some(saved) if saved == encoded => {}
+-                None => write_new_regular_in(&parent, &name, &encoded, LABEL)?,
++                None => write_new_regular_in(parent, &name, &encoded, LABEL)?,
+                 _ => return Err(format!("{LABEL} previous completion differs")),
+             }
+         }
+@@ -1108,8 +1576,8 @@ fn retire_for_kind(
+             evidence_sha256: evidence,
+             plan,
+         });
+-    update_journal(&parent, &value)?;
+-    archive_locked(&parent, &mut value, |_| Ok(()))?;
++    update_journal(parent, &value)?;
++    archive_locked(parent, &mut value, |_| Ok(()))?;
+     Ok(summary(&value))
+ }
+ 
+@@ -1209,13 +1677,12 @@ fn completed_handoff_evidence(
+         transaction,
+         true,
+     )?;
+-    let attestation = validate_producer_attestation(
+-        workspace,
++    let producer = producer::for_authorization(workspace, &auth)?;
++    let attestation = producer.validate_attestation(
+         &auth.review_session_id,
+         &auth.review_record_id,
+         &auth.review_record_sha256,
+         &auth.snapshot_expected,
+-        &auth.candidate_relative_path,
+         &auth.candidate_sha256,
+     )?;
+     if attestation.attestation_digest != auth.build_attestation_sha256
+@@ -1409,6 +1876,93 @@ mod tests {
+         (auth, preflight, claim, result)
+     }
+ 
++    #[test]
++    fn explicit_completed_receipt_refuses_drift_without_touching_original_records() {
++        let (root, mut value) = fixture();
++        let parent = metadata(&root).unwrap();
++        let control = child(&parent, "promotion-control").unwrap();
++        let before = record_hashes(&control).unwrap();
++        let journal_before = fs::read(root.join(".catdesk/promotion-retirement.json")).unwrap();
++        let receipt = value.plan.historical_handoff_sha256.clone().unwrap();
++        assert!(require_requested_completed_handoff(&value.plan, None).is_ok());
++        assert!(require_requested_completed_handoff(&value.plan, Some(&receipt)).is_err());
++        value.plan.completed_promotion = true;
++        require_requested_completed_handoff(&value.plan, Some(&receipt)).unwrap();
++        for wrong in ["", "../receipt", &"f".repeat(64)] {
++            assert!(require_requested_completed_handoff(&value.plan, Some(wrong)).is_err());
++        }
++        value.plan.historical_handoff_sha256 = None;
++        assert!(require_requested_completed_handoff(&value.plan, Some(&receipt)).is_err());
++        assert_eq!(record_hashes(&control).unwrap(), before);
++        assert!(root.join(".catdesk/restart-handoff/latest.json").is_file());
++        assert_eq!(
++            fs::read(root.join(".catdesk/promotion-retirement.json")).unwrap(),
++            journal_before
++        );
++        drop(control);
++        drop(parent);
++        cleanup_fixture(root);
++    }
++
++    #[test]
++    fn local_confirmation_refuses_drifted_source_pair_without_consuming_claim() {
++        let root =
++            std::env::temp_dir().join(format!("CatDesk-Retirement-Fixture-{}", Uuid::new_v4()));
++        fs::create_dir_all(root.join("target/release")).unwrap();
++        fs::create_dir_all(root.join("scripts")).unwrap();
++        let control = reviewed_promotion_control_dir(&root);
++        fs::create_dir_all(&control).unwrap();
++        let (_, mut preflight, ..) = terminal_fixture();
++        let candidate = root.join(&preflight.authorization.candidate_relative_path);
++        fs::create_dir(candidate.parent().unwrap()).unwrap();
++        fs::write(&candidate, b"fixture candidate").unwrap();
++        let binary = root.join("target/release/catdesk.exe");
++        let sidecar = root.join("target/release/catdesk.exe.sha256");
++        fs::write(&binary, b"fixture prior").unwrap();
++        let script = root.join("scripts/promote-reviewed-catdesk-build.ps1");
++        fs::write(&script, b"# inert fixture").unwrap();
++        preflight.expires_at_unix = now_unix() + 120;
++        preflight.authorization.expires_at_unix = preflight.expires_at_unix;
++        preflight.authorization.candidate_sha256 = sha256_file(&candidate).unwrap();
++        preflight.authorization.prior_canonical_sha256 = sha256_file(&binary).unwrap();
++        preflight.authorization.promotion_script_sha256 = sha256_file(&script).unwrap();
++        // Reach the intended missing-producer refusal after the real, separate
++        // interpreter gate; a dummy path no longer proves that boundary.
++        let interpreter = crate::operator_facade::trusted_windows_powershell(&root).unwrap();
++        preflight.authorization.trusted_powershell_path =
++            interpreter.to_string_lossy().into_owned();
++        preflight.authorization.trusted_powershell_sha256 = sha256_file(&interpreter).unwrap();
++        let preflight_path = reviewed_promotion_preflight_path(&root);
++        let prepared = serde_json::to_vec(&preflight).unwrap();
++        fs::write(&preflight_path, &prepared).unwrap();
++        let confirm = || {
++            confirm_reviewed_promotion(
++                &root,
++                &candidate,
++                &preflight.authorization.candidate_sha256,
++                &preflight.confirmation_token,
++            )
++            .unwrap_err()
++        };
++
++        assert_eq!(confirm(), LOCAL_PROMOTION_PAIR_UNPROVEN);
++        fs::write(&sidecar, "f".repeat(64)).unwrap();
++        assert_eq!(confirm(), LOCAL_PROMOTION_PAIR_UNPROVEN);
++        let expected = &preflight.authorization.prior_canonical_sha256;
++        fs::write(&sidecar, format!("{}\r\n", expected.to_ascii_uppercase())).unwrap();
++        let pins = pin_local_promotion_source_pair(&root, expected).unwrap();
++        assert!(fs::write(&binary, b"unexpected binary write").is_err());
++        assert!(fs::write(&sidecar, b"unexpected fingerprint write").is_err());
++        drop(pins);
++        assert_eq!(confirm(), "reviewed promotion evidence drifted");
++        assert!(!reviewed_promotion_authorization_path(&root).exists());
++        assert!(!reviewed_promotion_claim_path(&root).exists());
++        assert!(!reviewed_promotion_worker_owner_path(&root).exists());
++        assert_eq!(fs::read(preflight_path).unwrap(), prepared);
++        assert_eq!(sha256_file(&binary).unwrap(), *expected);
++        cleanup_fixture(root);
++    }
++
+     #[test]
+     fn completed_handoff_requires_exact_success_profile_current_pair_and_workspace() {
+         let (root, _) = fixture();
+@@ -1654,6 +2208,7 @@ mod tests {
+             historical_handoff_sha256: Some(digest(receipt)),
+             trusted_release_evidence_sha256: digest(b"DISPOSABLE_FIXTURE_NOT_RELEASE_AUTHORITY"),
+             completed_promotion: false,
++            rollback_escrow: None,
+         };
+         let journal = Journal {
+             schema_version: 1,
+@@ -1754,6 +2309,118 @@ mod tests {
+         cleanup_fixture(root);
+     }
+ 
++    #[test]
++    fn result_readback_follows_exact_retirement_without_authorizing_promotion() {
++        let (root, mut value) = fixture();
++        let (auth, preflight, claim, mut result) = terminal_fixture();
++        result.state = "PROMOTION_COMPLETED".into();
++        result.serving_state = Some("STOPPED_AFTER_BOUNDED_OWNER".into());
++        value.plan.schema_version = 2;
++        value.plan.completed_promotion = true;
++        value.plan.transaction_id = auth.transaction_id.clone();
++        value.plan.prior_sha256 = auth.prior_canonical_sha256.clone();
++        value.plan.candidate_sha256 = auth.candidate_sha256.clone();
++        let control = reviewed_promotion_control_dir(&root);
++        for (name, raw) in [
++            ("authorization.json", bytes(&auth).unwrap()),
++            ("preflight.json", bytes(&preflight).unwrap()),
++            ("claim.json", bytes(&claim).unwrap()),
++            ("result.json", bytes(&result).unwrap()),
++            ("worker-owner", auth.transaction_id.as_bytes().to_vec()),
++        ] {
++            fs::write(control.join(name), raw).unwrap();
++        }
++        let parent = metadata(&root).unwrap();
++        value.plan.records = record_hashes(&child(&parent, "promotion-control").unwrap()).unwrap();
++        value.evidence_sha256 = digest(&bytes(&value.plan).unwrap());
++        update_journal(&parent, &value).unwrap();
++        drop(parent);
++        let observe = || observe_local_reviewed_promotion(&root, &auth.candidate_sha256);
++
++        assert!(observe().unwrap().get("archived").is_none());
++        let parent = metadata(&root).unwrap();
++        assert_eq!(
++            archive_locked(&parent, &mut value, |_| Err("TEST_INTERRUPT".into())).unwrap_err(),
++            "TEST_INTERRUPT"
++        );
++        drop(parent);
++        let pending = observe().unwrap();
++        assert_eq!(pending["state"], "PROMOTION_RESULT_PENDING_NO_RETRY");
++        assert_eq!(pending["retirementPhase"], "PREPARED");
++        assert_eq!(pending["transactionId"], auth.transaction_id);
++        assert_eq!(
++            existing_local_promotion_receipt(&root, &auth.candidate_sha256).unwrap_err(),
++            "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED"
++        );
++
++        let parent = metadata(&root).unwrap();
++        archive_locked(&parent, &mut value, |_| Ok(())).unwrap();
++        drop(parent);
++        let retained = observe().unwrap();
++        assert_eq!(retained["state"], "PROMOTION_COMPLETED");
++        assert_eq!(retained["archived"], true);
++        assert_eq!(retained["readOnly"], true);
++        assert_eq!(retained["authorizationGeneration"], auth.generation);
++        assert_eq!(
++            observe_local_reviewed_promotion(&root, &"a".repeat(64)).unwrap()["state"],
++            "PROMOTION_RESULT_NOT_LOCATED_NO_RETRY"
++        );
++        assert_eq!(
++            existing_local_promotion_receipt(&root, &auth.candidate_sha256.to_uppercase())
++                .unwrap_err(),
++            "REVIEWED_PROMOTION_ALREADY_RETIRED_INSPECT_RESULT"
++        );
++        assert!(
++            existing_local_promotion_receipt(&root, &"a".repeat(64))
++                .unwrap()
++                .is_none()
++        );
++        let parent = metadata(&root).unwrap();
++        let name = format!("{RECEIPT_PREFIX}{}.json", value.plan.transaction_id);
++        let historical = bytes(&value).unwrap();
++        write_new_regular_in(&parent, &name, &historical, LABEL).unwrap();
++        let mut successor = value.clone();
++        successor.phase = "PREPARED".into();
++        successor.plan.transaction_id = "d".repeat(32);
++        successor.plan.candidate_sha256 = "e".repeat(64);
++        successor.evidence_sha256 = digest(&bytes(&successor.plan).unwrap());
++        update_journal(&parent, &successor).unwrap();
++        drop(parent);
++        assert_eq!(observe().unwrap(), retained);
++        assert_eq!(
++            existing_local_promotion_receipt(&root, &auth.candidate_sha256).unwrap_err(),
++            "REVIEWED_PROMOTION_ALREADY_RETIRED_INSPECT_RESULT"
++        );
++        assert_eq!(
++            observe_local_reviewed_promotion(&root, &successor.plan.candidate_sha256).unwrap()["state"],
++            "PROMOTION_RESULT_PENDING_NO_RETRY"
++        );
++        let history_path = root.join(".catdesk").join(name);
++        let different_name = root
++            .join(".catdesk")
++            .join(format!("{RECEIPT_PREFIX}{}.json", "f".repeat(32)));
++        fs::write(&different_name, &historical).unwrap();
++        assert!(observe().is_err());
++        fs::remove_file(different_name).unwrap();
++        assert_eq!(fs::read(&history_path).unwrap(), historical);
++        assert!(!root.join(".catdesk/promotion-operation.lock").exists());
++        let archived = root
++            .join(".catdesk")
++            .join(archive_name(&auth.transaction_id).unwrap());
++        assert_eq!(
++            fs::read(archived.join("result.json")).unwrap(),
++            bytes(&result).unwrap()
++        );
++        fs::write(archived.join("result.json"), b"changed receipt").unwrap();
++        assert!(observe().is_err());
++        assert_eq!(
++            existing_local_promotion_receipt(&root, &auth.candidate_sha256).unwrap_err(),
++            "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED"
++        );
++        assert!(!control.exists());
++        cleanup_fixture(root);
++    }
++
+     #[test]
+     fn five_core_records_are_valid_but_a_missing_authority_is_not() {
+         let (root, mut value) = fixture();
+@@ -1917,12 +2584,13 @@ mod tests {
+         assert!(admit_stopped_source(&root, &auth).is_err());
+         let parent = metadata(&root).unwrap();
+         archive_locked(&parent, &mut value, |_| Ok(())).unwrap();
++        validate_stopped_source_history(&parent, &auth).unwrap();
+         let mut changed = auth.clone();
+         changed.candidate_sha256 = "f".repeat(64);
+-        assert!(admit_stopped_source(&root, &changed).is_err());
++        assert!(validate_stopped_source_history(&parent, &changed).is_err());
+         changed = auth.clone();
+         changed.prior_canonical_sha256 = "f".repeat(64);
+-        assert!(admit_stopped_source(&root, &changed).is_err());
++        assert!(validate_stopped_source_history(&parent, &changed).is_err());
+         fs::write(
+             root.join(".catdesk/restart-handoff/latest.json"),
+             b"unknown new handoff",
+@@ -1937,6 +2605,220 @@ mod tests {
+         cleanup_fixture(root);
+     }
+ 
++    #[test]
++    fn retired_success_binds_the_predecessor_for_a_different_stopped_promotion() {
++        let (root, mut value) = fixture();
++        let handoff_sha256 = value.plan.historical_handoff_sha256.take().unwrap();
++        value.plan.schema_version = 2;
++        value.plan.completed_promotion = true;
++        value.evidence_sha256 = digest(&bytes(&value.plan).unwrap());
++        let (mut next, _, _, _) = terminal_fixture();
++        next.transaction_id = "e".repeat(32);
++        next.prior_canonical_sha256 = value.plan.candidate_sha256.clone();
++        next.candidate_sha256 = "f".repeat(64);
++        let parent = metadata(&root).unwrap();
++        update_journal(&parent, &value).unwrap();
++        assert!(validate_stopped_source_history(&parent, &next).is_err());
++        archive_locked(&parent, &mut value, |_| Ok(())).unwrap();
++        assert_eq!(
++            validate_stopped_source_history(&parent, &next).unwrap_err(),
++            "promotion source has an unresolved new handoff"
++        );
++        {
++            let handoffs = child(&parent, "restart-handoff").unwrap();
++            archive_completed_handoff_exact(&handoffs, &handoff_sha256).unwrap();
++        }
++        validate_stopped_source_history(&parent, &next).unwrap();
++        for (prior, candidate, transaction) in [
++            (
++                &value.plan.prior_sha256,
++                &next.candidate_sha256,
++                &next.transaction_id,
++            ),
++            (
++                &next.prior_canonical_sha256,
++                &value.plan.candidate_sha256,
++                &next.transaction_id,
++            ),
++            (
++                &next.prior_canonical_sha256,
++                &next.candidate_sha256,
++                &value.plan.transaction_id,
++            ),
++        ] {
++            let mut mismatched = next.clone();
++            mismatched.prior_canonical_sha256 = prior.clone();
++            mismatched.candidate_sha256 = candidate.clone();
++            mismatched.transaction_id = transaction.clone();
++            assert!(validate_stopped_source_history(&parent, &mismatched).is_err());
++        }
++        fs::write(
++            root.join(".catdesk")
++                .join(archive_name(&value.plan.transaction_id).unwrap())
++                .join("claim.json"),
++            b"changed archive",
++        )
++        .unwrap();
++        assert!(validate_stopped_source_history(&parent, &next).is_err());
++        drop(parent);
++        cleanup_fixture(root);
++    }
++
++    #[test]
++    fn completed_rollback_binds_the_exact_predecessor_for_the_next_artifact() {
++        let (root, mut value) = fixture();
++        let release = root.join("target/release");
++        fs::create_dir_all(&release).unwrap();
++        let escrow = root.join(".catdesk/release-recovery");
++        let older_image = b"previous immutable executable fixture";
++        let newer_image = b"displaced immutable executable fixture";
++        value.plan.prior_sha256 = digest(older_image);
++        value.plan.candidate_sha256 = digest(newer_image);
++        let slot = |name: &str, generation, image: &[u8]| {
++            let directory = escrow.join(name);
++            fs::create_dir_all(&directory).unwrap();
++            fs::write(directory.join("catdesk.exe"), image).unwrap();
++            let fingerprint = format!("{}\n", digest(image));
++            let manifest = serde_json::json!({"schemaVersion":1,"generation":generation,
++                "sha256":digest(image),"source":"reviewed_promotion","capturedAtUtc":"2026-11-22T00:00:00Z"});
++            let manifest = bytes(&manifest).unwrap();
++            fs::write(directory.join("manifest.json"), &manifest).unwrap();
++            fs::write(directory.join("catdesk.exe.sha256"), &fingerprint).unwrap();
++            serde_json::json!({"slot":name,"generation":generation,
++                "metadataSha256":digest(&manifest),"fingerprintSha256":digest(fingerprint.as_bytes())})
++        };
++        let selected = slot("slot-a", 1, older_image);
++        let displaced = slot("slot-b", 2, newer_image);
++        let pointer = bytes(&serde_json::json!({"schemaVersion":1,"slot":"slot-a",
++            "generation":1,"sha256":value.plan.prior_sha256}))
++        .unwrap();
++        let pointer_path = escrow.join("current.json");
++        fs::write(&pointer_path, &pointer).unwrap();
++        fs::copy(
++            escrow.join("slot-a/catdesk.exe"),
++            release.join("catdesk.exe"),
++        )
++        .unwrap();
++        fs::copy(
++            escrow.join("slot-a/catdesk.exe.sha256"),
++            release.join("catdesk.exe.sha256"),
++        )
++        .unwrap();
++
++        let proof = serde_json::json!({"canonicalSha256":value.plan.prior_sha256,
++            "rollbackEscrow":{"pointerSha256":digest(&pointer),"selected":selected,"displaced":displaced}});
++        let current = &value.plan.candidate_sha256;
++        let previous = &value.plan.prior_sha256;
++        assert!(retirement_rollback_proof(&proof, current, None).is_err());
++        let mut reversed = proof.clone();
++        reversed["rollbackEscrow"]["selected"]["generation"] = serde_json::json!(2);
++        assert!(retirement_rollback_proof(&reversed, current, Some(previous)).is_err());
++        value.plan.rollback_escrow =
++            retirement_rollback_proof(&proof, current, Some(previous)).unwrap();
++        value.plan.schema_version = 3;
++        value.plan.completed_promotion = true;
++        assert!(value.plan.valid_mode());
++        assert_eq!(value.plan.canonical_sha256(), value.plan.prior_sha256);
++        let mut unbound = value.plan.clone();
++        unbound.historical_handoff_sha256 = None;
++        assert!(!unbound.valid_mode());
++
++        let parent = metadata(&root).unwrap();
++        let pins = retain_rollback_escrow(&parent, &value.plan).unwrap();
++        assert_eq!(pins.len(), 7);
++        assert!(
++            fs::OpenOptions::new()
++                .write(true)
++                .open(&pointer_path)
++                .is_err()
++        );
++        drop(pins);
++        let state = publish_retirement(&root, &parent, None, value.plan.clone()).unwrap();
++        assert_eq!(state["state"], "COMPLETED");
++        let retired = journal(&parent).unwrap().unwrap();
++        verify_archive(&parent, &retired).unwrap();
++        let (mut next, _, _, _) = terminal_fixture();
++        next.transaction_id = "e".repeat(32);
++        next.candidate_sha256 = "f".repeat(64);
++        next.prior_canonical_sha256 = value.plan.prior_sha256.clone();
++        validate_stopped_source_history(&parent, &next).unwrap();
++        let mut repeat_displaced = next.clone();
++        repeat_displaced.candidate_sha256 = value.plan.candidate_sha256.clone();
++        assert!(validate_stopped_source_history(&parent, &repeat_displaced).is_err());
++        fs::write(&pointer_path, b"drifted pointer").unwrap();
++        assert!(validate_stopped_source_history(&parent, &next).is_err());
++        verify_archive(&parent, &retired).unwrap();
++        fs::write(&pointer_path, pointer).unwrap();
++        fs::write(escrow.join("slot-b/catdesk.exe"), b"drifted slot").unwrap();
++        assert!(validate_stopped_source_history(&parent, &next).is_err());
++        drop(parent);
++        cleanup_fixture(root);
++    }
++
++    #[test]
++    fn automatic_successor_archive_only_selects_completed_stopped_history() {
++        let (root, mut value) = fixture();
++        let (_, _, _, mut result) = terminal_fixture();
++        result.transaction_id = value.plan.transaction_id.clone();
++        result.candidate_sha256 = value.plan.candidate_sha256.clone();
++        result.state = "PROMOTION_COMPLETED".into();
++        result.serving_state = Some("STOPPED_AFTER_BOUNDED_OWNER".into());
++        let next = "f".repeat(64);
++        assert_eq!(
++            automatic_predecessor(None, Some(&result), &next).unwrap(),
++            Some(value.plan.transaction_id.as_str())
++        );
++        assert!(
++            automatic_predecessor(None, Some(&result), &result.candidate_sha256)
++                .unwrap()
++                .is_none()
++        );
++        assert!(automatic_predecessor(Some(&value), Some(&result), &next).is_err());
++        let mut other = result.clone();
++        other.state = "PROMOTION_FAILED_OR_AMBIGUOUS".into();
++        assert!(
++            automatic_predecessor(None, Some(&other), &next)
++                .unwrap()
++                .is_none()
++        );
++        other.state = result.state.clone();
++        other.serving_state = Some("UNVERIFIED".into());
++        assert!(
++            automatic_predecessor(None, Some(&other), &next)
++                .unwrap()
++                .is_none()
++        );
++
++        value.plan.schema_version = 2;
++        value.plan.completed_promotion = true;
++        value.evidence_sha256 = digest(&bytes(&value.plan).unwrap());
++        let parent = metadata(&root).unwrap();
++        update_journal(&parent, &value).unwrap();
++        assert!(
++            archive_locked(&parent, &mut value, |point| if point == "HANDOFF_RENAMED" {
++                Err("controlled interruption".into())
++            } else {
++                Ok(())
++            })
++            .is_err()
++        );
++        let mut pending = journal(&parent).unwrap().unwrap();
++        assert_eq!(
++            automatic_predecessor(Some(&pending), None, &next).unwrap(),
++            Some(value.plan.transaction_id.as_str())
++        );
++        assert!(automatic_predecessor(Some(&pending), None, &result.candidate_sha256).is_err());
++        archive_locked(&parent, &mut pending, |_| Ok(())).unwrap();
++        assert!(
++            automatic_predecessor(Some(&pending), None, &next)
++                .unwrap()
++                .is_none()
++        );
++        verify_archive(&parent, &pending).unwrap();
++        drop(parent);
++        cleanup_fixture(root);
++    }
++
+     #[test]
+     fn changed_records_archive_collision_and_unknown_receipts_remain_quarantined() {
+         for scenario in ["record", "collision", "receipt", "unexpected"] {
+diff --git a/src/promotion_source_bridge.rs b/src/promotion_source_bridge.rs
+index b1421a9..3cca47f 100644
+--- a/src/promotion_source_bridge.rs
++++ b/src/promotion_source_bridge.rs
+@@ -4,12 +4,13 @@
+ use super::*;
+ use crate::reviewed_candidate_owner::OwnedCandidateChild;
+ use crate::windows_protected_fs::{
+-    ProtectedDirectoryGuard as Guard, retain_reviewed_regular_artifact,
++    ProtectedDirectoryGuard as Guard, read_relative_regular, retain_reviewed_regular_artifact,
+ };
+ use std::os::windows::fs::OpenOptionsExt;
+ 
+ const ROUTE: &str = "catdesk-qualified-stopped-v2";
+ const ENDPOINT: &str = "http://127.0.0.1:3200/catdesk-qualified-stopped-v2/mcp";
++const SOURCE_LISTENER_UNPROVEN: &str = "REVIEWED_PROMOTION_SOURCE_LISTENER_UNPROVEN";
+ 
+ pub(super) fn lifecycle_lease(workspace: &Path) -> Result<fs::File, String> {
+     let mut parent = Guard::acquire(workspace, "promotion source lifecycle")?;
+@@ -32,11 +33,17 @@ pub(super) fn lifecycle_lease(workspace: &Path) -> Result<fs::File, String> {
+ fn qualified_config(workspace: &Path, prior: &str) -> Result<(PathBuf, String), String> {
+     let proof =
+         stopped::result(workspace)?.ok_or("promotion source has no stopped qualification")?;
+-    let path = workspace.join(".catdesk/release-pair-control/qualification-config.toml");
+-    let observed =
+-        fs::read_to_string(&path).map_err(|_| "promotion source qualified config unavailable")?;
+-    validate_qualified_config(&proof, prior, &observed)?;
+-    Ok((path, format!("{:x}", Sha256::digest(observed.as_bytes()))))
++    let mut control = Guard::acquire(workspace, "promotion source config")?;
++    control.descend_existing(".catdesk", "promotion source config")?;
++    control.descend_existing("release-pair-control", "promotion source config")?;
++    let name = "qualification-config.toml";
++    let observed = read_relative_regular(&control, name, 65536, "promotion source config")?;
++    let text = std::str::from_utf8(&observed).map_err(|_| "promotion source config is invalid")?;
++    validate_qualified_config(&proof, prior, text)?;
++    Ok((
++        control.path().join(name),
++        format!("{:x}", Sha256::digest(&observed)),
++    ))
+ }
+ 
+ fn validate_qualified_config(
+@@ -72,7 +79,6 @@ fn command(image: &Path, workspace: &Path, config: &Path, token: &str) -> Comman
+ pub(super) struct SourceBridge {
+     owner: OwnedCandidateChild,
+     _config: crate::windows_protected_fs::RetainedReviewedArtifact,
+-    _lifecycle: Option<fs::File>,
+ }
+ 
+ impl SourceBridge {
+@@ -112,7 +118,6 @@ impl SourceBridge {
+         let mut bridge = Self {
+             owner,
+             _config: config_pin,
+-            _lifecycle: None,
+         };
+         let outcome = (|| {
+             if !wait_child_ready(bridge.owner.child_mut(), 3200, Duration::from_secs(15)) {
+@@ -169,30 +174,106 @@ pub(super) fn qualify(
+     )
+ }
+ 
+-pub(super) fn start_if_required(
++pub(super) fn prepare_local_source(
+     workspace: &Path,
+     auth: &ReviewedPromotionAuthorizationV1,
+-) -> Result<Option<SourceBridge>, String> {
+-    if !auth.local_backend_only {
+-        return Ok(None);
++) -> Result<(fs::File, Option<SourceBridge>), String> {
++    with_promotion_lifecycle(
++        workspace,
++        || canonical_listener_available(workspace),
++        || {
++            retirement::admit_stopped_source(workspace, auth)?;
++            SourceBridge::start(workspace, auth).map(|(bridge, _)| bridge)
++        },
++    )
++}
++
++pub(crate) fn check_local_source_before_claim(
++    workspace: &Path,
++    preflight: Option<&ReviewedPromotionAuthorizationV1>,
++) -> Result<(), String> {
++    check_source_readiness(
++        workspace,
++        preflight,
++        canonical_listener_available(workspace)?,
++    )
++}
++
++fn check_source_readiness(
++    workspace: &Path,
++    preflight: Option<&ReviewedPromotionAuthorizationV1>,
++    listener_available: bool,
++) -> Result<(), String> {
++    if listener_available {
++        return Ok(());
+     }
+-    let listener_possible = [
+-        IpAddr::V4(Ipv4Addr::LOCALHOST),
+-        IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+-    ]
+-    .iter()
+-    .any(|ip| {
+-        TcpStream::connect_timeout(&SocketAddr::new(*ip, 3200), Duration::from_millis(250)).is_ok()
+-    });
+-    if listener_possible {
+-        return Ok(None);
++    let canonical = canonical_workspace_file(
++        workspace,
++        &workspace.join("target/release/catdesk.exe"),
++        "canonical release",
++    )?;
++    let prior = sha256_file(&canonical)?;
++    qualified_config(workspace, &prior)
++        .map_err(|_| "REVIEWED_PROMOTION_STOPPED_SOURCE_UNQUALIFIED".to_string())?;
++    if let Some(authorized) = preflight {
++        if authorized.prior_canonical_sha256 != prior {
++            return Err("REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".into());
++        }
++        retirement::check_stopped_source_history(workspace, authorized)
++            .map_err(|_| "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".to_string())?;
++    }
++    Ok(())
++}
++
++fn canonical_listener_available(workspace: &Path) -> Result<bool, String> {
++    inspect_source_listener(
++        crate::control_plane_supervisor::FIXED_LOCAL_BACKEND_PORT,
++        || {
++            canonical_workspace_file(
++                workspace,
++                &workspace.join("target/release/catdesk.exe"),
++                "canonical release",
++            )
++        },
++    )
++}
++
++fn inspect_source_listener(
++    port: u16,
++    canonical_image: impl FnOnce() -> Result<PathBuf, String>,
++) -> Result<bool, String> {
++    let failure = || SOURCE_LISTENER_UNPROVEN.to_string();
++    let owners = windows_listener_owner_pids(port).map_err(|_| failure())?;
++    match owners.as_slice() {
++        [] => Ok(false),
++        [pid] => {
++            let canonical = canonical_image().map_err(|_| failure())?;
++            let live =
++                windows_process_is_exact_and_alive(*pid, &canonical).map_err(|_| failure())?;
++            if !live || windows_listener_owner_pids(port).map_err(|_| failure())? != owners {
++                return Err(failure());
++            }
++            Ok(true)
++        }
++        _ => Err(failure()),
+     }
++}
++
++fn with_promotion_lifecycle(
++    workspace: &Path,
++    listener_available: impl FnOnce() -> Result<bool, String>,
++    start_bridge: impl FnOnce() -> Result<SourceBridge, String>,
++) -> Result<(fs::File, Option<SourceBridge>), String> {
+     let _mutation = retirement::mutation_lease(workspace)?;
+     let lifecycle = lifecycle_lease(workspace)?;
+-    retirement::admit_stopped_source(workspace, auth)?;
+-    let (mut bridge, _) = SourceBridge::start(workspace, auth)?;
+-    bridge._lifecycle = Some(lifecycle);
+-    Ok(Some(bridge))
++    // A live listener can disappear during handoff. Decide only after
++    // startup is fenced, and hold the lease through the terminal receipt.
++    let bridge = if listener_available()? {
++        None
++    } else {
++        Some(start_bridge()?)
++    };
++    Ok((lifecycle, bridge))
+ }
+ 
+ #[cfg(test)]
+@@ -245,6 +326,77 @@ mod tests {
+         fs::remove_dir_all(root).unwrap();
+     }
+ 
++    #[test]
++    fn live_promotion_source_retains_public_lifecycle_lease() {
++        let temp = std::env::temp_dir().canonicalize().unwrap();
++        let root = temp.join(format!("CatDesk-LiveSourceFixture-{}", Uuid::new_v4()));
++        fs::create_dir_all(root.join(".catdesk/release-pair-control")).unwrap();
++        let path = root.join(".catdesk/release-pair-control/stopped-owner.lock");
++        fs::write(&path, b"existing lifecycle lock").unwrap();
++
++        let competing = lifecycle_lease(&root).unwrap();
++        assert!(
++            with_promotion_lifecycle(
++                &root,
++                || panic!("must not inspect a listener while startup owns the lease"),
++                || panic!("must not start a second owner"),
++            )
++            .is_err()
++        );
++        drop(competing);
++
++        let (lease, bridge) = with_promotion_lifecycle(
++            &root,
++            || {
++                assert!(lifecycle_lease(&root).is_err());
++                Ok(true)
++            },
++            || panic!("a live listener must not start a bridge"),
++        )
++        .unwrap();
++        assert!(bridge.is_none());
++        assert!(lifecycle_lease(&root).is_err());
++        drop(lease);
++        drop(lifecycle_lease(&root).unwrap());
++        assert_eq!(fs::read(path).unwrap(), b"existing lifecycle lock");
++        assert_eq!(root.canonicalize().unwrap().parent(), Some(temp.as_path()));
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn missing_stopped_source_qualification_is_reported_before_any_claim() {
++        let temp = std::env::temp_dir().canonicalize().unwrap();
++        let root = temp.join(format!("CatDesk-SourcePreclaimFixture-{}", Uuid::new_v4()));
++        fs::create_dir_all(root.join("target/release")).unwrap();
++        let image = root.join("target/release/catdesk.exe");
++        fs::write(&image, b"disposable canonical bytes").unwrap();
++        let error = check_source_readiness(&root, None, false).unwrap_err();
++        assert_eq!(error, "REVIEWED_PROMOTION_STOPPED_SOURCE_UNQUALIFIED");
++        assert!(!root.join(".catdesk").exists());
++        assert_eq!(fs::read(image).unwrap(), b"disposable canonical bytes");
++        check_source_readiness(&root, None, true).unwrap();
++        assert!(!root.join(".catdesk").exists());
++        assert_eq!(root.canonicalize().unwrap().parent(), Some(temp.as_path()));
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn source_listener_inspection_requires_the_exact_live_image() {
++        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
++        let port = listener.local_addr().unwrap().port();
++        let image = std::env::current_exe().unwrap().canonicalize().unwrap();
++        assert!(inspect_source_listener(port, || Ok(image.clone())).unwrap());
++        assert_eq!(
++            inspect_source_listener(port, || Ok(image.with_file_name("another-image.exe")))
++                .unwrap_err(),
++            SOURCE_LISTENER_UNPROVEN
++        );
++        drop(listener);
++        assert!(
++            !inspect_source_listener(port, || panic!("no owner requires no image lookup")).unwrap()
++        );
++    }
++
+     #[test]
+     fn bridge_launch_is_fixed_bounded_local_and_keeps_token_off_command_line() {
+         let workspace = Path::new(r"C:\fixture");
+diff --git a/src/reviewed_build.rs b/src/reviewed_build.rs
+index 5aa6b14..d40c959 100644
+--- a/src/reviewed_build.rs
++++ b/src/reviewed_build.rs
+@@ -5528,21 +5528,50 @@ pub fn reviewed_build_result(workspace: &Path) -> Result<ReviewedBuildPublicOutc
+     let attempt: ReviewedBuildAttemptV1 = control_read_json(&control, "attempt.json")?;
+     let outcome = outcome_from_existing_state(&control, &attempt)?;
+     if outcome.state == "BUILD_ATTESTED" {
+-        let attestation: ReviewedBuildAttestationV2 =
+-            control_read_json(&control, "attestation.json")?;
+-        validate_producer_attestation(
+-            workspace,
+-            &attempt.review_session_id,
+-            &attempt.review_record_id,
+-            &attempt.review_authority_sha256,
+-            &attempt.snapshot_expected,
+-            &attestation.candidate_relative_path,
+-            &attestation.candidate_sha256,
+-        )?;
++        validate_active_candidate(workspace, &control, &attempt, None)?;
+     }
+     Ok(outcome)
+ }
+ 
++/// Resolve only the producer's selected, terminal, remeasured build. A caller
++/// cannot select an older audit, alternate workspace path, or raw Git object.
++#[cfg(windows)]
++pub(crate) fn active_reviewed_promotion_candidate(
++    workspace: &Path,
++    expected_sha256: &str,
++) -> Result<ReviewedBuildAttestationV2, String> {
++    if !valid_sha256(expected_sha256) {
++        return Err("REVIEWED_PROMOTION_ARTIFACT_SHA256_REQUIRED".into());
++    }
++    let control = existing_control_root(workspace)?;
++    let attempt: ReviewedBuildAttemptV1 = control_read_json(&control, "attempt.json")?;
++    if outcome_from_existing_state(&control, &attempt)?.state != "BUILD_ATTESTED" {
++        return Err("REVIEWED_PROMOTION_NO_ACTIVE_ATTESTED_BUILD".into());
++    }
++    validate_active_candidate(workspace, &control, &attempt, Some(expected_sha256))
++}
++
++fn validate_active_candidate(
++    workspace: &Path,
++    control: &BuildControlRoot,
++    attempt: &ReviewedBuildAttemptV1,
++    expected_sha256: Option<&str>,
++) -> Result<ReviewedBuildAttestationV2, String> {
++    let attestation: ReviewedBuildAttestationV2 = control_read_json(control, "attestation.json")?;
++    if expected_sha256.is_some_and(|expected| attestation.candidate_sha256 != expected) {
++        return Err("REVIEWED_PROMOTION_ACTIVE_ARTIFACT_MISMATCH".into());
++    }
++    validate_producer_attestation(
++        workspace,
++        &attempt.review_session_id,
++        &attempt.review_record_id,
++        &attempt.review_authority_sha256,
++        &attempt.snapshot_expected,
++        &attestation.candidate_relative_path,
++        &attestation.candidate_sha256,
++    )
++}
++
+ /// The worker is invoked only by the closed supervisor helper.  It rebuilds all
+ /// preconditions and writes a terminal failure record on every post-claim error
+ /// so restart cannot silently mint a second owner.
+@@ -6511,6 +6540,20 @@ fn validate_active_unclassified_cargo_diagnostic_audit(
+ ) -> Result<(), String> {
+     let refused = "REVIEWED_BUILD_CARGO_REPRODUCTION_GATE_REFUSED";
+     let diagnostic = audit.result.failure_diagnostic.as_ref().ok_or(refused)?;
++    // Diagnostic-only: retain a measured natural Cargo failure even when its
++    // descendants or stderr settled only at the deadline. A running root or
++    // unproved cleanup never establishes the required exit code 101 below.
++    let admitted_failure = matches!(
++        (
++            audit.result.failure_code.as_deref(),
++            diagnostic.classification.as_str()
++        ),
++        (Some("REVIEWED_BUILD_FAILED"), "CARGO_EXIT_NONZERO")
++            | (
++                Some("REVIEWED_BUILD_TIMEOUT"),
++                "DESCENDANTS_ACTIVE" | "STDERR_EOF_PENDING"
++            )
++    );
+     if audit.schema_version != 1
+         || audit.attempt != *attempt
+         || digest_attempt(attempt)
+@@ -6528,11 +6571,10 @@ fn validate_active_unclassified_cargo_diagnostic_audit(
+         || attempt.policy != fixed_policy()
+         || audit.result.state != "BUILD_FAILED_OR_AMBIGUOUS"
+         || audit.result.attestation_digest.is_some()
+-        || audit.result.failure_code.as_deref() != Some("REVIEWED_BUILD_FAILED")
++        || !admitted_failure
+         || diagnostic.schema_version != 1
+         || diagnostic.phase != "CARGO_BUILD"
+         || diagnostic.exit_code != Some(101)
+-        || diagnostic.classification != "CARGO_EXIT_NONZERO"
+         || !diagnostic.stderr_truncated
+         || diagnostic.captured_stderr_length != MAX_CARGO_FAILURE_DIAGNOSTIC_BYTES
+         || !valid_sha256(&diagnostic.captured_stderr_sha256)
+@@ -11354,6 +11396,17 @@ mod tests {
+         PathBuf,
+         ReviewedSourceSnapshotExpectedV1,
+         ValidatedReviewedSourceSnapshotV1,
++    ) {
++        snapshot_fixture_with_recovery_helper(false)
++    }
++
++    #[cfg(windows)]
++    fn snapshot_fixture_with_recovery_helper(
++        include_helper: bool,
++    ) -> (
++        PathBuf,
++        ReviewedSourceSnapshotExpectedV1,
++        ValidatedReviewedSourceSnapshotV1,
+     ) {
+         let root = std::env::temp_dir().join(format!("catdesk-r9-attest-{}", Uuid::new_v4()));
+         fs::create_dir(&root).unwrap();
+@@ -11389,6 +11442,19 @@ mod tests {
+                 sha256: None,
+             }],
+         };
++        if include_helper {
++            fs::create_dir(root.join("scripts")).unwrap();
++            fs::write(
++                root.join("scripts/catdesk-release-recovery.ps1"),
++                b"# inert reviewed recovery helper fixture\n",
++            )
++            .unwrap();
++            fs::write(
++                root.join("src/lib.rs"),
++                b"pub const HELPER: &[u8] = include_bytes!(\"../scripts/catdesk-release-recovery.ps1\");\n",
++            )
++            .unwrap();
++        }
+         let snapshot = create_or_validate_reviewed_source_snapshot(&root, &expected).unwrap();
+         (root, expected, snapshot)
+     }
+@@ -11837,6 +11903,212 @@ mod tests {
+         fs::remove_dir_all(root).unwrap();
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn nested_retirement_helper_uses_original_snapshot_without_installation_copy() {
++        let (root, expected, snapshot) = snapshot_fixture_with_recovery_helper(true);
++        // The fresh installation has no committed review or snapshot. Only the
++        // original producer child owns the accepted immutable helper input.
++        let installation = root.parent().unwrap().canonicalize().unwrap();
++        let attempt = "a".repeat(32);
++        let candidate = format!(
++            "{}/target/reviewed-builds/{attempt}/catdesk.exe",
++            root.file_name().unwrap().to_str().unwrap()
++        );
++        let auth: crate::daemon_reload::ReviewedPromotionAuthorizationV1 =
++            serde_json::from_value(serde_json::json!({
++                "schemaVersion":1,"generation":1,"authorizationId":"a".repeat(32),
++                "expiresAtUnix":1,"candidateRelativePath":candidate,
++                "candidateSha256":"b".repeat(64),"priorCanonicalSha256":"c".repeat(64),
++                "promotionScriptSha256":"d".repeat(64),"trustedPowershellPath":"fixture",
++                "trustedPowershellSha256":"e".repeat(64),
++                "reviewSessionId":expected.session_id,"reviewRecordId":"fixture-record",
++                "reviewRecordSha256":"f".repeat(64),"transactionId":"1".repeat(32),
++                "claimId":"2".repeat(32),"buildAttestationSha256":"3".repeat(64),
++                "buildAttemptId":attempt,"snapshotId":snapshot.snapshot_id,
++                "snapshotAuthorityDigest":snapshot.authority_digest,
++                "snapshotManifestDigest":snapshot.manifest_digest,
++                "buildPolicySha256":"7".repeat(64),"cargoSha256":"8".repeat(64),
++                "rustcSha256":"9".repeat(64),"snapshotExpected":expected,
++                "localBackendOnly":true
++            }))
++            .unwrap();
++        assert!(validate_committed_snapshot(&installation, &auth.snapshot_expected).is_err());
++        let helper = crate::daemon_reload::retirement::accepted_helper(&installation, &auth);
++        let expected_hash = sha256(b"# inert reviewed recovery helper fixture\n");
++        assert_eq!(helper.unwrap(), expected_hash);
++
++        let mut legacy = auth.clone();
++        legacy.candidate_relative_path = format!(
++            "target/reviewed-builds/{}/catdesk.exe",
++            auth.build_attempt_id
++        );
++        assert_eq!(
++            crate::daemon_reload::retirement::accepted_helper(&root, &legacy).unwrap(),
++            expected_hash
++        );
++        let mut changed = auth.clone();
++        changed.snapshot_expected.approved_contract_hash = "unrelated-contract".into();
++        assert!(
++            crate::daemon_reload::retirement::accepted_helper(&installation, &changed).is_err()
++        );
++        changed = auth.clone();
++        changed.build_attempt_id = "b".repeat(32);
++        assert!(
++            crate::daemon_reload::retirement::accepted_helper(&installation, &changed).is_err()
++        );
++        changed = auth.clone();
++        changed.local_backend_only = false;
++        assert!(
++            crate::daemon_reload::retirement::accepted_helper(&installation, &changed).is_err()
++        );
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn nested_promotion_producer_workspace_requires_original_authority() {
++        let (root, expected, attempt, attestation, _) = end_to_end_attestation_fixture().unwrap();
++        let installation = root.parent().unwrap().canonicalize().unwrap();
++        let relative = format!(
++            "{}/{}",
++            root.file_name().unwrap().to_str().unwrap(),
++            attestation.candidate_relative_path,
++        );
++        let control_files = [
++            "attempt.json",
++            "claim.json",
++            "worker-owner.json",
++            "result.json",
++            "attestation.json",
++        ];
++        let control = root.join(".catdesk/reviewed-build-control");
++        let before = control_files
++            .iter()
++            .map(|name| fs::read(control.join(name)).unwrap())
++            .collect::<Vec<_>>();
++        let binding = crate::daemon_reload::producer::for_candidate(
++            &installation,
++            Path::new(&relative),
++            true,
++        )
++        .unwrap();
++        assert_eq!(
++            binding.workspace().canonicalize().unwrap(),
++            root.canonicalize().unwrap()
++        );
++        assert_eq!(
++            binding
++                .validate_attestation(
++                    &attempt.review_session_id,
++                    &attempt.review_record_id,
++                    &attempt.review_authority_sha256,
++                    &expected,
++                    &attestation.candidate_sha256,
++                )
++                .unwrap(),
++            attestation
++        );
++        assert!(
++            binding
++                .validate_attestation(
++                    &attempt.review_session_id,
++                    "different-review-record",
++                    &attempt.review_authority_sha256,
++                    &expected,
++                    &attestation.candidate_sha256,
++                )
++                .is_err()
++        );
++        assert!(
++            binding
++                .validate_attestation(
++                    &attempt.review_session_id,
++                    &attempt.review_record_id,
++                    &attempt.review_authority_sha256,
++                    &expected,
++                    &"0".repeat(64),
++                )
++                .is_err()
++        );
++        assert!(
++            crate::daemon_reload::producer::for_candidate(
++                &installation,
++                Path::new(&relative),
++                false,
++            )
++            .is_err()
++        );
++
++        // Identical executable bytes in a different child do not inherit the
++        // first child's immutable producer or independent review authority.
++        let other = installation.join(format!("catdesk-no-authority-{}", Uuid::new_v4()));
++        let other_candidate = other.join(&attestation.candidate_relative_path);
++        fs::create_dir_all(other_candidate.parent().unwrap()).unwrap();
++        fs::write(
++            &other_candidate,
++            fs::read(root.join(&attestation.candidate_relative_path)).unwrap(),
++        )
++        .unwrap();
++        let other_relative = format!(
++            "{}/{}",
++            other.file_name().unwrap().to_str().unwrap(),
++            attestation.candidate_relative_path,
++        );
++        let other_binding = crate::daemon_reload::producer::for_candidate(
++            &installation,
++            Path::new(&other_relative),
++            true,
++        )
++        .unwrap();
++        assert!(
++            other_binding
++                .validate_attestation(
++                    &attempt.review_session_id,
++                    &attempt.review_record_id,
++                    &attempt.review_authority_sha256,
++                    &expected,
++                    &attestation.candidate_sha256,
++                )
++                .is_err()
++        );
++        assert!(
++            !other.join(".catdesk").exists(),
++            "a read must not create substitute authority"
++        );
++        assert_eq!(
++            before,
++            control_files
++                .iter()
++                .map(|name| fs::read(control.join(name)).unwrap())
++                .collect::<Vec<_>>()
++        );
++        drop(other_binding);
++        drop(binding);
++        fs::remove_dir_all(other).unwrap();
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn routine_promote_resolves_only_the_active_remeasured_candidate() {
++        let (root, _, attempt, attestation, _) = end_to_end_attestation_fixture().unwrap();
++        let active =
++            active_reviewed_promotion_candidate(&root, &attestation.candidate_sha256).unwrap();
++        assert_eq!(active, attestation);
++        assert_eq!(
++            active_reviewed_promotion_candidate(&root, &"0".repeat(64)).unwrap_err(),
++            "REVIEWED_PROMOTION_ACTIVE_ARTIFACT_MISMATCH"
++        );
++        let control = existing_control_root(&root).unwrap();
++        let next = fresh_attempt_for_authority(&attempt, 'd', 'e', "next-review");
++        let audit = successful_producer_audit(&root, &control, &attempt).unwrap();
++        prepare_successful_succession(&control, &attempt, audit, next).unwrap();
++        assert!(active_reviewed_promotion_candidate(&root, &attestation.candidate_sha256).is_err());
++        drop(control);
++        fs::remove_dir_all(root).unwrap();
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn successful_producer_succession_rejects_failed_or_drifted_family() {
+@@ -13707,6 +13979,71 @@ mod tests {
+         (attempt, audit)
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn active_unclassified_cargo_diagnostic_accepts_only_settled_failure_timeouts() {
++        let (attempt, base) = active_unclassified_cargo_diagnostic_fixture();
++        for phase in ["DESCENDANTS_ACTIVE", "STDERR_EOF_PENDING"] {
++            let mut settled = base.clone();
++            settled.result.failure_code = Some("REVIEWED_BUILD_TIMEOUT".into());
++            settled
++                .result
++                .failure_diagnostic
++                .as_mut()
++                .unwrap()
++                .classification = phase.into();
++            let before = settled.clone();
++            assert!(
++                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &settled).is_ok(),
++                "known natural Cargo failure with settled-root timeout: {phase}"
++            );
++            assert_eq!(
++                settled, before,
++                "diagnosis cannot rewrite terminal evidence"
++            );
++            for exit in [None, Some(0), Some(137)] {
++                let mut unknown = settled.clone();
++                unknown
++                    .result
++                    .failure_diagnostic
++                    .as_mut()
++                    .unwrap()
++                    .exit_code = exit;
++                assert!(
++                    validate_active_unclassified_cargo_diagnostic_audit(&attempt, &unknown)
++                        .is_err(),
++                    "timeout alone cannot establish the required natural exit 101"
++                );
++            }
++            let mut running = settled.clone();
++            running
++                .result
++                .failure_diagnostic
++                .as_mut()
++                .unwrap()
++                .classification = "ROOT_RUNNING".into();
++            assert!(
++                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &running).is_err()
++            );
++            let mut mismatched = settled.clone();
++            mismatched.result.failure_code = Some("REVIEWED_BUILD_FAILED".into());
++            assert!(
++                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &mismatched).is_err()
++            );
++            let mut unproved = settled.clone();
++            unproved.result.failure_code =
++                Some("REVIEWED_BUILD_PROCESS_QUIESCENCE_UNPROVEN".into());
++            assert!(
++                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &unproved).is_err()
++            );
++            let mut attested = settled.clone();
++            attested.result.attestation_digest = Some("a".repeat(64));
++            assert!(
++                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &attested).is_err()
++            );
++        }
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn active_unclassified_cargo_diagnostic_requires_exact_terminal_authority() {
+diff --git a/src/web_review_authorization.rs b/src/web_review_authorization.rs
+index 674e9fe..8ec1602 100644
+--- a/src/web_review_authorization.rs
++++ b/src/web_review_authorization.rs
+@@ -4,7 +4,10 @@
+ use super::*;
+ use std::collections::{BTreeMap, BTreeSet};
+ 
+-const MAX_GRANTS: usize = 32;
++// Retain replay evidence separately from the budget for usable authorizations.
++// Older readers keep failing closed after the retained history exceeds 32.
++const MAX_GRANT_HISTORY: usize = 128;
++const MAX_ACTIVE_GRANTS: usize = 32;
+ const MAX_MESSAGES: usize = 32;
+ const MAX_GRANT_SECONDS: u64 = 31 * 24 * 60 * 60;
+ const CATEGORY: &str = "READ_ONLY_SOURCE_REVIEW";
+@@ -129,7 +132,7 @@ fn unused_predecessor(grants: &[ReviewGrant], index: usize) -> Result<Option<usi
+ }
+ 
+ pub(super) fn validate_grants(grants: &[ReviewGrant], project: &str) -> Result<(), String> {
+-    if grants.len() > MAX_GRANTS {
++    if grants.len() > MAX_GRANT_HISTORY {
+         return Err("WEB_REVIEW_GRANTS_INVALID".into());
+     }
+     let mut grant_ids = BTreeSet::new();
+@@ -191,6 +194,22 @@ pub(super) fn validate_grants(grants: &[ReviewGrant], project: &str) -> Result<(
+ }
+ 
+ impl ReviewGrant {
++    fn retains_dispatch_capacity(&self, now: u64) -> bool {
++        self.revoked_utc.is_none()
++            && now < self.request.expires_utc
++            && (self
++                .reservations
++                .iter()
++                .any(|saved| saved.dispatch_started_utc.is_none())
++                || (self.reservations.len() < self.request.max_messages
++                    && self.request.messages.iter().any(|message| {
++                        !self
++                            .reservations
++                            .iter()
++                            .any(|saved| saved.message == *message)
++                    })))
++    }
++
+     fn permit(
+         &self,
+         message: &ReviewMessageIdentity,
+@@ -369,6 +388,18 @@ impl WorkLedger {
+         }) {
+             return Err("WEB_REVIEW_REQUEST_ALREADY_EXISTS".into());
+         }
++        if ledger.review_authorizations.len() >= MAX_GRANT_HISTORY {
++            return Err("WEB_REVIEW_GRANT_HISTORY_FULL".into());
++        }
++        if ledger
++            .review_authorizations
++            .iter()
++            .filter(|grant| grant.retains_dispatch_capacity(now))
++            .count()
++            >= MAX_ACTIVE_GRANTS
++        {
++            return Err("WEB_REVIEW_ACTIVE_GRANT_LIMIT".into());
++        }
+         let unused_transfer = request.unused_messages_from_grant.is_some();
+         ledger.review_authorizations.push(ReviewGrant {
+             request,
+@@ -593,6 +624,223 @@ mod tests {
+         (root, ledger, request)
+     }
+ 
++    fn numbered_grant(base: &ReviewGrantRequest, project: &str, n: usize) -> ReviewGrantRequest {
++        let mut request = base.clone();
++        request.grant_id = format!("grant-{n}");
++        let id = format!("review-{n}");
++        request.messages = vec![ReviewMessageIdentity {
++            request_id: id.clone(),
++            event_id: expected_event(project, &id),
++            message_sha256: protocol::digest(&format!("message-{n}")),
++            review_key: protocol::digest(&format!("review-key-{n}")),
++        }];
++        request
++    }
++
++    #[test]
++    fn historical_review_grants_do_not_consume_live_capacity_or_erase_fences() {
++        let (root, ledger, base) = fixture("alpha");
++        for n in 0..32 {
++            ledger
++                .authorize_review(numbered_grant(&base, "alpha", n), 100)
++                .unwrap();
++        }
++        let old = ledger.load().unwrap().review_authorizations;
++        let mut next = numbered_grant(&base, "alpha", 32);
++        next.expires_utc = 300;
++        ledger.authorize_review(next.clone(), 201).unwrap();
++        let reopened = WorkLedger::open(&root, "alpha").unwrap();
++        let after = reopened.load().unwrap();
++        assert_eq!(&after.review_authorizations[..32], old.as_slice());
++        assert_eq!(after.review_authorizations.len(), 33);
++        let saved = fs::read(&reopened.path).unwrap();
++        assert_eq!(
++            reopened
++                .check_review(
++                    &old[0].request.grant_id,
++                    &old[0].request.messages[0],
++                    &old[0].request.target,
++                    202
++                )
++                .unwrap_err(),
++            "WEB_REVIEW_GRANT_EXPIRED"
++        );
++        let mut renamed = numbered_grant(&base, "alpha", 33);
++        renamed.expires_utc = 300;
++        renamed.messages[0].review_key = old[0].request.messages[0].review_key.clone();
++        assert!(reopened.authorize_review(renamed, 202).is_err());
++        assert_eq!(fs::read(&reopened.path).unwrap(), saved);
++        assert!(
++            reopened
++                .require_ordinary_request(&old[0].request.messages[0].request_id)
++                .is_err()
++        );
++        reopened
++            .preflight_review(&next.grant_id, &next.messages[0], &next.target, 202)
++            .unwrap();
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn usable_and_reserved_review_grants_keep_live_bound_and_project_isolation() {
++        let (root, ledger, base) = fixture("alpha");
++        for n in 0..32 {
++            let request = numbered_grant(&base, "alpha", n);
++            ledger.authorize_review(request.clone(), 100).unwrap();
++            // A reserved-but-not-started message remains eligible for recovery.
++            ledger
++                .reserve_review(
++                    &request.grant_id,
++                    &request.messages[0],
++                    &request.target,
++                    101,
++                )
++                .unwrap();
++        }
++        let next = numbered_grant(&base, "alpha", 32);
++        let saved = fs::read(&ledger.path).unwrap();
++        assert_eq!(
++            ledger.authorize_review(next.clone(), 102).unwrap_err(),
++            "WEB_REVIEW_ACTIVE_GRANT_LIMIT"
++        );
++        assert_eq!(fs::read(&ledger.path).unwrap(), saved);
++        let beta = WorkLedger::open(&root, "beta").unwrap();
++        let own = numbered_grant(&base, "beta", 100);
++        beta.authorize_review(own.clone(), 102).unwrap();
++        beta.reserve_review(&own.grant_id, &own.messages[0], &own.target, 103)
++            .unwrap();
++        assert_eq!(fs::read(&ledger.path).unwrap(), saved);
++        ledger.revoke_review("grant-0", 103).unwrap();
++        let revoked = ledger.load().unwrap().review_authorizations[0].clone();
++        ledger.authorize_review(next, 104).unwrap();
++        assert_eq!(ledger.load().unwrap().review_authorizations[0], revoked);
++        assert_eq!(ledger.load().unwrap().review_authorizations.len(), 33);
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn started_review_grants_free_capacity_without_replaying_unknown_outcomes() {
++        let (root, ledger, base) = fixture("alpha");
++        for n in 0..32 {
++            let request = numbered_grant(&base, "alpha", n);
++            ledger.authorize_review(request.clone(), 100).unwrap();
++        }
++        let request = numbered_grant(&base, "alpha", 0);
++        let permit = ledger
++            .reserve_review(
++                &request.grant_id,
++                &request.messages[0],
++                &request.target,
++                101,
++            )
++            .unwrap();
++        ledger
++            .prepare(
++                &permit.request_id,
++                &permit.event_id,
++                &permit.message_sha256,
++                &permit.target,
++            )
++            .unwrap();
++        ledger.mark_review_dispatch_started(&permit, 102).unwrap();
++        // Deliberately no response or resolution: its dispatch outcome is unknown.
++        let previous = ledger.load().unwrap();
++        ledger
++            .authorize_review(numbered_grant(&base, "alpha", 32), 103)
++            .unwrap();
++        let reopened = WorkLedger::open(&root, "alpha").unwrap();
++        let after = reopened.load().unwrap();
++        assert_eq!(after.records, previous.records);
++        assert_eq!(
++            &after.review_authorizations[..32],
++            previous.review_authorizations.as_slice()
++        );
++        let saved = fs::read(&reopened.path).unwrap();
++        assert_eq!(
++            reopened
++                .mark_review_dispatch_started(&permit, 104)
++                .unwrap_err(),
++            "WEB_REVIEW_DISPATCH_ALREADY_STARTED"
++        );
++        assert_eq!(
++            reopened
++                .preflight_review(
++                    "grant-32",
++                    &numbered_grant(&base, "alpha", 32).messages[0],
++                    &request.target,
++                    104
++                )
++                .unwrap_err(),
++            "WEB_WORK_ACTIVE_REQUEST"
++        );
++        assert_eq!(fs::read(&reopened.path).unwrap(), saved);
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn review_history_full_is_precise_idempotent_and_never_pruned() {
++        let (root, ledger, base) = fixture("alpha");
++        for n in 0..128 {
++            let mut request = numbered_grant(&base, "alpha", n);
++            let at = 100 + n as u64 * 2;
++            request.expires_utc = at + 1;
++            ledger.authorize_review(request, at).unwrap();
++        }
++        let saved = fs::read(&ledger.path).unwrap();
++        let mut next = numbered_grant(&base, "alpha", 128);
++        next.expires_utc = 400;
++        assert_eq!(
++            ledger.authorize_review(next, 357).unwrap_err(),
++            "WEB_REVIEW_GRANT_HISTORY_FULL"
++        );
++        assert_eq!(fs::read(&ledger.path).unwrap(), saved);
++        let mut last = numbered_grant(&base, "alpha", 127);
++        last.expires_utc = 355;
++        assert_eq!(
++            ledger.authorize_review(last, 357).unwrap()["idempotent"],
++            true
++        );
++        assert_eq!(fs::read(&ledger.path).unwrap(), saved);
++        assert_eq!(
++            WorkLedger::open(&root, "alpha")
++                .unwrap()
++                .load()
++                .unwrap()
++                .review_authorizations
++                .len(),
++            128
++        );
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn larger_review_history_does_not_relax_the_existing_ledger_byte_bound() {
++        let (root, ledger, base) = fixture("alpha");
++        let mut state = LedgerFile::empty("alpha");
++        for n in 0..32 {
++            let mut request = numbered_grant(&base, "alpha", n);
++            request.max_messages = 32;
++            request.messages = (0..32)
++                .map(|m| {
++                    numbered_grant(&base, "alpha", n * 32 + m)
++                        .messages
++                        .remove(0)
++                })
++                .collect();
++            state.review_authorizations.push(ReviewGrant {
++                request,
++                created_utc: 100,
++                revoked_utc: None,
++                reservations: Vec::new(),
++            });
++        }
++        validate_grants(&state.review_authorizations, "alpha").unwrap();
++        assert!(serde_json::to_vec(&state).unwrap().len() > MAX_BYTES);
++        assert_eq!(ledger.save(&state).unwrap_err(), "WEB_WORK_LEDGER_FULL");
++        assert!(!ledger.path.exists());
++        fs::remove_dir_all(root).unwrap();
++    }
++
+     fn unused_successor(request: &ReviewGrantRequest, id: &str) -> ReviewGrantRequest {
+         let mut next = request.clone();
+         next.grant_id = id.into();
+diff --git a/src/web_review_work.rs b/src/web_review_work.rs
+index d8d885a..b513049 100644
+--- a/src/web_review_work.rs
++++ b/src/web_review_work.rs
+@@ -27,6 +27,41 @@ struct ReviewInput {
+     request: Value,
+ }
+ 
++#[cfg(all(test, windows))]
++pub(crate) fn review_fixture(workspace: &Path, target: &protocol::Target) -> Value {
++    let request = json!({
++        "projectId": "alpha", "requestId": "review-host-contention",
++        "expectedTargetGeneration": target.generation, "expectedTargetSha256": target.digest,
++        "taskText": "Read-only fixture source review"
++    });
++    let work = WorkRequest::parse(request.clone()).unwrap();
++    let identity = ReviewMessageIdentity {
++        request_id: work.request_id.clone(),
++        event_id: work.event_id(),
++        message_sha256: protocol::digest(&work.message().unwrap()),
++        review_key: "b".repeat(64),
++    };
++    WorkLedger::open(workspace, "alpha")
++        .unwrap()
++        .authorize_review(
++            ReviewGrantRequest {
++                grant_id: "review-host-fixture".into(),
++                category: "READ_ONLY_SOURCE_REVIEW".into(),
++                target: target.clone(),
++                expires_utc: now() + 600,
++                max_messages: 1,
++                max_execution_seconds: 120,
++                approval_evidence_sha256: "c".repeat(64),
++                messages: vec![identity.clone()],
++                unused_messages_from_grant: None,
++            },
++            now(),
++        )
++        .unwrap();
++    json!({"projectId":"alpha", "request":request,
++        "grantId":"review-host-fixture", "reviewKey":identity.review_key})
++}
++
+ fn with_project<T>(
+     workspace: &Path,
+     project: &str,
+@@ -64,6 +99,61 @@ fn require_stopped(store: &Store) -> Result<(), String> {
+     Ok(())
+ }
+ 
++/// Inspect the route before freezing an authorization. Exact message, owner,
++/// and grant checks still belong to the ordinary review preflight.
++pub(crate) fn route_preflight(
++    workspace: &Path,
++    project: &str,
++    request: &str,
++) -> Result<Value, String> {
++    let read_target = || {
++        let paired = mcp::operator_read_project_web_target_diagnosed(workspace, project)
++            .map_err(|failure| failure.code)?
++            .ok_or("WEB_REVIEW_PAIRED_TARGET_REQUIRED")?;
++        protocol::Target::new(paired.generation, paired.url)
++    };
++    let expected = read_target()?;
++    let store = Store::open_read_only(&wake_protocol_client::wake_root_for_workspace(workspace)?)?;
++    require_stopped(&store)?;
++    store.observe_host_idle()?;
++    let work = WorkLedger::status(workspace, project);
++    if work["status"] == "ATTENTION"
++        || !work["active"].is_null()
++        || store
++            .timers_for_project(project)?
++            .iter()
++            .any(|timer| timer.response_state != catdesk_wake::store::ResponseState::Complete)
++    {
++        return Err("WEB_REVIEW_PROJECT_BUSY".into());
++    }
++    let event = WorkRequest::event_id_for(project, request);
++    if store.delivery(&event)?.is_some()
++        || store.timer(&event)?.is_some()
++        || store
++            .events()?
++            .iter()
++            .any(|queued| queued.event_id == event)
++    {
++        return Err("WEB_REVIEW_REQUEST_ALREADY_PUBLISHED".into());
++    }
++    if store.has_unresolved_scoped_submission(project, &expected, &event)? {
++        return Err("SCOPED_PROJECT_SUBMISSION_UNRESOLVED".into());
++    }
++    if read_target()? != expected {
++        return Err("WEB_REVIEW_TARGET_CHANGED".into());
++    }
++    Ok(json!({
++        "status": "REVIEW_ROUTE_PREFLIGHT_ONLY",
++        "projectId": project,
++        "requestId": request,
++        "targetGeneration": expected.generation,
++        "targetSha256": expected.digest,
++        "readOnly": true,
++        "reviewAuthorized": false,
++        "connectorVerified": false
++    }))
++}
++
+ // Caller retains the registered project lease, registry lock and stopped host
+ // lease. This prepares only the original reserved event; it cannot send/refund.
+ fn prepare_retry(
+@@ -182,6 +272,15 @@ pub(crate) fn action(workspace: &Path, operation: &str, args: Value) -> Result<V
+     )?;
+     let store = Store::open(&wake_protocol_client::wake_root_for_workspace(&workspace)?)?;
+     require_stopped(&store)?;
++    // Lead publication with the same owner lease the sender will use. A busy
++    // browser owner must not reserve a review or leave an unstartable event.
++    let host = if operation == "preflight" {
++        None
++    } else {
++        let host = store.host_lock()?;
++        require_stopped(&store)?;
++        Some(host)
++    };
+     if store
+         .timers_for_project(&input.project_id)?
+         .iter()
+@@ -189,9 +288,10 @@ pub(crate) fn action(workspace: &Path, operation: &str, args: Value) -> Result<V
+     {
+         return Err("WEB_REVIEW_PROJECT_BUSY".into());
+     }
++    if store.has_unresolved_scoped_submission(&input.project_id, &expected, &identity.event_id)? {
++        return Err("SCOPED_PROJECT_SUBMISSION_UNRESOLVED".into());
++    }
+     if operation == "retry-pre-submit" {
+-        let _host = store.host_lock()?;
+-        require_stopped(&store)?;
+         return with_project(&workspace, &input.project_id, &expected, |ledger| {
+             lease.check_target(&expected)?;
+             prepare_retry(
+@@ -237,6 +337,9 @@ pub(crate) fn action(workspace: &Path, operation: &str, args: Value) -> Result<V
+             return Err("WEB_REVIEW_REQUEST_ALREADY_PUBLISHED".into());
+         }
+     }
++    if operation == "preflight" {
++        store.observe_host_idle()?;
++    }
+     let permit: ReviewDispatchPermit =
+         with_project(&workspace, &input.project_id, &expected, |ledger| {
+             let permit = if resume {
+@@ -255,6 +358,7 @@ pub(crate) fn action(workspace: &Path, operation: &str, args: Value) -> Result<V
+                     &expected,
+                 )?;
+                 wake_protocol_client::publish_registered_scoped_review(
++                    &store,
+                     &workspace,
+                     &input.project_id,
+                     &identity.event_id,
+@@ -295,6 +399,7 @@ pub(crate) fn action(workspace: &Path, operation: &str, args: Value) -> Result<V
+     };
+     let outcome = catdesk_wake::runtime::run_scoped_review(
+         &store,
++        host.ok_or("WEB_REVIEW_HOST_LEASE_REQUIRED")?,
+         &identity.event_id,
+         permit.max_execution_seconds,
+         &mut before_submit,
+@@ -303,14 +408,44 @@ pub(crate) fn action(workspace: &Path, operation: &str, args: Value) -> Result<V
+     // Never retry or refund on an uncertain result. The existing Wake receipt
+     // and timer remain the evidence for read-only observation/reconciliation.
+     check_pair()?;
+-    outcome.map(|result| {
+-        json!({"action":"web_review_run","projectId":input.project_id,
+-        "requestId":identity.request_id,"eventId":identity.event_id,
+-        "grantId":permit.grant_id,"result":result,"nativeSessionAction":"NONE",
+-        "productionAction":"NONE","platformApprovalGranted":false})
++    outcome.and_then(|result| {
++        review_run_result(
++            (&input.project_id, &permit.grant_id),
++            &identity,
++            &expected,
++            result,
++        )
+     })
+ }
+ 
++/// Preserve the existing closed timeout at the CLI boundary, rather than
++/// wrapping it as a successful review result or discarding its bounded fields.
++fn review_run_result(
++    context: (&str, &str),
++    identity: &ReviewMessageIdentity,
++    expected: &protocol::Target,
++    result: Value,
++) -> Result<Value, String> {
++    let (project, grant) = context;
++    if result.get("status").is_some() || result.get("errorCode").is_some() {
++        if !catdesk_wake::runtime::is_scoped_work_timeout(&result)
++            || result["action"] != "scoped_review_run"
++            || result["projectId"] != project
++            || result["eventId"] != identity.event_id
++            || result["messageSha256"] != identity.message_sha256
++            || result["targetGeneration"] != expected.generation
++            || result["targetDigest"] != expected.digest
++        {
++            return Err("WEB_REVIEW_OUTCOME_SCOPE_CHANGED".into());
++        }
++        return Ok(result);
++    }
++    Ok(json!({"action":"web_review_run","projectId":project,
++        "requestId":identity.request_id,"eventId":identity.event_id,
++        "grantId":grant,"result":result,"nativeSessionAction":"NONE",
++        "productionAction":"NONE","platformApprovalGranted":false}))
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -458,6 +593,77 @@ mod tests {
+         files
+     }
+ 
++    #[test]
++    fn review_run_retains_timeout_scope_and_rejects_private_or_foreign_frames() {
++        let fixture = Fixture::new(false);
++        let frame = json!({
++            "action":"scoped_review_run","status":"attention","errorCode":"SCOPED_REVIEW_TIMEOUT",
++            "projectId":fixture.input.project_id,"eventId":fixture.identity.event_id,
++            "targetGeneration":fixture.target.generation,"targetDigest":fixture.target.digest,
++            "messageSha256":fixture.identity.message_sha256,"deliveryPhase":"SUBMITTING",
++            "receiptPresent":false,"submissionOutcome":"UNKNOWN","retryAuthorized":false,
++            "nativeGrantCreatedBySender":false,"workResolved":false,
++            "diagnosis":{"schemaVersion":1,"lastAdapterStage":"GENERATION_ACTIVE",
++                "elapsedMs":1000,"maximumSeconds":1,"guardCheckCalls":4,"guardCheckMaxMs":2,
++                "beforeSubmitCalls":1,"beforeSubmitMaxMs":2,"timingCapped":false}
++        });
++        let projected = review_run_result(
++            (&fixture.input.project_id, &fixture.input.grant_id),
++            &fixture.identity,
++            &fixture.target,
++            frame.clone(),
++        )
++        .unwrap();
++        assert_eq!(projected, frame);
++        assert!(catdesk_wake::runtime::is_scoped_work_timeout(&projected));
++        for (field, value) in [
++            ("action", json!("scoped_work_request_run")),
++            ("projectId", json!("other-project")),
++            ("eventId", json!("other-event")),
++            ("messageSha256", json!("0".repeat(64))),
++            ("targetGeneration", json!(fixture.target.generation + 1)),
++            ("targetDigest", json!("0".repeat(64))),
++            ("retryAuthorized", json!(true)),
++        ] {
++            let mut invalid = frame.clone();
++            invalid[field] = value;
++            assert_eq!(
++                review_run_result(
++                    (&fixture.input.project_id, &fixture.input.grant_id),
++                    &fixture.identity,
++                    &fixture.target,
++                    invalid
++                )
++                .unwrap_err(),
++                "WEB_REVIEW_OUTCOME_SCOPE_CHANGED"
++            );
++        }
++        let mut private = frame;
++        private["diagnosis"]["rawError"] = json!("PRIVATE_BODY https://private.invalid");
++        assert_eq!(
++            review_run_result(
++                (&fixture.input.project_id, &fixture.input.grant_id),
++                &fixture.identity,
++                &fixture.target,
++                private
++            )
++            .unwrap_err(),
++            "WEB_REVIEW_OUTCOME_SCOPE_CHANGED"
++        );
++        let normal = json!({"action":"scoped_review_run","phase":"SENT"});
++        let projected = review_run_result(
++            (&fixture.input.project_id, &fixture.input.grant_id),
++            &fixture.identity,
++            &fixture.target,
++            normal.clone(),
++        )
++        .unwrap();
++        assert_eq!(projected["result"], normal);
++        assert_eq!(projected["action"], "web_review_run");
++        assert_eq!(projected["platformApprovalGranted"], false);
++        assert_eq!(projected["productionAction"], "NONE");
++    }
++
+     #[test]
+     fn retry_preserves_reserved_message_and_independent_project_without_browser() {
+         let fixture = Fixture::new(false);

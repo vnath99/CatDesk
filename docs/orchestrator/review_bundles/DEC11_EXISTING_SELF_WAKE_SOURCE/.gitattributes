@@ -1,0 +1,4 @@
+# Literal unified-diff context whitespace is data; preserve these exact input bytes.
+group-*.patch -text -whitespace
+INDEX.json text eol=lf
+README.md text eol=lf

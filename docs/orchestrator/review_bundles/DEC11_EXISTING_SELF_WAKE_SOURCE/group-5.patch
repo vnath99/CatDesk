@@ -1,0 +1,2099 @@
+diff --git a/wake/src/development_foreground.rs b/wake/src/development_foreground.rs
+index 9e1efc4..69ead3f 100644
+--- a/wake/src/development_foreground.rs
++++ b/wake/src/development_foreground.rs
+@@ -91,11 +91,9 @@ pub(super) fn run_with_deadline(
+         }
+     });
+     // Normal host exit must not leave descendants behind either. Retain the
+-    // Job until accounting proves the exact owned tree empty.
+-    let cleanup = job.terminate_and_wait_empty(Duration::from_secs(10));
+-    let _ = child.kill();
+-    let _ = child.wait();
+-    cleanup.map_err(|_| "DEV_RUNTIME_FOREGROUND_EXIT_UNPROVEN")?;
++    // Job through handle-based exit proof for its exact owned tree.
++    job.terminate_and_wait_empty(Duration::from_secs(10))
++        .map_err(|_| "DEV_RUNTIME_FOREGROUND_EXIT_UNPROVEN")?;
+     result
+ }
+ 
+diff --git a/wake/src/development_login_recovery.rs b/wake/src/development_login_recovery.rs
+index 89ac774..fd3177e 100644
+--- a/wake/src/development_login_recovery.rs
++++ b/wake/src/development_login_recovery.rs
+@@ -2,31 +2,139 @@
+ //! delivery, draft, release selection or authentication state is edited here.
+ use super::*;
+ 
+-#[derive(Deserialize)]
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+ #[serde(rename_all = "camelCase", deny_unknown_fields)]
+-struct LoginMarker {
+-    schema_version: u32,
+-    purpose: String,
+-    target_sha256: String,
+-    started_utc: u64,
++pub struct InitialLogin {
++    project_id: String,
++    intent_id: String,
++    journal_sha256: String,
++    journal_identity: FullFileIdentityV2,
+ }
+ 
+-fn marker_target(path: &Path, expected: &str) -> Result<LoginMarker> {
+-    if expected.len() != 64
+-        || !expected
++fn sha256(value: &str) -> bool {
++    value.len() == 64
++        && value
+             .bytes()
+             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+-        || hash_file(path, 4096)? != expected
+-    {
++}
++
++impl InitialLogin {
++    /// Keep the existing Windows file pin while the project lease is held.
++    /// Recovery must reopen the same filesystem object and exact raw bytes.
++    pub fn pin(
++        project: &str,
++        intent: &str,
++        path: &Path,
++    ) -> Result<(Self, impl Fn() -> Result<()> + use<>)> {
++        if !protocol::valid_id(project) || !protocol::valid_id(intent) {
++            return Err("DEV_INITIAL_LOGIN_IDENTITY_INVALID".into());
++        }
++        let path = path.to_owned();
++        let mut pin = crate::install_broker_offline_pins::OfflineObjectPinV2::open(&path, false)?;
++        let bytes = pin.read_bounded(24 * 1024)?;
++        let proof = Self {
++            project_id: project.into(),
++            intent_id: intent.into(),
++            journal_sha256: format!("{:x}", Sha256::digest(bytes)),
++            journal_identity: pin.identity().full.clone(),
++        };
++        Ok((proof, move || pin.revalidate_path(&path)))
++    }
++
++    pub(super) fn marker(&self) -> Value {
++        json!({"schemaVersion":1, "purpose":"DEV_INITIAL_LOGIN_OWNED_BROWSER_V1",
++            "initialLogin":self, "startedUtc":now()})
++    }
++}
++
++#[derive(Deserialize)]
++#[serde(tag = "purpose", rename_all_fields = "camelCase", deny_unknown_fields)]
++enum LoginMarker {
++    #[serde(rename = "DEV_LOGIN_OWNED_BROWSER_V1")]
++    Paired {
++        schema_version: u32,
++        target_sha256: String,
++        started_utc: u64,
++    },
++    #[serde(rename = "DEV_INITIAL_LOGIN_OWNED_BROWSER_V1")]
++    Initial {
++        schema_version: u32,
++        initial_login: InitialLogin,
++        started_utc: u64,
++    },
++}
++
++#[derive(PartialEq, Eq)]
++pub(super) enum LoginEvidence {
++    Paired(protocol::Target),
++    Initial(InitialLogin),
++}
++
++impl LoginEvidence {
++    fn check(&self, marker: &LoginMarker, authority: &Authority) -> Result<()> {
++        match (self, marker) {
++            (Self::Paired(target), LoginMarker::Paired { target_sha256, .. })
++                if &target.digest == target_sha256 =>
++            {
++                target.validate()?;
++                validate_against_production(authority, &target.url)
++            }
++            (Self::Initial(proof), LoginMarker::Initial { initial_login, .. })
++                if proof == initial_login =>
++            {
++                validate_production_roots(authority, None)
++            }
++            _ => Err("DEV_LOGIN_RECOVERY_TARGET_CHANGED".into()),
++        }
++    }
++
++    fn add_receipt_fields(&self, value: &mut Value) {
++        match self {
++            Self::Paired(target) => {
++                value["targetSha256"] = json!(target.digest);
++                value["targetGeneration"] = json!(target.generation);
++            }
++            Self::Initial(proof) => value["initialLogin"] = json!(proof),
++        }
++    }
++}
++
++fn marker_target(path: &Path, expected: &str) -> Result<LoginMarker> {
++    if !sha256(expected) || hash_file(path, 4096)? != expected {
+         return Err("DEV_LOGIN_RECOVERY_MARKER_CHANGED".into());
+     }
+     let value: LoginMarker = read_json(path, 4096)?;
+-    if value.schema_version != 1
+-        || value.purpose != "DEV_LOGIN_OWNED_BROWSER_V1"
+-        || value.target_sha256.len() != 64
+-        || value.started_utc == 0
+-        || value.started_utc > now()
+-    {
++    let (version, started, valid) = match &value {
++        LoginMarker::Paired {
++            schema_version,
++            target_sha256,
++            started_utc,
++        } => (*schema_version, *started_utc, sha256(target_sha256)),
++        LoginMarker::Initial {
++            schema_version,
++            initial_login,
++            started_utc,
++        } => (
++            *schema_version,
++            *started_utc,
++            protocol::valid_id(&initial_login.project_id)
++                && protocol::valid_id(&initial_login.intent_id)
++                && sha256(&initial_login.journal_sha256)
++                && initial_login.journal_identity.volume_serial != 0
++                && initial_login.journal_identity.file_id_hex.len() == 32
++                && initial_login
++                    .journal_identity
++                    .file_id_hex
++                    .bytes()
++                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++                && initial_login
++                    .journal_identity
++                    .file_id_hex
++                    .bytes()
++                    .any(|b| b != b'0'),
++        ),
++    };
++    if version != 1 || !valid || started == 0 || started > now() {
+         return Err("DEV_LOGIN_RECOVERY_MARKER_UNSUPPORTED".into());
+     }
+     Ok(value)
+@@ -85,6 +193,41 @@ pub(super) fn reconcile_with_observer(
+     execute: bool,
+     paired: impl Fn(&Store) -> Result<protocol::Target>,
+     observe: impl Fn(&Path) -> Result<()>,
++) -> Result<Value> {
++    reconcile_evidence(
++        workspace,
++        expected,
++        execute,
++        |store| paired(store).map(LoginEvidence::Paired),
++        observe,
++    )
++}
++
++pub fn reconcile_initial_login(
++    workspace: &Path,
++    expected: &str,
++    execute: bool,
++    proof: &InitialLogin,
++    check: impl Fn(&Store) -> Result<()>,
++) -> Result<Value> {
++    reconcile_evidence(
++        workspace,
++        expected,
++        execute,
++        |store| {
++            check(store)?;
++            Ok(LoginEvidence::Initial(proof.clone()))
++        },
++        observe_profile,
++    )
++}
++
++pub(super) fn reconcile_evidence(
++    workspace: &Path,
++    expected: &str,
++    execute: bool,
++    evidence: impl Fn(&Store) -> Result<LoginEvidence>,
++    observe: impl Fn(&Path) -> Result<()>,
+ ) -> Result<Value> {
+     let workspace = canonical_workspace(workspace)?;
+     let dev = dev_dir(&workspace);
+@@ -94,16 +237,12 @@ pub(super) fn reconcile_with_observer(
+         validated_authority_for_login_recovery(&workspace, false, false, Some(expected))?
+             .ok_or("DEV_RUNTIME_NOT_PREPARED")?;
+     let _backend = backend_lock(&workspace)?;
+-    let store = Store::open(&root)?;
+-    let _host = store.host_lock()?;
++    let store = Store::open_read_only(&root)?;
++    let _host = Store::open_existing_writer(&root)?.host_lock()?;
+     let _browser = runtime::browser_session_lock(&root, Duration::ZERO)?;
+     require_stopped_control(&root)?;
+-    let target = paired(&store)?;
+-    target.validate()?;
+-    if target.digest != value.target_sha256 {
+-        return Err("DEV_LOGIN_RECOVERY_TARGET_CHANGED".into());
+-    }
+-    validate_against_production(&authority, &target.url)?;
++    let original = evidence(&store)?;
++    original.check(&value, &authority)?;
+     let archive = dev.join(format!("login-recovered-{expected}.json"));
+     let journal = dev.join(format!("login-recovery-{expected}.json"));
+     if present(&archive)? {
+@@ -114,26 +253,28 @@ pub(super) fn reconcile_with_observer(
+     observe(&root)?;
+     if validated_authority_for_login_recovery(&workspace, false, false, Some(expected))?
+         != Some((root.clone(), authority))
+-        || paired(&store)? != target
++        || evidence(&store)? != original
+     {
+         return Err("DEV_LOGIN_RECOVERY_AUTHORITY_CHANGED".into());
+     }
+     require_stopped_control(&root)?;
+     marker_target(&marker, expected)?;
+-    let result = json!({"schemaVersion":1,"mode":"DEVELOPMENT_UNPROTECTED",
++    let mut result = json!({"schemaVersion":1,"mode":"DEVELOPMENT_UNPROTECTED",
+         "status":if execute {"LOGIN_ONLY_MARKER_ARCHIVED"} else {"LOGIN_RECOVERY_PREFLIGHT_PASSED"},
+-        "markerSha256":expected,"targetSha256":target.digest,"targetGeneration":target.generation,
++        "markerSha256":expected,
+         "currentProfileQuiescenceVerified":true,"historicalJobExitInferred":false,
+         "historicalSubmissionOutcome":"UNCHANGED_UNPROVEN","markerArchived":execute,
+         "browserStarted":false,"hostStarted":false,"messagesSent":0,
+         "bindingChanged":false,"draftsInspected":false,"releaseSelectionChanged":false});
++    original.add_receipt_fields(&mut result);
+     if !execute {
+         return Ok(result);
+     }
+-    let intent = json!({"schemaVersion":1,"purpose":"DEV_LOGIN_ONLY_RECOVERY_V1",
+-        "markerSha256":expected,"targetSha256":target.digest,"targetGeneration":target.generation,
++    let mut intent = json!({"schemaVersion":1,"purpose":"DEV_LOGIN_ONLY_RECOVERY_V1",
++        "markerSha256":expected,
+         "phase":"PREPARED_ARCHIVE_EXISTENCE_IS_COMMIT_WITNESS",
+         "historicalSubmissionOutcome":"UNCHANGED_UNPROVEN"});
++    original.add_receipt_fields(&mut intent);
+     if present(&journal)? {
+         if read_json::<Value>(&journal, 4096)? != intent {
+             return Err("DEV_LOGIN_RECOVERY_JOURNAL_CHANGED".into());
+diff --git a/wake/src/development_runtime.rs b/wake/src/development_runtime.rs
+index cb988e0..297313a 100644
+--- a/wake/src/development_runtime.rs
++++ b/wake/src/development_runtime.rs
+@@ -17,17 +17,16 @@ use std::{
+     collections::{BTreeMap, BTreeSet},
+     ffi::{OsStr, c_void},
+     fs::{self, File, OpenOptions},
+-    io::{BufRead, BufReader, IsTerminal, Read, Write},
++    io::{Read, Write},
+     os::windows::{
+         ffi::OsStrExt,
+         fs::MetadataExt,
+         io::{AsRawHandle, FromRawHandle},
+     },
+     path::{Path, PathBuf},
+-    process::{Child, Command, Stdio},
+-    sync::mpsc,
++    process::{Command, Stdio},
+     thread,
+-    time::{Duration, Instant},
++    time::Duration,
+ };
+ 
+ const PURPOSE: &str = "CATDESK_WAKE_DEVELOPMENT_UNPROTECTED_V1";
+@@ -58,7 +57,7 @@ mod foreground;
+ 
+ #[path = "development_login_recovery.rs"]
+ mod login_recovery;
+-pub use login_recovery::reconcile_login;
++pub use login_recovery::{InitialLogin, reconcile_initial_login, reconcile_login};
+ 
+ #[path = "development_root_view.rs"]
+ mod root_view;
+@@ -333,7 +332,7 @@ fn wide(value: &OsStr) -> Vec<u16> {
+     value.encode_wide().chain([0]).collect()
+ }
+ 
+-fn plain(path: &Path, directory: bool) -> Result<()> {
++pub(crate) fn plain(path: &Path, directory: bool) -> Result<()> {
+     let metadata = fs::symlink_metadata(path).map_err(|_| "DEV_RUNTIME_OBJECT_UNAVAILABLE")?;
+     if metadata.file_attributes() & 0x400 != 0
+         || metadata.file_type().is_symlink()
+@@ -679,7 +678,7 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path, limit: u64) -> Result<T>
+     serde_json::from_slice(&bytes).map_err(|_| "DEV_RUNTIME_RECORD_INVALID".into())
+ }
+ 
+-fn write_json_new(path: &Path, value: &impl Serialize) -> Result<()> {
++pub(crate) fn write_json_new(path: &Path, value: &impl Serialize) -> Result<()> {
+     let bytes = serde_json::to_vec(value).map_err(|_| "DEV_RUNTIME_ENCODING_INVALID")?;
+     write_new(path, &bytes)
+ }
+@@ -1722,7 +1721,10 @@ fn conversation_id(url: &str) -> Result<&str> {
+ }
+ 
+ fn validate_against_production(authority: &Authority, target_url: &str) -> Result<()> {
+-    let wanted = conversation_id(target_url)?;
++    validate_production_roots(authority, Some(conversation_id(target_url)?))
++}
++
++fn validate_production_roots(authority: &Authority, wanted: Option<&str>) -> Result<()> {
+     for item in &authority.production_roots {
+         let root = Path::new(&item.path);
+         let observed = match fs::symlink_metadata(root) {
+@@ -1755,7 +1757,7 @@ fn validate_against_production(authority: &Authority, target_url: &str) -> Resul
+             target
+                 .validate()
+                 .map_err(|_| "DEV_PRODUCTION_TARGETS_INVALID")?;
+-            if conversation_id(&target.url)? == wanted {
++            if Some(conversation_id(&target.url)?) == wanted {
+                 return Err("DEV_TARGET_SHARED_WITH_PRODUCTION".into());
+             }
+         }
+@@ -2129,7 +2131,7 @@ struct LoginPreflight {
+     profile: PathBuf,
+     primitives: PathBuf,
+     primitives_sha256: String,
+-    target_generation: u64,
++    target_generation: Option<u64>,
+     _host: crate::store::HostLease,
+     _browser: File,
+ }
+@@ -2189,7 +2191,7 @@ fn login_preflight(workspace: &Path, target_url: &str) -> Result<LoginPreflight>
+             .targets
+             .values()
+             .find(|target| target.url == target_url)
+-            .map(|target| target.generation)
++            .map(|target| Some(target.generation))
+             .ok_or_else(|| "DEV_LOGIN_TARGET_NOT_REGISTERED".into())
+     })
+ }
+@@ -2197,15 +2199,27 @@ fn login_preflight(workspace: &Path, target_url: &str) -> Result<LoginPreflight>
+ fn profile_observation_preflight(
+     workspace: &Path,
+     target_url: &str,
+-    require_target_authority: &dyn Fn(&Store) -> Result<u64>,
++    require_target_authority: &dyn Fn(&Store) -> Result<Option<u64>>,
+ ) -> Result<LoginPreflight> {
+     protocol::validate_target(target_url)?;
++    owner_profile_preflight(
++        workspace,
++        Some(conversation_id(target_url)?),
++        require_target_authority,
++    )
++}
++
++fn owner_profile_preflight(
++    workspace: &Path,
++    conversation: Option<&str>,
++    require_target_authority: &dyn Fn(&Store) -> Result<Option<u64>>,
++) -> Result<LoginPreflight> {
+     let (root, authority) = validated_authority(workspace)?.ok_or("DEV_RUNTIME_NOT_PREPARED")?;
+-    validate_against_production(&authority, target_url)?;
+-    let store = Store::open(&root)?;
++    validate_production_roots(&authority, conversation)?;
++    let store = Store::open_read_only(&root)?;
+     require_stopped_control(&root)?;
+     let target_generation = require_target_authority(&store)?;
+-    let host = store.host_lock()?;
++    let host = Store::open_existing_writer(&root)?.host_lock()?;
+     let browser = runtime::browser_session_lock(&root, Duration::ZERO)?;
+     // A target or control change while locks were acquired must not open a
+     // browser under a stale binding. The host lease prevents host startup.
+@@ -2214,7 +2228,7 @@ fn profile_observation_preflight(
+     if identity(&checked_root, true)? != identity(&root, true)? {
+         return Err("DEV_RUNTIME_SELECTED_ROOT_MISMATCH".into());
+     }
+-    validate_against_production(&checked_authority, target_url)?;
++    validate_production_roots(&checked_authority, conversation)?;
+     require_stopped_control(&root)?;
+     if require_target_authority(&store)? != target_generation {
+         return Err("DEV_READINESS_TARGET_CHANGED".into());
+@@ -2243,95 +2257,15 @@ fn profile_observation_preflight(
+     })
+ }
+ 
+-fn read_login_token(reader: &mut BufReader<impl Read>) -> Result<String> {
+-    let mut token = Vec::new();
+-    for _ in 0..128 {
+-        let mut byte = [0u8; 1];
+-        reader
+-            .read_exact(&mut byte)
+-            .map_err(|_| "DEV_LOGIN_HELPER_OUTPUT_UNAVAILABLE")?;
+-        if byte[0] == b'\n' {
+-            if token.last() == Some(&b'\r') {
+-                token.pop();
+-            }
+-            return String::from_utf8(token).map_err(|_| "DEV_LOGIN_HELPER_OUTPUT_INVALID".into());
+-        }
+-        token.push(byte[0]);
+-    }
+-    Err("DEV_LOGIN_HELPER_OUTPUT_INVALID".into())
+-}
+-
+-fn login_remaining(deadline: Instant, maximum: Duration) -> Result<Duration> {
+-    let remaining = deadline.saturating_duration_since(Instant::now());
+-    if remaining.is_zero() {
+-        Err("DEV_LOGIN_INTERACTION_TIMEOUT".into())
+-    } else {
+-        Ok(remaining.min(maximum))
+-    }
+-}
+-
+-fn wait_login_enter(reader: impl Read + Send + 'static, wait: Duration) -> Result<()> {
+-    let (tx, rx) = mpsc::sync_channel(1);
+-    thread::spawn(move || {
+-        // Never retain or export arbitrary terminal input. Three bytes are
+-        // sufficient to reject anything other than a single Enter.
+-        let mut line = String::new();
+-        let result = BufReader::new(reader.take(3))
+-            .read_line(&mut line)
+-            .map_err(|_| "DEV_LOGIN_TERMINAL_UNAVAILABLE".to_owned())
+-            .and_then(|_| {
+-                if matches!(line.as_str(), "\n" | "\r\n") {
+-                    Ok(())
+-                } else {
+-                    Err("DEV_LOGIN_ENTER_REQUIRED".into())
+-                }
+-            });
+-        let _ = tx.send(result);
+-    });
+-    rx.recv_timeout(wait)
+-        .map_err(|_| "DEV_LOGIN_INTERACTION_TIMEOUT".to_owned())?
+-}
+-
+-fn cleanup_login_child(
+-    mut child: Child,
+-    job: &crate::process_job::Job,
+-    marker: &Path,
+-) -> Result<std::process::ExitStatus> {
+-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+-    let mut exit = loop {
+-        match child.try_wait() {
+-            Ok(Some(exit)) => break Some(exit),
+-            Ok(None) if std::time::Instant::now() < deadline => {
+-                thread::sleep(Duration::from_millis(50));
+-            }
+-            _ => break None,
+-        }
+-    };
+-    if exit.is_none() {
+-        // The helper has not closed normally. Terminate only its retained Job.
+-        let _ = job.terminate();
+-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+-        while exit.is_none() && std::time::Instant::now() < deadline {
+-            exit = child.try_wait().ok().flatten();
+-            if exit.is_none() {
+-                thread::sleep(Duration::from_millis(50));
+-            }
+-        }
+-    }
+-    let exit = exit.ok_or("DEV_LOGIN_CLEANUP_UNVERIFIED")?;
+-    drop(child);
+-    if job.wait_empty(Duration::from_secs(5)).is_err() {
+-        job.terminate_and_wait_empty(Duration::from_secs(10))
+-            .map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
+-    }
+-    plain(marker, false).map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
+-    fs::remove_file(marker).map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
+-    Ok(exit)
++#[derive(Clone, Copy)]
++enum ReadinessDestination<'a> {
++    Conversation(&'a str),
++    InitialHome(&'a InitialLogin),
+ }
+ 
+ fn development_readiness_command(
+     prepared: &LoginPreflight,
+-    target_url: &str,
++    destination: ReadinessDestination<'_>,
+ ) -> Result<(Command, &'static [u8])> {
+     let program = include_bytes!("../../scripts/wake_readiness_visual_probe.py");
+     let loader = crate::readiness_probe::embedded_program_loader(program).map_err(str::to_owned)?;
+@@ -2342,9 +2276,16 @@ fn development_readiness_command(
+         .arg(loader)
+         .arg("--await-start")
+         .arg("--profile")
+-        .arg(&prepared.profile)
+-        .arg("--conversation-url")
+-        .arg(target_url)
++        .arg(&prepared.profile);
++    match destination {
++        ReadinessDestination::Conversation(url) => {
++            command.arg("--conversation-url").arg(url);
++        }
++        ReadinessDestination::InitialHome(_) => {
++            command.arg("--initial-home");
++        }
++    }
++    command
+         .arg("--primitives")
+         .arg(&prepared.primitives)
+         .arg("--primitives-sha256")
+@@ -2370,11 +2311,44 @@ pub fn inspect_readiness_with_frozen_request(
+     frozen_request: Option<(&Path, &str)>,
+ ) -> Result<Value> {
+     let prepared = login_preflight(workspace, target_url)?;
+-    let generation = prepared.target_generation;
++    let generation = prepared
++        .target_generation
++        .ok_or("DEV_LOGIN_TARGET_NOT_REGISTERED")?;
+     let root = prepared.root.clone();
+-    inspect_prepared_readiness(workspace, prepared, target_url, frozen_request, &|| {
+-        require_observed_target_generation(&Store::open(&root)?, target_url, generation)
+-    })
++    inspect_prepared_readiness(
++        workspace,
++        prepared,
++        ReadinessDestination::Conversation(target_url),
++        frozen_request,
++        &|| require_observed_target_generation(&Store::open(&root)?, target_url, generation),
++    )
++}
++
++/// Observe only the fixed Home in the existing stopped development profile.
++/// Its caller retains the same project and journal pins as initial login.
++pub fn inspect_initial_readiness(
++    workspace: &Path,
++    proof: &InitialLogin,
++    check: impl Fn(&Store) -> Result<()>,
++) -> Result<Value> {
++    let prepared = owner_profile_preflight(workspace, None, &|store| check(store).map(|_| None))?;
++    let store = Store::open_read_only(&prepared.root)?;
++    let selected = validated_authority(workspace)?.ok_or("DEV_RUNTIME_NOT_PREPARED")?;
++    if selected.0 != prepared.root {
++        return Err("DEV_RUNTIME_SELECTED_ROOT_MISMATCH".into());
++    }
++    inspect_prepared_readiness(
++        workspace,
++        prepared,
++        ReadinessDestination::InitialHome(proof),
++        None,
++        &|| {
++            if validated_authority(workspace)?.as_ref() != Some(&selected) {
++                return Err("DEV_RUNTIME_SELECTED_ROOT_MISMATCH".into());
++            }
++            check(&store)
++        },
++    )
+ }
+ 
+ /// Called only by the local operator's existing approved-review workflow.
+@@ -2389,12 +2363,12 @@ pub fn inspect_approved_review_request(
+ ) -> Result<Value> {
+     let prepared = profile_observation_preflight(workspace, target_url, &|_| {
+         keep_approved()?;
+-        Ok(0)
++        Ok(None)
+     })?;
+     let mut result = inspect_prepared_readiness(
+         workspace,
+         prepared,
+-        target_url,
++        ReadinessDestination::Conversation(target_url),
+         Some((request, expected)),
+         keep_approved,
+     )?;
+@@ -2412,15 +2386,18 @@ pub fn inspect_approved_review_request(
+ fn inspect_prepared_readiness(
+     workspace: &Path,
+     prepared: LoginPreflight,
+-    target_url: &str,
++    destination: ReadinessDestination<'_>,
+     frozen_request: Option<(&Path, &str)>,
+     keep_target_current: &dyn Fn() -> Result<()>,
+ ) -> Result<Value> {
+     keep_target_current()?;
+     // Keep the compiled probe off Windows' bounded command line. The existing
+     // contained runner supplies its verified bytes and START only over stdin.
+-    let (mut command, program) = development_readiness_command(&prepared, target_url)?;
++    let (mut command, program) = development_readiness_command(&prepared, destination)?;
+     if let Some((path, expected)) = frozen_request {
++        if matches!(destination, ReadinessDestination::InitialHome(_)) {
++            return Err("DEV_INITIAL_READINESS_ARGUMENTS_INVALID".into());
++        }
+         plain(path, false)?;
+         if hash_file(path, 65536)? != expected {
+             return Err("DEV_OBSERVATION_REQUEST_CHANGED".into());
+@@ -2432,11 +2409,12 @@ fn inspect_prepared_readiness(
+             .arg(expected);
+     }
+     let marker = dev_dir(&canonical_workspace(workspace)?).join("login-active.json");
+-    write_json_new(
+-        &marker,
+-        &json!({"schemaVersion":1,"purpose":"DEV_LOGIN_OWNED_BROWSER_V1",
+-        "targetSha256":protocol::digest(target_url),"startedUtc":now()}),
+-    )?;
++    let owner_record = match destination {
++        ReadinessDestination::Conversation(url) => json!({"schemaVersion":1,
++            "purpose":"DEV_LOGIN_OWNED_BROWSER_V1","targetSha256":protocol::digest(url),"startedUtc":now()}),
++        ReadinessDestination::InitialHome(proof) => proof.marker(),
++    };
++    write_json_new(&marker, &owner_record)?;
+     let mut rows = Vec::new();
+     let result = crate::readiness_probe::run_bounded_observed_program(
+         &mut command,
+@@ -2462,6 +2440,10 @@ fn inspect_prepared_readiness(
+         return Err("DEV_OBSERVATION_REQUEST_CHANGED".into());
+     }
+     keep_target_current()?;
++    let target_url = match destination {
++        ReadinessDestination::InitialHome(_) => return initial_home_readiness_result(&rows),
++        ReadinessDestination::Conversation(url) => url,
++    };
+     let browser_observation = if final_state == "OBSERVATION_UNAVAILABLE" {
+         None
+     } else {
+@@ -2498,126 +2480,119 @@ fn inspect_prepared_readiness(
+     Ok(result)
+ }
+ 
++fn initial_home_readiness_result(rows: &[String]) -> Result<Value> {
++    let invalid = "DEV_INITIAL_READINESS_OBSERVATION_UNPROVEN";
++    let mut frames = rows.iter().map(String::as_str);
++    for expected in [
++        "PROBE:PHASE:IMPORT_BROWSER",
++        "PROBE:PHASE:BROWSER_START",
++        "PROBE:PHASE:CDP_NAVIGATION",
++        "PROBE:PHASE:OBSERVING",
++    ] {
++        if frames.next() != Some(expected) {
++            return Err(invalid.into());
++        }
++    }
++    let first = frames.next().ok_or(invalid)?;
++    let (surface, marker_frame) = if first.starts_with("PROBE:SURFACE:") {
++        (
++            Some(crate::readiness_probe::surface_observation(first).ok_or(invalid)?),
++            frames.next().ok_or(invalid)?,
++        )
++    } else {
++        (None, first)
++    };
++    let marker = marker_frame
++        .strip_prefix("PROBE:HOME_APP:")
++        .ok_or(invalid)?;
++    if !matches!(
++        marker,
++        "MARKER_PRESENT" | "MARKER_NOT_OBSERVED" | "UNPROVEN"
++    ) || frames.next() != Some("PROBE:PHASE:BROWSER_CLOSED")
++    {
++        return Err(invalid.into());
++    }
++    let final_state = frames
++        .next()
++        .and_then(|row| row.strip_prefix("PROBE:FINAL:"))
++        .ok_or(invalid)?;
++    let route = match final_state {
++        "HOME" => "HOME",
++        "LOGIN_VISIBLE" => "AUTH_REQUIRED",
++        "CAPTCHA_VISIBLE" => "SECURITY_CHECK",
++        "CHROME_ERROR" => "NETWORK_ERROR",
++        "TARGET_DRIFT" => "TARGET_DRIFT",
++        "OBSERVATION_UNAVAILABLE" => "UNKNOWN",
++        _ => return Err(invalid.into()),
++    };
++    if frames.next().is_some()
++        || (route == "HOME" && surface.is_none())
++        || surface
++            .as_ref()
++            .is_some_and(|value| value["route"] != route)
++        || (marker != "UNPROVEN"
++            && !surface.as_ref().is_some_and(|value| {
++                route == "HOME"
++                    && value["document"] == "COMPLETE"
++                    && value["history"] == "ABSENT"
++                    && value["assistant"] == "ABSENT"
++                    && value["editor"] == "READY"
++                    && value["composer"] == "EMPTY"
++                    && value["generation"] == "IDLE"
++            }))
++    {
++        return Err(invalid.into());
++    }
++    Ok(
++        json!({"mode":"DEVELOPMENT_UNPROTECTED","status":"INITIAL_HOME_READINESS_OBSERVED",
++        "finalState":final_state,"browserObservation":surface,"v5ComposerMarker":marker,
++        "appToolAvailability":"UNVERIFIED","authenticationVerified":false,"browserReadOnly":true,
++        "sendAttempted":false,"hostStarted":false,"schedulerStarted":false,"ownedTreeExited":true}),
++    )
++}
++
+ /// Open only the prepared development browser profile for manual sign-in.
+ /// This intentionally never inspects authentication or reports readiness.
+ /// The browser lock stays held until the private Job proves all descendants
+ /// exited. Uncertain cleanup leaves a sticky marker requiring review.
+ pub fn login(workspace: &Path, target_url: &str) -> Result<Value> {
+     let prepared = login_preflight(workspace, target_url)?;
+-    if !std::io::stdin().is_terminal() {
+-        return Err("DEV_LOGIN_INTERACTIVE_TERMINAL_REQUIRED".into());
+-    }
+-    let python = runtime::browser_process_root(&prepared.python)?;
+-    let profile = runtime::browser_process_root(&prepared.profile)?;
++    let marker = json!({"schemaVersion":1,"purpose":"DEV_LOGIN_OWNED_BROWSER_V1",
++        "targetSha256":protocol::digest(target_url),"startedUtc":now()});
++    run_login(workspace, prepared, target_url, marker)
++}
++
++/// Project authority and the prepared journal are pinned by the caller's
++/// project lease. A fixed helper selector is the only route for this evidence.
++pub fn login_initial(
++    workspace: &Path,
++    proof: &InitialLogin,
++    check: impl Fn(&Store) -> Result<()>,
++) -> Result<Value> {
++    let prepared = owner_profile_preflight(workspace, None, &|store| check(store).map(|_| None))?;
++    run_login(workspace, prepared, "--initial-home", proof.marker())
++}
++
++fn run_login(
++    workspace: &Path,
++    prepared: LoginPreflight,
++    helper_destination: &str,
++    owner_record: Value,
++) -> Result<Value> {
+     let marker = dev_dir(&canonical_workspace(workspace)?).join("login-active.json");
+-    write_json_new(
+-        &marker,
+-        &json!({"schemaVersion":1,"purpose":"DEV_LOGIN_OWNED_BROWSER_V1",
+-            "targetSha256":protocol::digest(target_url),"startedUtc":now()}),
+-    )?;
+-    let mut command = Command::new(python);
+-    command
+-        .arg("-I")
+-        .arg("-c")
+-        .arg(include_str!("../../scripts/wake_development_login.py"))
+-        .arg(profile)
+-        .arg(target_url)
+-        .stdin(Stdio::piped())
+-        .stdout(Stdio::piped())
+-        .stderr(Stdio::null())
+-        .current_dir(&prepared.root);
+-    use std::os::windows::process::CommandExt;
+-    command.creation_flags(0x0800_0000);
+-    let mut child = match command.spawn() {
+-        Ok(child) => child,
+-        Err(_) => {
+-            fs::remove_file(&marker).map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
+-            return Err("DEV_LOGIN_HELPER_START_FAILED".into());
+-        }
+-    };
+-    // The helper waits for START before importing SeleniumBase or launching a
+-    // browser, so assignment failure can only leave this exact idle process.
+-    let job = match crate::process_job::Job::assign(&child) {
+-        Ok(job) => job,
+-        Err(error) => {
+-            let _ = child.kill();
+-            let stopped = child.wait().is_ok();
+-            if !stopped {
+-                return Err("DEV_LOGIN_CLEANUP_UNVERIFIED".into());
+-            }
+-            fs::remove_file(&marker).map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
+-            return Err(error);
+-        }
+-    };
+-    // Bound the whole owned interaction, including browser opening, human
+-    // acknowledgement and normal close. Expiry still takes the same retained
+-    // Job cleanup path; it does not clear an earlier interrupted owner marker.
+-    let interaction_deadline = Instant::now() + Duration::from_secs(120);
+-    let interaction = (|| -> Result<()> {
+-        let output = child
+-            .stdout
+-            .take()
+-            .ok_or("DEV_LOGIN_HELPER_OUTPUT_UNAVAILABLE")?;
+-        let (tx, rx) = mpsc::sync_channel(2);
+-        thread::spawn(move || {
+-            let mut reader = BufReader::new(output);
+-            for _ in 0..2 {
+-                if tx.send(read_login_token(&mut reader)).is_err() {
+-                    break;
+-                }
+-            }
+-        });
+-        let mut input = child
+-            .stdin
+-            .take()
+-            .ok_or("DEV_LOGIN_HELPER_INPUT_UNAVAILABLE")?;
+-        input
+-            .write_all(b"START\n")
+-            .and_then(|_| input.flush())
+-            .map_err(|_| "DEV_LOGIN_HELPER_INPUT_UNAVAILABLE")?;
+-        let opened = rx
+-            .recv_timeout(login_remaining(
+-                interaction_deadline,
+-                Duration::from_secs(120),
+-            )?)
+-            .map_err(|_| "DEV_LOGIN_BROWSER_OPEN_UNPROVEN")??;
+-        if opened != "LOGIN_BROWSER_OPEN" {
+-            return Err("DEV_LOGIN_BROWSER_OPEN_UNPROVEN".into());
+-        }
+-        println!(
+-            "LOGIN_BROWSER_OPEN — inspect/sign in in the visible browser, then press Enter here. This session has a 120-second interaction limit, followed by guarded cleanup."
+-        );
+-        std::io::stdout()
+-            .flush()
+-            .map_err(|_| "DEV_LOGIN_TERMINAL_UNAVAILABLE")?;
+-        wait_login_enter(
+-            std::io::stdin(),
+-            login_remaining(interaction_deadline, Duration::from_secs(120))?,
+-        )?;
+-        input
+-            .write_all(b"\n")
+-            .and_then(|_| input.flush())
+-            .map_err(|_| "DEV_LOGIN_HELPER_INPUT_UNAVAILABLE")?;
+-        let closed = rx
+-            .recv_timeout(login_remaining(
+-                interaction_deadline,
+-                Duration::from_secs(30),
+-            )?)
+-            .map_err(|_| "DEV_LOGIN_BROWSER_CLOSE_UNPROVEN")??;
+-        if closed != "LOGIN_BROWSER_CLOSED" {
+-            return Err("DEV_LOGIN_BROWSER_CLOSE_UNPROVEN".into());
+-        }
+-        Ok(())
+-    })();
+-    // Even a helper success is insufficient until all Chrome descendants in
+-    // this retained Job have exited. Any cleanup doubt keeps the sticky marker.
+-    let exit = cleanup_login_child(child, &job, &marker)?;
+-    interaction?;
+-    if !exit.success() {
+-        return Err("DEV_LOGIN_HELPER_FAILED".into());
+-    }
+-    Ok(json!({"mode":"DEVELOPMENT_UNPROTECTED",
+-        "status":"LOGIN_WINDOW_CLOSED_UNVERIFIED","authenticationVerified":false}))
++    crate::profile_login_owner::run(
++        crate::profile_login_owner::Resources {
++            root: prepared.root,
++            python: prepared.python,
++            profile: prepared.profile,
++            marker,
++            mode: "DEVELOPMENT_UNPROTECTED",
++            _host: prepared._host,
++            _browser: prepared._browser,
++        },
++        helper_destination,
++        owner_record,
++    )
+ }
+ 
+ pub fn stop(workspace: &Path) -> Result<Value> {
+@@ -2658,7 +2633,12 @@ pub fn run_host(workspace: &Path) -> Result<()> {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use crate::profile_login_owner::{
++        cleanup_login_child, login_remaining, read_login_token, wait_login_enter,
++    };
+     use std::sync::atomic::{AtomicU64, Ordering};
++    use std::time::Instant;
++    use std::{io::BufReader, sync::mpsc};
+ 
+     static NEXT: AtomicU64 = AtomicU64::new(0);
+ 
+@@ -4232,11 +4212,11 @@ mod tests {
+         let checks = std::cell::Cell::new(0);
+         let proof = || {
+             checks.set(checks.get() + 1);
+-            Ok(0)
++            Ok(None)
+         };
+         let prepared = profile_observation_preflight(&workspace, url, &|_| proof()).unwrap();
+         assert_eq!(checks.get(), 2);
+-        assert_eq!(prepared.target_generation, 0);
++        assert_eq!(prepared.target_generation, None);
+         assert!(runtime::browser_session_lock(&root, Duration::ZERO).is_err());
+         drop(prepared);
+         let error = profile_observation_preflight(&workspace, url, &|_| {
+@@ -4306,7 +4286,9 @@ mod tests {
+         let prepared = login_preflight(&workspace, target).unwrap();
+         // This is the builder called by inspect_readiness, not a parallel test
+         // construction. Inspect arguments without launching Python or a browser.
+-        let (command, program) = development_readiness_command(&prepared, target).unwrap();
++        let (command, program) =
++            development_readiness_command(&prepared, ReadinessDestination::Conversation(target))
++                .unwrap();
+         let source = std::str::from_utf8(program).unwrap();
+         assert_eq!(
+             program,
+@@ -4370,7 +4352,7 @@ mod tests {
+         );
+         let selected = login_preflight(&workspace, url).unwrap();
+         assert_eq!(selected.root, root);
+-        assert_eq!(selected.target_generation, 1);
++        assert_eq!(selected.target_generation, Some(1));
+         assert_eq!(selected.primitives.file_name().unwrap(), "wake_bridge.py");
+         assert_eq!(
+             hash_file(&selected.primitives, MAX_PACKAGE_FILE).unwrap(),
+@@ -4385,7 +4367,7 @@ mod tests {
+             .unwrap();
+         store.set_target("canary-project", 2, url).unwrap();
+         assert_eq!(
+-            require_observed_target_generation(&store, url, selected.target_generation)
++            require_observed_target_generation(&store, url, selected.target_generation.unwrap())
+                 .unwrap_err(),
+             "DEV_LOGIN_TARGET_GENERATION_CHANGED"
+         );
+@@ -4493,6 +4475,209 @@ mod tests {
+             .ok_or("missing fixture target".into())
+     }
+ 
++    #[test]
++    fn initial_home_readiness_requires_one_complete_scoped_observation_and_closed_owner() {
++        let sample = json!({"route":"HOME","document":"COMPLETE","history":"ABSENT","editor":"READY",
++            "composer":"EMPTY","generation":"IDLE","assistant":"ABSENT","exchange":"UNATTRIBUTED",
++            "recovery":"OBSERVATION_ONLY"});
++        let frames = |surface: &Value, chip: &str, state: &str| {
++            [
++                "PROBE:PHASE:IMPORT_BROWSER".into(),
++                "PROBE:PHASE:BROWSER_START".into(),
++                "PROBE:PHASE:CDP_NAVIGATION".into(),
++                "PROBE:PHASE:OBSERVING".into(),
++                format!("PROBE:SURFACE:{surface}"),
++                format!("PROBE:HOME_APP:{chip}"),
++                "PROBE:PHASE:BROWSER_CLOSED".into(),
++                format!("PROBE:FINAL:{state}"),
++            ]
++            .to_vec()
++        };
++        for marker in ["MARKER_PRESENT", "MARKER_NOT_OBSERVED", "UNPROVEN"] {
++            let report = initial_home_readiness_result(&frames(&sample, marker, "HOME")).unwrap();
++            assert_eq!(report["v5ComposerMarker"], marker);
++            assert_eq!(report["appToolAvailability"], "UNVERIFIED");
++            assert_eq!(report["authenticationVerified"], false);
++            assert!(report.get("registeredTargetGeneration").is_none());
++        }
++        for (key, value) in [
++            ("composer", "DRAFT_PRESENT"),
++            ("generation", "ACTIVE"),
++            ("document", "LOADING"),
++            ("editor", "AMBIGUOUS"),
++            ("history", "PRESENT"),
++            ("assistant", "PRESENT"),
++        ] {
++            let mut changed = sample.clone();
++            changed[key] = json!(value);
++            assert!(
++                initial_home_readiness_result(&frames(&changed, "MARKER_PRESENT", "HOME")).is_err()
++            );
++            let report =
++                initial_home_readiness_result(&frames(&changed, "UNPROVEN", "HOME")).unwrap();
++            assert_eq!(report["browserObservation"][key], value);
++        }
++        for (state, route) in [
++            ("TARGET_DRIFT", "TARGET_DRIFT"),
++            ("LOGIN_VISIBLE", "AUTH_REQUIRED"),
++            ("CHROME_ERROR", "NETWORK_ERROR"),
++            ("CAPTCHA_VISIBLE", "SECURITY_CHECK"),
++        ] {
++            let mut other = sample.clone();
++            other["route"] = json!(route);
++            assert!(
++                initial_home_readiness_result(&frames(&other, "MARKER_PRESENT", state)).is_err()
++            );
++            assert_eq!(
++                initial_home_readiness_result(&frames(&other, "UNPROVEN", state)).unwrap()["finalState"],
++                state
++            );
++        }
++        let mut duplicate = frames(&sample, "MARKER_PRESENT", "HOME");
++        duplicate.insert(5, duplicate[4].clone());
++        assert!(initial_home_readiness_result(&duplicate).is_err());
++        let mut missing_close = frames(&sample, "MARKER_PRESENT", "HOME");
++        missing_close.remove(6);
++        assert!(initial_home_readiness_result(&missing_close).is_err());
++        assert!(initial_home_readiness_result(&frames(&sample, "PRIVATE_VALUE", "HOME")).is_err());
++        assert!(
++            initial_home_readiness_result(&frames(&sample, "UNPROVEN", "TARGET_DRIFT")).is_err()
++        );
++    }
++
++    #[test]
++    fn initial_home_readiness_uses_fixed_home_and_existing_owner_without_delivery_arguments() {
++        let (parent, workspace, package, python) = fixture();
++        prepare_fixture(&workspace, &package, &python);
++        let journal = parent.join("intent.json");
++        fs::write(&journal, b"prepared fixture").unwrap();
++        let (proof, _pin) = InitialLogin::pin("alpha", "first", &journal).unwrap();
++        let selected = owner_profile_preflight(&workspace, None, &|_| Ok(None)).unwrap();
++        assert_eq!(selected.target_generation, None);
++        let (command, program) =
++            development_readiness_command(&selected, ReadinessDestination::InitialHome(&proof))
++                .unwrap();
++        let args: Vec<_> = command.get_args().collect();
++        assert_eq!(
++            &args[3..],
++            &[
++                OsStr::new("--await-start"),
++                OsStr::new("--profile"),
++                selected.profile.as_os_str(),
++                OsStr::new("--initial-home"),
++                OsStr::new("--primitives"),
++                selected.primitives.as_os_str(),
++                OsStr::new("--primitives-sha256"),
++                OsStr::new(&selected.primitives_sha256),
++                OsStr::new("--read-only"),
++                OsStr::new("--seconds"),
++                OsStr::new("20")
++            ]
++        );
++        assert_eq!(
++            program,
++            include_bytes!("../../scripts/wake_readiness_visual_probe.py")
++        );
++        drop(selected);
++        assert_eq!(
++            inspect_initial_readiness(&workspace, &proof, |_| Err("FIXTURE_INTENT_CHANGED".into()))
++                .unwrap_err(),
++            "FIXTURE_INTENT_CHANGED"
++        );
++        assert!(!dev_dir(&workspace).join("login-active.json").exists());
++        drop(_pin);
++        cleanup(&parent);
++    }
++
++    #[test]
++    fn initial_login_recovery_requires_exact_prepared_identity_before_archiving_interrupted_marker()
++    {
++        use login_recovery::{LoginEvidence, reconcile_evidence};
++        let (parent, workspace, package, python) = fixture();
++        prepare_fixture(&workspace, &package, &python);
++        let root = root_for_workspace(&workspace).unwrap().unwrap();
++        let dev = dev_dir(&workspace);
++        let marker = dev.join("login-active.json");
++        let frozen = parent.join("initial.json");
++        let recreated = parent.join("recreated.json");
++        fs::write(&frozen, b"immutable prepared fixture").unwrap();
++        fs::copy(&frozen, &recreated).unwrap();
++        let (proof, pin) = InitialLogin::pin("alpha", "first", &frozen).unwrap();
++        let hash_a = hash_file(&frozen, 24 * 1024).unwrap();
++        write_json_new(&marker, &proof.marker()).unwrap();
++        let original = fs::read(&marker).unwrap();
++        let hash = hash_file(&marker, 4096).unwrap();
++        let config = fs::read(root.join("config.json")).unwrap();
++        let archive = dev.join(format!("login-recovered-{hash}.json"));
++        let journal = dev.join(format!("login-recovery-{hash}.json"));
++        for wrong in [
++            ("beta", "first", &frozen),
++            ("alpha", "other", &frozen),
++            ("alpha", "first", &recreated),
++        ] {
++            assert_eq!(
++                reconcile_evidence(
++                    &workspace,
++                    &hash,
++                    true,
++                    |_| Ok(LoginEvidence::Initial(
++                        InitialLogin::pin(wrong.0, wrong.1, wrong.2)?.0
++                    )),
++                    |_| panic!("identity mismatch must precede observation")
++                )
++                .unwrap_err(),
++                "DEV_LOGIN_RECOVERY_TARGET_CHANGED"
++            );
++        }
++        let paired = protocol::Target::new(1, "https://chatgpt.com/c/fixture".into()).unwrap();
++        assert!(
++            login_recovery::reconcile_with_observer(
++                &workspace,
++                &hash,
++                true,
++                |_| Ok(paired.clone()),
++                |_| panic!("paired recovery cannot accept Home")
++            )
++            .is_err()
++        );
++        let observed = std::cell::Cell::new(false);
++        assert!(
++            reconcile_evidence(
++                &workspace,
++                &hash,
++                true,
++                |_| {
++                    if observed.get() {
++                        return Err("WEB_INITIAL_LOGIN_INTENT_CHANGED".into());
++                    }
++                    Ok(LoginEvidence::Initial(proof.clone()))
++                },
++                |_| {
++                    observed.set(true);
++                    Ok(())
++                }
++            )
++            .is_err()
++        );
++        let evidence = |_: &Store| Ok(LoginEvidence::Initial(proof.clone()));
++        let preflight = reconcile_evidence(&workspace, &hash, false, evidence, |_| Ok(())).unwrap();
++        assert_eq!(preflight["initialLogin"]["journalSha256"], hash_a);
++        assert!(preflight.get("targetGeneration").is_none());
++        assert_eq!(fs::read(&marker).unwrap(), original);
++        assert!(!archive.exists() && !journal.exists());
++        let result = reconcile_evidence(&workspace, &hash, true, evidence, |_| Ok(())).unwrap();
++        assert_eq!(result["messagesSent"], 0);
++        assert_eq!(fs::read(&archive).unwrap(), original);
++        assert_eq!(
++            read_json::<Value>(&journal, 4096).unwrap()["initialLogin"],
++            json!(proof)
++        );
++        assert_eq!(fs::read(root.join("config.json")).unwrap(), config);
++        assert!(!marker.exists());
++        drop(pin);
++        cleanup(&parent);
++    }
++
+     #[test]
+     fn login_recovery_preflight_preserves_fence_and_execute_archives_exact_bytes_only() {
+         let (parent, workspace, root, hash) = recovery_login_fixture();
+diff --git a/wake/src/process_job.rs b/wake/src/process_job.rs
+index 7c61314..7e2c5e9 100644
+--- a/wake/src/process_job.rs
++++ b/wake/src/process_job.rs
+@@ -1,16 +1,34 @@
+ //! Same Windows kill-on-close job policy used by CatDesk's existing facade.
+ #[cfg(windows)]
+-pub struct Job(*mut std::ffi::c_void);
++use std::os::windows::io::{AsHandle, AsRawHandle, FromRawHandle, OwnedHandle};
++#[cfg(windows)]
++use std::time::{Duration, Instant};
++
++#[cfg(windows)]
++const KILL_ON_CLOSE: u32 = 0x2000;
++#[cfg(windows)]
++const ACTIVE_PROCESS_LIMIT: u32 = 0x0008;
++#[cfg(windows)]
++const MAX_DRAIN_MEMBERS: usize = 1024;
++
++#[cfg(windows)]
++pub struct Job {
++    handle: *mut std::ffi::c_void,
++    root: OwnedHandle,
++}
+ #[cfg(windows)]
+ impl Job {
+     pub fn assign(child: &std::process::Child) -> crate::Result<Self> {
+-        use std::os::windows::io::AsRawHandle;
++        let root = child
++            .as_handle()
++            .try_clone_to_owned()
++            .map_err(|_| "BROWSER_JOB_UNAVAILABLE")?;
+         let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+         if handle.is_null() {
+             return Err("BROWSER_JOB_UNAVAILABLE".into());
+         }
+         let mut limits = Extended::default();
+-        limits.basic.flags = 0x2000;
++        limits.basic.flags = KILL_ON_CLOSE;
+         let valid = unsafe {
+             SetInformationJobObject(
+                 handle,
+@@ -26,7 +44,7 @@ impl Job {
+             }
+             return Err("BROWSER_JOB_ASSIGNMENT_FAILED".into());
+         }
+-        Ok(Self(handle))
++        Ok(Self { handle, root })
+     }
+ 
+     /// Account for every process still attached to this exact owned browser
+@@ -35,7 +53,7 @@ impl Job {
+         let mut accounting = BasicAccounting::default();
+         if unsafe {
+             QueryInformationJobObject(
+-                self.0,
++                self.handle,
+                 1,
+                 (&mut accounting as *mut BasicAccounting).cast(),
+                 std::mem::size_of::<BasicAccounting>() as u32,
+@@ -48,21 +66,22 @@ impl Job {
+         Ok(accounting.active_processes)
+     }
+ 
+-    pub fn wait_empty(&self, wait: std::time::Duration) -> crate::Result<()> {
+-        let deadline = std::time::Instant::now() + wait;
++    pub fn wait_empty(&self, wait: Duration) -> crate::Result<()> {
++        let deadline = Instant::now() + wait;
+         loop {
+             if self.active_processes()? == 0 {
+                 return Ok(());
+             }
+-            if std::time::Instant::now() >= deadline {
++            let remaining = deadline.saturating_duration_since(Instant::now());
++            if remaining.is_zero() {
+                 return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
+             }
+-            std::thread::sleep(std::time::Duration::from_millis(50));
++            std::thread::sleep(remaining.min(Duration::from_millis(50)));
+         }
+     }
+ 
+     pub fn terminate(&self) -> crate::Result<()> {
+-        if unsafe { TerminateJobObject(self.0, 1) } == 0 {
++        if unsafe { TerminateJobObject(self.handle, 1) } == 0 {
+             return Err("BROWSER_JOB_TERMINATION_UNAVAILABLE".into());
+         }
+         Ok(())
+@@ -70,23 +89,92 @@ impl Job {
+ 
+     /// Only terminate the retained private Job after the helper's normal
+     /// browser cleanup has had a bounded grace period.
+-    pub fn terminate_and_wait_empty(&self, wait: std::time::Duration) -> crate::Result<()> {
+-        let terminated = self.terminate().is_ok();
+-        self.wait_empty(wait)?;
+-        if terminated || self.active_processes()? == 0 {
+-            Ok(())
+-        } else {
+-            Err("BROWSER_JOB_EXIT_UNPROVEN".into())
++    pub fn terminate_and_wait_empty(&self, wait: Duration) -> crate::Result<()> {
++        let deadline = Instant::now() + wait;
++        let members = self.capture_drain_members();
++        // Also request cleanup on proof failure. The caller retains ownership
++        // unless both the process handles and the Job have drained.
++        let _ = self.terminate();
++        let members = members?;
++        for member in std::iter::once(&self.root).chain(&members) {
++            let timeout = deadline
++                .saturating_duration_since(Instant::now())
++                .as_millis();
++            let timeout = timeout.min(u128::from(u32::MAX - 1)) as u32;
++            if unsafe { WaitForSingleObject(member.as_raw_handle().cast(), timeout) } != 0 {
++                return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
++            }
++        }
++        self.wait_empty(deadline.saturating_duration_since(Instant::now()))
++    }
++
++    fn capture_drain_members(&self) -> crate::Result<Vec<OwnedHandle>> {
++        // The job is private. With the ceiling at one, a remaining member
++        // cannot add a child while we collect the complete membership list.
++        let mut limits = Extended::default();
++        limits.basic.flags = KILL_ON_CLOSE | ACTIVE_PROCESS_LIMIT;
++        limits.basic.active = 1;
++        if unsafe {
++            SetInformationJobObject(
++                self.handle,
++                9,
++                (&mut limits as *mut Extended).cast(),
++                std::mem::size_of::<Extended>() as u32,
++            )
++        } == 0
++        {
++            return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
++        }
++        let mut list = BasicProcessList {
++            assigned: 0,
++            count: 0,
++            ids: [0; MAX_DRAIN_MEMBERS],
++        };
++        if unsafe {
++            QueryInformationJobObject(
++                self.handle,
++                3,
++                (&mut list as *mut BasicProcessList).cast(),
++                std::mem::size_of::<BasicProcessList>() as u32,
++                std::ptr::null_mut(),
++            )
++        } == 0
++            || list.count != list.assigned
++            || list.count as usize > list.ids.len()
++        {
++            return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
+         }
++        let mut handles = Vec::with_capacity(list.count as usize);
++        for &id in &list.ids[..list.count as usize] {
++            let pid = u32::try_from(id).map_err(|_| "BROWSER_JOB_EXIT_UNPROVEN")?;
++            if pid == 0 {
++                return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
++            }
++            const SYNCHRONIZE: u32 = 0x0010_0000;
++            const QUERY_LIMITED_INFORMATION: u32 = 0x1000;
++            let raw = unsafe { OpenProcess(SYNCHRONIZE | QUERY_LIMITED_INFORMATION, 0, pid) };
++            if raw.is_null() {
++                return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
++            }
++            let process = unsafe { OwnedHandle::from_raw_handle(raw.cast()) };
++            let mut member = 0;
++            if (unsafe { IsProcessInJob(raw, self.handle, &mut member) } == 0 || member != 1)
++                && unsafe { WaitForSingleObject(raw, 0) } != 0
++            {
++                return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
++            }
++            handles.push(process);
++        }
++        Ok(handles)
+     }
+ }
+ 
+ #[cfg(all(test, windows))]
+ mod tests {
+     use super::*;
++    use std::io::Write;
+     use std::os::windows::process::CommandExt;
+     use std::process::{Command, Stdio};
+-    use std::time::Duration;
+ 
+     #[test]
+     fn retained_private_job_accounts_and_terminates_exact_child() {
+@@ -96,7 +184,7 @@ mod tests {
+                 "-NoProfile",
+                 "-NonInteractive",
+                 "-Command",
+-                "$null = [Console]::In.ReadLine()",
++                "if ([Console]::In.ReadLine() -cne 'start') { exit 8 }",
+             ])
+             .stdin(Stdio::piped())
+             .stdout(Stdio::null())
+@@ -116,12 +204,52 @@ mod tests {
+             .expect("exact private Job must reach zero active processes");
+         child.wait().expect("owned child reaped");
+     }
++
++    #[test]
++    fn drain_snapshot_prevents_a_new_descendant_from_starting() {
++        let script = r#"
++            $ErrorActionPreference = 'Stop'
++            if ([Console]::In.ReadLine() -cne 'start') { exit 8 }
++            $start = [Diagnostics.ProcessStartInfo]::new()
++            $start.FileName = 'powershell.exe'
++            $start.Arguments = '-NoProfile -NonInteractive -Command "exit 0"'
++            $start.UseShellExecute = $false
++            $start.CreateNoWindow = $true
++            try { [Diagnostics.Process]::Start($start) | Out-Null } catch { exit 0 }
++            exit 9
++        "#;
++        let mut helper = Command::new("powershell.exe")
++            .args(["-NoProfile", "-NonInteractive", "-Command", script])
++            .stdin(Stdio::piped())
++            .stdout(Stdio::null())
++            .stderr(Stdio::null())
++            .creation_flags(0x0800_0000)
++            .spawn()
++            .expect("private Job fixture helper");
++        let job = Job::assign(&helper).expect("contained fixture helper");
++        let members = job.capture_drain_members().expect("drain membership proof");
++        assert_eq!(members.len(), 1);
++        helper.stdin.take().unwrap().write_all(b"start\n").unwrap();
++        let deadline = Instant::now() + Duration::from_secs(10);
++        let exit = loop {
++            if let Some(exit) = helper.try_wait().unwrap() {
++                break Some(exit);
++            }
++            if Instant::now() >= deadline {
++                break None;
++            }
++            std::thread::sleep(Duration::from_millis(25));
++        };
++        job.terminate_and_wait_empty(Duration::from_secs(5))
++            .unwrap();
++        assert!(exit.expect("fixture helper must finish").success());
++    }
+ }
+ #[cfg(windows)]
+ impl Drop for Job {
+     fn drop(&mut self) {
+         unsafe {
+-            CloseHandle(self.0);
++            CloseHandle(self.handle);
+         }
+     }
+ }
+@@ -164,6 +292,13 @@ struct BasicAccounting {
+     total_terminated_processes: u32,
+ }
+ #[cfg(windows)]
++#[repr(C)]
++struct BasicProcessList {
++    assigned: u32,
++    count: u32,
++    ids: [usize; MAX_DRAIN_MEMBERS],
++}
++#[cfg(windows)]
+ #[link(name = "kernel32")]
+ unsafe extern "system" {
+     fn CreateJobObjectW(
+@@ -185,6 +320,13 @@ unsafe extern "system" {
+         returned: *mut u32,
+     ) -> i32;
+     fn TerminateJobObject(job: *mut std::ffi::c_void, exit_code: u32) -> i32;
++    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut std::ffi::c_void;
++    fn IsProcessInJob(
++        process: *mut std::ffi::c_void,
++        job: *mut std::ffi::c_void,
++        result: *mut i32,
++    ) -> i32;
++    fn WaitForSingleObject(handle: *mut std::ffi::c_void, milliseconds: u32) -> u32;
+     fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+ }
+ #[cfg(not(windows))]
+diff --git a/wake/src/profile_login_owner.rs b/wake/src/profile_login_owner.rs
+new file mode 100644
+index 0000000..27cc6db
+--- /dev/null
++++ b/wake/src/profile_login_owner.rs
+@@ -0,0 +1,315 @@
++//! One existing bounded interactive profile owner, shared by development and
++//! registered installed-profile maintenance. Callers supply already held host
++//! and browser leases after their separate root/target/package admission.
++#![cfg(windows)]
++use crate::development_runtime::{plain, write_json_new};
++use crate::{Result, runtime, store::HostLease};
++use serde_json::{Value, json};
++use std::{
++    fs::{self, File},
++    io::{BufRead, BufReader, IsTerminal, Read, Write},
++    path::{Path, PathBuf},
++    process::{Child, Command, Stdio},
++    sync::mpsc,
++    thread,
++    time::{Duration, Instant},
++};
++
++pub(crate) struct Resources {
++    pub root: PathBuf,
++    pub python: PathBuf,
++    pub profile: PathBuf,
++    pub marker: PathBuf,
++    pub mode: &'static str,
++    pub _host: HostLease,
++    pub _browser: File,
++}
++
++pub(crate) fn read_login_token(reader: &mut BufReader<impl Read>) -> Result<String> {
++    let mut token = Vec::new();
++    for _ in 0..128 {
++        let mut byte = [0u8; 1];
++        reader
++            .read_exact(&mut byte)
++            .map_err(|_| "DEV_LOGIN_HELPER_OUTPUT_UNAVAILABLE")?;
++        if byte[0] == b'\n' {
++            if token.last() == Some(&b'\r') {
++                token.pop();
++            }
++            return String::from_utf8(token).map_err(|_| "DEV_LOGIN_HELPER_OUTPUT_INVALID".into());
++        }
++        token.push(byte[0]);
++    }
++    Err("DEV_LOGIN_HELPER_OUTPUT_INVALID".into())
++}
++
++pub(crate) fn login_remaining(deadline: Instant, maximum: Duration) -> Result<Duration> {
++    let remaining = deadline.saturating_duration_since(Instant::now());
++    if remaining.is_zero() {
++        Err("DEV_LOGIN_INTERACTION_TIMEOUT".into())
++    } else {
++        Ok(remaining.min(maximum))
++    }
++}
++
++pub(crate) fn wait_login_enter(reader: impl Read + Send + 'static, wait: Duration) -> Result<()> {
++    let (tx, rx) = mpsc::sync_channel(1);
++    thread::spawn(move || {
++        // Never retain or export arbitrary terminal input. Three bytes are
++        // sufficient to reject anything other than a single Enter.
++        let mut line = String::new();
++        let result = BufReader::new(reader.take(3))
++            .read_line(&mut line)
++            .map_err(|_| "DEV_LOGIN_TERMINAL_UNAVAILABLE".to_owned())
++            .and_then(|_| {
++                if matches!(line.as_str(), "\n" | "\r\n") {
++                    Ok(())
++                } else {
++                    Err("DEV_LOGIN_ENTER_REQUIRED".into())
++                }
++            });
++        let _ = tx.send(result);
++    });
++    rx.recv_timeout(wait)
++        .map_err(|_| "DEV_LOGIN_INTERACTION_TIMEOUT".to_owned())?
++}
++
++pub(crate) fn cleanup_login_child(
++    mut child: Child,
++    job: &crate::process_job::Job,
++    marker: &Path,
++) -> Result<std::process::ExitStatus> {
++    let deadline = std::time::Instant::now() + Duration::from_secs(5);
++    let mut exit = loop {
++        match child.try_wait() {
++            Ok(Some(exit)) => break Some(exit),
++            Ok(None) if std::time::Instant::now() < deadline => {
++                thread::sleep(Duration::from_millis(50));
++            }
++            _ => break None,
++        }
++    };
++    if exit.is_none() {
++        // The helper has not closed normally. Terminate only its retained Job.
++        let _ = job.terminate();
++        let deadline = std::time::Instant::now() + Duration::from_secs(10);
++        while exit.is_none() && std::time::Instant::now() < deadline {
++            exit = child.try_wait().ok().flatten();
++            if exit.is_none() {
++                thread::sleep(Duration::from_millis(50));
++            }
++        }
++    }
++    let exit = exit.ok_or("DEV_LOGIN_CLEANUP_UNVERIFIED")?;
++    drop(child);
++    if job.wait_empty(Duration::from_secs(5)).is_err() {
++        job.terminate_and_wait_empty(Duration::from_secs(10))
++            .map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
++    }
++    plain(marker, false).map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
++    fs::remove_file(marker).map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
++    Ok(exit)
++}
++
++pub(crate) fn run(
++    prepared: Resources,
++    helper_destination: &str,
++    owner_record: Value,
++) -> Result<Value> {
++    if !std::io::stdin().is_terminal() {
++        return Err("DEV_LOGIN_INTERACTIVE_TERMINAL_REQUIRED".into());
++    }
++    let python = runtime::browser_process_root(&prepared.python)?;
++    let profile = runtime::browser_process_root(&prepared.profile)?;
++    let marker = prepared.marker.clone();
++    write_json_new(&marker, &owner_record)?;
++    let mut command = Command::new(python);
++    command
++        .arg("-I")
++        .arg("-c")
++        .arg(include_str!("../../scripts/wake_development_login.py"))
++        .arg(profile)
++        .arg(helper_destination)
++        .stdin(Stdio::piped())
++        .stdout(Stdio::piped())
++        .stderr(Stdio::null())
++        .current_dir(&prepared.root);
++    use std::os::windows::process::CommandExt;
++    command.creation_flags(0x0800_0000);
++    let mut child = match command.spawn() {
++        Ok(child) => child,
++        Err(_) => {
++            fs::remove_file(&marker).map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
++            return Err("DEV_LOGIN_HELPER_START_FAILED".into());
++        }
++    };
++    // The helper waits for START before importing SeleniumBase or launching a
++    // browser, so assignment failure can only leave this exact idle process.
++    let job = match crate::process_job::Job::assign(&child) {
++        Ok(job) => job,
++        Err(error) => {
++            let _ = child.kill();
++            let stopped = child.wait().is_ok();
++            if !stopped {
++                return Err("DEV_LOGIN_CLEANUP_UNVERIFIED".into());
++            }
++            fs::remove_file(&marker).map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
++            return Err(error);
++        }
++    };
++    // Bound the whole owned interaction, including browser opening, human
++    // acknowledgement and normal close. Expiry still takes the same retained
++    // Job cleanup path; it does not clear an earlier interrupted owner marker.
++    let interaction_deadline = Instant::now() + Duration::from_secs(120);
++    let interaction = (|| -> Result<()> {
++        let output = child
++            .stdout
++            .take()
++            .ok_or("DEV_LOGIN_HELPER_OUTPUT_UNAVAILABLE")?;
++        let (tx, rx) = mpsc::sync_channel(2);
++        thread::spawn(move || {
++            let mut reader = BufReader::new(output);
++            for _ in 0..2 {
++                if tx.send(read_login_token(&mut reader)).is_err() {
++                    break;
++                }
++            }
++        });
++        let mut input = child
++            .stdin
++            .take()
++            .ok_or("DEV_LOGIN_HELPER_INPUT_UNAVAILABLE")?;
++        input
++            .write_all(b"START\n")
++            .and_then(|_| input.flush())
++            .map_err(|_| "DEV_LOGIN_HELPER_INPUT_UNAVAILABLE")?;
++        let opened = rx
++            .recv_timeout(login_remaining(
++                interaction_deadline,
++                Duration::from_secs(120),
++            )?)
++            .map_err(|_| "DEV_LOGIN_BROWSER_OPEN_UNPROVEN")??;
++        if opened != "LOGIN_BROWSER_OPEN" {
++            return Err("DEV_LOGIN_BROWSER_OPEN_UNPROVEN".into());
++        }
++        println!(
++            "LOGIN_BROWSER_OPEN — inspect/sign in in the visible browser, then press Enter here. This session has a 120-second interaction limit, followed by guarded cleanup."
++        );
++        std::io::stdout()
++            .flush()
++            .map_err(|_| "DEV_LOGIN_TERMINAL_UNAVAILABLE")?;
++        wait_login_enter(
++            std::io::stdin(),
++            login_remaining(interaction_deadline, Duration::from_secs(120))?,
++        )?;
++        input
++            .write_all(b"\n")
++            .and_then(|_| input.flush())
++            .map_err(|_| "DEV_LOGIN_HELPER_INPUT_UNAVAILABLE")?;
++        let closed = rx
++            .recv_timeout(login_remaining(
++                interaction_deadline,
++                Duration::from_secs(30),
++            )?)
++            .map_err(|_| "DEV_LOGIN_BROWSER_CLOSE_UNPROVEN")??;
++        if closed != "LOGIN_BROWSER_CLOSED" {
++            return Err("DEV_LOGIN_BROWSER_CLOSE_UNPROVEN".into());
++        }
++        Ok(())
++    })();
++    // Even a helper success is insufficient until all Chrome descendants in
++    // this retained Job have exited. Any cleanup doubt keeps the sticky marker.
++    let exit = cleanup_login_child(child, &job, &marker)?;
++    interaction?;
++    if !exit.success() {
++        return Err("DEV_LOGIN_HELPER_FAILED".into());
++    }
++    Ok(json!({"mode":prepared.mode,
++        "status":"LOGIN_WINDOW_CLOSED_UNVERIFIED","authenticationVerified":false}))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::os::windows::{fs::OpenOptionsExt, process::CommandExt};
++    use std::sync::atomic::{AtomicU64, Ordering};
++    static NEXT: AtomicU64 = AtomicU64::new(0);
++
++    struct Fixture {
++        root: PathBuf,
++        marker: PathBuf,
++    }
++    impl Fixture {
++        fn new() -> Self {
++            let root = std::env::temp_dir().join(format!(
++                "catdesk-profile-login-owner-{}-{}-{}",
++                std::process::id(),
++                crate::store::now(),
++                NEXT.fetch_add(1, Ordering::SeqCst)
++            ));
++            fs::create_dir(&root).unwrap();
++            fs::create_dir(root.join("logs")).unwrap();
++            let marker = root.join("logs/profile-login-active.json");
++            write_json_new(&marker, &json!({"fixture":true})).unwrap();
++            Self { root, marker }
++        }
++        fn child(&self) -> Child {
++            Command::new(r"C:\Windows\System32\cmd.exe")
++                .args(["/d", "/q", "/c", "set /p CATDESK_LOGIN_FIXTURE="])
++                .stdin(Stdio::piped())
++                .stdout(Stdio::null())
++                .stderr(Stdio::null())
++                .creation_flags(0x0800_0000)
++                .spawn()
++                .unwrap()
++        }
++    }
++    impl Drop for Fixture {
++        fn drop(&mut self) {
++            if self.marker.exists() {
++                let _ = fs::remove_file(&self.marker);
++            }
++            let _ = fs::remove_dir(self.root.join("logs"));
++            if let Err(error) = fs::remove_dir(&self.root) {
++                eprintln!("login fixture retained: {error}");
++            }
++        }
++    }
++    #[test]
++    fn actual_owned_child_cleanup_proves_empty_job_before_marker_removal() {
++        let f = Fixture::new();
++        let mut child = f.child();
++        let job = crate::process_job::Job::assign(&child).unwrap();
++        drop(child.stdin.take());
++        let _exit = cleanup_login_child(child, &job, &f.marker).unwrap();
++        assert_eq!(job.active_processes().unwrap(), 0);
++        assert!(!f.marker.exists());
++    }
++    #[test]
++    fn actual_cleanup_refusal_retains_the_original_marker() {
++        let f = Fixture::new();
++        let before = fs::read(&f.marker).unwrap();
++        let held = fs::OpenOptions::new()
++            .read(true)
++            .share_mode(0)
++            .open(&f.marker)
++            .unwrap();
++        let mut child = f.child();
++        let job = crate::process_job::Job::assign(&child).unwrap();
++        drop(child.stdin.take());
++        assert_eq!(
++            cleanup_login_child(child, &job, &f.marker).unwrap_err(),
++            "DEV_LOGIN_CLEANUP_UNVERIFIED"
++        );
++        assert_eq!(job.active_processes().unwrap(), 0);
++        assert!(f.marker.exists());
++        drop(held);
++        assert_eq!(fs::read(&f.marker).unwrap(), before);
++        assert_eq!(
++            crate::runtime::browser_session_lock(&f.root, Duration::ZERO).unwrap_err(),
++            "BROWSER_PROFILE_LOGIN_OWNER_RECONCILIATION_REQUIRED"
++        );
++        assert!(!f.root.join("browser-session.lock").exists());
++        assert_eq!(fs::read(&f.marker).unwrap(), before);
++    }
++}
+diff --git a/wake/src/readiness_probe.rs b/wake/src/readiness_probe.rs
+index c8a9d75..3cba02e 100644
+--- a/wake/src/readiness_probe.rs
++++ b/wake/src/readiness_probe.rs
+@@ -662,6 +662,22 @@ fn run_assigned_observer(
+     result.and(input_result)
+ }
+ 
++#[cfg(test)]
++#[test]
++fn initial_home_probe_export_accepts_only_fixed_v5_marker_categories() {
++    let rows = sanitized_rows(
++        "PROBE:HOME_APP:MARKER_PRESENT\nPROBE:HOME_APP:arbitrary private app\nPROBE:HOME_APP:MARKER_NOT_OBSERVED\nPROBE:HOME_APP:UNPROVEN\nPROBE:HOME_APP:MARKER_PRESENT extra",
++    );
++    assert_eq!(
++        rows,
++        [
++            "PROBE:HOME_APP:MARKER_PRESENT",
++            "PROBE:HOME_APP:MARKER_NOT_OBSERVED",
++            "PROBE:HOME_APP:UNPROVEN"
++        ]
++    );
++}
++
+ fn sanitized_rows(text: &str) -> Vec<String> {
+     text.lines()
+         .filter(|line| {
+@@ -677,6 +693,12 @@ fn sanitized_rows(text: &str) -> Vec<String> {
+             if state.starts_with("APP:") {
+                 return composer_app_observation(line).is_some();
+             }
++            if let Some(marker) = state.strip_prefix("HOME_APP:") {
++                return matches!(
++                    marker,
++                    "MARKER_PRESENT" | "MARKER_NOT_OBSERVED" | "UNPROVEN"
++                );
++            }
+             if state.starts_with("APP_MENU:") {
+                 return app_menu_observation(line).is_some();
+             }
+diff --git a/wake/src/runtime_readiness.rs b/wake/src/runtime_readiness.rs
+index 88c1ee0..cb23d33 100644
+--- a/wake/src/runtime_readiness.rs
++++ b/wake/src/runtime_readiness.rs
+@@ -238,6 +238,92 @@ pub fn inspect_registered_readiness(
+     inspect_readiness(store, project, target, None, Mode::Advisory, keep_current)
+ }
+ 
++/// Manual authentication uses the same stopped-host/profile leases and the
++/// existing bounded native login owner. A paired target supplies navigation
++/// only; this operation cannot enter text, deliver work or certify login.
++#[cfg(windows)]
++pub fn login_registered_profile(
++    store: &Store,
++    project: &str,
++    target: &Target,
++    preflight_only: bool,
++    keep_current: &dyn Fn() -> Result<()>,
++) -> Result<serde_json::Value> {
++    if !crate::protocol::valid_id(project) {
++        return Err("READINESS_PROJECT_INVALID".into());
++    }
++    require_selection(store, project, target)?;
++    keep_current()?;
++    let host = store.host_lock()?;
++    let browser = acquire_browser_quiescence(store)?;
++    require_selection(store, project, target)?;
++    keep_current()?;
++    installed_browser_directory(store)?;
++    require_plain_install_directory(&store.root().join("runtime"))?;
++    require_plain_install_directory(&store.root().join("logs"))?;
++    let python = crate::development_runtime::browser_child_path(
++        &store.root().join("runtime/python.exe"),
++        false,
++    )?;
++    let profile = crate::development_runtime::browser_child_path(
++        &store.root().join("browser-profile"),
++        true,
++    )?;
++    let marker = store.root().join("logs/profile-login-active.json");
++    match std::fs::symlink_metadata(&marker) {
++        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
++        _ => return Err("WEB_BROWSER_LOGIN_OWNER_RECONCILIATION_REQUIRED".into()),
++    }
++    if preflight_only {
++        return Ok(serde_json::json!({
++            "action":"web_browser_login_preflight", "status":"READY_FOR_INTERACTIVE_LOGIN_ONLY",
++            "projectId":project,"targetGeneration":target.generation,"targetDigest":target.digest,
++            "existingProfile":true,"authenticationVerified":false,"browserStarted":false,
++            "sendAttempted":false,"hostStarted":false,"schedulerStarted":false,
++            "maximumInteractionSeconds":120,"markerCreated":false
++        }));
++    }
++    let owner = serde_json::json!({"schemaVersion":1,"purpose":"REGISTERED_INSTALLED_PROFILE_LOGIN_V1",
++        "projectId":project,"targetGeneration":target.generation,"targetDigest":target.digest,
++        "startedUtc":now(),"controllerPid":std::process::id(),"sendAllowed":false});
++    let result = crate::profile_login_owner::run(
++        crate::profile_login_owner::Resources {
++            root: store.root().to_path_buf(),
++            python,
++            profile,
++            marker,
++            mode: "INSTALLED_PROFILE_ONLY",
++            _host: host,
++            _browser: browser,
++        },
++        &target.url,
++        owner,
++    )
++    .map_err(|error| match error.strip_prefix("DEV_LOGIN_") {
++        Some(code) => format!("WEB_BROWSER_LOGIN_{code}"),
++        None => error,
++    })?;
++    require_selection(store, project, target)?;
++    keep_current()?;
++    Ok(
++        serde_json::json!({"action":"web_browser_login","projectId":project,
++        "targetGeneration":target.generation,"targetDigest":target.digest,
++        "result":result,"authenticationVerified":false,"sendAttempted":false,
++        "hostStarted":false,"schedulerStarted":false,"ownedTreeExited":true}),
++    )
++}
++
++#[cfg(not(windows))]
++pub fn login_registered_profile(
++    _: &Store,
++    _: &str,
++    _: &Target,
++    _: bool,
++    _: &dyn Fn() -> Result<()>,
++) -> Result<serde_json::Value> {
++    Err("WEB_BROWSER_LOGIN_WINDOWS_REQUIRED".into())
++}
++
+ pub fn inspect_registered_delivery_readiness(
+     store: &Store,
+     project: &str,
+@@ -501,8 +587,9 @@ fn require_delivery(
+         && delivery.event.audit_references[0]
+             .strip_prefix("catdesk-review-v1:")
+             .is_some_and(|grant| grant.len() <= 128 && crate::protocol::valid_id(grant));
++    let manual_receipt = mode == Mode::Receipt && delivery.exact_task_manual_wake()?;
+     let admitted_type = (delivery.event.event_type == "engineering_attention"
+-        && (ordinary || continuation))
++        && (ordinary || continuation || manual_receipt))
+         || source_review;
+     if !phase_valid
+         || !matches!(
+@@ -907,6 +994,163 @@ fn inspect_readiness(
+ mod tests {
+     use super::*;
+ 
++    #[cfg(windows)]
++    #[test]
++    fn unresolved_registered_login_blocks_ordinary_browser_owners_but_not_project_metadata() {
++        let (store, host) = super::super::scheduler::tests::fixture("login-interrupted");
++        drop(host);
++        let root = store.root().parent().unwrap().to_path_buf();
++        atomic(
++            &store.root().join("control.json"),
++            &Control {
++                schema_version: 1,
++                desired: "STOPPED".into(),
++            },
++        )
++        .unwrap();
++        let target = store.config().unwrap().targets["alpha"].clone();
++        let marker = store.root().join("logs/profile-login-active.json");
++        let marker_bytes = b"unknown interrupted owner must not be adopted";
++        std::fs::write(&marker, marker_bytes).unwrap();
++        let config = std::fs::read(store.root().join("config.json")).unwrap();
++        for error in [
++            acquire_browser_quiescence(&store).unwrap_err(),
++            inspect_registered_readiness(&store, "alpha", &target, &|| Ok(())).unwrap_err(),
++            login_registered_profile(&store, "alpha", &target, true, &|| Ok(())).unwrap_err(),
++        ] {
++            assert_eq!(error, "BROWSER_PROFILE_LOGIN_OWNER_RECONCILIATION_REQUIRED");
++        }
++        assert_eq!(std::fs::read(&marker).unwrap(), marker_bytes);
++        assert_eq!(
++            std::fs::read(store.root().join("config.json")).unwrap(),
++            config
++        );
++        assert!(!store.root().join("browser-session.lock").exists());
++        let independent = store
++            .produce(
++                "independent-login-metadata",
++                "beta",
++                "review_ready",
++                "Fixture work",
++            )
++            .unwrap();
++        assert_eq!(independent.project_id, "beta");
++        drop(store.host_lock().unwrap());
++        let resolved = root.canonicalize().unwrap();
++        assert!(resolved.starts_with(std::env::temp_dir().canonicalize().unwrap()));
++        assert!(
++            resolved
++                .file_name()
++                .unwrap()
++                .to_string_lossy()
++                .starts_with("catdesk-cooperative-login-interrupted-")
++        );
++        std::fs::remove_dir_all(resolved).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn registered_login_refuses_changed_or_busy_scope_before_browser_and_releases_its_leases() {
++        use std::cell::Cell;
++        for case in [
++            "running",
++            "target",
++            "guard",
++            "second-guard",
++            "host",
++            "browser",
++        ] {
++            let (store, host) = super::super::scheduler::tests::fixture("login-admission");
++            let root = store.root().parent().unwrap().to_path_buf();
++            atomic(
++                &store.root().join("control.json"),
++                &Control {
++                    schema_version: 1,
++                    desired: "STOPPED".into(),
++                },
++            )
++            .unwrap();
++            let mut held_host = Some(host);
++            if case != "host" {
++                drop(held_host.take());
++            }
++            let mut target = store.config().unwrap().targets["alpha"].clone();
++            let expected = match case {
++                "running" => {
++                    atomic(
++                        &store.root().join("control.json"),
++                        &Control {
++                            schema_version: 1,
++                            desired: "RUNNING".into(),
++                        },
++                    )
++                    .unwrap();
++                    "READINESS_REQUIRES_STOPPED_WAKE"
++                }
++                "target" => {
++                    target = Target::new(target.generation + 1, target.url.clone()).unwrap();
++                    "READINESS_REGISTERED_TARGET_CHANGED"
++                }
++                "host" => "HOST_ALREADY_RUNNING",
++                "browser" => "BROWSER_SESSION_BUSY",
++                _ => "FIXTURE_PAIR_CHANGED",
++            };
++            let browser = (case == "browser").then(|| acquire_browser_quiescence(&store).unwrap());
++            let config_before = std::fs::read(store.root().join("config.json")).unwrap();
++            let control_before = std::fs::read(store.root().join("control.json")).unwrap();
++            let checks = Cell::new(0);
++            let guard = || {
++                checks.set(checks.get() + 1);
++                if case == "guard" || (case == "second-guard" && checks.get() == 2) {
++                    Err("FIXTURE_PAIR_CHANGED".into())
++                } else {
++                    Ok(())
++                }
++            };
++            assert_eq!(
++                login_registered_profile(&store, "alpha", &target, false, &guard).unwrap_err(),
++                expected,
++                "{case}"
++            );
++            assert!(!store.root().join("logs/profile-login-active.json").exists());
++            assert!(!store.root().join("runtime").exists());
++            assert_eq!(
++                std::fs::read(store.root().join("config.json")).unwrap(),
++                config_before
++            );
++            assert_eq!(
++                std::fs::read(store.root().join("control.json")).unwrap(),
++                control_before
++            );
++            if case == "second-guard" {
++                assert_eq!(checks.get(), 2);
++            }
++            drop(held_host);
++            drop(browser);
++            drop(store.host_lock().unwrap());
++            drop(acquire_browser_quiescence(&store).unwrap());
++            let event = store
++                .produce(
++                    "independent-login-beta",
++                    "beta",
++                    "review_ready",
++                    "Fixture work",
++                )
++                .unwrap();
++            assert_eq!(event.project_id, "beta");
++            let resolved = root.canonicalize().unwrap();
++            assert!(resolved.starts_with(std::env::temp_dir().canonicalize().unwrap()));
++            assert!(
++                resolved
++                    .file_name()
++                    .unwrap()
++                    .to_string_lossy()
++                    .starts_with("catdesk-cooperative-login-admission-")
++            );
++            std::fs::remove_dir_all(resolved).unwrap();
++        }
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn readiness_cleanup_unproved_exit_retains_browser_lane_without_blocking_project_metadata() {
+@@ -1033,6 +1277,42 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn task_manual_wake_receipt_probe_requires_an_exact_submission_witness() {
++        let (store, lease) = super::super::scheduler::tests::fixture("manual-wake-receipt-probe");
++        let target = store.config().unwrap().targets["alpha"].clone();
++        let event = store
++            .produce_expected_wake(
++                "alpha",
++                "Continue the fixture",
++                &target,
++                crate::store::WakeIntent {
++                    purpose: crate::protocol::WakePurpose::ManualEndTurn,
++                    source_event_id: &format!("web-work-{}", "a".repeat(64)),
++                    source_turn_id: "fixture-turn",
++                    priority: 0,
++                    ttl_seconds: 600,
++                },
++            )
++            .unwrap();
++        let claimed = store.claim(&event, &lease).unwrap();
++        assert!(require_receipt_selection(&store, &claimed).is_err());
++        let submitting = store
++            .transition(
++                &event.event_id,
++                lease.owner(),
++                Phase::Submitting,
++                None,
++                None,
++            )
++            .unwrap();
++        require_receipt_selection(&store, &submitting).unwrap();
++        require_delivery(&store, "alpha", &target, &submitting, Mode::Receipt).unwrap();
++        assert!(require_delivery(&store, "beta", &target, &submitting, Mode::Receipt).is_err());
++        assert!(require_delivery(&store, "alpha", &target, &submitting, Mode::Advisory).is_err());
++        assert_eq!(store.delivery(&event.event_id).unwrap(), Some(submitting));
++    }
++
+     #[test]
+     fn sent_continuation_inspection_requires_exact_semantic_receipt_without_retry_or_mutation() {
+         let (store, lease) = super::super::scheduler::tests::fixture("sent-continuation-inspect");

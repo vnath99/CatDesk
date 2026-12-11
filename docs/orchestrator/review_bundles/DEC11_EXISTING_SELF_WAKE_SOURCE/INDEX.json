@@ -1,0 +1,616 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T03:06:30.223839+00:00",
+  "scope": "Exact existing native source assessment inputs; not review verdict, producer attestation or release authority.",
+  "repository": "https://github.com/vnath99/CatDesk",
+  "installedSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "candidateSourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "comparisonMethod": "git diff INSTALLED CANDIDATE -- explicit paths; two-sided endpoints, not merge-base-only GitHub compare.",
+  "candidateNativeSourceMatchesCurrentDevelopment": true,
+  "changedPathCount": 73,
+  "groups": [
+    {
+      "group": 1,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group-1.patch",
+      "sha256": "624deb43b8f33b235788880ab398dccd7e998e5a822a3f792da1c8dcefff897d",
+      "gitBlob": "f6c20c8764af687a78da5d5bdc376b2f66398020",
+      "bytes": 138569,
+      "paths": [
+        "src/daemon_reload.rs",
+        "src/main.rs",
+        "src/mcp.rs",
+        "src/ngrok.rs",
+        "src/openai_tunnel.rs",
+        "src/operator_facade.rs",
+        "src/operator_installed_backend.rs",
+        "src/operator_installed_project.rs"
+      ]
+    },
+    {
+      "group": 2,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group-2.patch",
+      "sha256": "113377fe1b2d8d4b57a10599285271fa7896399fd743165a2348f40833192901",
+      "gitBlob": "2498f5246a5ac9de01ef60411b39aefb5775335f",
+      "bytes": 130627,
+      "paths": [
+        "src/project_mcp.rs",
+        "src/project_mcp_task.rs",
+        "src/project_task_context.rs",
+        "src/project_task_context_checkpoint.rs",
+        "src/project_task_context_identity.rs",
+        "src/project_task_git.rs",
+        "src/project_task_manual_wake.rs",
+        "src/web_task_dispatch.rs"
+      ]
+    },
+    {
+      "group": 3,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group-3.patch",
+      "sha256": "56e6a230cb45ad81811339e24cbc88a84513c1d830aa4e5bf86a910e780bf560",
+      "gitBlob": "39a15988538789972027052688594544ff3fe3fe",
+      "bytes": 92868,
+      "paths": [
+        "src/operator_web_auto.rs",
+        "src/web_context_control.rs",
+        "src/web_conversation_context.rs",
+        "src/web_execution_lane.rs",
+        "src/web_work.rs",
+        "src/web_work_state.rs",
+        "src/web_work_manual_delivery.rs",
+        "src/web_work_delivery.rs",
+        "src/web_rollover_admission.rs",
+        "src/operator_web_rollover.rs"
+      ]
+    },
+    {
+      "group": 4,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group-4.patch",
+      "sha256": "f3218a5b90b68d674a653a534c4c8f9f40b64afbd0481164e52faa033af336b3",
+      "gitBlob": "a5fd90a8c0e928bea72556abcebd77dd44b63780",
+      "bytes": 181524,
+      "paths": [
+        "src/promotion_producer.rs",
+        "src/promotion_retirement.rs",
+        "src/promotion_source_bridge.rs",
+        "src/reviewed_build.rs",
+        "src/web_review_authorization.rs",
+        "src/web_review_work.rs",
+        "src/operator_web_cli.rs",
+        "src/delegated/autonomous_controller.rs",
+        "src/delegated/autonomy_supervisor.rs",
+        "src/delegated/autonomy_projects.rs"
+      ]
+    },
+    {
+      "group": 5,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group-5.patch",
+      "sha256": "7457ea8f4477e7b510820d2cc3f7ba962c03b5ba5bf72406e79edb41419b6ea4",
+      "gitBlob": "bc1d7b6118a1aa011f221347da98ac0444b6b7a1",
+      "bytes": 83766,
+      "paths": [
+        "wake/src/development_foreground.rs",
+        "wake/src/development_login_recovery.rs",
+        "wake/src/development_runtime.rs",
+        "wake/src/profile_login_owner.rs",
+        "wake/src/process_job.rs",
+        "wake/src/readiness_probe.rs",
+        "wake/src/runtime_readiness.rs"
+      ]
+    },
+    {
+      "group": 6,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group-6.patch",
+      "sha256": "6fbf8f63dc76cb8823a686820e972c229af61ac2471400a3cf37f635e55ca184",
+      "gitBlob": "4f3d85d298e26e2ffb94b316f3d8d0e79e1e8969",
+      "bytes": 99523,
+      "paths": [
+        "wake/src/runtime.rs",
+        "wake/src/runtime_install_selection.rs",
+        "wake/src/runtime_reobserve.rs",
+        "wake/src/runtime_review_reconcile.rs",
+        "wake/src/runtime_scheduler.rs",
+        "wake/src/runtime_scoped_review.rs",
+        "wake/src/runtime_snapshot.rs",
+        "wake/src/store.rs",
+        "wake/src/store_reobserve.rs",
+        "wake/src/protocol.rs"
+      ]
+    },
+    {
+      "group": 7,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group-7.patch",
+      "sha256": "7ff73133b12778381cccd14199f33f967bb8b4df26a48bf6be908443012055a6",
+      "gitBlob": "48ee5c962f133aca19fed2a570841106cfb64e0b",
+      "bytes": 165823,
+      "paths": [
+        "wake/src/install_broker_bootstrap_files.rs",
+        "wake/src/install_broker_bootstrap_scm.rs",
+        "wake/src/install_broker_client.rs",
+        "wake/src/install_broker_ledger.rs",
+        "wake/src/install_broker_ledger_same_state.rs",
+        "wake/src/install_broker_legacy_owner.rs",
+        "wake/src/install_broker_offline_pins.rs",
+        "wake/src/install_broker_policy.rs",
+        "wake/src/install_broker_same_state_approval.rs",
+        "wake/src/install_broker_service_runtime.rs",
+        "wake/src/install_broker_source.rs",
+        "wake/src/install_broker_source_runtime.rs",
+        "wake/src/runtime_same_state_install.rs"
+      ]
+    },
+    {
+      "group": 8,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group-8.patch",
+      "sha256": "4218130acfb950e80773a9f041ca080ac3124adead333a8fae9b231e17e6e120",
+      "gitBlob": "b099fd1cea405b169f6c8daef285e11845a649aa",
+      "bytes": 95599,
+      "paths": [
+        "src/operator_wake_broker.rs",
+        "src/operator_web_onboarding.rs",
+        "src/wake_protocol_client.rs",
+        "src/web_development_tests.rs",
+        "wake/src/bin/CatDeskWakeHost.rs",
+        "wake/src/lib.rs",
+        "wake/src/runtime_same_state_install_tests.rs"
+      ]
+    }
+  ],
+  "files": [
+    {
+      "path": "src/daemon_reload.rs",
+      "installedBlob": "80f45d00044d8dec9f4d7dfd7bd3fcb4c7ffa817",
+      "candidateBlob": "23f2e0fe4a26fe913be6887b5d9c5802f39bf78e",
+      "group": 1
+    },
+    {
+      "path": "src/main.rs",
+      "installedBlob": "ebeaf79c835aba4f4f9f9897a2e99dc38c786178",
+      "candidateBlob": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+      "group": 1
+    },
+    {
+      "path": "src/mcp.rs",
+      "installedBlob": "2c649759f84c0a9168343e18d064ee2dfef9da93",
+      "candidateBlob": "1db70abf1a48f478f2fd9450fb3365db16b66cbd",
+      "group": 1
+    },
+    {
+      "path": "src/ngrok.rs",
+      "installedBlob": "5d05fda728c3b3551116d81852877b3495f17eec",
+      "candidateBlob": "a9b1b5bf1b9a1c3bbe132cc390486e990a284bd0",
+      "group": 1
+    },
+    {
+      "path": "src/openai_tunnel.rs",
+      "installedBlob": "bdcc910a9f29145759e35bbf806221bf88244457",
+      "candidateBlob": "e76a4f6d8d947455efe427ac7ca75859806c3ab6",
+      "group": 1
+    },
+    {
+      "path": "src/operator_facade.rs",
+      "installedBlob": "5cf2842847f6507032ceacd0eb959d2eec41b741",
+      "candidateBlob": "83317d2106a0c0bc738064b3235ed98b70b58aad",
+      "group": 1
+    },
+    {
+      "path": "src/operator_installed_backend.rs",
+      "installedBlob": "c068bb004a5e877102a7f770ad982d818fe606de",
+      "candidateBlob": "00498f25b417e118f2b778c0fdc0dc8c510bb6ca",
+      "group": 1
+    },
+    {
+      "path": "src/operator_installed_project.rs",
+      "installedBlob": "677f2474512f82d7f4d8d603a9667748861c67ca",
+      "candidateBlob": "6c81a3746fcc2eb04bd18de026bd09d28fae0e65",
+      "group": 1
+    },
+    {
+      "path": "src/project_mcp.rs",
+      "installedBlob": "337566f99289c459fc1cff740bcf797ece7e10ca",
+      "candidateBlob": "7bcb851be8d7521537e2c7748824181e805e0c6f",
+      "group": 2
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "installedBlob": "2a328c501ca5db451aaae9be18740b2735cda93d",
+      "candidateBlob": "8791a7e975b863394563f18240e6e93f6ed8a748",
+      "group": 2
+    },
+    {
+      "path": "src/project_task_context.rs",
+      "installedBlob": "81e31ded47651cecc7ce2e22e3bb04e9a9d41bb3",
+      "candidateBlob": "f508ee793223ea77da23a7dbe7eaad33781a34a4",
+      "group": 2
+    },
+    {
+      "path": "src/project_task_context_checkpoint.rs",
+      "installedBlob": null,
+      "candidateBlob": "a409d7baf6006e19601e3310c0b6ea44b06d0228",
+      "group": 2
+    },
+    {
+      "path": "src/project_task_context_identity.rs",
+      "installedBlob": "76c52bd9acb06788f826f6c2ef0bb8a804e49821",
+      "candidateBlob": "3a38f18cd802795becbedf1ada4e65cc4b3617a2",
+      "group": 2
+    },
+    {
+      "path": "src/project_task_git.rs",
+      "installedBlob": "434fad84f7b197721f13624e1199d222f9729bd8",
+      "candidateBlob": "c5e37ecb308b0991ad529ea7e55a5f9def85011f",
+      "group": 2
+    },
+    {
+      "path": "src/project_task_manual_wake.rs",
+      "installedBlob": "d70e9592968412df8804fe0035b472ebbe6b37be",
+      "candidateBlob": "2150b1dbd96f6acd86ed9af588b851f228188747",
+      "group": 2
+    },
+    {
+      "path": "src/web_task_dispatch.rs",
+      "installedBlob": "87267581616c73d124df0cf1a9cd1e39905c8ecb",
+      "candidateBlob": "3d7b8fbcecb82e467ba091165a18f977a02a89b3",
+      "group": 2
+    },
+    {
+      "path": "src/operator_web_auto.rs",
+      "installedBlob": "7721eefac3b0678a497f028554240c87b5149351",
+      "candidateBlob": "893f71233250a70416b5bb4dbf7276572fd87c2e",
+      "group": 3
+    },
+    {
+      "path": "src/web_context_control.rs",
+      "installedBlob": "2f47ce5c5c122a61225dbf2ef47fb7c479ce0f99",
+      "candidateBlob": "4c71ef5b265c5992850f113b96340a4759673830",
+      "group": 3
+    },
+    {
+      "path": "src/web_conversation_context.rs",
+      "installedBlob": "25fda269f2ad6a0e97d067c0c96f9a8ee49dd2ae",
+      "candidateBlob": "04da753f7355605b243b69708ddd68c6929ea01b",
+      "group": 3
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "installedBlob": null,
+      "candidateBlob": "c61e028052a31edbdf505cba1e3203e2095afc25",
+      "group": 3
+    },
+    {
+      "path": "src/web_work.rs",
+      "installedBlob": "f6e3e92f07a9207993f507b93b5166ca23b85cd6",
+      "candidateBlob": "c19c5e6991ff94f111c4ca4af60d8e4eb8d650ed",
+      "group": 3
+    },
+    {
+      "path": "src/web_work_state.rs",
+      "installedBlob": "358133d2a8ce4f8ad5a81cc4ff45c6604f3a8e17",
+      "candidateBlob": "9b5d09add9129121d5390ac00f761d3e404da21b",
+      "group": 3
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "installedBlob": "037bdc67753d16563790e724ef3c9d9660a9ee01",
+      "candidateBlob": "82126fe67108b35a06160c643b61102bdfd61386",
+      "group": 3
+    },
+    {
+      "path": "src/web_work_delivery.rs",
+      "installedBlob": "43c69e30c2f035f7f750555afab38bf6720b6c27",
+      "candidateBlob": "1cd7447c9f6801c84888811d9379a4e730615314",
+      "group": 3
+    },
+    {
+      "path": "src/web_rollover_admission.rs",
+      "installedBlob": "a13d23d8530274c0f4ebd86fbb2754100b316e8c",
+      "candidateBlob": "874898dd60c64839b85200b936e0ba34791faed1",
+      "group": 3
+    },
+    {
+      "path": "src/operator_web_rollover.rs",
+      "installedBlob": "9476d8ee97d2f59adaf3f0178f4471d1c13aa58d",
+      "candidateBlob": "5e2ba0fc414042ce2fe6b88ffa67b49358b9a4d3",
+      "group": 3
+    },
+    {
+      "path": "src/promotion_producer.rs",
+      "installedBlob": null,
+      "candidateBlob": "67e5bf45f32d77b4b8e915a816a19e1c0020aa96",
+      "group": 4
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "installedBlob": "8841b90412b7407e18c88ed90ccb534c89f91cd0",
+      "candidateBlob": "fe95c2388f9c263a01631148117de1c92580c19c",
+      "group": 4
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "installedBlob": "b1421a956f9fbd0738362448053cb69ed09eeb2d",
+      "candidateBlob": "3cca47f794e9de1d71a3b43f12d5c90c1bc5cf66",
+      "group": 4
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "installedBlob": "5aa6b146686a6642dea62ade7424ce87488ee64b",
+      "candidateBlob": "d40c9595eae1cc3749d5026464a849ae9a5c7e8f",
+      "group": 4
+    },
+    {
+      "path": "src/web_review_authorization.rs",
+      "installedBlob": "674e9fe4f6beb910af420315f60ba8a3207a76a9",
+      "candidateBlob": "8ec1602ef4a832a9d158d161f664beec6a600c00",
+      "group": 4
+    },
+    {
+      "path": "src/web_review_work.rs",
+      "installedBlob": "d8d885a99fde79543e2225f28f237a159d527d18",
+      "candidateBlob": "b51304954feef9682c05871cb3937124294480f2",
+      "group": 4
+    },
+    {
+      "path": "src/operator_web_cli.rs",
+      "installedBlob": "909e6ad2bdf66403dd5c634e3dfae42dfba25600",
+      "candidateBlob": "bc6a19b86f72933f8fbc92bfacbdffda87910b05",
+      "group": 4
+    },
+    {
+      "path": "src/delegated/autonomous_controller.rs",
+      "installedBlob": "c03dae48b51703ff68aa1fd38af372a9c74151a7",
+      "candidateBlob": "8932a238f2425bca2f59a1d21f8ac9fbd7a7d72f",
+      "group": 4
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "installedBlob": "eec58f4d6bd7395dc4dc6ac3157f2de9b0d7e84a",
+      "candidateBlob": "c11b7dee8d2189ed18c82befff7bc5f458f5a371",
+      "group": 4
+    },
+    {
+      "path": "src/delegated/autonomy_projects.rs",
+      "installedBlob": "65775cedd410d0b1e1e89ad0f8fa3f01407638a0",
+      "candidateBlob": "10ec35075965faafa8d36b33b45a879d4c6b8302",
+      "group": 4
+    },
+    {
+      "path": "wake/src/development_foreground.rs",
+      "installedBlob": "9e1efc4a480eb9a59ac0624055659cd5c89f006c",
+      "candidateBlob": "69ead3f2cb7f9ea62f433acd42ccf241912d1f9c",
+      "group": 5
+    },
+    {
+      "path": "wake/src/development_login_recovery.rs",
+      "installedBlob": "89ac774035ca3a7fdacc0163729a2f57cf2dae07",
+      "candidateBlob": "fd3177e0c049c213e32f1e09d1e6e7c93bae57ab",
+      "group": 5
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "installedBlob": "cb988e00247d3a91cfc4d7ad9dcbd01c53e856b3",
+      "candidateBlob": "297313a2565637a27e8e3dbafdeffa2e047f4554",
+      "group": 5
+    },
+    {
+      "path": "wake/src/profile_login_owner.rs",
+      "installedBlob": null,
+      "candidateBlob": "27cc6dbeb08dea18023b4a2c1b6742486e8cc34d",
+      "group": 5
+    },
+    {
+      "path": "wake/src/process_job.rs",
+      "installedBlob": "7c61314a62d34d5ec922a495a72280afc16e73eb",
+      "candidateBlob": "7e2c5e9ef0ce7050ff75b3727ed70d1414746e15",
+      "group": 5
+    },
+    {
+      "path": "wake/src/readiness_probe.rs",
+      "installedBlob": "c8a9d751e3df078e3a8abdc2012c2fa6ff37ecec",
+      "candidateBlob": "3cba02e3a59db78c4d2c006b37d81e8df9079e2d",
+      "group": 5
+    },
+    {
+      "path": "wake/src/runtime_readiness.rs",
+      "installedBlob": "88c1ee0e4514210d039e54d66efd245c0501b018",
+      "candidateBlob": "cb23d33ad6f094644601252e253f62f9760559fa",
+      "group": 5
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "installedBlob": "a07e144e8f773d84473dc2b84f6e385271312da1",
+      "candidateBlob": "22a693fa6ba3f836018343f9eb0e05a826837477",
+      "group": 6
+    },
+    {
+      "path": "wake/src/runtime_install_selection.rs",
+      "installedBlob": "8519b910b80168ca0996ec084b5efb9e71f445fc",
+      "candidateBlob": "f8bc048963147d87d6377981a386131e9af20d60",
+      "group": 6
+    },
+    {
+      "path": "wake/src/runtime_reobserve.rs",
+      "installedBlob": "256a2c01a259f1b97be3de1c9d5f543a004aff28",
+      "candidateBlob": "64963eea4f1f6ef929568f9532e8a13b0891e200",
+      "group": 6
+    },
+    {
+      "path": "wake/src/runtime_review_reconcile.rs",
+      "installedBlob": "a8e2e7e95bbe247d1b071617fbc78e8879ee80df",
+      "candidateBlob": "61611b2cf23ec412c47503db575273595cbc5d44",
+      "group": 6
+    },
+    {
+      "path": "wake/src/runtime_scheduler.rs",
+      "installedBlob": "00b4750977eb336b9b62cfcbec91386f596692a0",
+      "candidateBlob": "31bb28c42536f5031eb83c1f4eba9f1fd7410b34",
+      "group": 6
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "installedBlob": "041fea5a0aa6be6a31fc38061e928206ba36f889",
+      "candidateBlob": "69135cec3f12a138ddd2f35b5f90294bc7ef0dd6",
+      "group": 6
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "installedBlob": "0c15dd8d6489fa0a3e6aa8a722e6e8723bbecf80",
+      "candidateBlob": "8e7a146d81503af1944436cfd2546e6bb133a8d3",
+      "group": 6
+    },
+    {
+      "path": "wake/src/store.rs",
+      "installedBlob": "ec479a011d675b9ceb66d79ff48c12b549ed084c",
+      "candidateBlob": "68216ff6215b27a09dcc655dfc47976829cadd34",
+      "group": 6
+    },
+    {
+      "path": "wake/src/store_reobserve.rs",
+      "installedBlob": "de822ef92dd22bad472cd99bf7eff763a2f6c8e5",
+      "candidateBlob": "d970d537e5aca68bbbbdf41bca4b46cb5d43571a",
+      "group": 6
+    },
+    {
+      "path": "wake/src/protocol.rs",
+      "installedBlob": "c3bef73368370044513e704f12f8c985d528a116",
+      "candidateBlob": "d8186a625a2eb17ad2b72a481c168ee0e9b8e1c0",
+      "group": 6
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_files.rs",
+      "installedBlob": "6b97ec25d9612e8313f40a5166914fc544d5c42c",
+      "candidateBlob": "6032e32c01d9fb7f808f830d015a351038715a00",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_scm.rs",
+      "installedBlob": "ca16ce9ed2cc3e8638d2451ecce1fb6e86392703",
+      "candidateBlob": "667ab8a5e69c252d1807247a1a9911fe2781d2fe",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_client.rs",
+      "installedBlob": "2fc49d467398727ba3cafa5ae5350371e1565214",
+      "candidateBlob": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_ledger.rs",
+      "installedBlob": "30184795ef07e90776729d501b070ae0dd7c7b75",
+      "candidateBlob": "ed9d422ef857d7e3b676fe0efcc2ff600771796b",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "installedBlob": "88f4a9993967f850652e994fc03951cf39e62958",
+      "candidateBlob": "37fc8114a09cf8526d9ef7164564dd39e1a99e25",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_legacy_owner.rs",
+      "installedBlob": "25efbb22351d676747c8bff14e16037076688edf",
+      "candidateBlob": "124d9efb7ff912765d563c5111212eb69852680d",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "installedBlob": "b8fb4dc7a12349fa8cfbf3ff3229a18d04f0278d",
+      "candidateBlob": "e48e1096e6a883b4599009845f6773933d46f18b",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_policy.rs",
+      "installedBlob": "f1dfaf922fbc5952543601dd6fe70ac5ea5e5f02",
+      "candidateBlob": "b67a1c2e11c8469e2fa13c425955e5811b5d8685",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_same_state_approval.rs",
+      "installedBlob": "c9c7b1d999683a71d034cf3898c72c3ca5ad5693",
+      "candidateBlob": "c6f3ab289d756164f1ec368c77ec8af3abc1e3e2",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_service_runtime.rs",
+      "installedBlob": "82c50d77c8d03ea5546cc85a2646f985663fc590",
+      "candidateBlob": "68d912cc4dca7356ff0e7edad7a72593a7b9355f",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_source.rs",
+      "installedBlob": "58c0267bca92e70d38a758d9dc3468a5f3df3fa7",
+      "candidateBlob": "e1e7ddc9e4b0bcdf3abbe7b0c5471faac91ed048",
+      "group": 7
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "installedBlob": "6432cef09d52cbe685221a209e7fbcee2b06ea55",
+      "candidateBlob": "deca15885cb16b81a79197b3b28a2b922ddb4358",
+      "group": 7
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "installedBlob": "49ab00527326e9ffc95ba4a6ebe608b73087f9b1",
+      "candidateBlob": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+      "group": 7
+    },
+    {
+      "path": "src/operator_wake_broker.rs",
+      "installedBlob": null,
+      "candidateBlob": "f29886292726c0548634b74a7c10a9864f3e8465",
+      "group": 8
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "installedBlob": "c8150893dc3297256f06b59d4fd9ce53fc35e0db",
+      "candidateBlob": "b0e7b8c1673283c5c70388dfa11e76612b0fb09a",
+      "group": 8
+    },
+    {
+      "path": "src/wake_protocol_client.rs",
+      "installedBlob": "98aad8ad299e78fb8de4f95ce2af08886d79ef90",
+      "candidateBlob": "4371af7742088d4675bf254b479f3712c72379b4",
+      "group": 8
+    },
+    {
+      "path": "src/web_development_tests.rs",
+      "installedBlob": "f07ab966a8195eb5a25afe92f1a8465294c699a1",
+      "candidateBlob": "a20ee97f84bca836975f91d7d83fef8f983bced5",
+      "group": 8
+    },
+    {
+      "path": "wake/src/bin/CatDeskWakeHost.rs",
+      "installedBlob": "5e4096242c5ef7d2d51a2d49e92d4a3b67bb8932",
+      "candidateBlob": "1149c49e0f67abd97f67f39abaa13fa5fe5dad0e",
+      "group": 8
+    },
+    {
+      "path": "wake/src/lib.rs",
+      "installedBlob": "ef8af395dac9d2fe68a1ace6b8ad47de39bd450a",
+      "candidateBlob": "7aad4bcf3f35df2a776b7d80f405a27b091dbc41",
+      "group": 8
+    },
+    {
+      "path": "wake/src/runtime_same_state_install_tests.rs",
+      "installedBlob": "a5aeef77927cbe517f0cdf31e3d102fb4a1fe876",
+      "candidateBlob": "6ae6188ef3891543dc4a6f849fd8dcdbd8d75aff",
+      "group": 8
+    }
+  ],
+  "ancestryReconciliation": {
+    "gitCherry": [
+      "+ 6875ee6ffaa2b61700bc475f775d7df7d3b42302 Pin reviewed promotion interpreter and retain owned failure outcomes",
+      "- bcd48ea8ddbdf4036ac229e703dc859811cbbe36 Require explicit cumulative source PASS for reviewed build authority",
+      "- 78d05a9e871bd249ec9b9947e8be0039ff974035 fix(patch): keep previews read-only and create temporary files exclusively"
+    ],
+    "meaning": "Patch-equivalent commits need not have the same commit identity. Non-equivalence alone is not proof of missing protections. Compare the actual native source.",
+    "unchangedInstalledSecurityPath": {
+      "path": "src/delegated/patch_engine.rs",
+      "installedBlob": "35ec47cb5e97f795bc215a7169c71f84f393cf57",
+      "candidateBlob": "35ec47cb5e97f795bc215a7169c71f84f393cf57"
+    },
+    "promotionInterpreterAndOwnedFailureProtection": "Functions and call sites remain present in candidate daemon_reload.rs and promotion script; their evolved composition still requires independent substantive review."
+  },
+  "candidateCreated": false,
+  "nativeContractCreated": false,
+  "originalFormatterOrInstalledStateChanged": false,
+  "reviewVerdict": "NOT_SUPPLIED"
+}

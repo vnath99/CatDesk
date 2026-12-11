@@ -1,0 +1,3950 @@
+diff --git a/wake/src/install_broker_bootstrap_files.rs b/wake/src/install_broker_bootstrap_files.rs
+index 6b97ec2..6032e32 100644
+--- a/wake/src/install_broker_bootstrap_files.rs
++++ b/wake/src/install_broker_bootstrap_files.rs
+@@ -306,7 +306,30 @@ fn security(file: &File) -> Result<Security> {
+     })
+ }
+ fn safe_parent(file: &File, outer_create_only: bool) -> Result<()> {
+-    let security = security(file)?;
++    require_trusted_acl(&security(file)?, |mask| {
++        dangerous_parent_mask(mask, outer_create_only)
++    })
++}
++
++/// Routine requests carry receipt digests, so the publisher's filesystem
++/// boundary must independently protect those bytes. Outer ancestors may
++/// permit ordinary creates, but the intake and its evidence cannot.
++pub(crate) fn require_review_intake_acl(file: &File, ancestor: bool) -> Result<()> {
++    security(file)
++        .and_then(|acl| require_review_intake_descriptor(&acl, ancestor))
++        .map_err(|_| "WAKE_SAME_STATE_REVIEW_INTAKE_UNTRUSTED".into())
++}
++
++fn require_review_intake_descriptor(acl: &Security, ancestor: bool) -> Result<()> {
++    require_trusted_acl(acl, |mask| {
++        dangerous_parent_mask(mask, !ancestor) || (!ancestor && mask & 0x6 != 0)
++    })
++}
++
++fn require_trusted_acl(
++    security: &Security,
++    allows_untrusted_write: impl Fn(u32) -> bool,
++) -> Result<()> {
+     let ti = trusted_installer()?;
+     let trusted = |sid: &str| sid == "S-1-5-18" || sid == "S-1-5-32-544" || sid == ti;
+     if !trusted(&security.owner) {
+@@ -326,7 +349,7 @@ fn safe_parent(file: &File, outer_create_only: bool) -> Result<()> {
+         }
+         let mask = unsafe { *ace.cast::<u8>().add(4).cast::<u32>() };
+         let sid = sid_string(unsafe { ace.cast::<u8>().add(8) }.cast())?;
+-        if !trusted(&sid) && dangerous_parent_mask(mask, outer_create_only) {
++        if !trusted(&sid) && allows_untrusted_write(mask) {
+             return Err("WAKE_BOOTSTRAP_UNSAFE_PARENT".into());
+         }
+     }
+@@ -1051,6 +1074,96 @@ mod tests {
+         assert!(!dangerous_parent_mask(0x001200a9, false));
+     }
+     #[test]
++    fn routine_review_intake_requires_trusted_owners_and_nonwritable_receipts() {
++        #[link(name = "advapi32")]
++        unsafe extern "system" {
++            fn GetSecurityDescriptorOwner(
++                descriptor: *mut c_void,
++                owner: *mut *mut c_void,
++                defaulted: *mut i32,
++            ) -> i32;
++            fn GetSecurityDescriptorDacl(
++                descriptor: *mut c_void,
++                present: *mut i32,
++                acl: *mut *mut c_void,
++                defaulted: *mut i32,
++            ) -> i32;
++        }
++        let parse = |sddl: &str| {
++            let mut descriptor = ptr::null_mut();
++            let mut owner = ptr::null_mut();
++            let mut dacl = ptr::null_mut();
++            let mut defaulted = 0;
++            let mut present = 0;
++            assert_ne!(
++                unsafe {
++                    ConvertStringSecurityDescriptorToSecurityDescriptorW(
++                        wide(sddl).as_ptr(),
++                        1,
++                        &mut descriptor,
++                        ptr::null_mut(),
++                    )
++                },
++                0
++            );
++            let descriptor = Local(descriptor);
++            assert_ne!(
++                unsafe { GetSecurityDescriptorOwner(descriptor.0, &mut owner, &mut defaulted) },
++                0
++            );
++            assert_ne!(
++                unsafe {
++                    GetSecurityDescriptorDacl(descriptor.0, &mut present, &mut dacl, &mut defaulted)
++                },
++                0
++            );
++            assert_ne!(present, 0);
++            assert!(!dacl.is_null());
++            Security {
++                owner: sid_string(owner).unwrap(),
++                sddl: descriptor_text(descriptor.0).unwrap(),
++                _descriptor: descriptor,
++                dacl: dacl.cast(),
++            }
++        };
++        let protected = parse("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;GR;;;IU)");
++        assert!(require_review_intake_descriptor(&protected, false).is_ok());
++        let outer = parse("O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x116;;;IU)");
++        assert!(require_review_intake_descriptor(&outer, true).is_ok());
++        assert!(require_review_intake_descriptor(&outer, false).is_err());
++        let delete_child = parse("O:BAG:BAD:P(A;;FA;;;SY)(A;;0x40;;;IU)");
++        assert!(require_review_intake_descriptor(&delete_child, true).is_err());
++        let untrusted_owner = parse("O:IUG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)");
++        assert!(require_review_intake_descriptor(&untrusted_owner, false).is_err());
++    }
++
++    #[test]
++    fn routine_review_intake_refuses_actual_user_writable_file() {
++        let root = std::env::temp_dir().join(format!(
++            "catdesk-wake-review-acl-fixture-{}",
++            std::process::id()
++        ));
++        std::fs::create_dir(&root).unwrap();
++        let parent = OpenOptions::new()
++            .access_mode(READ)
++            .share_mode(3)
++            .custom_flags(0x02200000)
++            .open(&root)
++            .unwrap();
++        let mut file = relative(&parent, "receipt.json", false, Some("D:P(A;;GA;;;WD)"))
++            .unwrap()
++            .unwrap();
++        file.write_all(b"untrusted test bytes").unwrap();
++        assert_eq!(
++            require_review_intake_acl(&file, false).err().as_deref(),
++            Some("WAKE_SAME_STATE_REVIEW_INTAKE_UNTRUSTED")
++        );
++        drop(file);
++        drop(parent);
++        std::fs::remove_file(root.join("receipt.json")).unwrap();
++        std::fs::remove_dir(root).unwrap();
++    }
++    #[test]
+     fn bootstrap_native_relative_create_is_once_only_and_retains_existing_bytes() {
+         let root = std::env::temp_dir().join(format!(
+             "catdesk-bootstrap-relative-{}-{}",
+@@ -1093,6 +1206,51 @@ mod tests {
+         std::fs::remove_dir(root).unwrap();
+     }
+     #[test]
++    fn bootstrap_native_state_pin_blocks_control_writes_and_atomic_replacement() {
++        let temp = std::env::temp_dir();
++        let root = temp.join(format!(
++            "catdesk-bootstrap-state-pin-{}-{}",
++            std::process::id(),
++            std::time::SystemTime::now()
++                .duration_since(std::time::UNIX_EPOCH)
++                .unwrap()
++                .as_nanos()
++        ));
++        std::fs::create_dir(&root).unwrap();
++        let control = root.join("control.json");
++        let replacement = root.join("replacement.json");
++        let moved = root.join("moved.json");
++        let original = br#"{"schemaVersion":1,"desired":"STOPPED"}"#;
++        let changed = br#"{"schemaVersion":1,"desired":"RUNNING"}"#;
++        std::fs::write(&control, original).unwrap();
++        std::fs::write(&replacement, changed).unwrap();
++        let parent = Pin::open_root(&root).unwrap();
++        // Exactly the relative leaf-open path used for signed bootstrap state.
++        let mut pin = parent.child("control.json", false).unwrap().unwrap();
++        assert_eq!(pin.raw(64 * 1024).unwrap(), original);
++        assert!(std::fs::write(&control, changed).is_err());
++        assert!(std::fs::rename(&replacement, &control).is_err());
++        assert!(std::fs::rename(&control, &moved).is_err());
++        assert!(std::fs::remove_file(&control).is_err());
++        assert_eq!(pin.raw(64 * 1024).unwrap(), original);
++        assert_eq!(std::fs::read(&replacement).unwrap(), changed);
++        assert!(!moved.exists());
++        drop(pin);
++        // A successful replacement after release rules out an ACL-only refusal.
++        std::fs::rename(&replacement, &control).unwrap();
++        assert_eq!(std::fs::read(&control).unwrap(), changed);
++        drop(parent);
++        assert!(root.starts_with(&temp));
++        assert!(
++            root.file_name()
++                .unwrap()
++                .to_string_lossy()
++                .starts_with("catdesk-bootstrap-state-pin-")
++        );
++        std::fs::remove_file(control).unwrap();
++        std::fs::remove_dir(root).unwrap();
++    }
++    #[test]
+     fn bootstrap_native_input_pins_reject_writes_and_unsafe_input_paths() {
+         let root = std::env::temp_dir().join(format!(
+             "catdesk-bootstrap-input-{}-{}",
+diff --git a/wake/src/install_broker_bootstrap_scm.rs b/wake/src/install_broker_bootstrap_scm.rs
+index ca16ce9..667ab8a 100644
+--- a/wake/src/install_broker_bootstrap_scm.rs
++++ b/wake/src/install_broker_bootstrap_scm.rs
+@@ -31,7 +31,8 @@ const ERROR_SERVICE_DOES_NOT_EXIST: u32 = 1060;
+ const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+ const SECURITY_INFORMATION: u32 = 7;
+ const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+-const SE_SERVICE: u32 = 5;
++// SE_OBJECT_TYPE in accctrl.h: 2 identifies an SCM service; 5 is SE_LMSHARE.
++const SE_SERVICE: u32 = 2;
+ const MAX_SECURITY: usize = 16 * 1024;
+ const MAX_CONFIG: usize = 64 * 1024;
+ 
+@@ -508,6 +509,123 @@ fn stopped_config(service: &ServiceHandle) -> Result<()> {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn bootstrap_scm_setter_returns_error_without_a_service_handle() {
++        let expected = canonical_broker_service_security(None).unwrap();
++        assert_eq!(
++            set_security(&ServiceHandle(ptr::null_mut()), &expected).unwrap_err(),
++            "WAKE_BOOTSTRAP_SCM_SECURITY_QUARANTINED"
++        );
++    }
++
++    #[test]
++    #[ignore = "requires an approved elevated operator and creates then removes one disabled disposable service"]
++    fn bootstrap_scm_setter_roundtrips_on_disabled_disposable_service() {
++        use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
++        const DELETE: u32 = 0x0001_0000;
++        const SERVICE_DISABLED: u32 = 4;
++        #[link(name = "advapi32")]
++        unsafe extern "system" {
++            fn DeleteService(service: *mut c_void) -> i32;
++        }
++        assert_eq!(
++            std::env::var("CATDESK_TEST_DISPOSABLE_SCM_FIXTURE").as_deref(),
++            Ok("1"),
++            "WAKE_SCM_FIXTURE_EXPLICIT_OPT_IN_REQUIRED"
++        );
++        let operator_sid = std::env::var("CATDESK_TEST_DISPOSABLE_SCM_OPERATOR_SID")
++            .expect("WAKE_SCM_FIXTURE_EXPECTED_OPERATOR_REQUIRED");
++        let _operator = crate::install_broker_operator::admit_bootstrap_operator(&operator_sid)
++            .expect("WAKE_SCM_FIXTURE_ELEVATED_OPERATOR_REQUIRED");
++        let initial = canonical_broker_service_security(None).unwrap();
++        let final_security = canonical_broker_service_security(Some(&operator_sid)).unwrap();
++        let _restore = crate::install_broker_bootstrap_files::RestorePrivilege::acquire().unwrap();
++        let unique = SystemTime::now()
++            .duration_since(UNIX_EPOCH)
++            .unwrap()
++            .as_nanos();
++        let name = format!("CatDeskWakeScmFixture-{}-{unique}", std::process::id());
++        let path = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap())
++            .join("System32")
++            .join(format!("{name}.exe"));
++        assert!(matches!(path.try_exists(), Ok(false)));
++        let binary = wide(&format!("\"{}\"", path.to_str().unwrap()));
++        let name = wide(&name);
++        let manager = ServiceHandle(unsafe {
++            OpenSCManagerW(
++                ptr::null(),
++                ptr::null(),
++                SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE,
++            )
++        });
++        assert!(!manager.0.is_null(), "WAKE_SCM_FIXTURE_SCM_ACCESS_REQUIRED");
++        let service = ServiceHandle(unsafe {
++            CreateServiceW(
++                manager.0,
++                name.as_ptr(),
++                name.as_ptr(),
++                SERVICE_QUERY_STATUS
++                    | SERVICE_CHANGE_CONFIG
++                    | READ_CONTROL
++                    | WRITE_DAC
++                    | WRITE_OWNER
++                    | DELETE,
++                SERVICE_WIN32_OWN_PROCESS,
++                SERVICE_DISABLED,
++                SERVICE_ERROR_NORMAL,
++                binary.as_ptr(),
++                ptr::null(),
++                ptr::null_mut(),
++                ptr::null(),
++                wide("LocalSystem").as_ptr(),
++                ptr::null(),
++            )
++        });
++        assert!(!service.0.is_null(), "WAKE_SCM_FIXTURE_CREATE_REFUSED");
++        // The fixture has no binary and never gets START access. Use the same
++        // setter and readback as bootstrap, with cleanup through this exact handle.
++        let exercised = std::panic::catch_unwind(|| {
++            set_security(&service, &initial).expect("WAKE_SCM_FIXTURE_INITIAL_SECURITY_FAILED");
++            let mut sid_type = SERVICE_SID_TYPE_RESTRICTED;
++            assert_ne!(
++                unsafe {
++                    ChangeServiceConfig2W(
++                        service.0,
++                        SERVICE_CONFIG_SERVICE_SID_INFO,
++                        (&mut sid_type as *mut u32).cast(),
++                    )
++                },
++                0,
++                "WAKE_SCM_FIXTURE_RESTRICTED_SID_FAILED"
++            );
++            set_security(&service, &final_security)
++                .expect("WAKE_SCM_FIXTURE_FINAL_SECURITY_FAILED");
++            let mut status = ServiceStatus::default();
++            assert_ne!(unsafe { QueryServiceStatus(service.0, &mut status) }, 0);
++            assert_eq!(status.state, SERVICE_STOPPED);
++        });
++        let deleted = unsafe { DeleteService(service.0) };
++        drop(service);
++        assert_ne!(deleted, 0, "WAKE_SCM_FIXTURE_EXACT_CLEANUP_REFUSED");
++        let deadline = Instant::now() + Duration::from_secs(3);
++        loop {
++            let observed = ServiceHandle(unsafe {
++                OpenServiceW(manager.0, name.as_ptr(), SERVICE_QUERY_STATUS)
++            });
++            if observed.0.is_null() && unsafe { GetLastError() } == ERROR_SERVICE_DOES_NOT_EXIST {
++                break;
++            }
++            assert!(
++                Instant::now() < deadline,
++                "WAKE_SCM_FIXTURE_ABSENCE_UNPROVEN"
++            );
++            std::thread::sleep(Duration::from_millis(50));
++        }
++        if let Err(error) = exercised {
++            std::panic::resume_unwind(error);
++        }
++    }
++
+     #[test]
+     fn bootstrap_scm_configuration_strings_are_bounded_to_returned_buffer() {
+         let mut buffer = aligned(64);
+diff --git a/wake/src/install_broker_client.rs b/wake/src/install_broker_client.rs
+index 2fc49d4..9aec772 100644
+--- a/wake/src/install_broker_client.rs
++++ b/wake/src/install_broker_client.rs
+@@ -16,7 +16,9 @@ use crate::{
+     Result,
+     install_broker_approval::ObjectIdentityV1,
+     install_broker_endpoint::FIXED_BROKER_PIPE_NAME,
+-    install_broker_policy::BrokerProtectedPolicyV1,
++    install_broker_offline_pins::OfflineObjectPinV2,
++    install_broker_offline_v2::FullFileIdentityV2,
++    install_broker_policy::{BrokerProtectedPolicyV1, load_fixed_broker_policy_read_only},
+     install_broker_preflight::{SERVICE_IMAGE, SERVICE_NAME, inspect_fixed_broker_read_only},
+ };
+ use sha2::{Digest, Sha256};
+@@ -29,7 +31,9 @@ use std::{
+         ffi::OsStrExt,
+         io::{AsRawHandle, FromRawHandle, OwnedHandle},
+     },
++    path::{Path, PathBuf},
+     ptr,
++    time::{Duration, Instant},
+ };
+ 
+ const SYSTEM_SID: &str = "S-1-5-18";
+@@ -49,6 +53,8 @@ const SECURITY_SQOS_PRESENT: u32 = 0x0010_0000;
+ const SECURITY_IMPERSONATION: u32 = 0x0002_0000;
+ const SC_MANAGER_CONNECT: u32 = 1;
+ const SERVICE_QUERY_STATUS: u32 = 4;
++const SERVICE_STOPPED: u32 = 1;
++const SERVICE_STOP_PENDING: u32 = 3;
+ const SERVICE_RUNNING: u32 = 4;
+ const SERVICE_WIN32_OWN_PROCESS: u32 = 0x10;
+ const SC_STATUS_PROCESS_INFO: u32 = 0;
+@@ -82,6 +88,10 @@ const MAX_SID_BYTES: usize = 68;
+ const MAX_SECURITY_CHARS: usize = 2048;
+ const WRITE_TIMEOUT_MS: u32 = 5000;
+ const ERROR_IO_PENDING: u32 = 997;
++const LOCAL_PIPE_START_WAIT: Duration = Duration::from_secs(2);
++const LOCAL_PIPE_POLL_INTERVAL: Duration = Duration::from_millis(50);
++const LOCAL_BROKER_EXIT_WAIT: Duration = Duration::from_secs(15);
++const ERROR_FILE_NOT_FOUND: i32 = 2;
+ const WAIT_OBJECT_0: u32 = 0;
+ const WAIT_TIMEOUT: u32 = 258;
+ const INVALID_HANDLE_VALUE: *mut c_void = -1isize as *mut c_void;
+@@ -195,6 +205,7 @@ unsafe extern "system" {
+     ) -> *mut c_void;
+     fn OpenProcess(access: u32, inherit: i32, process_id: u32) -> *mut c_void;
+     fn GetProcessId(process: *mut c_void) -> u32;
++    fn GetSystemTimeAsFileTime(time: *mut FileTime);
+     fn GetProcessTimes(
+         process: *mut c_void,
+         creation: *mut FileTime,
+@@ -489,6 +500,51 @@ fn service_matches(status: &ServiceStatusProcess, server_pid: u32) -> bool {
+         && status.service_flags == 0
+ }
+ 
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++struct LocalBrokerExit {
++    process_exited: bool,
++    service_stopped: bool,
++}
++
++fn observe_local_broker_exit(
++    process: &impl AsRawHandle,
++    pid: u32,
++    budget: Duration,
++    mut read_status: impl FnMut() -> Result<ServiceStatusProcess>,
++) -> LocalBrokerExit {
++    let deadline = Instant::now() + budget;
++    let wait_ms = budget.as_millis().min(u128::from(u32::MAX - 1)) as u32;
++    if unsafe { WaitForSingleObject(process.as_raw_handle(), wait_ms) } != WAIT_OBJECT_0 {
++        return LocalBrokerExit::default();
++    }
++    let mut exit = LocalBrokerExit {
++        process_exited: true,
++        service_stopped: false,
++    };
++    loop {
++        let Ok(status) = read_status() else {
++            return exit;
++        };
++        if status.service_type != SERVICE_WIN32_OWN_PROCESS || status.service_flags != 0 {
++            return exit;
++        }
++        if status.current_state == SERVICE_STOPPED {
++            exit.service_stopped = status.process_id == 0;
++            return exit;
++        }
++        if status.process_id != pid
++            || !matches!(status.current_state, SERVICE_RUNNING | SERVICE_STOP_PENDING)
++        {
++            return exit;
++        }
++        let remaining = deadline.saturating_duration_since(Instant::now());
++        if remaining.is_zero() {
++            return exit;
++        }
++        std::thread::sleep(remaining.min(LOCAL_PIPE_POLL_INTERVAL));
++    }
++}
++
+ fn connected_server(pipe: &OwnedHandle) -> Result<u32> {
+     let mut pid = 0;
+     let mut session = u32::MAX;
+@@ -518,7 +574,7 @@ fn connected_server(pipe: &OwnedHandle) -> Result<u32> {
+     Ok(pid)
+ }
+ 
+-fn process_creation(process: &OwnedHandle) -> Result<u64> {
++fn process_creation(process: &impl AsRawHandle) -> Result<u64> {
+     let mut creation = FileTime::default();
+     let mut exit = FileTime::default();
+     let mut kernel = FileTime::default();
+@@ -924,13 +980,15 @@ impl FixedBrokerApprovalClient<'_> {
+             &std::sync::atomic::AtomicBool::new(false),
+         )
+         .map_err(|_| "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")?;
++        let request_sha256 = format!("{:x}", Sha256::digest(approval));
++        if let Some(code) =
++            same_state_intake_refusal_code(&raw, &request_sha256, IntakeRefusalAuthority::Signed)
++        {
++            return Err(code.into());
++        }
+         let result: serde_json::Value =
+             serde_json::from_slice(&raw).map_err(|_| "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")?;
+-        if !same_state_complete_reply_matches(
+-            &result,
+-            payload,
+-            &format!("{:x}", Sha256::digest(approval)),
+-        ) {
++        if !same_state_complete_reply_matches(&result, payload, &request_sha256) {
+             return Err("WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY".into());
+         }
+         // The original connected instance was attested before the only write.
+@@ -942,36 +1000,258 @@ impl FixedBrokerApprovalClient<'_> {
+     /// One enrolled local-user request on the same attested fixed instance.
+     /// Client encoding checks supply no transaction authority; the broker must
+     /// independently derive state, caller and protected-policy admission.
+-    pub fn submit_local_user_selection_v1(mut self, request: &[u8]) -> Result<serde_json::Value> {
++    pub fn submit_local_user_selection_v1(self, request: &[u8]) -> Result<serde_json::Value> {
++        self.submit_local_user_selection(request, None)
++    }
++
++    fn submit_local_user_selection(
++        mut self,
++        request: &[u8],
++        attempt: Option<LocalUpdateAttempt>,
++    ) -> Result<serde_json::Value> {
+         use std::os::windows::io::AsHandle;
+         let payload = local_user_request_payload(request)?;
++        let generation = payload["installGeneration"]
++            .as_u64()
++            .ok_or("WAKE_SAME_STATE_REQUEST_INVALID")?;
++        let request_sha256 = format!("{:x}", Sha256::digest(request));
+         self.policy.current_process_local_updater()?;
++        let attempt = match attempt {
++            Some(attempt) => attempt,
++            None => LocalUpdateAttempt::for_policy(self.policy, generation, &request_sha256)?,
++        };
+         self.revalidate()?;
+-        // Recheck the enrolled policy and exact interactive user immediately
+-        // before the only write; a timeout never grants replay authority.
++        let marker = attempt.record()?;
++        // Recheck the enrolled caller and retained pipe peer immediately before
++        // sending. Preserve the marker if this check or the response fails.
+         self.policy.current_process_local_updater()?;
+-        write_one_message(&self.pipe, request)?;
+-        let raw = crate::install_broker_pipe_io::read_once(
+-            self.pipe.as_handle(),
+-            8192,
+-            std::time::Duration::from_secs(180),
+-            &std::sync::atomic::AtomicBool::new(false),
+-        )
+-        .map_err(|_| "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")?;
+-        let result: serde_json::Value =
+-            serde_json::from_slice(&raw).map_err(|_| "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")?;
+-        if !local_user_complete_reply_matches(
+-            &result,
+-            &payload,
+-            &format!("{:x}", Sha256::digest(request)),
+-        ) {
+-            return Err("WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY".into());
++        require_live_process(&self.process, self.server_pid, self.process_creation)?;
++        if connected_server(&self.pipe)? != self.server_pid
++            || !service_matches(&service_status(&self.service)?, self.server_pid)
++        {
++            return Err("WAKE_BROKER_CLIENT_IDENTITY_CHANGED".into());
+         }
+-        Ok(result)
++        let write = write_one_message(&self.pipe, request);
++        let raw = write.and_then(|()| {
++            crate::install_broker_pipe_io::read_once(
++                self.pipe.as_handle(),
++                8192,
++                Duration::from_secs(180),
++                &std::sync::atomic::AtomicBool::new(false),
++            )
++        });
++        let refusal = raw
++            .as_ref()
++            .ok()
++            .and_then(|bytes| local_intake_refusal_code(bytes, &request_sha256));
++        let reply = raw
++            .as_ref()
++            .ok()
++            .and_then(|bytes| serde_json::from_slice(bytes).ok())
++            .filter(|reply| local_user_complete_reply_matches(reply, &payload, &request_sha256));
++        // Keep the exact connected process handle through cleanup. Release the
++        // request pipe so an exiting service can observe client closure.
++        drop(self.pipe);
++        let owner_exit = observe_local_broker_exit(
++            &self.process,
++            self.server_pid,
++            LOCAL_BROKER_EXIT_WAIT,
++            || service_status(&self.service),
++        );
++        if let Some(code) = refusal {
++            if let Ok(bytes) = &raw
++                && self.policy.revalidate().is_ok()
++            {
++                // Failure to persist the proof keeps this generation fenced.
++                // Return the exact server error regardless of local bookkeeping.
++                let _ = attempt.record_refusal(&marker, bytes, owner_exit);
++            }
++            return Err(code.into());
++        }
++        drop((marker, attempt));
++        if let Some(mut reply) = reply {
++            reply["clientObservedBrokerExit"] = owner_exit.process_exited.into();
++            reply["clientObservedBrokerStopped"] = owner_exit.service_stopped.into();
++            return Ok(reply);
++        }
++        if owner_exit.service_stopped
++            && self.policy.revalidate().is_ok()
++            && let Ok(recorded) = crate::install_broker_ledger::inspect_fixed_same_state_result(
++                generation,
++                &request_sha256,
++            )
++            && let Some(recovered) =
++                recovered_local_update_result(recorded, &payload, &request_sha256, owner_exit)
++        {
++            return Ok(recovered);
++        }
++        Err("WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY".into())
+     }
+ }
+ 
+-fn local_user_request_payload(request: &[u8]) -> Result<serde_json::Value> {
++fn local_update_completion_matches(
++    record: &serde_json::Value,
++    payload: &serde_json::Value,
++    request_sha256: &str,
++) -> bool {
++    let Some(planned_selection) = payload["plannedSelectionSha256"].as_str() else {
++        return false;
++    };
++    record["action"] == "install_broker_result"
++        && record["state"] == "COMPLETE"
++        && record["latestPhase"] == crate::install_broker_ledger::InstallPhaseV1::Complete.name()
++        && payload["installGeneration"]
++            .as_u64()
++            .is_some_and(|generation| generation != 0)
++        && record["installGeneration"] == payload["installGeneration"]
++        && record["requestSha256"] == request_sha256
++        && record["plannedSelectionSha256"] == planned_selection
++        && record["replayAuthorized"] == false
++        && record["liveAcceptanceVerified"] == false
++        && record["lastRecordSha256"].as_str().is_some_and(|hash| {
++            hash.len() == 64
++                && hash
++                    .bytes()
++                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++        })
++}
++
++fn recovered_local_update_result(
++    record: serde_json::Value,
++    payload: &serde_json::Value,
++    request_sha256: &str,
++    owner_exit: LocalBrokerExit,
++) -> Option<serde_json::Value> {
++    if !owner_exit.process_exited
++        || !owner_exit.service_stopped
++        || !local_update_completion_matches(&record, payload, request_sha256)
++    {
++        return None;
++    }
++    Some(serde_json::json!({
++        "state":"WAKE_LOCAL_UPDATE_COMPLETE_RECOVERED_FROM_LEDGER",
++        "recordedResult":record,
++        "clientObservedBrokerExit":true,
++        "clientObservedBrokerStopped":true,
++        "replayAuthorized":false,
++        "liveAcceptanceVerified":false
++    }))
++}
++
++pub(crate) fn retained_local_update_result(
++    record: serde_json::Value,
++    payload: &serde_json::Value,
++    request_sha256: &str,
++) -> Option<serde_json::Value> {
++    local_update_completion_matches(&record, payload, request_sha256).then(|| {
++        serde_json::json!({
++            "state":"WAKE_LOCAL_UPDATE_COMPLETE_RECORDED_ONLY",
++            "recordedResult":record,
++            "clientObservedBrokerExit":false,
++            "clientObservedBrokerStopped":false,
++            "currentSelectionVerified":false,
++            "readOnly":true,
++            "serviceStarted":false,
++            "replayAuthorized":false,
++            "liveAcceptanceVerified":false
++        })
++    })
++}
++
++#[cfg(test)]
++pub(crate) fn recover_local_result_for_fixture(
++    record: serde_json::Value,
++    payload: &serde_json::Value,
++    request_sha256: &str,
++) -> Option<serde_json::Value> {
++    recovered_local_update_result(
++        record,
++        payload,
++        request_sha256,
++        LocalBrokerExit {
++            process_exited: true,
++            service_stopped: true,
++        },
++    )
++}
++
++#[derive(Clone, Copy)]
++pub(crate) enum IntakeRefusalAuthority {
++    LocalUser,
++    Signed,
++}
++
++impl IntakeRefusalAuthority {
++    fn wire_name(self) -> &'static str {
++        match self {
++            Self::LocalUser => "LOCAL_USER_POLICY",
++            Self::Signed => "SIGNED_V3",
++        }
++    }
++}
++
++fn allowed_same_state_intake_refusal(code: &str) -> Option<&'static str> {
++    const CODES: &[&str] = &[
++        "WAKE_SAME_STATE_CANDIDATE_INTAKE_UNAVAILABLE",
++        "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE",
++        "WAKE_SAME_STATE_REVIEW_INTAKE_UNTRUSTED",
++        "WAKE_SAME_STATE_RECEIPT_MISMATCH",
++        "WAKE_SAME_STATE_RECEIPT_SEMANTICS_INVALID",
++        "HOST_INSTALL_ACCESS_DENIED",
++        "HOST_INSTALL_ALREADY_RUNNING",
++        "HOST_INSTALL_LEASE_UNAVAILABLE",
++    ];
++    CODES.iter().copied().find(|&candidate| candidate == code)
++}
++
++pub(crate) fn same_state_intake_refusal_reply(
++    fresh_authority: Option<IntakeRefusalAuthority>,
++    request_sha256: &str,
++    error: &str,
++) -> Option<serde_json::Value> {
++    let authority = fresh_authority?;
++    let code = allowed_same_state_intake_refusal(error)?;
++    Some(serde_json::json!({
++        "schemaVersion": 3,
++        "authorization": authority.wire_name(),
++        "phase": "REFUSED_BEFORE_INTENT",
++        "requestSha256": request_sha256,
++        "errorCode": code,
++    }))
++}
++
++fn local_intake_refusal_code(raw: &[u8], request_sha256: &str) -> Option<&'static str> {
++    same_state_intake_refusal_code(raw, request_sha256, IntakeRefusalAuthority::LocalUser)
++}
++
++fn same_state_intake_refusal_code(
++    raw: &[u8],
++    request_sha256: &str,
++    authority: IntakeRefusalAuthority,
++) -> Option<&'static str> {
++    #[derive(serde::Deserialize)]
++    #[serde(deny_unknown_fields, rename_all = "camelCase")]
++    struct Reply {
++        schema_version: u64,
++        authorization: String,
++        phase: String,
++        request_sha256: String,
++        error_code: String,
++    }
++    let reply: Reply = serde_json::from_slice(raw).ok()?;
++    if reply.schema_version != 3
++        || reply.authorization != authority.wire_name()
++        || reply.phase != "REFUSED_BEFORE_INTENT"
++        || reply.request_sha256 != request_sha256
++    {
++        return None;
++    }
++    allowed_same_state_intake_refusal(&reply.error_code)
++}
++
++fn decode_local_user_request(
++    request: &[u8],
++) -> Result<crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3> {
+     use crate::install_broker_approval::same_state::{
+         SameStateRootSelectionApprovalV3, encode_local_user_selection_request_v1,
+     };
+@@ -998,7 +1278,495 @@ fn local_user_request_payload(request: &[u8]) -> Result<serde_json::Value> {
+     {
+         return Err("WAKE_SAME_STATE_REQUEST_INVALID".into());
+     }
+-    serde_json::to_value(decoded.payload).map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID".into())
++    Ok(decoded.payload)
++}
++
++fn local_user_request_payload(request: &[u8]) -> Result<serde_json::Value> {
++    serde_json::to_value(decode_local_user_request(request)?)
++        .map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID".into())
++}
++
++/// Verify only the fixed receipt bundle with the same rules used by the broker.
++/// This opens no endpoint and neither grants nor claims a request.
++pub fn inspect_local_user_review_intake(request: &[u8]) -> Result<serde_json::Value> {
++    let payload = decode_local_user_request(request)?;
++    let policy = load_fixed_broker_policy_read_only()?;
++    inspect_local_update_request(request, &payload, &policy, false)
++}
++
++/// Check a proposed fresh local update against actual pinned state before
++/// starting the broker. A passing readback never classifies transport history.
++pub fn inspect_fresh_local_user_update(request: &[u8]) -> Result<serde_json::Value> {
++    let payload = decode_local_user_request(request)?;
++    let policy = load_fixed_broker_policy_read_only()?;
++    policy.current_process_local_updater()?;
++    let request_sha256 = format!("{:x}", Sha256::digest(request));
++    let _attempt =
++        LocalUpdateAttempt::for_policy(&policy, payload.install_generation, &request_sha256)?;
++    inspect_local_update_request(request, &payload, &policy, true)
++}
++
++/// Read the currently enrolled policy and prospective generation for a fresh
++/// signed selection. Never opens the broker pipe or acquires a writable ledger.
++pub fn inspect_fresh_signed_selection(request: &[u8]) -> Result<serde_json::Value> {
++    if request.is_empty() || request.len() > MAX_APPROVAL_BYTES {
++        return Err("WAKE_SAME_STATE_REQUEST_INVALID".into());
++    }
++    let outer: serde_json::Value =
++        serde_json::from_slice(request).map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
++    let payload: crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3 =
++        serde_json::from_value(outer["payload"].clone())
++            .map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
++    if outer.get("authorization").is_some()
++        || !outer["signatureHex"].as_str().is_some_and(|hex| {
++            hex.len() == 128
++                && hex
++                    .bytes()
++                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++        })
++        || payload.schema_version != 3
++        || payload.operation != "SELECT_SAME_STATE_RELEASE"
++        || !crate::protocol::valid_id(&payload.approval_id)
++        || payload.install_generation == 0
++    {
++        return Err("WAKE_SAME_STATE_REQUEST_INVALID".into());
++    }
++    let policy = load_fixed_broker_policy_read_only()?;
++    policy.current_process_operator()?;
++    let before = policy.readback()?;
++    let request_sha256 = format!("{:x}", Sha256::digest(request));
++    let now = std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .map_err(|_| "WAKE_SELECTION_TIME_INVALID")?
++        .as_secs();
++    crate::install_broker_ledger::with_fixed_fresh_same_state_readback(
++        &before.protected_root,
++        payload.install_generation,
++        &request_sha256,
++        now,
++        |admission| {
++            let pins = crate::runtime::SameStateReadPinsV3::observe_for_operation(
++                &policy,
++                admission,
++                &payload.operation,
++                &outer,
++            )?;
++            policy.inspect_fresh_signed_selection_v3(request, &payload, pins, admission)
++        },
++    )?;
++    if policy.readback()? != before {
++        return Err("WAKE_SAME_STATE_PROTECTED_POLICY_CHANGED".into());
++    }
++    Ok(serde_json::json!({
++        "state":"WAKE_SIGNED_SELECTION_PREFLIGHT_ONLY",
++        "observedAtUtcSeconds":now,
++        "requestSha256":request_sha256,
++        "installGeneration":payload.install_generation,
++        "readOnly":true,
++        "serviceStarted":false,
++        "ledgerAdmissionPerformed":false,
++        "installationAuthorized":false,
++        "replayAuthorized":false
++    }))
++}
++
++fn inspect_local_update_request(
++    request: &[u8],
++    payload: &crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3,
++    policy: &BrokerProtectedPolicyV1,
++    inspect_fresh_state: bool,
++) -> Result<serde_json::Value> {
++    policy.current_process_local_updater()?;
++    policy.same_state_resource_v2()?;
++    let before = policy.readback()?;
++    if payload.policy_sha256 != before.policy_sha256 {
++        return Err("WAKE_SAME_STATE_PROTECTED_POLICY_CHANGED".into());
++    }
++    if payload.reviewer_identity != policy.same_state_reviewer_identity_v2()? {
++        return Err("WAKE_SAME_STATE_REVIEWER_MISMATCH".into());
++    }
++    let request_sha256 = format!("{:x}", Sha256::digest(request));
++    if inspect_fresh_state {
++        let now = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .map_err(|_| "WAKE_SELECTION_TIME_INVALID")?
++            .as_secs();
++        crate::install_broker_ledger::with_fixed_fresh_same_state_readback(
++            &before.protected_root,
++            payload.install_generation,
++            &request_sha256,
++            now,
++            |admission| {
++                let outer = serde_json::from_slice(request)
++                    .map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
++                let mut pins = crate::runtime::SameStateReadPinsV3::observe_for_operation(
++                    policy,
++                    admission,
++                    &payload.operation,
++                    &outer,
++                )?;
++                let observed = pins.observed(policy, payload, admission)?;
++                let verified =
++                    crate::install_broker_approval::same_state::verify_local_user_selection_request_v1(
++                        request, &observed,
++                    )?;
++                pins.revalidate_for_payload(payload)?;
++                pins.require_protected_review_intake()?;
++                Ok((
++                    verified.payload().approval_id.clone(),
++                    verified.payload_sha256().into(),
++                ))
++            },
++        )?;
++    } else {
++        crate::runtime::inspect_fixed_local_review_intake(payload)?;
++    }
++    if policy.readback()? != before {
++        return Err("WAKE_SAME_STATE_PROTECTED_POLICY_CHANGED".into());
++    }
++    let mut result = serde_json::json!({
++        "state":"WAKE_LOCAL_REVIEW_INTAKE_VERIFIED_ONLY",
++        "operation":payload.operation,
++        "requestSha256":request_sha256,
++        "installGeneration":payload.install_generation,
++        "readOnly":true,
++        "serviceStarted":false,
++        "ledgerAdmissionPerformed":false,
++        "installationAuthorized":false
++    });
++    if inspect_fresh_state {
++        result["state"] = "WAKE_LOCAL_UPDATE_PREFLIGHT_ONLY".into();
++        result["freshProtectedGenerationObserved"] = true.into();
++        result["replayAuthorized"] = false.into();
++    }
++    Ok(result)
++}
++
++const LOCAL_ATTEMPT_HISTORY_LIMIT: usize = 32;
++const LOCAL_ATTEMPT_RECORD_LIMIT: usize = 4096;
++const LOCAL_ATTEMPT_FENCED: &str = "WAKE_LOCAL_UPDATE_ATTEMPT_EXISTS_NO_RETRY";
++
++#[derive(serde::Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct LocalAttemptMarker {
++    schema_version: u64,
++    state: String,
++    install_generation: u64,
++    request_sha256: String,
++}
++
++#[derive(serde::Deserialize, serde::Serialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct LocalAttemptRefusal {
++    schema_version: u64,
++    attempt_sha256: String,
++    broker_exited_and_stopped: bool,
++    broker_reply: String,
++}
++
++impl LocalAttemptRefusal {
++    fn validates(&self, attempt_bytes: &[u8], request_sha256: &str) -> bool {
++        self.schema_version == 1
++            && self.broker_exited_and_stopped
++            && self.attempt_sha256 == format!("{:x}", Sha256::digest(attempt_bytes))
++            && local_intake_refusal_code(self.broker_reply.as_bytes(), request_sha256).is_some()
++    }
++}
++
++/// Local records can prevent replay but cannot authorize installation. The
++/// protected broker still independently verifies review, state and admission.
++struct LocalUpdateAttempt {
++    root_pins: Vec<OfflineObjectPinV2>,
++    history_pins: Vec<(PathBuf, OfflineObjectPinV2)>,
++    path: PathBuf,
++    record_bytes: Vec<u8>,
++    request_sha256: String,
++}
++
++impl LocalUpdateAttempt {
++    fn for_policy(
++        policy: &BrokerProtectedPolicyV1,
++        generation: u64,
++        request_sha256: &str,
++    ) -> Result<Self> {
++        let root = policy.same_state_resource_v2()?;
++        Self::prepare(
++            Path::new(&root.path),
++            &root.identity,
++            generation,
++            request_sha256,
++        )
++    }
++
++    fn prepare(
++        root: &Path,
++        expected_identity: &FullFileIdentityV2,
++        generation: u64,
++        request_sha256: &str,
++    ) -> Result<Self> {
++        let root_pins = root
++            .ancestors()
++            .collect::<Vec<_>>()
++            .into_iter()
++            .rev()
++            .map(OfflineObjectPinV2::same_state_directory)
++            .collect::<Result<Vec<_>>>()?;
++        if root_pins.last().map(|pin| &pin.identity().full) != Some(expected_identity) {
++            return Err("WAKE_SAME_STATE_ROOT_MISMATCH".into());
++        }
++        let mut history_pins = Vec::new();
++        // Keep the original ordinal-zero path so a pre-upgrade attempt still
++        // fences the generation. Each successor requires a closed predecessor.
++        let stem = format!("broker-local-update-attempt-v1-{generation:020}");
++        let path = (0..LOCAL_ATTEMPT_HISTORY_LIMIT)
++            .find_map(|ordinal| {
++                let path = if ordinal == 0 {
++                    root.join(format!("{stem}.json"))
++                } else {
++                    root.join(format!("{stem}-{ordinal:02}.json"))
++                };
++                match Self::is_absent(&path) {
++                    Ok(true) => Some(Self::require_unused(&path).map(|()| path)),
++                    Ok(false) => match Self::retain_refused(
++                        &path,
++                        generation,
++                        request_sha256,
++                        &mut history_pins,
++                    ) {
++                        Ok(()) => None,
++                        Err(error) => Some(Err(error)),
++                    },
++                    Err(error) => Some(Err(error)),
++                }
++            })
++            .ok_or("WAKE_LOCAL_UPDATE_ATTEMPT_HISTORY_LIMIT_NO_SEND")??;
++        Ok(Self {
++            root_pins,
++            history_pins,
++            path,
++            record_bytes: serde_json::to_vec(&serde_json::json!({
++                "schemaVersion":1,
++                "state":"SUBMISSION_MAY_HAVE_STARTED",
++                "installGeneration":generation,
++                "requestSha256":request_sha256
++            }))
++            .map_err(|_| "WAKE_LOCAL_UPDATE_ATTEMPT_RECORD_FAILED_NO_SEND")?,
++            request_sha256: request_sha256.into(),
++        })
++    }
++
++    fn is_absent(path: &Path) -> Result<bool> {
++        match std::fs::symlink_metadata(path) {
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
++            Ok(_) => Ok(false),
++            Err(_) => Err("WAKE_LOCAL_UPDATE_ATTEMPT_UNREADABLE_NO_SEND".into()),
++        }
++    }
++
++    fn require_unused(path: &Path) -> Result<()> {
++        if !Self::is_absent(path)? || !Self::is_absent(&path.with_extension("refused.json"))? {
++            return Err(LOCAL_ATTEMPT_FENCED.into());
++        }
++        Ok(())
++    }
++
++    fn retain_refused(
++        path: &Path,
++        generation: u64,
++        next_request_sha256: &str,
++        history_pins: &mut Vec<(PathBuf, OfflineObjectPinV2)>,
++    ) -> Result<()> {
++        let fenced = |_| LOCAL_ATTEMPT_FENCED.to_string();
++        let mut marker = OfflineObjectPinV2::open(path, false).map_err(fenced)?;
++        let marker_bytes = marker
++            .read_bounded(LOCAL_ATTEMPT_RECORD_LIMIT)
++            .map_err(fenced)?;
++        let attempt: LocalAttemptMarker =
++            serde_json::from_slice(&marker_bytes).map_err(|_| LOCAL_ATTEMPT_FENCED)?;
++        if attempt.schema_version != 1
++            || attempt.state != "SUBMISSION_MAY_HAVE_STARTED"
++            || attempt.install_generation != generation
++            || attempt.request_sha256 == next_request_sha256
++            || attempt.request_sha256.len() != 64
++            || !attempt
++                .request_sha256
++                .bytes()
++                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
++        {
++            return Err(LOCAL_ATTEMPT_FENCED.into());
++        }
++        let refusal_path = path.with_extension("refused.json");
++        let mut refusal = OfflineObjectPinV2::open(&refusal_path, false).map_err(fenced)?;
++        let refusal_bytes = refusal
++            .read_bounded(LOCAL_ATTEMPT_RECORD_LIMIT)
++            .map_err(fenced)?;
++        let typed: LocalAttemptRefusal =
++            serde_json::from_slice(&refusal_bytes).map_err(|_| LOCAL_ATTEMPT_FENCED)?;
++        if !typed.validates(&marker_bytes, &attempt.request_sha256) {
++            return Err(LOCAL_ATTEMPT_FENCED.into());
++        }
++        history_pins.push((path.to_path_buf(), marker));
++        history_pins.push((refusal_path, refusal));
++        Ok(())
++    }
++
++    fn revalidate_namespace(&self) -> Result<()> {
++        let parent = self.path.parent().ok_or("WAKE_SAME_STATE_ROOT_INVALID")?;
++        for (pin, ancestor) in self.root_pins.iter().rev().zip(parent.ancestors()) {
++            pin.revalidate_path(ancestor)?;
++        }
++        for (path, pin) in &self.history_pins {
++            pin.revalidate_path(path)?;
++        }
++        Ok(())
++    }
++
++    fn record(&self) -> Result<OfflineObjectPinV2> {
++        self.revalidate_namespace()?;
++        Self::require_unused(&self.path)?;
++        if crate::store::atomic_create_bytes(&self.path, &self.record_bytes).is_err() {
++            Self::require_unused(&self.path)?;
++            return Err("WAKE_LOCAL_UPDATE_ATTEMPT_RECORD_FAILED_NO_SEND".into());
++        }
++        let mut marker = OfflineObjectPinV2::open(&self.path, false)
++            .map_err(|_| "WAKE_LOCAL_UPDATE_ATTEMPT_READBACK_FAILED_NO_SEND")?;
++        if !matches!(
++            marker.read_bounded(self.record_bytes.len()),
++            Ok(bytes) if bytes == self.record_bytes
++        ) {
++            return Err("WAKE_LOCAL_UPDATE_ATTEMPT_READBACK_FAILED_NO_SEND".into());
++        }
++        Ok(marker)
++    }
++
++    fn record_refusal(
++        &self,
++        marker: &OfflineObjectPinV2,
++        reply: &[u8],
++        exit: LocalBrokerExit,
++    ) -> Result<()> {
++        let unproven = "WAKE_LOCAL_UPDATE_REFUSAL_UNPROVEN_NO_RETRY";
++        if !exit.process_exited
++            || !exit.service_stopped
++            || local_intake_refusal_code(reply, &self.request_sha256).is_none()
++        {
++            return Err(unproven.into());
++        }
++        self.revalidate_namespace()?;
++        marker.revalidate_path(&self.path)?;
++        let evidence = LocalAttemptRefusal {
++            schema_version: 1,
++            attempt_sha256: format!("{:x}", Sha256::digest(&self.record_bytes)),
++            broker_exited_and_stopped: true,
++            broker_reply: std::str::from_utf8(reply).map_err(|_| unproven)?.into(),
++        };
++        let bytes = serde_json::to_vec(&evidence).map_err(|_| unproven)?;
++        if bytes.len() > LOCAL_ATTEMPT_RECORD_LIMIT {
++            return Err(unproven.into());
++        }
++        crate::store::atomic_create_bytes(&self.path.with_extension("refused.json"), &bytes)
++    }
++}
++
++#[derive(Clone, Copy)]
++struct FreshLocalBroker {
++    pid: u32,
++    earliest_creation: u64,
++    latest_creation: u64,
++}
++
++impl FreshLocalBroker {
++    fn from_start(receipt: &serde_json::Value, earliest: u64, latest: u64) -> Result<Self> {
++        let pid = receipt["processId"]
++            .as_u64()
++            .and_then(|value| u32::try_from(value).ok())
++            .filter(|pid| *pid > 0);
++        if receipt["status"] != "SCM_RUNNING_ONLY"
++            || receipt["authorization"] != "LOCAL_USER_POLICY"
++            || receipt["serviceStarted"] != true
++            || earliest == 0
++            || latest < earliest
++        {
++            return Err("WAKE_LOCAL_UPDATE_FRESH_BROKER_UNPROVEN_NO_SEND".into());
++        }
++        Ok(Self {
++            pid: pid.ok_or("WAKE_LOCAL_UPDATE_FRESH_BROKER_UNPROVEN_NO_SEND")?,
++            earliest_creation: earliest,
++            latest_creation: latest,
++        })
++    }
++
++    fn matches(self, pid: u32, creation: u64) -> bool {
++        pid == self.pid && (self.earliest_creation..=self.latest_creation).contains(&creation)
++    }
++}
++
++fn current_filetime() -> u64 {
++    let mut time = FileTime::default();
++    unsafe { GetSystemTimeAsFileTime(&mut time) };
++    time.as_u64()
++}
++
++/// Starting the fixed broker does not grant install authority. Require both
++/// prospective proof and a fresh SCM owner before recording the only attempt.
++pub fn update_fixed_broker_local_once(request: &[u8]) -> Result<serde_json::Value> {
++    let payload = decode_local_user_request(request)?;
++    let policy = load_fixed_broker_policy_read_only()?;
++    policy.current_process_local_updater()?;
++    let request_sha256 = format!("{:x}", Sha256::digest(request));
++    let attempt = match LocalUpdateAttempt::for_policy(
++        &policy,
++        payload.install_generation,
++        &request_sha256,
++    ) {
++        Ok(attempt) => attempt,
++        Err(error) if error == LOCAL_ATTEMPT_FENCED => {
++            // A later invocation has no original process handle. Only the
++            // protected terminal transaction may be reported, never its exit
++            // or the present runtime selection. All other fences stay sticky.
++            let observe = || -> Result<_> {
++                let before = policy.readback()?;
++                if before.policy_sha256 != payload.policy_sha256 {
++                    return Err(LOCAL_ATTEMPT_FENCED.into());
++                }
++                let recorded = crate::install_broker_ledger::inspect_fixed_same_state_result(
++                    payload.install_generation,
++                    &request_sha256,
++                )?;
++                if policy.readback()? != before {
++                    return Err(LOCAL_ATTEMPT_FENCED.into());
++                }
++                let payload = serde_json::to_value(&payload)
++                    .map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
++                retained_local_update_result(recorded, &payload, &request_sha256)
++                    .ok_or_else(|| LOCAL_ATTEMPT_FENCED.into())
++            };
++            return observe().map_err(|_| error);
++        }
++        Err(error) => return Err(error),
++    };
++    inspect_local_update_request(request, &payload, &policy, true)?;
++    let earliest = current_filetime();
++    let started = crate::install_broker_lifecycle::start_fixed_broker_for_local_update()?;
++    let fresh = FreshLocalBroker::from_start(&started, earliest, current_filetime())?;
++    connect_at(&policy, FIXED_BROKER_PIPE_NAME, true, Some(fresh))?
++        .submit_local_user_selection(request, Some(attempt))
++}
++
++/// Attach only after checking that the local request's generation has no
++/// prior attempt. A refused submission must not consume a running broker's
++/// single request connection merely to discover its local fence.
++pub fn submit_fixed_local_update_on_running_broker(
++    policy: &BrokerProtectedPolicyV1,
++    request: &[u8],
++) -> Result<serde_json::Value> {
++    let payload = decode_local_user_request(request)?;
++    policy.current_process_local_updater()?;
++    let request_sha256 = format!("{:x}", Sha256::digest(request));
++    let attempt =
++        LocalUpdateAttempt::for_policy(policy, payload.install_generation, &request_sha256)?;
++    connect_fixed_broker_for_local_update(policy)?
++        .submit_local_user_selection(request, Some(attempt))
+ }
+ 
+ pub(crate) fn same_state_complete_reply_matches(
+@@ -1120,44 +1888,109 @@ pub(crate) fn local_user_complete_reply_matches(
+ pub fn connect_fixed_broker_for_approval(
+     policy: &BrokerProtectedPolicyV1,
+ ) -> Result<FixedBrokerApprovalClient<'_>> {
+-    connect_at(policy, FIXED_BROKER_PIPE_NAME)
++    connect_at(policy, FIXED_BROKER_PIPE_NAME, false, None)
++}
++
++/// An enrolled local update may arrive before a just-started service has
++/// created its pipe. Only a missing pipe is polled, before any connection.
++pub fn connect_fixed_broker_for_local_update(
++    policy: &BrokerProtectedPolicyV1,
++) -> Result<FixedBrokerApprovalClient<'_>> {
++    policy.current_process_local_updater()?;
++    connect_at(policy, FIXED_BROKER_PIPE_NAME, true, None)
++}
++
++fn try_open_client_pipe(pipe_name: &str) -> std::io::Result<OwnedHandle> {
++    let raw = unsafe {
++        CreateFileW(
++            wide(pipe_name).as_ptr(),
++            PIPE_CLIENT_ACCESS,
++            0,
++            ptr::null_mut(),
++            OPEN_EXISTING,
++            FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IMPERSONATION,
++            ptr::null_mut(),
++        )
++    };
++    if raw == INVALID_HANDLE_VALUE || raw.is_null() {
++        return Err(std::io::Error::last_os_error());
++    }
++    Ok(unsafe { OwnedHandle::from_raw_handle(raw) })
+ }
+ 
+ fn open_client_pipe(pipe_name: &str) -> Result<OwnedHandle> {
+-    owned(
+-        unsafe {
+-            CreateFileW(
+-                wide(pipe_name).as_ptr(),
+-                PIPE_CLIENT_ACCESS,
+-                0,
+-                ptr::null_mut(),
+-                OPEN_EXISTING,
+-                FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IMPERSONATION,
+-                ptr::null_mut(),
+-            )
+-        },
+-        "WAKE_BROKER_CLIENT_PIPE_UNAVAILABLE",
+-    )
++    try_open_client_pipe(pipe_name).map_err(|_| "WAKE_BROKER_CLIENT_PIPE_UNAVAILABLE".into())
++}
++
++fn wait_for_local_update_pipe(
++    pipe_name: &str,
++    timeout: Duration,
++    mut check_service: impl FnMut() -> Result<()>,
++) -> Result<OwnedHandle> {
++    let deadline = Instant::now() + timeout;
++    loop {
++        check_service()?;
++        match try_open_client_pipe(pipe_name) {
++            Ok(pipe) => {
++                check_service()?;
++                return Ok(pipe);
++            }
++            Err(error) if error.raw_os_error() == Some(ERROR_FILE_NOT_FOUND) => {
++                let remaining = deadline.saturating_duration_since(Instant::now());
++                if remaining.is_zero() {
++                    return Err("WAKE_BROKER_CLIENT_LOCAL_PIPE_NOT_READY_NO_REQUEST".into());
++                }
++                std::thread::sleep(remaining.min(LOCAL_PIPE_POLL_INTERVAL));
++                if Instant::now() >= deadline {
++                    return Err("WAKE_BROKER_CLIENT_LOCAL_PIPE_NOT_READY_NO_REQUEST".into());
++                }
++            }
++            Err(_) => return Err("WAKE_BROKER_CLIENT_PIPE_UNAVAILABLE".into()),
++        }
++    }
+ }
+ 
+ fn connect_at<'a>(
+     policy: &'a BrokerProtectedPolicyV1,
+     pipe_name: &str,
++    wait_for_local_pipe: bool,
++    fresh: Option<FreshLocalBroker>,
+ ) -> Result<FixedBrokerApprovalClient<'a>> {
+     let (service_sid, operator_sid) = policy.checked_endpoint_sids()?;
+     let expected_pipe = expected_pipe_sddl(service_sid, operator_sid)?;
+     let service_sid_bytes = service_sid_bytes(service_sid)?;
+     let snapshot = inspect_fixed_broker_read_only()?;
+-    let pipe = open_client_pipe(pipe_name)?;
+-    // The connected object, not the name or an earlier WaitNamedPipe lookup,
+-    // supplies all peer facts. Nothing has yet been written to this pipe.
++    let service = fixed_service()?;
++    let (pipe, expected_local_pid) = if wait_for_local_pipe {
++        let expected_pid = match fresh {
++            Some(owner) => owner.pid,
++            None => service_status(&service)?.process_id,
++        };
++        let pipe = wait_for_local_update_pipe(pipe_name, LOCAL_PIPE_START_WAIT, || {
++            // Readiness only. The live process and pipe are still attested
++            // below before this connection can become a submission client.
++            if !service_matches(&service_status(&service)?, expected_pid) {
++                return Err("WAKE_BROKER_CLIENT_SERVICE_MISMATCH".into());
++            }
++            Ok(())
++        })?;
++        (pipe, Some(expected_pid))
++    } else {
++        (open_client_pipe(pipe_name)?, None)
++    };
++    // The connected object, not the pipe name or the readiness observation,
++    // supplies the peer facts. Nothing has been written to this pipe.
+     let pipe_sddl = exact_pipe_security(&pipe, &expected_pipe)?;
+     let server_pid = connected_server(&pipe)?;
+-    let service = fixed_service()?;
+-    if !service_matches(&service_status(&service)?, server_pid) {
++    if expected_local_pid.is_some_and(|pid| pid != server_pid)
++        || !service_matches(&service_status(&service)?, server_pid)
++    {
+         return Err("WAKE_BROKER_CLIENT_SERVICE_MISMATCH".into());
+     }
+     let (process, process_creation) = pinned_process(server_pid)?;
++    if fresh.is_some_and(|owner| !owner.matches(server_pid, process_creation)) {
++        return Err("WAKE_LOCAL_UPDATE_FRESH_BROKER_UNPROVEN_NO_SEND".into());
++    }
+     exact_process_image_path(&process)?;
+     exact_process_token(&process, &service_sid_bytes)?;
+     let mut image = open_fixed_image()?;
+@@ -1249,6 +2082,230 @@ fn write_one_message(pipe: &OwnedHandle, approval: &[u8]) -> Result<()> {
+ mod tests {
+     use super::*;
+ 
++    fn local_update_fixture_root(label: &str) -> PathBuf {
++        let root =
++            std::env::temp_dir().join(format!("catdesk-wake-{label}-{}", std::process::id()));
++        std::fs::create_dir(&root).unwrap();
++        root
++    }
++
++    #[test]
++    fn local_update_attempt_survives_closed_handles_and_fences_the_generation() {
++        let root = local_update_fixture_root("attempt-fence");
++        let root_pin = OfflineObjectPinV2::same_state_directory(&root).unwrap();
++        let identity = &root_pin.identity().full;
++        let request = "a".repeat(64);
++        let attempt = LocalUpdateAttempt::prepare(&root, identity, 3, &request).unwrap();
++        assert!(!attempt.path.exists());
++        let marker = attempt.record().unwrap();
++        assert!(std::fs::remove_file(&attempt.path).is_err());
++        drop(marker);
++        let raw = std::fs::read(&attempt.path).unwrap();
++        let parsed: serde_json::Value = serde_json::from_slice(&raw).unwrap();
++        assert_eq!(parsed["requestSha256"], request);
++        assert_eq!(parsed["installGeneration"], 3);
++        assert_eq!(parsed["state"], "SUBMISSION_MAY_HAVE_STARTED");
++        assert!(matches!(
++            LocalUpdateAttempt::prepare(&root, identity, 3, &"b".repeat(64)),
++            Err(code) if code == "WAKE_LOCAL_UPDATE_ATTEMPT_EXISTS_NO_RETRY"
++        ));
++        let another = LocalUpdateAttempt::prepare(&root, identity, 4, &request).unwrap();
++        std::fs::write(&another.path, b"{").unwrap();
++        assert!(matches!(
++            another.record(),
++            Err(code) if code == "WAKE_LOCAL_UPDATE_ATTEMPT_EXISTS_NO_RETRY"
++        ));
++        assert_eq!(std::fs::read(&attempt.path).unwrap(), raw);
++        assert_eq!(std::fs::read(&another.path).unwrap(), b"{");
++        let paths = [attempt.path.clone(), another.path.clone()];
++        drop((attempt, another, root_pin));
++        for path in paths {
++            std::fs::remove_file(path).unwrap();
++        }
++        std::fs::remove_dir(root).unwrap();
++    }
++
++    #[test]
++    fn local_update_attempt_checks_root_and_publishes_at_most_once() {
++        let root = local_update_fixture_root("attempt-race");
++        let root_pin = OfflineObjectPinV2::same_state_directory(&root).unwrap();
++        let identity = &root_pin.identity().full;
++        let mut foreign = identity.clone();
++        foreign.volume_serial ^= 1;
++        assert!(matches!(
++            LocalUpdateAttempt::prepare(&root, &foreign, 7, &"a".repeat(64)),
++            Err(code) if code == "WAKE_SAME_STATE_ROOT_MISMATCH"
++        ));
++        let first = LocalUpdateAttempt::prepare(&root, identity, 7, &"a".repeat(64)).unwrap();
++        let second = LocalUpdateAttempt::prepare(&root, identity, 7, &"b".repeat(64)).unwrap();
++        let path = first.path.clone();
++        let race = std::sync::Barrier::new(2);
++        let successes = std::thread::scope(|scope| {
++            let workers = [&first, &second].map(|attempt| {
++                let race = &race;
++                scope.spawn(move || {
++                    race.wait();
++                    attempt.record().is_ok()
++                })
++            });
++            workers.map(|worker| worker.join().unwrap())
++        });
++        assert_eq!(successes.into_iter().filter(|success| *success).count(), 1);
++        let expected = if successes[0] { &first } else { &second };
++        assert_eq!(std::fs::read(&path).unwrap(), expected.record_bytes);
++        assert!(crate::store::atomic_create_bytes(&path, b"other").is_err());
++        assert_eq!(std::fs::read(&path).unwrap(), expected.record_bytes);
++        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
++        drop((first, second, root_pin));
++        std::fs::remove_file(path).unwrap();
++        std::fs::remove_dir(root).unwrap();
++    }
++
++    #[test]
++    fn terminal_refusal_preserves_the_old_request_and_unblocks_a_new_digest() {
++        let root = local_update_fixture_root("attempt-confirmed-refusal");
++        let root_pin = OfflineObjectPinV2::same_state_directory(&root).unwrap();
++        let identity = &root_pin.identity().full;
++        let request = "a".repeat(64);
++        let new_request = "b".repeat(64);
++        let attempt = LocalUpdateAttempt::prepare(&root, identity, 3, &request).unwrap();
++        let marker = attempt.record().unwrap();
++        let raw = std::fs::read(&attempt.path).unwrap();
++        let refused = |digest| {
++            serde_json::to_vec(
++                &same_state_intake_refusal_reply(
++                    Some(IntakeRefusalAuthority::LocalUser),
++                    digest,
++                    "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE",
++                )
++                .unwrap(),
++            )
++            .unwrap()
++        };
++        let exact_reply = refused(&request);
++        let wrong_digest = refused(&new_request);
++        let finished = LocalBrokerExit {
++            process_exited: true,
++            service_stopped: true,
++        };
++        let refusal_path = attempt.path.with_extension("refused.json");
++        for (reply, exit) in [
++            (&wrong_digest, finished),
++            (
++                &exact_reply,
++                LocalBrokerExit {
++                    process_exited: false,
++                    ..finished
++                },
++            ),
++            (
++                &exact_reply,
++                LocalBrokerExit {
++                    service_stopped: false,
++                    ..finished
++                },
++            ),
++        ] {
++            assert!(attempt.record_refusal(&marker, reply, exit).is_err());
++            assert!(!refusal_path.exists());
++            assert!(matches!(
++                LocalUpdateAttempt::prepare(&root, identity, 3, &new_request),
++                Err(code) if code == LOCAL_ATTEMPT_FENCED
++            ));
++        }
++        attempt
++            .record_refusal(&marker, &exact_reply, finished)
++            .unwrap();
++        assert!(
++            attempt
++                .record_refusal(&marker, &exact_reply, finished)
++                .is_err()
++        );
++        assert_eq!(std::fs::read(&attempt.path).unwrap(), raw);
++        assert!(matches!(
++            LocalUpdateAttempt::prepare(&root, identity, 3, &request),
++            Err(code) if code == LOCAL_ATTEMPT_FENCED
++        ));
++        let next = LocalUpdateAttempt::prepare(&root, identity, 3, &new_request).unwrap();
++        assert_ne!(next.path, attempt.path);
++        assert!(std::fs::remove_file(&refusal_path).is_err());
++        let next_marker = next.record().unwrap();
++        assert!(matches!(
++            LocalUpdateAttempt::prepare(&root, identity, 3, &"c".repeat(64)),
++            Err(code) if code == LOCAL_ATTEMPT_FENCED
++        ));
++        let paths = [attempt.path.clone(), refusal_path, next.path.clone()];
++        drop((next_marker, marker, next, attempt, root_pin));
++        for path in paths {
++            std::fs::remove_file(path).unwrap();
++        }
++        std::fs::remove_dir(root).unwrap();
++    }
++
++    #[test]
++    fn refused_proof_requires_the_exact_attempt_and_no_orphan_record() {
++        let root = local_update_fixture_root("attempt-tampered-refusal");
++        let root_pin = OfflineObjectPinV2::same_state_directory(&root).unwrap();
++        let identity = &root_pin.identity().full;
++        let request = "a".repeat(64);
++        let new_request = "b".repeat(64);
++        let attempt = LocalUpdateAttempt::prepare(&root, identity, 3, &request).unwrap();
++        let refusal_path = attempt.path.with_extension("refused.json");
++        std::fs::write(&refusal_path, b"{}").unwrap();
++        assert!(attempt.record().is_err());
++        assert!(matches!(
++            LocalUpdateAttempt::prepare(&root, identity, 3, &new_request),
++            Err(code) if code == LOCAL_ATTEMPT_FENCED
++        ));
++        std::fs::remove_file(&refusal_path).unwrap();
++        let marker = attempt.record().unwrap();
++        let reply = same_state_intake_refusal_reply(
++            Some(IntakeRefusalAuthority::LocalUser),
++            &request,
++            "WAKE_SAME_STATE_REVIEW_INTAKE_UNTRUSTED",
++        )
++        .unwrap();
++        attempt
++            .record_refusal(
++                &marker,
++                &serde_json::to_vec(&reply).unwrap(),
++                LocalBrokerExit {
++                    process_exited: true,
++                    service_stopped: true,
++                },
++            )
++            .unwrap();
++        let mut proof: serde_json::Value =
++            serde_json::from_slice(&std::fs::read(&refusal_path).unwrap()).unwrap();
++        proof["attemptSha256"] = "d".repeat(64).into();
++        std::fs::write(&refusal_path, serde_json::to_vec(&proof).unwrap()).unwrap();
++        assert!(matches!(
++            LocalUpdateAttempt::prepare(&root, identity, 3, &new_request),
++            Err(code) if code == LOCAL_ATTEMPT_FENCED
++        ));
++        let marker_path = attempt.path.clone();
++        drop((marker, attempt, root_pin));
++        std::fs::remove_file(marker_path).unwrap();
++        std::fs::remove_file(refusal_path).unwrap();
++        std::fs::remove_dir(root).unwrap();
++    }
++
++    #[test]
++    fn fresh_local_broker_does_not_adopt_existing_or_reused_pid() {
++        let mut receipt = serde_json::json!({
++            "status":"SCM_RUNNING_ONLY","authorization":"LOCAL_USER_POLICY",
++            "serviceStarted":true,"processId":8
++        });
++        let owner = FreshLocalBroker::from_start(&receipt, 15, 20).unwrap();
++        assert!(owner.matches(8, 17));
++        assert!(!owner.matches(8, 14));
++        assert!(!owner.matches(8, 21));
++        assert!(!owner.matches(9, 17));
++        assert!(FreshLocalBroker::from_start(&receipt, 20, 15).is_err());
++        receipt["serviceStarted"] = false.into();
++        assert!(FreshLocalBroker::from_start(&receipt, 15, 20).is_err());
++    }
++
+     #[test]
+     fn same_state_reply_requires_exact_request_and_complete_stopped_readback() {
+         let payload = serde_json::json!({"operation":"SELECT_SAME_STATE_RELEASE","approvalId":"approval-one", "installGeneration":1,
+@@ -1356,6 +2413,129 @@ mod tests {
+         ));
+     }
+ 
++    #[test]
++    fn local_intake_refusal_requires_fresh_request_and_exact_closed_reply() {
++        let hash = "a".repeat(64);
++        let code = "WAKE_SAME_STATE_REVIEW_INTAKE_UNTRUSTED";
++        let local = Some(IntakeRefusalAuthority::LocalUser);
++        assert!(same_state_intake_refusal_reply(None, &hash, code).is_none());
++        assert!(same_state_intake_refusal_reply(local, &hash, "private fixture data").is_none());
++        let reply = same_state_intake_refusal_reply(local, &hash, code).unwrap();
++        let wire = serde_json::to_string(&reply).unwrap();
++        assert_eq!(
++            local_intake_refusal_code(wire.as_bytes(), &hash),
++            Some(code)
++        );
++        assert_eq!(
++            local_intake_refusal_code(wire.as_bytes(), &"b".repeat(64)),
++            None
++        );
++        let duplicate = wire.replacen(
++            r#""schemaVersion":3"#,
++            r#""schemaVersion":3,"schemaVersion":3"#,
++            1,
++        );
++        assert_ne!(duplicate, wire);
++        assert_eq!(local_intake_refusal_code(duplicate.as_bytes(), &hash), None);
++        for (field, value) in [
++            ("extra", serde_json::json!(true)),
++            ("phase", serde_json::json!("COMPLETE")),
++            ("authorization", serde_json::json!("SIGNED")),
++            ("errorCode", serde_json::json!("private fixture data")),
++        ] {
++            let mut changed = reply.clone();
++            changed[field] = value;
++            let bytes = serde_json::to_vec(&changed).unwrap();
++            assert_eq!(local_intake_refusal_code(&bytes, &hash), None, "{field}");
++        }
++    }
++
++    #[test]
++    fn same_state_resource_refusal_is_bound_and_never_completion_or_replay() {
++        let hash = "a".repeat(64);
++        for code in [
++            "HOST_INSTALL_ACCESS_DENIED",
++            "HOST_INSTALL_ALREADY_RUNNING",
++            "HOST_INSTALL_LEASE_UNAVAILABLE",
++        ] {
++            for authority in [
++                IntakeRefusalAuthority::Signed,
++                IntakeRefusalAuthority::LocalUser,
++            ] {
++                assert!(same_state_intake_refusal_reply(None, &hash, code).is_none());
++                let reply = same_state_intake_refusal_reply(Some(authority), &hash, code).unwrap();
++                assert_eq!(reply["phase"], "REFUSED_BEFORE_INTENT");
++                assert!(reply.get("replayAuthorized").is_none());
++                let wire = serde_json::to_vec(&reply).unwrap();
++                assert_eq!(
++                    same_state_intake_refusal_code(&wire, &hash, authority),
++                    Some(code)
++                );
++                assert_eq!(
++                    same_state_intake_refusal_code(&wire, &"b".repeat(64), authority),
++                    None
++                );
++                let mut later = reply.clone();
++                later["phase"] = "COMPLETE".into();
++                assert_eq!(
++                    same_state_intake_refusal_code(
++                        &serde_json::to_vec(&later).unwrap(),
++                        &hash,
++                        authority
++                    ),
++                    None
++                );
++                later = reply.clone();
++                later["replayAuthorized"] = true.into();
++                assert_eq!(
++                    same_state_intake_refusal_code(
++                        &serde_json::to_vec(&later).unwrap(),
++                        &hash,
++                        authority
++                    ),
++                    None
++                );
++            }
++        }
++        assert!(
++            same_state_intake_refusal_reply(
++                Some(IntakeRefusalAuthority::Signed),
++                &hash,
++                "private filesystem exception"
++            )
++            .is_none()
++        );
++    }
++
++    #[test]
++    fn signed_intake_refusal_requires_exact_request_mode_and_phase() {
++        let hash = "a".repeat(64);
++        let code = "WAKE_SAME_STATE_CANDIDATE_INTAKE_UNAVAILABLE";
++        let signed = IntakeRefusalAuthority::Signed;
++        let reply = same_state_intake_refusal_reply(Some(signed), &hash, code).unwrap();
++        let wire = serde_json::to_vec(&reply).unwrap();
++        assert_eq!(
++            same_state_intake_refusal_code(&wire, &hash, signed),
++            Some(code)
++        );
++        assert_eq!(local_intake_refusal_code(&wire, &hash), None);
++        assert_eq!(
++            same_state_intake_refusal_code(&wire, &"b".repeat(64), signed),
++            None
++        );
++        for (field, value) in [
++            ("authorization", serde_json::json!("LOCAL_USER_POLICY")),
++            ("phase", serde_json::json!("INCOMPLETE_NO_RETRY")),
++            ("errorCode", serde_json::json!("unreviewed internal error")),
++            ("replayAuthorized", serde_json::json!(true)),
++        ] {
++            let mut changed = reply.clone();
++            changed[field] = value;
++            let raw = serde_json::to_vec(&changed).unwrap();
++            assert_eq!(same_state_intake_refusal_code(&raw, &hash, signed), None);
++        }
++    }
++
+     #[test]
+     fn local_user_reply_requires_exact_mode_request_and_complete_stopped_readback() {
+         let payload = serde_json::json!({"operation":"SELECT_SAME_STATE_RELEASE",
+@@ -1559,16 +2739,19 @@ mod tests {
+         fn GetCurrentProcessId() -> u32;
+     }
+ 
+-    fn fixture_pipe() -> (String, OwnedHandle) {
++    fn fixture_pipe_name() -> String {
+         let suffix = NEXT.fetch_add(1, Ordering::Relaxed);
+-        let name = format!(
++        format!(
+             r"\\.\pipe\CatDeskBrokerClientFixture-{}-{suffix}",
+             std::process::id()
+-        );
+-        let server = owned(
++        )
++    }
++
++    fn fixture_server(name: &str) -> OwnedHandle {
++        owned(
+             unsafe {
+                 CreateNamedPipeW(
+-                    wide(&name).as_ptr(),
++                    wide(name).as_ptr(),
+                     PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                     PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS,
+                     1,
+@@ -1580,10 +2763,219 @@ mod tests {
+             },
+             "fixture create failed",
+         )
+-        .unwrap();
++        .unwrap()
++    }
++
++    fn fixture_pipe() -> (String, OwnedHandle) {
++        let name = fixture_pipe_name();
++        let server = fixture_server(&name);
+         (name, server)
+     }
+ 
++    #[test]
++    fn local_update_waits_for_an_absent_pipe_and_opens_it_once_without_writing() {
++        let name = fixture_pipe_name();
++        assert_eq!(
++            try_open_client_pipe(&name).unwrap_err().raw_os_error(),
++            Some(ERROR_FILE_NOT_FOUND)
++        );
++        let mut service_observations = 0;
++        let mut server = None;
++        let _pipe = wait_for_local_update_pipe(&name, Duration::from_secs(1), || {
++            service_observations += 1;
++            if service_observations == 2 {
++                server = Some(fixture_server(&name));
++            }
++            Ok(())
++        })
++        .unwrap();
++        assert_eq!(service_observations, 3);
++        let mut available = u32::MAX;
++        assert_ne!(
++            unsafe {
++                PeekNamedPipe(
++                    server.unwrap().as_raw_handle(),
++                    ptr::null_mut(),
++                    0,
++                    ptr::null_mut(),
++                    &mut available,
++                    ptr::null_mut(),
++                )
++            },
++            0
++        );
++        assert_eq!(available, 0);
++    }
++
++    #[test]
++    fn local_update_pipe_wait_refuses_busy_owner_change_and_timeout() {
++        let (name, _server) = fixture_pipe();
++        let _first_client = open_client_pipe(&name).unwrap();
++        let mut service_observations = 0;
++        let busy = wait_for_local_update_pipe(&name, Duration::from_secs(1), || {
++            service_observations += 1;
++            Ok(())
++        })
++        .unwrap_err();
++        assert_eq!(busy, "WAKE_BROKER_CLIENT_PIPE_UNAVAILABLE");
++        assert_eq!(service_observations, 1);
++
++        let name = fixture_pipe_name();
++        let mut service_observations = 0;
++        let changed = wait_for_local_update_pipe(&name, Duration::from_secs(1), || {
++            service_observations += 1;
++            if service_observations == 2 {
++                return Err("WAKE_BROKER_CLIENT_SERVICE_MISMATCH".into());
++            }
++            Ok(())
++        })
++        .unwrap_err();
++        assert_eq!(changed, "WAKE_BROKER_CLIENT_SERVICE_MISMATCH");
++        assert_eq!(service_observations, 2);
++
++        let expired =
++            wait_for_local_update_pipe(&name, Duration::from_millis(10), || Ok(())).unwrap_err();
++        assert_eq!(
++            expired,
++            "WAKE_BROKER_CLIENT_LOCAL_PIPE_NOT_READY_NO_REQUEST"
++        );
++    }
++
++    #[test]
++    fn local_update_cleanup_requires_exact_process_exit_and_stopped_service() {
++        use std::process::{Command, Stdio};
++        let (current, _) = pinned_process(std::process::id()).unwrap();
++        assert_eq!(
++            observe_local_broker_exit(&current, std::process::id(), Duration::ZERO, || {
++                panic!("SCM must not be consulted while the original process is still alive")
++            }),
++            LocalBrokerExit::default()
++        );
++
++        let lower_bound = current_filetime();
++        let mut child = Command::new(std::env::current_exe().unwrap())
++            .arg("--list")
++            .stdin(Stdio::null())
++            .stdout(Stdio::null())
++            .stderr(Stdio::null())
++            .spawn()
++            .unwrap();
++        let upper_bound = current_filetime();
++        let pid = child.id();
++        let child_broker = FreshLocalBroker::from_start(
++            &serde_json::json!({
++                "status":"SCM_RUNNING_ONLY","authorization":"LOCAL_USER_POLICY",
++                "serviceStarted":true,"processId":pid
++            }),
++            lower_bound,
++            upper_bound,
++        )
++        .unwrap();
++        let actual_creation = process_creation(&child).unwrap();
++        let good = ServiceStatusProcess {
++            service_type: SERVICE_WIN32_OWN_PROCESS,
++            current_state: SERVICE_STOPPED,
++            process_id: 0,
++            ..ServiceStatusProcess::default()
++        };
++        let clean = observe_local_broker_exit(&child, pid, Duration::from_secs(5), || Ok(good));
++        assert!(child.wait().unwrap().success());
++        assert!(child_broker.matches(pid, actual_creation));
++        assert_eq!(
++            clean,
++            LocalBrokerExit {
++                process_exited: true,
++                service_stopped: true
++            }
++        );
++        let new_owner = ServiceStatusProcess {
++            current_state: SERVICE_RUNNING,
++            process_id: pid + 1,
++            ..good
++        };
++        assert_eq!(
++            observe_local_broker_exit(&child, pid, Duration::ZERO, || Ok(new_owner)),
++            LocalBrokerExit {
++                process_exited: true,
++                service_stopped: false
++            }
++        );
++    }
++
++    #[test]
++    fn local_update_lost_reply_requires_exact_terminal_ledger_and_owner_cleanup() {
++        let request = "a".repeat(64);
++        let pointer = "b".repeat(64);
++        let payload =
++            serde_json::json!({"installGeneration": 9, "plannedSelectionSha256": pointer});
++        let record = serde_json::json!({
++            "action":"install_broker_result","state":"COMPLETE","latestPhase":"complete",
++            "installGeneration":9,"requestSha256":request,"plannedSelectionSha256":pointer,
++            "lastRecordSha256":"c".repeat(64),"replayAuthorized":false,"liveAcceptanceVerified":false
++        });
++        let cleanup = LocalBrokerExit {
++            process_exited: true,
++            service_stopped: true,
++        };
++        let recovered =
++            recovered_local_update_result(record.clone(), &payload, &request, cleanup).unwrap();
++        assert_eq!(
++            recovered["state"],
++            "WAKE_LOCAL_UPDATE_COMPLETE_RECOVERED_FROM_LEDGER"
++        );
++        assert_eq!(recovered["recordedResult"], record);
++        assert_eq!(recovered["replayAuthorized"], false);
++        assert_eq!(recovered["liveAcceptanceVerified"], false);
++        let retained = retained_local_update_result(record.clone(), &payload, &request).unwrap();
++        assert_eq!(
++            retained["state"],
++            "WAKE_LOCAL_UPDATE_COMPLETE_RECORDED_ONLY"
++        );
++        assert_eq!(retained["recordedResult"], record);
++        assert_eq!(retained["readOnly"], true);
++        for field in [
++            "clientObservedBrokerExit",
++            "clientObservedBrokerStopped",
++            "currentSelectionVerified",
++            "serviceStarted",
++            "replayAuthorized",
++            "liveAcceptanceVerified",
++        ] {
++            assert_eq!(retained[field], false, "{field}");
++        }
++        assert!(
++            recovered_local_update_result(
++                record.clone(),
++                &payload,
++                &request,
++                LocalBrokerExit {
++                    process_exited: true,
++                    service_stopped: false,
++                }
++            )
++            .is_none()
++        );
++        for (field, value) in [
++            ("state", serde_json::json!("INCOMPLETE_NO_RETRY")),
++            ("latestPhase", serde_json::json!("pointer-switched")),
++            ("latestPhase", serde_json::json!("COMPLETE")),
++            ("installGeneration", serde_json::json!(8)),
++            ("requestSha256", serde_json::json!("d".repeat(64))),
++            ("plannedSelectionSha256", serde_json::json!("e".repeat(64))),
++            ("lastRecordSha256", serde_json::json!("unverified")),
++            ("replayAuthorized", serde_json::json!(true)),
++            ("liveAcceptanceVerified", serde_json::json!(true)),
++        ] {
++            let mut changed = record.clone();
++            changed[field] = value;
++            assert!(
++                recovered_local_update_result(changed.clone(), &payload, &request, cleanup)
++                    .is_none()
++            );
++            assert!(retained_local_update_result(changed, &payload, &request).is_none());
++        }
++    }
++
+     #[test]
+     fn fixed_service_requires_running_own_process_and_same_pid() {
+         let good = ServiceStatusProcess {
+diff --git a/wake/src/install_broker_ledger.rs b/wake/src/install_broker_ledger.rs
+index 3018479..ed9d422 100644
+--- a/wake/src/install_broker_ledger.rs
++++ b/wake/src/install_broker_ledger.rs
+@@ -57,6 +57,10 @@ use std::{
+ 
+ #[path = "install_broker_ledger_same_state.rs"]
+ mod same_state;
++pub use same_state::inspect_fixed_same_state_result;
++pub(crate) use same_state::with_fixed_fresh_same_state_readback;
++#[cfg(test)]
++pub(crate) use same_state::with_fresh_same_state_readback;
+ pub(crate) use same_state::{
+     AdmittedSameStateLedgerLeaseV3, SameStateFailedCurrentImageV3, SameStateLedgerAdmissionV3,
+     SameStateLedgerBindingV3,
+@@ -221,7 +225,7 @@ impl InstallPhaseV1 {
+             .expect("all enum variants appear in ORDER")
+     }
+ 
+-    fn name(self) -> &'static str {
++    pub(crate) fn name(self) -> &'static str {
+         match self {
+             Self::Intent => "intent",
+             Self::StageStarted => "stage-started",
+@@ -1213,6 +1217,15 @@ fn open_relative(
+     root: &OwnedHandle,
+     name: &str,
+     disposition: u32,
++) -> std::result::Result<File, u32> {
++    open_ledger_file(root, name, disposition, true)
++}
++
++fn open_ledger_file(
++    root: &OwnedHandle,
++    name: &str,
++    disposition: u32,
++    write: bool,
+ ) -> std::result::Result<File, u32> {
+     // Callers derive names exclusively via record_name. No caller path, slash,
+     // dot component, ADS, or arbitrary child can enter this NT relative open.
+@@ -1246,7 +1259,10 @@ fn open_relative(
+     let result = unsafe {
+         NtCreateFile(
+             &mut handle,
+-            FILE_READ_DATA | FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
++            FILE_READ_DATA
++                | FILE_READ_ATTRIBUTES
++                | SYNCHRONIZE
++                | if write { FILE_WRITE_DATA } else { 0 },
+             &mut attributes,
+             &mut status,
+             ptr::null_mut(),
+@@ -1255,7 +1271,7 @@ fn open_relative(
+             disposition,
+             FILE_NON_DIRECTORY_FILE
+                 | FILE_SYNCHRONOUS_IO_NONALERT
+-                | FILE_WRITE_THROUGH
++                | if write { FILE_WRITE_THROUGH } else { 0 }
+                 | FILE_OPEN_REPARSE_POINT,
+             ptr::null_mut(),
+             0,
+@@ -1281,7 +1297,7 @@ fn create_or_reopen(root: &OwnedHandle, name: &str) -> Result<(File, bool)> {
+ }
+ 
+ fn open_optional(root: &OwnedHandle, name: &str) -> Result<Option<File>> {
+-    match open_relative(root, name, FILE_OPEN) {
++    match open_ledger_file(root, name, FILE_OPEN, false) {
+         Ok(file) => Ok(Some(file)),
+         Err(STATUS_OBJECT_NAME_NOT_FOUND) => Ok(None),
+         Err(STATUS_SHARING_VIOLATION) => Err("WAKE_LEDGER_CONTENDER_BUSY".into()),
+diff --git a/wake/src/install_broker_ledger_same_state.rs b/wake/src/install_broker_ledger_same_state.rs
+index 88f4a99..37fc811 100644
+--- a/wake/src/install_broker_ledger_same_state.rs
++++ b/wake/src/install_broker_ledger_same_state.rs
+@@ -503,6 +503,60 @@ pub(super) fn history_v3(
+     ))
+ }
+ 
++/// Read an exact V3 request from the fixed, attested namespace. This reports
++/// recorded history only, without starting or connecting to the service.
++pub fn inspect_fixed_same_state_result(
++    generation: u64,
++    request_sha256: &str,
++) -> Result<serde_json::Value> {
++    let root = crate::install_broker_preflight::acquire_fixed_protected_root_for_reader()?;
++    inspect_same_state_result(root.root(), generation, request_sha256)
++}
++
++fn inspect_same_state_result(
++    root: &OwnedHandle,
++    generation: u64,
++    request_sha256: &str,
++) -> Result<serde_json::Value> {
++    if generation == 0 || !lowercase_hex(request_sha256, 64) {
++        return Err("WAKE_SAME_STATE_RESULT_ARGUMENTS_INVALID".into());
++    }
++    let root_id = root_info(root)?;
++    // An exclusive read handle takes the existing global lock. Opening it
++    // requires no write access and cannot create a missing lock or record.
++    let lock = open_optional(root, GLOBAL_LOCK_NAME)?.ok_or("WAKE_LEDGER_LOCK_UNPROVISIONED")?;
++    file_info(&lock, Some(0))?;
++    let inventory = ledger_inventory(root)?;
++    let matching = if let Some(present) = inventory.get(&generation)
++        && is_v3_generation(root, generation)?
++    {
++        let (binding, phase, last_digest, _, _) = history_v3(root, generation, present, &root_id)?;
++        (binding.signed_envelope_sha256 == request_sha256).then_some((binding, phase, last_digest))
++    } else {
++        None
++    };
++    let mut result = serde_json::json!({
++        "action": "install_broker_result",
++        "state": "NOT_FOUND_NO_RETRY",
++        "installGeneration": generation,
++        "requestSha256": request_sha256,
++        "replayAuthorized": false,
++        "liveAcceptanceVerified": false,
++    });
++    if let Some((binding, phase, last_digest)) = matching {
++        result["state"] = if phase == InstallPhaseV1::Complete {
++            "COMPLETE"
++        } else {
++            "INCOMPLETE_NO_RETRY"
++        }
++        .into();
++        result["latestPhase"] = phase_name_v3(phase).into();
++        result["lastRecordSha256"] = last_digest.into();
++        result["plannedSelectionSha256"] = binding.planned_selection_sha256.into();
++    }
++    Ok(result)
++}
++
+ /// Issued only under the existing protected global lock. It is evidence for
+ /// verifying the exact envelope, not permission to alter selection.
+ pub(crate) struct SameStateLedgerAdmissionV3 {
+@@ -512,6 +566,7 @@ pub(crate) struct SameStateLedgerAdmissionV3 {
+     pub(crate) original_selection: Option<Vec<u8>>,
+     pub(crate) original_envelope: Option<Vec<u8>>,
+     pub(crate) selection_attempt_present: bool,
++    pub(crate) previous_completed_signed_select: Option<(SameStateLedgerBindingV3, Vec<u8>)>,
+     envelope_sha256: String,
+ }
+ 
+@@ -537,66 +592,149 @@ impl BrokerLedgerGuard<'_> {
+         envelope_sha256: &str,
+         now: u64,
+     ) -> Result<SameStateLedgerAdmissionV3> {
+-        if !lowercase_hex(envelope_sha256, 64) || now == 0 {
+-            return Err("WAKE_SAME_STATE_ADMISSION_INVALID".into());
++        observe_same_state_admission(self.root, envelope_sha256, now)
++    }
++}
++
++fn observe_same_state_admission(
++    root: &OwnedHandle,
++    envelope_sha256: &str,
++    now: u64,
++) -> Result<SameStateLedgerAdmissionV3> {
++    if !lowercase_hex(envelope_sha256, 64) || now == 0 {
++        return Err("WAKE_SAME_STATE_ADMISSION_INVALID".into());
++    }
++    let root_id = root_info(root)?;
++    let inventory = ledger_inventory(root)?;
++    let mut next = 1;
++    let mut last_time = 0;
++    let mut previous_completed_signed_select = None;
++    for (&generation, present) in &inventory {
++        if generation != next {
++            return Err("WAKE_LEDGER_STALE_GENERATION".into());
+         }
+-        let root_id = root_info(self.root)?;
+-        let inventory = ledger_inventory(self.root)?;
+-        let mut next = 1;
+-        let mut last_time = 0;
+-        for (&generation, present) in &inventory {
+-            if generation != next {
+-                return Err("WAKE_LEDGER_STALE_GENERATION".into());
++        if is_v3_generation(root, generation)? {
++            let (binding, phase, _, original, envelope) =
++                history_v3(root, generation, present, &root_id)?;
++            if binding.accepted_at_utc_seconds < last_time {
++                return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
+             }
+-            if is_v3_generation(self.root, generation)? {
+-                let (binding, phase, _, original, envelope) =
+-                    history_v3(self.root, generation, present, &root_id)?;
+-                if binding.accepted_at_utc_seconds < last_time {
+-                    return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
+-                }
+-                if binding.signed_envelope_sha256 == envelope_sha256 {
+-                    return Ok(SameStateLedgerAdmissionV3 {
+-                        install_generation: generation,
+-                        accepted_at_utc_seconds: binding.accepted_at_utc_seconds,
+-                        resume_binding: Some(binding),
+-                        original_selection: Some(original),
+-                        original_envelope: Some(envelope),
+-                        selection_attempt_present: present[POINTER_ATTEMPT_SLOT],
+-                        envelope_sha256: envelope_sha256.into(),
+-                    });
+-                }
+-                if phase != InstallPhaseV1::Complete {
+-                    return Err("WAKE_LEDGER_PRIOR_INCOMPLETE".into());
+-                }
+-                last_time = binding.accepted_at_utc_seconds;
+-            } else {
+-                let (intent, phase, _, _) =
+-                    historical_intent(self.root, generation, present, &root_id)?;
+-                if phase != InstallPhaseV1::Complete {
+-                    return Err("WAKE_LEDGER_PRIOR_INCOMPLETE".into());
+-                }
+-                if intent.accepted_at_utc_seconds < last_time {
+-                    return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
+-                }
+-                last_time = intent.accepted_at_utc_seconds;
++            if binding.signed_envelope_sha256 == envelope_sha256 {
++                return Ok(SameStateLedgerAdmissionV3 {
++                    install_generation: generation,
++                    accepted_at_utc_seconds: binding.accepted_at_utc_seconds,
++                    resume_binding: Some(binding),
++                    original_selection: Some(original),
++                    original_envelope: Some(envelope),
++                    selection_attempt_present: present[POINTER_ATTEMPT_SLOT],
++                    previous_completed_signed_select,
++                    envelope_sha256: envelope_sha256.into(),
++                });
+             }
+-            next = generation
+-                .checked_add(1)
+-                .ok_or("WAKE_LEDGER_GENERATION_INVALID")?;
++            if phase != InstallPhaseV1::Complete {
++                return Err("WAKE_LEDGER_PRIOR_INCOMPLETE".into());
++            }
++            last_time = binding.accepted_at_utc_seconds;
++            previous_completed_signed_select = (!binding.local_user_authorized()
++                && !binding.is_rollback())
++            .then_some((binding, envelope));
++        } else {
++            let (intent, phase, _, _) = historical_intent(root, generation, present, &root_id)?;
++            if phase != InstallPhaseV1::Complete {
++                return Err("WAKE_LEDGER_PRIOR_INCOMPLETE".into());
++            }
++            if intent.accepted_at_utc_seconds < last_time {
++                return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
++            }
++            last_time = intent.accepted_at_utc_seconds;
++            previous_completed_signed_select = None;
+         }
+-        if now < last_time {
+-            return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
++        next = generation
++            .checked_add(1)
++            .ok_or("WAKE_LEDGER_GENERATION_INVALID")?;
++    }
++    if now < last_time {
++        return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
++    }
++    Ok(SameStateLedgerAdmissionV3 {
++        install_generation: next,
++        accepted_at_utc_seconds: now,
++        resume_binding: None,
++        original_selection: None,
++        original_envelope: None,
++        selection_attempt_present: false,
++        previous_completed_signed_select,
++        envelope_sha256: envelope_sha256.into(),
++    })
++}
++
++/// Read the next generation using the broker's existing inventory and clock
++/// floor rules. The closure receives observations while the read lock is
++/// retained, never a writable ledger lease or submission authority.
++pub(crate) fn with_fixed_fresh_same_state_readback(
++    expected_root: &ObjectIdentityV1,
++    generation: u64,
++    request_sha256: &str,
++    now: u64,
++    inspect: impl FnOnce(&SameStateLedgerAdmissionV3) -> Result<(String, String)>,
++) -> Result<()> {
++    let root = crate::install_broker_preflight::acquire_fixed_protected_root_for_reader()?;
++    if root.root_identity() != expected_root {
++        return Err("WAKE_LEDGER_ROOT_CHANGED".into());
++    }
++    with_fresh_same_state_readback(root.root(), generation, request_sha256, now, |observed| {
++        let (approval_id, payload_sha256) = inspect(observed)?;
++        require_no_other_approval(
++            root.root(),
++            expected_root,
++            &approval_id,
++            &payload_sha256,
++            None,
++        )
++    })
++}
++
++pub(crate) fn with_fresh_same_state_readback<T>(
++    root: &OwnedHandle,
++    generation: u64,
++    request_sha256: &str,
++    now: u64,
++    inspect: impl FnOnce(&SameStateLedgerAdmissionV3) -> Result<T>,
++) -> Result<T> {
++    let lock = open_optional(root, GLOBAL_LOCK_NAME)?.ok_or("WAKE_LEDGER_LOCK_UNPROVISIONED")?;
++    file_info(&lock, Some(0))?;
++    let observed = observe_same_state_admission(root, request_sha256, now)?;
++    if observed.resume_binding.is_some() {
++        return Err("WAKE_LOCAL_UPDATE_REQUEST_ALREADY_RECORDED_NO_RETRY".into());
++    }
++    if generation != observed.install_generation {
++        return Err("WAKE_LOCAL_UPDATE_GENERATION_CHANGED".into());
++    }
++    inspect(&observed)
++}
++
++fn require_no_other_approval(
++    root: &OwnedHandle,
++    root_id: &ObjectIdentityV1,
++    approval_id: &str,
++    payload_sha256: &str,
++    permitted_generation: Option<u64>,
++) -> Result<()> {
++    for (&generation, present) in &ledger_inventory(root)? {
++        let (id, payload) = if is_v3_generation(root, generation)? {
++            let (old, _, _, _, _) = history_v3(root, generation, present, root_id)?;
++            (old.approval_id, old.signed_payload_sha256)
++        } else {
++            let (old, _, _, _) = historical_intent(root, generation, present, root_id)?;
++            (old.approval_id, old.signed_approval_sha256)
++        };
++        if (id == approval_id || payload == payload_sha256)
++            && Some(generation) != permitted_generation
++        {
++            return Err("WAKE_LEDGER_APPROVAL_REPLAY".into());
+         }
+-        Ok(SameStateLedgerAdmissionV3 {
+-            install_generation: next,
+-            accepted_at_utc_seconds: now,
+-            resume_binding: None,
+-            original_selection: None,
+-            original_envelope: None,
+-            selection_attempt_present: false,
+-            envelope_sha256: envelope_sha256.into(),
+-        })
+     }
++    Ok(())
+ }
+ 
+ impl<'a> BrokerLedgerGuard<'a> {
+@@ -622,23 +760,14 @@ impl<'a> BrokerLedgerGuard<'a> {
+         {
+             return Err("WAKE_SAME_STATE_ADMISSION_INVALID".into());
+         }
+-        for (&generation, present) in &ledger_inventory(self.root)? {
+-            let (id, payload) = if is_v3_generation(self.root, generation)? {
+-                let (old, _, _, _, _) =
+-                    history_v3(self.root, generation, present, &binding.protected_root)?;
+-                (old.approval_id, old.signed_payload_sha256)
+-            } else {
+-                let (old, _, _, _) =
+-                    historical_intent(self.root, generation, present, &binding.protected_root)?;
+-                (old.approval_id, old.signed_approval_sha256)
+-            };
+-            if (id == binding.approval_id || payload == binding.signed_payload_sha256)
+-                && !(generation == binding.install_generation
+-                    && admission.resume_binding.as_ref() == Some(&binding))
+-            {
+-                return Err("WAKE_LEDGER_APPROVAL_REPLAY".into());
+-            }
+-        }
++        require_no_other_approval(
++            self.root,
++            &binding.protected_root,
++            &binding.approval_id,
++            &binding.signed_payload_sha256,
++            (admission.resume_binding.as_ref() == Some(&binding))
++                .then_some(binding.install_generation),
++        )?;
+         let (phase, digest) = if let Some(previous) = &admission.resume_binding {
+             if previous != &binding {
+                 return Err("WAKE_LEDGER_APPROVAL_CONFLICT".into());
+@@ -1103,7 +1232,7 @@ mod tests {
+     #[test]
+     fn same_state_native_post_pointer_resume_preserves_both_escrows_and_consumption() {
+         let (path, root, _, _) = super::super::tests::fixture();
+-        let guard = BrokerLedgerGuard::acquire(&root).unwrap();
++        let mut guard = BrokerLedgerGuard::acquire(&root).unwrap();
+         let original = b"original selection\r\n";
+         let envelope = b"synthetic metadata fixture, no installation authority";
+         let mut b = binding(original);
+@@ -1173,6 +1302,18 @@ mod tests {
+                         .unwrap(),
+                     "WAKE_LEDGER_PRIOR_INCOMPLETE"
+                 );
++                assert_eq!(
++                    inspect_same_state_result(&root, 1, &b.signed_envelope_sha256).unwrap_err(),
++                    "WAKE_LEDGER_CONTENDER_BUSY"
++                );
++                drop(guard);
++                let result =
++                    inspect_same_state_result(&root, 1, &b.signed_envelope_sha256).unwrap();
++                assert_eq!(result["state"], "INCOMPLETE_NO_RETRY");
++                assert_eq!(result["latestPhase"], "pointer-switched");
++                assert_eq!(result["lastRecordSha256"], prior);
++                assert_eq!(result["replayAuthorized"], false);
++                guard = BrokerLedgerGuard::acquire(&root).unwrap();
+             }
+         }
+         let inventory = ledger_inventory(&root).unwrap();
+@@ -1222,6 +1363,55 @@ mod tests {
+             "WAKE_LEDGER_APPROVAL_REPLAY"
+         );
+         drop(guard);
++        let result = inspect_same_state_result(&root, 1, &b.signed_envelope_sha256).unwrap();
++        assert_eq!(result["state"], "COMPLETE");
++        assert_eq!(result["lastRecordSha256"], prior);
++        assert_eq!(result["plannedSelectionSha256"], b.planned_selection_sha256);
++        assert_eq!(result["liveAcceptanceVerified"], false);
++        let request = serde_json::json!({
++            "installGeneration": b.install_generation,
++            "plannedSelectionSha256": b.planned_selection_sha256
++        });
++        let historical = crate::install_broker_client::retained_local_update_result(
++            result.clone(),
++            &request,
++            &b.signed_envelope_sha256,
++        )
++        .expect("later reader projects only exact protected terminal history");
++        assert_eq!(
++            historical["state"],
++            "WAKE_LOCAL_UPDATE_COMPLETE_RECORDED_ONLY"
++        );
++        assert_eq!(historical["recordedResult"]["lastRecordSha256"], prior);
++        assert_eq!(historical["clientObservedBrokerExit"], false);
++        assert_eq!(historical["currentSelectionVerified"], false);
++        assert_eq!(historical["serviceStarted"], false);
++        assert_eq!(historical["replayAuthorized"], false);
++        let recovered = crate::install_broker_client::recover_local_result_for_fixture(
++            result,
++            &request,
++            &b.signed_envelope_sha256,
++        )
++        .expect("client accepts the exact terminal projection emitted by the native reader");
++        assert_eq!(
++            recovered["state"],
++            "WAKE_LOCAL_UPDATE_COMPLETE_RECOVERED_FROM_LEDGER"
++        );
++        assert_eq!(recovered["recordedResult"]["lastRecordSha256"], prior);
++        for (generation, hash) in [(1, "0".repeat(64)), (3, b.signed_envelope_sha256.clone())] {
++            let absent = inspect_same_state_result(&root, generation, &hash).unwrap();
++            assert_eq!(absent["state"], "NOT_FOUND_NO_RETRY");
++            assert_eq!(absent["replayAuthorized"], false);
++            assert!(absent.get("lastRecordSha256").is_none());
++            assert!(
++                crate::install_broker_client::retained_local_update_result(absent, &request, &hash)
++                    .is_none()
++            );
++        }
++        let mut lock = open_optional(&root, GLOBAL_LOCK_NAME).unwrap().unwrap();
++        assert!(lock.write_all(b"not writable").is_err());
++        assert_eq!(lock.metadata().unwrap().len(), 0);
++        drop(lock);
+         drop(root);
+         std::fs::remove_file(path.join(record_name_v3(2, InstallPhaseV1::Intent))).unwrap();
+         std::fs::remove_file(path.join(record_name_v3(1, InstallPhaseV1::NewOwnerProven))).unwrap();
+@@ -1284,6 +1474,90 @@ mod tests {
+         super::super::tests::remove_fixture(&path, 1);
+     }
+ 
++    #[test]
++    fn same_state_fresh_readback_binds_generation_and_refuses_retained_requests() {
++        let (path, root, _, _) = super::super::tests::fixture();
++        let original = b"fixture original selection";
++        let envelope = b"fixture received envelope";
++        let mut retained = binding(original);
++        retained.protected_root = root_info(&root).unwrap();
++        retained.signed_envelope_sha256 = format!("{:x}", Sha256::digest(envelope));
++        let next_sha = "b".repeat(64);
++        let inspect = |observed: &SameStateLedgerAdmissionV3| {
++            assert!(observed.resume_binding.is_none());
++            assert!(observed.original_envelope.is_none());
++            assert!(matches!(
++                BrokerLedgerGuard::acquire(&root),
++                Err(e) if e == "WAKE_LEDGER_CONTENDER_BUSY"
++            ));
++            Ok(observed.install_generation)
++        };
++        assert_eq!(
++            with_fresh_same_state_readback(&root, 1, &next_sha, 1000, inspect).unwrap(),
++            1
++        );
++        let reject_callback = |_observed: &SameStateLedgerAdmissionV3| -> Result<()> {
++            panic!("readback must refuse before inspection")
++        };
++        assert_eq!(
++            with_fresh_same_state_readback(&root, 2, &next_sha, 1000, reject_callback).unwrap_err(),
++            "WAKE_LOCAL_UPDATE_GENERATION_CHANGED"
++        );
++        let intent = path.join(record_name_v3(1, InstallPhaseV1::Intent));
++        assert!(!intent.exists());
++        let owner = BrokerLedgerGuard::acquire(&root).unwrap();
++        write_v3(
++            &root,
++            &retained.protected_root,
++            &fixture_record(
++                &retained,
++                InstallPhaseV1::Intent,
++                &"0".repeat(64),
++                original,
++                envelope,
++            ),
++        )
++        .unwrap();
++        drop(owner);
++        let previous = std::fs::read(&intent).unwrap();
++        assert_eq!(
++            with_fresh_same_state_readback(
++                &root,
++                1,
++                &retained.signed_envelope_sha256,
++                1000,
++                reject_callback
++            )
++            .unwrap_err(),
++            "WAKE_LOCAL_UPDATE_REQUEST_ALREADY_RECORDED_NO_RETRY"
++        );
++        assert_eq!(
++            with_fresh_same_state_readback(&root, 2, &next_sha, 1000, reject_callback).unwrap_err(),
++            "WAKE_LEDGER_PRIOR_INCOMPLETE"
++        );
++        let lock = BrokerLedgerGuard::acquire(&root).unwrap();
++        assert_eq!(
++            require_no_other_approval(
++                &root,
++                &retained.protected_root,
++                &retained.approval_id,
++                &next_sha,
++                None
++            )
++            .unwrap_err(),
++            "WAKE_LEDGER_APPROVAL_REPLAY"
++        );
++        assert_eq!(std::fs::read(&intent).unwrap(), previous);
++        assert!(
++            !path
++                .join(record_name_v3(2, InstallPhaseV1::Intent))
++                .exists()
++        );
++        drop(lock);
++        drop(root);
++        super::super::tests::remove_fixture(&path, 1);
++    }
++
+     #[test]
+     fn same_state_native_generation_and_replay_share_existing_v1_history() {
+         use crate::install_broker_approval::tests as approval_test;
+diff --git a/wake/src/install_broker_legacy_owner.rs b/wake/src/install_broker_legacy_owner.rs
+index 25efbb2..124d9ef 100644
+--- a/wake/src/install_broker_legacy_owner.rs
++++ b/wake/src/install_broker_legacy_owner.rs
+@@ -252,8 +252,20 @@ fn classify(
+ /// forensic and the result is never a `BrokerObservedStateV1` or an
+ /// installation capability. Ancestor path traversal is not owner proof.
+ pub fn inspect_legacy_owner_candidates() -> LegacyOwnerInventoryV1 {
+-    let process_pins = process_candidates();
+-    let root_pins = root_candidates();
++    inspect_candidates(PROCESS_NAME, root_candidates)
++}
++
++#[cfg(test)]
++pub(crate) fn inspect_fixture_owner_candidates(process_name: &str) -> LegacyOwnerInventoryV1 {
++    inspect_candidates(process_name, Vec::new)
++}
++
++fn inspect_candidates(
++    process_name: &str,
++    inspect_roots: impl FnOnce() -> Vec<RootPin>,
++) -> LegacyOwnerInventoryV1 {
++    let process_pins = process_candidates(process_name);
++    let root_pins = inspect_roots();
+     let processes: Vec<LegacyProcessCandidateV1> = process_pins
+         .as_ref()
+         .map(|pins| pins.iter().map(ProcessPin::readback).collect::<Vec<_>>())
+@@ -331,7 +343,7 @@ fn same_process_identity(
+         && live
+ }
+ 
+-fn process_candidates() -> std::result::Result<Vec<ProcessPin>, ()> {
++fn process_candidates(process_name: &str) -> std::result::Result<Vec<ProcessPin>, ()> {
+     let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+     if raw.is_null() || raw == INVALID_HANDLE {
+         return Err(());
+@@ -349,7 +361,7 @@ fn process_candidates() -> std::result::Result<Vec<ProcessPin>, ()> {
+             .position(|unit| *unit == 0)
+             .unwrap_or(entry.exe_file.len());
+         let name = String::from_utf16_lossy(&entry.exe_file[..end]);
+-        if name.eq_ignore_ascii_case(PROCESS_NAME) {
++        if name.eq_ignore_ascii_case(process_name) {
+             pids.push(entry.pid);
+         }
+         entry = ProcessEntry::default();
+diff --git a/wake/src/install_broker_offline_pins.rs b/wake/src/install_broker_offline_pins.rs
+index b8fb4dc..e48e109 100644
+--- a/wake/src/install_broker_offline_pins.rs
++++ b/wake/src/install_broker_offline_pins.rs
+@@ -339,6 +339,11 @@ impl OfflineObjectPinV2 {
+         &self.identity
+     }
+ 
++    pub(crate) fn require_review_intake_acl(&self, ancestor: bool) -> Result<()> {
++        self.matches(&self.identity)?;
++        crate::install_broker_bootstrap_files::require_review_intake_acl(&self.file, ancestor)
++    }
++
+     pub(crate) fn read_bounded(&mut self, maximum: usize) -> Result<Vec<u8>> {
+         if self.directory {
+             return Err("WAKE_OFFLINE_PIN_FILE_REQUIRED".into());
+diff --git a/wake/src/install_broker_policy.rs b/wake/src/install_broker_policy.rs
+index f1dfaf9..b67a1c2 100644
+--- a/wake/src/install_broker_policy.rs
++++ b/wake/src/install_broker_policy.rs
+@@ -356,7 +356,18 @@ impl<'p> PolicyVerifiedSameStateSelectionV3<'p> {
+             }
+             _ => {}
+         }
+-        self.pins_mut()?.revalidate_for_payload(self.payload())
++        let mut pins = self.pins_mut()?;
++        pins.revalidate_for_payload(self.payload())?;
++        if self.authorization.local_user() {
++            #[cfg(test)]
++            if self.policy.is_fixture_root() {
++                // Fixtures can exercise real native files without requiring
++                // LocalSystem ownership. The ACL boundary has its own tests.
++                return Ok(());
++            }
++            pins.require_protected_review_intake()?;
++        }
++        Ok(())
+     }
+     pub(crate) fn require_acceptance_time(&self, now: u64) -> Result<()> {
+         let p = self.payload();
+@@ -905,6 +916,35 @@ impl BrokerProtectedPolicyV1 {
+             "resourceQualificationPerformed":false,"installationAuthorized":false}))
+     }
+ 
++    /// Check a fresh signed selection against read-only state pins. Only the
++    /// actual broker's admitted transport can construct a transaction grant.
++    pub(crate) fn inspect_fresh_signed_selection_v3(
++        &self,
++        envelope: &[u8],
++        payload: &crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3,
++        mut pins: crate::runtime::SameStateReadPinsV3,
++        admission: &crate::install_broker_ledger::SameStateLedgerAdmissionV3,
++    ) -> Result<(String, String)> {
++        if admission.resume_binding.is_some()
++            || payload.operation != "SELECT_SAME_STATE_RELEASE"
++            || format!("{:x}", Sha256::digest(envelope)) != admission.envelope_sha256()
++        {
++            return Err("WAKE_SIGNED_SELECTION_PREFLIGHT_SCOPE_INVALID".into());
++        }
++        let observed = pins.observed(self, payload, admission)?;
++        let proof =
++            crate::install_broker_approval::same_state::verify_same_state_selection_approval_v3(
++                envelope,
++                &self.approval_key,
++                &observed,
++            )?;
++        pins.revalidate_for_payload(proof.payload())?;
++        Ok((
++            proof.payload().approval_id.clone(),
++            proof.signed_payload_sha256().into(),
++        ))
++    }
++
+     pub(crate) fn verify_same_state_selection_v3<'p>(
+         &'p self,
+         frame: &crate::install_broker_request::AdmittedBrokerApprovalFrameV1,
+diff --git a/wake/src/install_broker_same_state_approval.rs b/wake/src/install_broker_same_state_approval.rs
+index c9c7b1d..c6f3ab2 100644
+--- a/wake/src/install_broker_same_state_approval.rs
++++ b/wake/src/install_broker_same_state_approval.rs
+@@ -471,6 +471,49 @@ fn signed_bytes(payload: &SameStateRootSelectionApprovalV3) -> Result<Vec<u8>> {
+     Ok(bytes)
+ }
+ 
++/// Decode the actual V3 wire type and measure its canonical signing input
++/// before an operator opens an offline key. This is schema/domain inspection
++/// only: no key, signature, filesystem, observed-state or admission authority.
++pub fn inspect_unsigned_signing_input_v3(raw: &[u8]) -> Result<serde_json::Value> {
++    if raw.is_empty() || raw.len() > MAX_ENVELOPE_BYTES {
++        return Err("WAKE_SIGNING_INPUT_SIZE_INVALID".into());
++    }
++    let payload: SameStateRootSelectionApprovalV3 =
++        serde_json::from_slice(raw).map_err(|_| "WAKE_SIGNING_INPUT_SCHEMA_INVALID")?;
++    if payload.schema_version != 3
++        || payload.operation != SAME_STATE_SELECT_OPERATION
++        || !crate::protocol::valid_id(&payload.approval_id)
++        || !crate::protocol::valid_id(&payload.reviewer_identity)
++        || payload.install_generation == 0
++        || !valid_snapshot(&payload.state_snapshot)
++    {
++        return Err("WAKE_SIGNING_INPUT_SCHEMA_INVALID".into());
++    }
++    let canonical =
++        serde_json::to_vec(&payload).map_err(|_| "WAKE_SIGNING_INPUT_SCHEMA_INVALID")?;
++    if canonical != raw {
++        return Err("WAKE_SIGNING_INPUT_NOT_CANONICAL".into());
++    }
++    let future_envelope_len = b"{\"payload\":".len()
++        + canonical.len()
++        + b",\"signatureHex\":\"".len()
++        + 128
++        + b"\"}".len();
++    if future_envelope_len > MAX_ENVELOPE_BYTES {
++        return Err("WAKE_SIGNING_INPUT_SIZE_INVALID".into());
++    }
++    let preimage = signed_bytes(&payload)?;
++    Ok(serde_json::json!({
++        "schemaVersion":1,"state":"WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY",
++        "payloadSchemaVersion":3,
++        "payloadSha256":format!("{:x}",Sha256::digest(raw)),
++        "signingPreimageSha256":format!("{:x}",Sha256::digest(&preimage)),
++        "readOnly":true,"signatureVerified":false,"stateStoreOpened":false,
++        "serviceStarted":false,"ledgerAdmissionPerformed":false,
++        "resourceQualificationPerformed":false,"installationAuthorized":false
++    }))
++}
++
+ /// A pure read-only signature proof, deliberately not the policy-owned grant.
+ /// Production must derive observed values from retained pins and exact ledger
+ /// admission, including the original acceptance clock for a proven resume.
+@@ -1625,4 +1668,97 @@ pub(crate) mod tests {
+             );
+         }
+     }
++    #[test]
++    fn unsigned_signing_input_uses_native_schema_and_domain_without_authority() {
++        let (payload, _, _) = fixture();
++        let raw = serde_json::to_vec(&payload).unwrap();
++        let result = inspect_unsigned_signing_input_v3(&raw).unwrap();
++        assert_eq!(result["state"], "WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY");
++        assert_eq!(
++            result["payloadSha256"],
++            format!("{:x}", Sha256::digest(&raw))
++        );
++        assert_eq!(
++            result["signingPreimageSha256"],
++            format!("{:x}", Sha256::digest(signed_bytes(&payload).unwrap()))
++        );
++        assert_eq!(result["readOnly"], true);
++        for field in [
++            "signatureVerified",
++            "stateStoreOpened",
++            "serviceStarted",
++            "ledgerAdmissionPerformed",
++            "resourceQualificationPerformed",
++            "installationAuthorized",
++        ] {
++            assert_eq!(result[field], false, "{field}");
++        }
++    }
++
++    #[test]
++    fn unsigned_signing_input_rejects_missing_desired_before_any_signature() {
++        let (payload, _, _) = fixture();
++        let mut raw = serde_json::to_value(payload).unwrap();
++        raw["stateSnapshot"]
++            .as_object_mut()
++            .unwrap()
++            .remove("desired");
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&raw).unwrap()).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++    }
++
++    #[test]
++    fn unsigned_signing_input_refuses_running_unknown_duplicate_or_changed_wire_shape() {
++        let (payload, _, _) = fixture();
++        let mut bad = payload.clone();
++        bad.state_snapshot.desired = "RUNNING".into();
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++        let mut bad = serde_json::to_value(&payload).unwrap();
++        bad["unexpectedAuthority"] = serde_json::json!(true);
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++        let raw = serde_json::to_vec(&payload).unwrap();
++        let duplicate = [b"{\"schemaVersion\":3,".as_slice(), &raw[1..]].concat();
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&duplicate).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++        let mut pretty = raw.clone();
++        pretty.push(b'\n');
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&pretty).unwrap_err(),
++            "WAKE_SIGNING_INPUT_NOT_CANONICAL"
++        );
++        bad = serde_json::to_value(&payload).unwrap();
++        bad["stateSnapshot"]["root"]["volumeSerial"] = serde_json::json!(-1);
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++    }
++
++    #[test]
++    fn unsigned_signing_input_refuses_empty_oversized_and_non_selection_purposes() {
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&[]).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SIZE_INVALID"
++        );
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&vec![b'x'; MAX_ENVELOPE_BYTES + 1]).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SIZE_INVALID"
++        );
++        let (mut payload, _, _) = fixture();
++        payload.operation = "ROLLBACK_SAME_STATE_RELEASE".into();
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&payload).unwrap()).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++    }
+ }
+diff --git a/wake/src/install_broker_service_runtime.rs b/wake/src/install_broker_service_runtime.rs
+index 82c50d7..68d912c 100644
+--- a/wake/src/install_broker_service_runtime.rs
++++ b/wake/src/install_broker_service_runtime.rs
+@@ -203,11 +203,53 @@ fn run_one_service_submission() -> Result<()> {
+         let operation = purpose["payload"]["operation"]
+             .as_str()
+             .ok_or("WAKE_BROKER_REQUEST_OPERATION_UNSUPPORTED")?;
+-        let pins = crate::runtime::SameStateReadPinsV3::observe_for_operation(
+-            &policy, &admission, operation,
+-        )?;
+-        let grant = policy.verify_same_state_selection_v3(&frame, pins, &admission)?;
+-        let resources = crate::runtime::SameStateInstallResources::acquire(grant)?;
++        let resources = crate::runtime::SameStateReadPinsV3::observe_for_operation(
++            &policy, &admission, operation, &purpose,
++        )
++        .and_then(|pins| policy.verify_same_state_selection_v3(&frame, pins, &admission))
++        .and_then(crate::runtime::SameStateInstallResources::acquire);
++        let resources = match resources {
++            Ok(resources) => resources,
++            Err(error) => {
++                // The global ledger lock is still held, and this fresh request
++                // never reached INTENT. Resource acquisition may have created
++                // lock files: this is not a zero-effects or replay claim.
++                // Never classify a resumed or post-INTENT failure as fresh.
++                use crate::install_broker_client::IntakeRefusalAuthority;
++                let fresh_authority = if admission.resume_binding.is_some() {
++                    None
++                } else {
++                    match purpose.get("authorization") {
++                        Some(mode)
++                            if mode == "LOCAL_USER_POLICY"
++                                && policy.local_user_updates_enabled().unwrap_or(false) =>
++                        {
++                            Some(IntakeRefusalAuthority::LocalUser)
++                        }
++                        None if frame.operator_evidence().is_ok() => {
++                            Some(IntakeRefusalAuthority::Signed)
++                        }
++                        _ => None,
++                    }
++                };
++                if let Some(reply) = crate::install_broker_client::same_state_intake_refusal_reply(
++                    fresh_authority,
++                    &envelope_sha256,
++                    &error,
++                ) {
++                    let raw = serde_json::to_vec(&reply)
++                        .map_err(|_| "WAKE_SAME_STATE_RESULT_ENCODING_INVALID")?;
++                    write_once(
++                        endpoint.as_handle(),
++                        &raw,
++                        8192,
++                        REPLY_DEADLINE,
++                        &STOP_REQUESTED,
++                    )?;
++                }
++                return Err(error);
++            }
++        };
+         // acceptedUTC is the protected signature-verification sample, as in
+         // V1. A separate final sample must still be in the fresh approval's
+         // validity window immediately before INTENT; resume keeps originalUTC.
+diff --git a/wake/src/install_broker_source.rs b/wake/src/install_broker_source.rs
+index 58c0267..e1e7ddc 100644
+--- a/wake/src/install_broker_source.rs
++++ b/wake/src/install_broker_source.rs
+@@ -255,6 +255,27 @@ fn open_relative_object_secured(
+     sharing: u32,
+     descriptor: Option<&crate::install_broker_stage_writer::LocalDescriptor>,
+     read_security: bool,
++) -> Result<OwnedHandle> {
++    let access = FILE_READ_DATA
++        | FILE_READ_ATTRIBUTES
++        | SYNCHRONIZE
++        | if read_security { 0x0002_0000 } else { 0 }
++        | if create && !directory {
++            FILE_WRITE_DATA
++        } else {
++            0
++        };
++    open_relative_with_access(parent, name, directory, create, sharing, descriptor, access)
++}
++
++fn open_relative_with_access(
++    parent: &OwnedHandle,
++    name: &str,
++    directory: bool,
++    create: bool,
++    sharing: u32,
++    descriptor: Option<&crate::install_broker_stage_writer::LocalDescriptor>,
++    access: u32,
+ ) -> Result<OwnedHandle> {
+     if !valid_component(name) {
+         return Err("WAKE_BROKER_SOURCE_COMPONENT_INVALID".into());
+@@ -283,15 +304,7 @@ fn open_relative_object_secured(
+     let result = unsafe {
+         NtCreateFile(
+             &mut raw,
+-            FILE_READ_DATA
+-                | FILE_READ_ATTRIBUTES
+-                | SYNCHRONIZE
+-                | if read_security { 0x0002_0000 } else { 0 }
+-                | if create && !directory {
+-                    FILE_WRITE_DATA
+-                } else {
+-                    0
+-                },
++            access,
+             &mut attributes,
+             &mut iosb,
+             ptr::null_mut(),
+diff --git a/wake/src/install_broker_source_runtime.rs b/wake/src/install_broker_source_runtime.rs
+index 6432cef..deca158 100644
+--- a/wake/src/install_broker_source_runtime.rs
++++ b/wake/src/install_broker_source_runtime.rs
+@@ -50,12 +50,24 @@ pub(crate) struct RuntimePackagePublicationV3 {
+ }
+ 
+ impl RuntimePackagePublicationV3 {
++    #[cfg(test)]
+     pub(crate) fn prepare(
+         root: &std::path::Path,
+         payload: &crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3,
+         envelope_sha256: &str,
+         ledger: &crate::install_broker_ledger::AdmittedSameStateLedgerLeaseV3<'_, '_>,
+         policy: &crate::install_broker_policy::BrokerProtectedPolicyV1,
++    ) -> Result<Self> {
++        Self::prepare_with_retained_previous(root, payload, envelope_sha256, ledger, policy, None)
++    }
++
++    pub(crate) fn prepare_with_retained_previous(
++        root: &std::path::Path,
++        payload: &crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3,
++        envelope_sha256: &str,
++        ledger: &crate::install_broker_ledger::AdmittedSameStateLedgerLeaseV3<'_, '_>,
++        policy: &crate::install_broker_policy::BrokerProtectedPolicyV1,
++        mut retained_previous: Option<&mut RuntimePackagePinsV3>,
+     ) -> Result<Self> {
+         use crate::install_broker_offline_pins::full_identity_of_handle;
+         let security = StageSecurityMode::from_same_state_policy(policy)?;
+@@ -131,6 +143,20 @@ impl RuntimePackagePublicationV3 {
+             ("previous", payload.rollback_authority.release()),
+             ("candidate", &payload.candidate),
+         ] {
++            if role == "previous"
++                && let Some(pins) = retained_previous.take()
++            {
++                pins.revalidate()?;
++                let parent = &pins.ancestors[1];
++                if !pins.exclusive_launch_images
++                    || full_identity_of_handle(parent.as_raw_handle())? != result.versions_identity
++                    || pins.manifest() != &release.manifest
++                    || pins.runtime_manifest_sha256() != release.runtime_manifest_sha256
++                {
++                    return Err("WAKE_SAME_STATE_PUBLISHED_PACKAGE_MISMATCH".into());
++                }
++                continue;
++            }
+             let names = crate::install_broker_reader::directory_inventory(&result.versions, 4096)?;
+             let existing = if names.contains(&release.manifest.package_id) {
+                 let pins = RuntimePackagePinsV3::open(
+@@ -642,6 +668,7 @@ pub(crate) struct RuntimePackagePinsV3 {
+     artifacts: [File; 4],
+     artifact_info: [FileInfo; 4],
+     publication: Option<PublicationDirectoryPinV3>,
++    exclusive_launch_images: bool,
+ }
+ 
+ impl RuntimePackagePinsV3 {
+@@ -661,6 +688,56 @@ impl RuntimePackagePinsV3 {
+         }
+         Self::open(open_path_directory(root.as_os_str())?, &["versions", id])
+     }
++    /// Used while the stopped Host and browser leases are held. The same
++    /// executable handles provide both launch exclusion and package readback.
++    pub(crate) fn installed_for_handoff(root: &std::path::Path, id: &str) -> Result<Self> {
++        Self::open_package(
++            open_path_directory(root.as_os_str())?,
++            &["versions", id],
++            None,
++            true,
++        )
++    }
++
++    pub(crate) fn holds_exclusive_launch_images(&self) -> bool {
++        self.exclusive_launch_images
++    }
++
++    /// Convert the already verified installed package into the launch
++    /// exclusion lease. The state/Host/browser locks must already be held.
++    pub(crate) fn exclude_installed_launch_images(
++        &mut self,
++        root_identity: &crate::install_broker_offline_v2::FullFileIdentityV2,
++    ) -> Result<bool> {
++        use crate::install_broker_offline_pins::full_identity_of_handle;
++        if self.chain.len() != 2
++            || self.chain[0] != "versions"
++            || full_identity_of_handle(self.ancestors[0].as_raw_handle())? != *root_identity
++        {
++            return Ok(false);
++        }
++        self.revalidate()?;
++        let directory = &self.ancestors[2];
++        for (index, name) in ARTIFACT_NAMES.into_iter().take(2).enumerate() {
++            let slot = &mut self.artifacts[index];
++            let identity = full_identity_of_handle(slot.as_raw_handle())?;
++            let metadata = open_artifact_metadata(directory, name)?;
++            if full_identity_of_handle(metadata.as_raw_handle())? != identity {
++                return Err("WAKE_SAME_STATE_PACKAGE_CHANGED".into());
++            }
++            // Drop only the incompatible data open. The relative directory
++            // and metadata witness stay held across exact-identity reacquisition.
++            drop(std::mem::replace(slot, File::from(metadata)));
++            let exclusive = open_relative_object(directory, name, false, false, 0)?;
++            if full_identity_of_handle(exclusive.as_raw_handle())? != identity {
++                return Err("WAKE_SAME_STATE_PACKAGE_CHANGED".into());
++            }
++            *slot = File::from(exclusive);
++        }
++        self.exclusive_launch_images = true;
++        self.revalidate()?;
++        Ok(true)
++    }
+     #[cfg(test)]
+     pub(crate) fn isolated(root: &std::path::Path, role: RuntimeSourceRoleV3) -> Result<Self> {
+         let temp =
+@@ -683,6 +760,15 @@ impl RuntimePackagePinsV3 {
+         root: OwnedHandle,
+         chain: &[&str],
+         publication: Option<PublicationDirectoryPinV3>,
++    ) -> Result<Self> {
++        Self::open_package(root, chain, publication, false)
++    }
++
++    fn open_package(
++        root: OwnedHandle,
++        chain: &[&str],
++        publication: Option<PublicationDirectoryPinV3>,
++        exclusive_launch_images: bool,
+     ) -> Result<Self> {
+         let mut ancestors = vec![root];
+         let mut directory_info = vec![info(ancestors[0].as_raw_handle(), true)?];
+@@ -739,7 +825,11 @@ impl RuntimePackagePinsV3 {
+         let mut descriptions = Vec::new();
+         let mut observed = Vec::new();
+         for (index, name) in ARTIFACT_NAMES.into_iter().enumerate() {
+-            let mut file = File::from(open_relative(directory, name, false)?);
++            let mut file = File::from(if exclusive_launch_images && index < 2 {
++                open_relative_object(directory, name, false, false, 0)?
++            } else {
++                open_relative(directory, name, false)?
++            });
+             let before = info(file.as_raw_handle(), false)?;
+             let maximum = if index < 2 {
+                 80 * 1024 * 1024
+@@ -793,6 +883,7 @@ impl RuntimePackagePinsV3 {
+                 .try_into()
+                 .map_err(|_| "WAKE_SAME_STATE_PACKAGE_INVALID")?,
+             publication,
++            exclusive_launch_images,
+         };
+         result.revalidate()?;
+         Ok(result)
+@@ -902,7 +993,13 @@ impl RuntimePackagePinsV3 {
+                 expected.byte_length,
+                 &expected.sha256,
+             )?;
+-            let reopened = open_relative(directory, name, false)?;
++            let reopened = if self.exclusive_launch_images && index < 2 {
++                // Attribute-only access establishes the live name without
++                // opening file data or sharing the held executable handle.
++                open_artifact_metadata(directory, name)?
++            } else {
++                open_relative(directory, name, false)?
++            };
+             if !stable(&observed, &self.artifact_info[index])
+                 || !same_object(&observed, &info(reopened.as_raw_handle(), false)?)
+             {
+@@ -912,3 +1009,15 @@ impl RuntimePackagePinsV3 {
+         Ok(())
+     }
+ }
++
++fn open_artifact_metadata(directory: &OwnedHandle, name: &str) -> Result<OwnedHandle> {
++    open_relative_with_access(
++        directory,
++        name,
++        false,
++        false,
++        7,
++        None,
++        FILE_READ_ATTRIBUTES | SYNCHRONIZE,
++    )
++}
+diff --git a/wake/src/runtime_same_state_install.rs b/wake/src/runtime_same_state_install.rs
+index 49ab005..0ce4c4e 100644
+--- a/wake/src/runtime_same_state_install.rs
++++ b/wake/src/runtime_same_state_install.rs
+@@ -12,6 +12,9 @@ use crate::{
+         AdmittedSameStateLedgerLeaseV3, InstallPhaseV1,
+         SameStateFailedCurrentImageV3 as FailedCurrentImageV3, SameStateLedgerAdmissionV3,
+     },
++    install_broker_legacy_owner::{
++        LegacyOwnerDispositionV1, LegacyOwnerInventoryV1, inspect_legacy_owner_candidates,
++    },
+     install_broker_offline_pins::OfflineObjectPinV2,
+     install_broker_policy::{BrokerProtectedPolicyV1, PolicyVerifiedSameStateSelectionV3},
+     install_broker_source::{
+@@ -256,6 +259,94 @@ fn original_previous(raw: &[u8]) -> Result<SameStatePreviousSelectionV3> {
+     })
+ }
+ 
++fn rollback_authority_sha256(payload: &SameStateRootSelectionApprovalV3) -> Result<String> {
++    let bytes = serde_json::to_vec(&payload.rollback_authority)
++        .map_err(|_| "WAKE_SAME_STATE_APPROVAL_INVALID")?;
++    Ok(digest(&bytes))
++}
++
++fn matching_retained_signed_selection(
++    admission: &SameStateLedgerAdmissionV3,
++    original: &[u8],
++    payload: &SameStateRootSelectionApprovalV3,
++    approval_key_sha256: &str,
++) -> Result<Option<SameStateRootSelectionApprovalV3>> {
++    let Some((prior, envelope)) = &admission.previous_completed_signed_select else {
++        return Ok(None);
++    };
++    if payload.rollback_authority.is_reconstruction()
++        || admission.install_generation != payload.install_generation
++        || prior.install_generation.checked_add(1) != Some(payload.install_generation)
++        || prior.policy_sha256 != payload.policy_sha256
++        || prior.verification_key_sha256 != approval_key_sha256
++        || prior.state_root != payload.state_snapshot.root
++        || prior.planned_selection_sha256 != payload.state_snapshot.current.sha256
++        || digest(original) != prior.planned_selection_sha256
++    {
++        return Ok(None);
++    }
++    let retained: Value =
++        serde_json::from_slice(envelope).map_err(|_| "WAKE_SAME_STATE_ENVELOPE_ESCROW_INVALID")?;
++    let signed: SameStateRootSelectionApprovalV3 =
++        serde_json::from_value(retained["payload"].clone())
++            .map_err(|_| "WAKE_SAME_STATE_ENVELOPE_ESCROW_INVALID")?;
++    if signed.operation != "SELECT_SAME_STATE_RELEASE"
++        || signed.approval_id != prior.approval_id
++        || signed.install_generation != prior.install_generation
++        || signed.policy_sha256 != prior.policy_sha256
++        || signed.planned_selection_sha256 != prior.planned_selection_sha256
++        || rollback_authority_sha256(&signed)? != prior.rollback_authority_sha256
++    {
++        return Err("WAKE_SAME_STATE_ENVELOPE_ESCROW_INVALID".into());
++    }
++    Ok(Some(signed))
++}
++
++fn retained_local_rollback_review_sha256(
++    admission: &SameStateLedgerAdmissionV3,
++    original: &[u8],
++    payload: &SameStateRootSelectionApprovalV3,
++    approval_key_sha256: &str,
++) -> Result<Option<String>> {
++    if payload.operation != "ROLLBACK_SAME_STATE_RELEASE"
++        || payload.candidate != *payload.rollback_authority.release()
++    {
++        return Ok(None);
++    }
++    let Some(signed) =
++        matching_retained_signed_selection(admission, original, payload, approval_key_sha256)?
++    else {
++        return Ok(None);
++    };
++    if signed.rollback_authority.release() == payload.rollback_authority.release() {
++        return Ok(Some(rollback_authority_sha256(payload)?));
++    }
++    Ok(None)
++}
++
++fn retained_local_predecessor_review_sha256(
++    admission: &SameStateLedgerAdmissionV3,
++    original: &[u8],
++    payload: &SameStateRootSelectionApprovalV3,
++    approval_key_sha256: &str,
++) -> Result<Option<String>> {
++    if payload.operation != "SELECT_SAME_STATE_RELEASE" {
++        return Ok(None);
++    }
++    let Some(signed) =
++        matching_retained_signed_selection(admission, original, payload, approval_key_sha256)?
++    else {
++        return Ok(None);
++    };
++    // Only the exact signed candidate's source/review evidence carries forward.
++    // Its new working receipt is still required, as are all new candidate receipts.
++    let mut previous = payload.rollback_authority.release().clone();
++    if previous.working_evidence.take().is_some() && previous == signed.candidate {
++        return Ok(Some(rollback_authority_sha256(payload)?));
++    }
++    Ok(None)
++}
++
+ /// Actual read handles only. Its factory derives all paths from fixed policy
+ /// and fixed submission roles. It grants no mutation authority.
+ pub(crate) struct SameStateReadPinsV3 {
+@@ -271,10 +362,11 @@ pub(crate) struct SameStateReadPinsV3 {
+     candidate: RuntimePackagePinsV3,
+     previous: RuntimePackagePinsV3,
+     planned: Vec<u8>,
+-    receipts: Vec<(PathBuf, OfflineObjectPinV2, String)>,
+     resume: Option<SameStateRetainedResumeV3>,
+-    _receipt_directory: Option<OfflineObjectPinV2>,
+-    receipt_root: PathBuf,
++    review_intake: SameStateReviewIntakeV3,
++    local_user: bool,
++    retained_rollback_review_sha256: Option<String>,
++    retained_predecessor_review_sha256: Option<String>,
+ }
+ 
+ enum SameStateIntakeV3 {
+@@ -288,11 +380,38 @@ impl SameStateReadPinsV3 {
+         policy: &BrokerProtectedPolicyV1,
+         admission: &SameStateLedgerAdmissionV3,
+         operation: &str,
++        request: &Value,
+     ) -> Result<Self> {
++        let rollback_authority = &request["payload"]["rollbackAuthority"];
+         match operation {
++            "SELECT_SAME_STATE_RELEASE"
++                if request["authorization"] == "LOCAL_USER_POLICY"
++                    && rollback_authority["mode"] == "VERIFIED_WORKING_PREVIOUS" =>
++            {
++                let id = rollback_authority["release"]["manifest"]["packageId"]
++                    .as_str()
++                    .ok_or("WAKE_SAME_STATE_LOCAL_PREDECESSOR_INVALID")?;
++                let mut pins = Self::observe_with_mode(
++                    policy,
++                    admission,
++                    SameStateIntakeV3::Fixed,
++                    false,
++                    Some(id),
++                )?;
++                pins.local_user = true;
++                Ok(pins)
++            }
+             "SELECT_SAME_STATE_RELEASE" => Self::observe(policy, admission),
+             "ROLLBACK_SAME_STATE_RELEASE" => {
+-                Self::observe_with_mode(policy, admission, SameStateIntakeV3::Fixed, true)
++                let mut pins = Self::observe_with_mode(
++                    policy,
++                    admission,
++                    SameStateIntakeV3::Fixed,
++                    true,
++                    None,
++                )?;
++                pins.local_user = request["authorization"] == "LOCAL_USER_POLICY";
++                Ok(pins)
+             }
+             _ => Err("WAKE_SAME_STATE_OPERATION_INVALID".into()),
+         }
+@@ -309,13 +428,14 @@ impl SameStateReadPinsV3 {
+         admission: &SameStateLedgerAdmissionV3,
+         intake: SameStateIntakeV3,
+     ) -> Result<Self> {
+-        Self::observe_with_mode(policy, admission, intake, false)
++        Self::observe_with_mode(policy, admission, intake, false, None)
+     }
+     fn observe_with_mode(
+         policy: &BrokerProtectedPolicyV1,
+         admission: &SameStateLedgerAdmissionV3,
+         intake: SameStateIntakeV3,
+         rollback: bool,
++        local_previous: Option<&str>,
+     ) -> Result<Self> {
+         let configured = policy.same_state_resource_v2()?;
+         let root = PathBuf::from(&configured.path);
+@@ -370,7 +490,8 @@ impl SameStateReadPinsV3 {
+         } else {
+             match &intake {
+                 SameStateIntakeV3::Fixed => {
+-                    RuntimePackagePinsV3::fixed(RuntimeSourceRoleV3::Candidate)?
++                    RuntimePackagePinsV3::fixed(RuntimeSourceRoleV3::Candidate)
++                        .map_err(|_| "WAKE_SAME_STATE_CANDIDATE_INTAKE_UNAVAILABLE")?
+                 }
+                 #[cfg(test)]
+                 SameStateIntakeV3::Isolated(path) => {
+@@ -382,6 +503,18 @@ impl SameStateReadPinsV3 {
+             .map_err(|_| "WAKE_SAME_STATE_SELECTION_INVALID")?;
+         let previous = if let Some(target) = &target {
+             RuntimePackagePinsV3::installed(&root, install_id(&target.pointer)?)?
++        } else if let Some(id) = local_previous {
++            // A request can name only current or recorded previous on the
++            // escrowed original selection. It never supplies a source path.
++            let inspected = install_selection::inspect_install_selection(&original_raw)?;
++            let selection = &inspected["selection"];
++            if selection.is_null()
++                || (selection["current"]["pointer"]["directory"].as_str() != Some(id)
++                    && selection["previous"]["pointer"]["directory"].as_str() != Some(id))
++            {
++                return Err("WAKE_SAME_STATE_LOCAL_PREDECESSOR_INVALID".into());
++            }
++            RuntimePackagePinsV3::installed(&root, id)?
+         } else {
+             match &intake {
+                 #[cfg(test)]
+@@ -404,9 +537,7 @@ impl SameStateReadPinsV3 {
+             }
+         };
+         let receipt_root = match intake {
+-            SameStateIntakeV3::Fixed => {
+-                PathBuf::from(r"C:\ProgramData\CatDesk\WakeSubmissionV1\receipts")
+-            }
++            SameStateIntakeV3::Fixed => PathBuf::from(FIXED_REVIEW_INTAKE),
+             #[cfg(test)]
+             SameStateIntakeV3::Isolated(path) => path.join("receipts"),
+         };
+@@ -439,10 +570,11 @@ impl SameStateReadPinsV3 {
+             candidate,
+             previous,
+             planned: Vec::new(),
+-            receipts: Vec::new(),
+             resume,
+-            _receipt_directory: None,
+-            receipt_root,
++            review_intake: SameStateReviewIntakeV3::new(receipt_root),
++            local_user: false,
++            retained_rollback_review_sha256: None,
++            retained_predecessor_review_sha256: None,
+         })
+     }
+     #[cfg(test)]
+@@ -483,7 +615,25 @@ impl SameStateReadPinsV3 {
+         {
+             return Err("WAKE_SAME_STATE_PACKAGE_MISMATCH".into());
+         }
+-        self.pin_receipts(payload)?;
++        if self.local_user {
++            let key = policy.readback()?.approval_public_key_sha256;
++            if self.rollback {
++                self.retained_rollback_review_sha256 = retained_local_rollback_review_sha256(
++                    admission,
++                    &self.original_raw,
++                    payload,
++                    &key,
++                )?;
++            } else {
++                self.retained_predecessor_review_sha256 = retained_local_predecessor_review_sha256(
++                    admission,
++                    &self.original_raw,
++                    payload,
++                    &key,
++                )?;
++            }
++        }
++        self.verify_review_receipts(payload)?;
+         let candidate_qualification = digest(
+             &serde_json::to_vec(&payload.candidate)
+                 .map_err(|_| "WAKE_SAME_STATE_APPROVAL_INVALID")?,
+@@ -538,12 +688,27 @@ impl SameStateReadPinsV3 {
+                 .get("selection")
+                 .is_none()
+                 .then_some(previous_qualification.as_str());
+-            install_selection::propose_install_selection(
++            let mut release_before_working = previous_release.clone();
++            let original_qualification = if legacy.is_none()
++                && release_before_working.working_evidence.take().is_some()
++            {
++                Some(
++                    crate::install_broker_approval::same_state::same_state_release_qualification_sha256(
++                        &release_before_working,
++                    )?,
++                )
++            } else {
++                None
++            };
++            install_selection::propose_install_selection_with_working_current(
+                 &self.original_raw,
+                 &digest(&self.original_raw),
+                 &candidate,
+                 &candidate_qualification,
+                 legacy,
++                original_qualification
++                    .as_deref()
++                    .map(|original| (original, previous_qualification.as_str())),
+                 &verify,
+             )?
+         };
+@@ -576,76 +741,6 @@ impl SameStateReadPinsV3 {
+             },
+         })
+     }
+-    fn pin_receipts(&mut self, payload: &SameStateRootSelectionApprovalV3) -> Result<()> {
+-        let previous = payload.rollback_authority.release();
+-        let working = previous
+-            .working_evidence
+-            .as_ref()
+-            .ok_or("WAKE_SAME_STATE_WORKING_EVIDENCE_REQUIRED")?;
+-        let mut roles = vec![
+-            (
+-                "candidate-local.json",
+-                payload
+-                    .candidate
+-                    .local_qualification
+-                    .receipt_sha256
+-                    .as_str(),
+-            ),
+-            (
+-                "candidate-review.json",
+-                payload.candidate.independent_review.receipt_sha256.as_str(),
+-            ),
+-            (
+-                "previous-local.json",
+-                previous.local_qualification.receipt_sha256.as_str(),
+-            ),
+-            (
+-                "previous-review.json",
+-                previous.independent_review.receipt_sha256.as_str(),
+-            ),
+-            ("previous-working.json", working.receipt_sha256.as_str()),
+-        ];
+-        if self.rollback {
+-            roles.retain(|(name, _)| name.starts_with("previous-"));
+-        }
+-        if let crate::install_broker_approval::same_state::SameStateRollbackAuthorityV3::ReviewedSourceReconstruction{reconstruction_receipt_sha256,..}=&payload.rollback_authority {
+-            roles.push(("reconstruction.json",reconstruction_receipt_sha256));
+-        }
+-        if self.receipts.is_empty() {
+-            self._receipt_directory = Some(OfflineObjectPinV2::same_state_directory(
+-                &self.receipt_root,
+-            )?);
+-            for (name, expected) in &roles {
+-                let path = self.receipt_root.join(name);
+-                let mut pin = OfflineObjectPinV2::open(&path, false)?;
+-                let raw = pin.read_bounded(1024 * 1024)?;
+-                if digest(&raw) != *expected {
+-                    return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
+-                }
+-                validate_receipt(name, &raw, payload)?;
+-                self.receipts.push((path, pin, (*expected).into()));
+-            }
+-        }
+-        if self.receipts.len() != roles.len()
+-            || self
+-                .receipts
+-                .iter()
+-                .zip(&roles)
+-                .any(|((path, _, sha), (name, expected))| {
+-                    path.file_name().is_none_or(|v| v != *name) || sha != *expected
+-                })
+-        {
+-            return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
+-        }
+-        for ((_, pin, expected), (name, _)) in self.receipts.iter_mut().zip(&roles) {
+-            let raw = pin.read_bounded(1024 * 1024)?;
+-            if digest(&raw) != *expected {
+-                return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
+-            }
+-            validate_receipt(name, &raw, payload)?;
+-        }
+-        Ok(())
+-    }
+     pub(crate) fn revalidate_for_payload(
+         &mut self,
+         payload: &SameStateRootSelectionApprovalV3,
+@@ -683,8 +778,35 @@ impl SameStateReadPinsV3 {
+             self.previous.runtime_manifest_bytes(),
+             payload.rollback_authority.release(),
+         )?;
+-        self.pin_receipts(payload)
++        self.verify_review_receipts(payload)
+     }
++
++    fn verify_review_receipts(&mut self, payload: &SameStateRootSelectionApprovalV3) -> Result<()> {
++        if let Some(expected) = &self.retained_rollback_review_sha256 {
++            if *expected == rollback_authority_sha256(payload)? {
++                return Ok(());
++            }
++            return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
++        }
++        if let Some(expected) = &self.retained_predecessor_review_sha256
++            && *expected != rollback_authority_sha256(payload)?
++        {
++            return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
++        }
++        self.review_intake.pin_receipts(
++            payload,
++            self.rollback,
++            self.retained_predecessor_review_sha256.is_some(),
++        )
++    }
++
++    pub(crate) fn require_protected_review_intake(&mut self) -> Result<()> {
++        if self.retained_rollback_review_sha256.is_some() {
++            return Ok(());
++        }
++        self.review_intake.require_protected_review_intake()
++    }
++
+     pub(crate) fn revalidate(&mut self) -> Result<()> {
+         for (index, path) in self
+             .root
+@@ -723,6 +845,146 @@ impl SameStateReadPinsV3 {
+         }
+         self.candidate.revalidate()?;
+         self.previous.revalidate()?;
++        self.review_intake.revalidate()
++    }
++}
++
++const FIXED_REVIEW_INTAKE: &str = r"C:\ProgramData\CatDesk\WakeSubmissionV1\receipts";
++
++struct SameStateReviewIntakeV3 {
++    receipt_directory: Option<OfflineObjectPinV2>,
++    receipt_root: PathBuf,
++    receipt_ancestors: Vec<(PathBuf, OfflineObjectPinV2)>,
++    receipts: Vec<(PathBuf, OfflineObjectPinV2, String)>,
++}
++
++impl SameStateReviewIntakeV3 {
++    fn new(receipt_root: PathBuf) -> Self {
++        Self {
++            receipt_directory: None,
++            receipt_root,
++            receipt_ancestors: Vec::new(),
++            receipts: Vec::new(),
++        }
++    }
++
++    fn pin_receipts(
++        &mut self,
++        payload: &SameStateRootSelectionApprovalV3,
++        rollback: bool,
++        reuse_predecessor_review: bool,
++    ) -> Result<()> {
++        let previous = payload.rollback_authority.release();
++        let working = previous
++            .working_evidence
++            .as_ref()
++            .ok_or("WAKE_SAME_STATE_WORKING_EVIDENCE_REQUIRED")?;
++        let mut roles = vec![
++            (
++                "candidate-local.json",
++                payload
++                    .candidate
++                    .local_qualification
++                    .receipt_sha256
++                    .as_str(),
++            ),
++            (
++                "candidate-review.json",
++                payload.candidate.independent_review.receipt_sha256.as_str(),
++            ),
++            (
++                "previous-local.json",
++                previous.local_qualification.receipt_sha256.as_str(),
++            ),
++            (
++                "previous-review.json",
++                previous.independent_review.receipt_sha256.as_str(),
++            ),
++            ("previous-working.json", working.receipt_sha256.as_str()),
++        ];
++        if rollback {
++            roles.retain(|(name, _)| name.starts_with("previous-"));
++        } else if reuse_predecessor_review {
++            roles.retain(|(name, _)| {
++                !matches!(*name, "previous-local.json" | "previous-review.json")
++            });
++        }
++        if let crate::install_broker_approval::same_state::SameStateRollbackAuthorityV3::ReviewedSourceReconstruction{reconstruction_receipt_sha256,..}=&payload.rollback_authority {
++            roles.push(("reconstruction.json",reconstruction_receipt_sha256));
++        }
++        if self.receipts.is_empty() {
++            self.receipt_directory = Some(
++                OfflineObjectPinV2::same_state_directory(&self.receipt_root)
++                    .map_err(|_| "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE")?,
++            );
++            for (name, expected) in &roles {
++                let path = self.receipt_root.join(name);
++                let mut pin = OfflineObjectPinV2::open(&path, false)
++                    .map_err(|_| "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE")?;
++                let raw = pin
++                    .read_bounded(1024 * 1024)
++                    .map_err(|_| "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE")?;
++                if digest(&raw) != *expected {
++                    return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
++                }
++                validate_receipt(name, &raw, payload)?;
++                self.receipts.push((path, pin, (*expected).into()));
++            }
++        }
++        if self.receipts.len() != roles.len()
++            || self
++                .receipts
++                .iter()
++                .zip(&roles)
++                .any(|((path, _, sha), (name, expected))| {
++                    path.file_name().is_none_or(|v| v != *name) || sha != *expected
++                })
++        {
++            return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
++        }
++        for ((_, pin, expected), (name, _)) in self.receipts.iter_mut().zip(&roles) {
++            let raw = pin.read_bounded(1024 * 1024)?;
++            if digest(&raw) != *expected {
++                return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
++            }
++            validate_receipt(name, &raw, payload)?;
++        }
++        Ok(())
++    }
++    fn require_protected_review_intake(&mut self) -> Result<()> {
++        if self.receipt_ancestors.is_empty() {
++            self.receipt_ancestors = self
++                .receipt_root
++                .ancestors()
++                .skip(1)
++                .collect::<Vec<_>>()
++                .into_iter()
++                .rev()
++                .map(|parent| {
++                    OfflineObjectPinV2::same_state_directory(parent)
++                        .map(|pin| (parent.to_path_buf(), pin))
++                })
++                .collect::<Result<Vec<_>>>()?;
++        }
++        let count = self.receipt_ancestors.len();
++        for (index, (path, pin)) in self.receipt_ancestors.iter().enumerate() {
++            pin.revalidate_path(path)?;
++            // The immediate parent is the fixed intake itself.
++            pin.require_review_intake_acl(index + 1 != count)?;
++        }
++        let directory = self
++            .receipt_directory
++            .as_ref()
++            .ok_or("WAKE_SAME_STATE_REVIEW_INTAKE_UNTRUSTED")?;
++        directory.revalidate_path(&self.receipt_root)?;
++        directory.require_review_intake_acl(false)?;
++        for (path, pin, _) in &self.receipts {
++            pin.revalidate_path(path)?;
++            pin.require_review_intake_acl(false)?;
++        }
++        Ok(())
++    }
++    fn revalidate(&mut self) -> Result<()> {
+         for (path, pin, expected) in &mut self.receipts {
+             pin.revalidate_path(path)?;
+             if digest(&pin.read_bounded(1024 * 1024)?) != *expected {
+@@ -733,6 +995,19 @@ impl SameStateReadPinsV3 {
+     }
+ }
+ 
++pub(crate) fn inspect_fixed_local_review_intake(
++    payload: &SameStateRootSelectionApprovalV3,
++) -> Result<()> {
++    let mut intake = SameStateReviewIntakeV3::new(PathBuf::from(FIXED_REVIEW_INTAKE));
++    intake.pin_receipts(
++        payload,
++        payload.operation == "ROLLBACK_SAME_STATE_RELEASE",
++        false,
++    )?;
++    intake.require_protected_review_intake()?;
++    intake.revalidate()
++}
++
+ pub(crate) struct SameStateInstallResources<'p> {
+     grant: PolicyVerifiedSameStateSelectionV3<'p>,
+     store: Store,
+@@ -748,6 +1023,13 @@ pub(crate) struct SameStateInstallResources<'p> {
+ 
+ impl<'p> SameStateInstallResources<'p> {
+     pub(crate) fn acquire(grant: PolicyVerifiedSameStateSelectionV3<'p>) -> Result<Self> {
++        Self::acquire_with_legacy_inventory(grant, inspect_legacy_owner_candidates)
++    }
++
++    fn acquire_with_legacy_inventory(
++        grant: PolicyVerifiedSameStateSelectionV3<'p>,
++        inspect_inventory: impl Fn() -> LegacyOwnerInventoryV1,
++    ) -> Result<Self> {
+         grant.revalidate()?;
+         let path = grant.pins_mut()?.root().to_owned();
+         // Existing-only validation already ran; opening this same root cannot
+@@ -772,15 +1054,40 @@ impl<'p> SameStateInstallResources<'p> {
+         let browser = acquire_browser_quiescence(&store)?;
+         let original: Value = serde_json::from_slice(&grant.original_selection_bytes()?)
+             .map_err(|_| "WAKE_SAME_STATE_SELECTION_INVALID")?;
+-        if grant.pins_mut()?.previous.manifest().package_id == install_id(&original)? {
+-            // The old image must become execution-exclusive. Do not drop our
+-            // own fallback read pins to manufacture that capability. A fixed
+-            // inbox copy of that ID would later reopen the excluded installed
+-            // image too, so this transition requires a distinct fallback ID.
+-            return Err("WAKE_SAME_STATE_LEGACY_PREVIOUS_IMAGE_OVERLAP".into());
+-        }
+-        let mut legacy_images = Vec::new();
+         let rollback = grant.payload().operation == "ROLLBACK_SAME_STATE_RELEASE";
++        let old_id = install_id(&original)?;
++        let retained_current_as_previous = {
++            let mut pins = grant.pins_mut()?;
++            if pins.previous.manifest().package_id == old_id {
++                if rollback || original.get("selection").is_none() {
++                    return Err("WAKE_SAME_STATE_LEGACY_PREVIOUS_IMAGE_OVERLAP".into());
++                }
++                if original["selection"]["current"]["pointer"] != pins.previous.pointer() {
++                    return Err("WAKE_SAME_STATE_PUBLISHED_PACKAGE_MISMATCH".into());
++                }
++                let root_identity = pins.snapshot.root.clone();
++                if !pins
++                    .previous
++                    .exclude_installed_launch_images(&root_identity)?
++                {
++                    let installed =
++                        RuntimePackagePinsV3::installed_for_handoff(store.root(), old_id)?;
++                    if installed.manifest() != pins.previous.manifest()
++                        || installed.runtime_manifest_bytes()
++                            != pins.previous.runtime_manifest_bytes()
++                    {
++                        return Err("WAKE_SAME_STATE_PUBLISHED_PACKAGE_MISMATCH".into());
++                    }
++                    // Both packages match the same reviewed immutable bytes.
++                    // Retain the installed copy under its launch exclusion.
++                    pins.previous = installed;
++                }
++                true
++            } else {
++                false
++            }
++        };
++        let mut legacy_images = Vec::new();
+         let mut failed_image_observations = Vec::new();
+         let mut missing_images = Vec::new();
+         let mut failed_image_parents = Vec::new();
+@@ -804,6 +1111,9 @@ impl<'p> SameStateInstallResources<'p> {
+             ("CatDeskWakeHost.exe", "hostSha256"),
+             ("CatDeskBinagotchy.exe", "binagotchySha256"),
+         ] {
++            if retained_current_as_previous {
++                break;
++            }
+             let image = store
+                 .root()
+                 .join("versions")
+@@ -850,8 +1160,16 @@ impl<'p> SameStateInstallResources<'p> {
+         // only known selector actors; it is not arbitrary launcher quarantine.
+         let drain = Instant::now() + Duration::from_secs(10);
+         loop {
+-            let inventory = crate::install_broker_legacy_owner::inspect_legacy_owner_candidates();
+-            if inventory.disposition!=crate::install_broker_legacy_owner::LegacyOwnerDispositionV1::NoMatchingNamedProcessInSnapshot || !inventory.processes.is_empty() {
++            let inventory = inspect_inventory();
++            if inventory.disposition != LegacyOwnerDispositionV1::NoMatchingNamedProcessInSnapshot
++                || !inventory.processes.is_empty()
++            {
++                #[cfg(test)]
++                eprintln!(
++                    "legacy-owner fixture refused: {} ({} matching processes)",
++                    inventory.reason,
++                    inventory.processes.len()
++                );
+                 return Err("WAKE_SAME_STATE_LEGACY_OWNER_UNPROVEN".into());
+             }
+             if Instant::now() >= drain {
+@@ -876,7 +1194,7 @@ impl<'p> SameStateInstallResources<'p> {
+     pub(crate) fn grant(&self) -> &PolicyVerifiedSameStateSelectionV3<'p> {
+         &self.grant
+     }
+-    fn revalidate_failed_images(&mut self) -> Result<()> {
++    fn revalidate_excluded_images(&mut self) -> Result<()> {
+         if self.grant.payload().operation != "ROLLBACK_SAME_STATE_RELEASE" {
+             return Ok(());
+         }
+@@ -939,7 +1257,7 @@ impl<'p> SameStateInstallResources<'p> {
+         stop_after: Option<&str>,
+     ) -> Result<Value> {
+         self.grant.revalidate()?;
+-        self.revalidate_failed_images()?;
++        self.revalidate_excluded_images()?;
+         let payload = self.grant.payload().clone();
+         let rollback = payload.operation == "ROLLBACK_SAME_STATE_RELEASE";
+         if rollback
+@@ -990,7 +1308,7 @@ impl<'p> SameStateInstallResources<'p> {
+             // Existing predecessor pins and all STOPPED ownership leases are
+             // retained. No package creation, staging or publication occurs.
+             self.grant.revalidate()?;
+-            self.revalidate_failed_images()?;
++            self.revalidate_excluded_images()?;
+             ledger.record_rollback_stopped(&self.failed_image_observations)?;
+             if stop_after == Some("before-pointer") {
+                 return Err("FIXTURE_SAME_STATE_COMMIT_INTERRUPTED".into());
+@@ -1005,12 +1323,13 @@ impl<'p> SameStateInstallResources<'p> {
+                 &stage_name(&envelope_sha, "candidate"),
+                 self.grant.policy(),
+             )?;
+-            if !self
+-                .store
+-                .root()
+-                .join("versions")
+-                .join(&previous_id)
+-                .exists()
++            if !pins.previous.holds_exclusive_launch_images()
++                && !self
++                    .store
++                    .root()
++                    .join("versions")
++                    .join(&previous_id)
++                    .exists()
+             {
+                 materialize(
+                     &self.store,
+@@ -1021,18 +1340,19 @@ impl<'p> SameStateInstallResources<'p> {
+             }
+         }
+         if ledger.phase() == InstallPhaseV1::StageStarted {
+-            let pins = self.grant.pins_mut()?;
++            let mut pins = self.grant.pins_mut()?;
+             verify_package(
+                 &self.store,
+                 &stage_name(&envelope_sha, "candidate"),
+                 &pins.candidate,
+             )?;
+-            if !self
+-                .store
+-                .root()
+-                .join("versions")
+-                .join(&previous_id)
+-                .exists()
++            if !pins.previous.holds_exclusive_launch_images()
++                && !self
++                    .store
++                    .root()
++                    .join("versions")
++                    .join(&previous_id)
++                    .exists()
+             {
+                 verify_package(
+                     &self.store,
+@@ -1040,7 +1360,7 @@ impl<'p> SameStateInstallResources<'p> {
+                     &pins.previous,
+                 )?;
+             } else {
+-                verify_package(&self.store, &previous_id, &pins.previous)?;
++                verify_previous_package(&self.store, &previous_id, &mut pins.previous)?;
+             }
+             drop(pins);
+             ledger.record_phase(InstallPhaseV1::Staged, None)?;
+@@ -1049,18 +1369,23 @@ impl<'p> SameStateInstallResources<'p> {
+             // A publication attempt is sticky. After a crash, only two exact
+             // complete destinations prove publication; never repeat a rename.
+             let publication_pins = if ledger.publication_attempt_present()? {
+-                let pins = self.grant.pins_mut()?;
++                let mut pins = self.grant.pins_mut()?;
+                 verify_package(&self.store, &candidate_id, &pins.candidate)?;
+-                verify_package(&self.store, &previous_id, &pins.previous)?;
++                verify_previous_package(&self.store, &previous_id, &mut pins.previous)?;
+                 Vec::new()
+             } else {
+-                let publication = RuntimePackagePublicationV3::prepare(
+-                    self.store.root(),
+-                    &payload,
+-                    &envelope_sha,
+-                    ledger,
+-                    self.grant.policy(),
+-                )?;
++                let publication = {
++                    let mut pins = self.grant.pins_mut()?;
++                    let retained = pins.previous.holds_exclusive_launch_images();
++                    RuntimePackagePublicationV3::prepare_with_retained_previous(
++                        self.store.root(),
++                        &payload,
++                        &envelope_sha,
++                        ledger,
++                        self.grant.policy(),
++                        retained.then_some(&mut pins.previous),
++                    )?
++                };
+                 self.grant.revalidate()?;
+                 ledger.record_publication_attempt()?;
+                 publication.publish(ledger)?
+@@ -1072,9 +1397,9 @@ impl<'p> SameStateInstallResources<'p> {
+             drop(publication_pins);
+         }
+         if ledger.phase() == InstallPhaseV1::Published {
+-            let pins = self.grant.pins_mut()?;
++            let mut pins = self.grant.pins_mut()?;
+             verify_package(&self.store, &candidate_id, &pins.candidate)?;
+-            verify_package(&self.store, &previous_id, &pins.previous)?;
++            verify_previous_package(&self.store, &previous_id, &mut pins.previous)?;
+             drop(pins);
+             self.grant.revalidate()?;
+             // Actual stopped singleton/browser leases remain owned by self.
+@@ -1086,7 +1411,7 @@ impl<'p> SameStateInstallResources<'p> {
+         }
+         if ledger.phase() == InstallPhaseV1::OldOwnerStopped {
+             self.grant.revalidate()?;
+-            self.revalidate_failed_images()?;
++            self.revalidate_excluded_images()?;
+             ledger.record_pointer_attempt()?;
+             let mut transaction = self.require_handoff(&binding)?;
+             transaction
+@@ -1135,7 +1460,7 @@ impl<'p> SameStateInstallResources<'p> {
+         }
+         if ledger.phase() == InstallPhaseV1::PointerSwitched {
+             self.grant.revalidate()?;
+-            self.revalidate_failed_images()?;
++            self.revalidate_excluded_images()?;
+             ledger.record_phase(
+                 InstallPhaseV1::NewOwnerProven,
+                 Some(&ledger.binding().planned_selection_sha256.clone()),
+@@ -1143,7 +1468,7 @@ impl<'p> SameStateInstallResources<'p> {
+         }
+         if ledger.phase() == InstallPhaseV1::NewOwnerProven {
+             self.grant.revalidate()?;
+-            self.revalidate_failed_images()?;
++            self.revalidate_excluded_images()?;
+             ledger.record_phase(
+                 InstallPhaseV1::Complete,
+                 Some(&ledger.binding().planned_selection_sha256.clone()),
+@@ -1151,7 +1476,7 @@ impl<'p> SameStateInstallResources<'p> {
+         }
+         let complete = ledger.complete_record_sha256()?.to_owned();
+         self.grant.revalidate()?;
+-        self.revalidate_failed_images()?;
++        self.revalidate_excluded_images()?;
+         if handoff_path.exists() {
+             self.require_handoff(&binding)?;
+             std::fs::remove_file(&handoff_path)
+@@ -1220,6 +1545,18 @@ fn verify_package(store: &Store, id: &str, source: &RuntimePackagePinsV3) -> Res
+     Ok(())
+ }
+ 
++fn verify_previous_package(
++    store: &Store,
++    id: &str,
++    source: &mut RuntimePackagePinsV3,
++) -> Result<()> {
++    if source.holds_exclusive_launch_images() {
++        source.revalidate()
++    } else {
++        verify_package(store, id, source)
++    }
++}
++
+ #[cfg(test)]
+ #[path = "runtime_same_state_install_tests.rs"]
+ mod tests;

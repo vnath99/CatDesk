@@ -1,0 +1,3003 @@
+diff --git a/src/project_mcp.rs b/src/project_mcp.rs
+index 337566f..7bcb851 100644
+--- a/src/project_mcp.rs
++++ b/src/project_mcp.rs
+@@ -139,6 +139,23 @@ fn traffic_status(result: Result<(), String>) -> &'static str {
+     }
+ }
+ 
++fn task_tool_content(result: Value) -> Value {
++    let text = match result.get("boundedText").and_then(Value::as_str) {
++        Some(text) => text.to_owned(),
++        None => match (
++            result["toolName"].as_str(),
++            result["payload"]["status"].as_str(),
++            result["payload"]["commit"].as_str(),
++        ) {
++            (Some(tool @ ("git.checkpoint" | "git.sync")), Some(status), Some(commit)) => {
++                format!("{tool} {status} {commit}")
++            }
++            _ => "See structuredContent for the task result.".to_owned(),
++        },
++    };
++    json!({"content":[{"type":"text","text":text}],"structuredContent":result,"isError":false})
++}
++
+ fn response_traffic(response: &JsonRpcResponse) -> TrafficText {
+     let mut value = serde_json::Map::new();
+     let mut incomplete = false;
+@@ -429,10 +446,7 @@ impl ProjectContext {
+             None => Err("PROJECT_TASK_NOT_ASSIGNED".into()),
+         };
+         let mut response = match result {
+-            Ok(result) => JsonRpcResponse::success(
+-                id.clone(),
+-                json!({"content":[{"type":"text","text":result["boundedText"]}],"structuredContent":result,"isError":false}),
+-            ),
++            Ok(result) => JsonRpcResponse::success(id.clone(), task_tool_content(result)),
+             Err(reason) => JsonRpcResponse::error(id.clone(), -32002, reason),
+         };
+         if self.verify_dispatch_target().await.as_ref() != Ok(&current) {
+@@ -628,10 +642,7 @@ async fn project_post(
+             None => Err("PROJECT_TASK_NOT_ASSIGNED".into()),
+         };
+         Some(match result {
+-            Ok(result) => JsonRpcResponse::success(
+-                req.id.clone(),
+-                json!({"content":[{"type":"text","text":result["boundedText"]}],"structuredContent":result,"isError":false}),
+-            ),
++            Ok(result) => JsonRpcResponse::success(req.id.clone(), task_tool_content(result)),
+             Err(reason) => JsonRpcResponse::error(req.id.clone(), -32002, reason),
+         })
+     } else {
+@@ -878,6 +889,36 @@ mod tests {
+             .unwrap()
+     }
+ 
++    #[test]
++    fn project_task_success_encodes_valid_mcp_text_and_preserves_the_receipt() {
++        let commit = "0123456789abcdef0123456789abcdef01234567";
++        for (tool, status) in [
++            ("git.checkpoint", "CHECKPOINTED"),
++            ("git.sync", "SYNCED"),
++            ("git.sync", "REMOTE_OUTCOME_UNKNOWN"),
++        ] {
++            let result = json!({"toolName":tool,"payload":{"status":status,"commit":commit}});
++            let wire = task_tool_content(result.clone());
++            assert_eq!(wire["content"][0]["type"], "text");
++            assert_eq!(
++                wire["content"][0]["text"],
++                format!("{tool} {status} {commit}")
++            );
++            assert_eq!(wire["structuredContent"], result);
++            assert_eq!(wire["isError"], false);
++        }
++        let ordinary = json!({"boundedText":"Scoped diff","payload":{"body":"private data"}});
++        assert_eq!(
++            task_tool_content(ordinary)["content"][0]["text"],
++            "Scoped diff"
++        );
++        let fallback = task_tool_content(json!({"payload":{"body":"private data"}}));
++        assert_eq!(
++            fallback["content"][0]["text"],
++            "See structuredContent for the task result."
++        );
++    }
++
+     #[test]
+     fn traffic_projection_is_bounded_counts_only_and_marks_nontext_uncertainty() {
+         let response = JsonRpcResponse::success(
+diff --git a/src/project_mcp_task.rs b/src/project_mcp_task.rs
+index 2a328c5..8791a7e 100644
+--- a/src/project_mcp_task.rs
++++ b/src/project_mcp_task.rs
+@@ -26,7 +26,11 @@ use std::{
+ mod context_delivery;
+ #[path = "project_task_manual_wake.rs"]
+ mod manual_delivery;
+-pub(crate) use manual_delivery::authorize_manual_wake_delivery;
++pub(crate) use manual_delivery::{
++    authorize_manual_wake_delivery, next_manual_wake, require_completed_task_continuations,
++    require_fresh_lane_call, require_journaled_manual_wake, require_manual_wake_checkpoint,
++    require_pause_safe_task_continuations, require_retirable_task_manual_wake,
++};
+ #[cfg(windows)]
+ #[path = "project_task_recovery.rs"]
+ mod recovery;
+@@ -39,6 +43,7 @@ pub(crate) use context_delivery::{
+ mod git_checkpoint;
+ 
+ pub(crate) const TOOL: &str = "catdesk_project_task_tool";
++pub(crate) const SCOPED_DIFF_ARGUMENTS: &str = r#"diff.actual takes {"paths":["FILE"]}. Supply at least one permitted workspace-relative path in place of FILE."#;
+ const TOOLS: &[&str] = &[
+     "read",
+     "search",
+@@ -333,6 +338,31 @@ fn inspect_assignment(
+     })
+ }
+ 
++/// Check a new assignment before a Web request and its grant exist.
++pub(crate) fn preflight_fresh_assignment(
++    project: &ResolvedProjectScopeV1,
++    path: &Path,
++) -> Result<Value, String> {
++    let inspected = inspect_assignment(project, path, 30)?;
++    if inspected.web_work.is_some() {
++        return Err("PROJECT_TASK_PREFLIGHT_REQUIRES_UNBOUND_ASSIGNMENT".into());
++    }
++    match fs::symlink_metadata(state_root(project, &inspected.contract.task_id)) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++        _ => return Err("PROJECT_TASK_PREFLIGHT_EXISTING_OR_UNAVAILABLE_STATE".into()),
++    }
++    let bytes =
++        std::str::from_utf8(&inspected.bytes).map_err(|_| "PROJECT_TASK_ASSIGNMENT_INVALID")?;
++    Ok(json!({
++        "status": "FRESH_ASSIGNMENT_VALIDATED",
++        "projectId": project.project.project_id,
++        "taskId": inspected.contract.task_id,
++        "assignmentSha256": catdesk_wake::protocol::digest(bytes),
++        "readOnly": true,
++        "executionAuthorized": false
++    }))
++}
++
+ fn state_root(project: &ResolvedProjectScopeV1, task_id: &str) -> PathBuf {
+     project
+         .control_workspace
+@@ -360,13 +390,27 @@ fn task_directory(
+     project: &ResolvedProjectScopeV1,
+     task_id: &str,
+     create: bool,
++) -> Result<PathBuf, String> {
++    task_directory_for(
++        &project.control_workspace,
++        &project.project.project_id,
++        task_id,
++        create,
++    )
++}
++
++fn task_directory_for(
++    workspace: &Path,
++    project_id: &str,
++    task_id: &str,
++    create: bool,
+ ) -> Result<PathBuf, String> {
+     if task_id.len() > 128 || !catdesk_wake::protocol::valid_id(task_id) {
+         return Err("PROJECT_TASK_ASSIGNMENT_INVALID".into());
+     }
+-    let mut path = project.control_workspace.join(".catdesk");
++    let mut path = workspace.join(".catdesk");
+     plain_directory(&path)?;
+-    for component in ["project-mcp-tasks", &project.project.project_id, task_id] {
++    for component in ["project-mcp-tasks", project_id, task_id] {
+         path.push(component);
+         if create
+             && !path
+@@ -380,6 +424,26 @@ fn task_directory(
+     Ok(path)
+ }
+ 
++/// Check the existing immutable revocation without opening the queued
++/// project's workspace, its credential file, or a task writer.
++pub(crate) fn web_task_lane_revoked(
++    workspace: &Path,
++    project_id: &str,
++    task_id: &str,
++) -> Result<bool, String> {
++    if project_id.len() > 128 || !catdesk_wake::protocol::valid_id(project_id) {
++        return Err("WEB_TASK_GRANT_SCOPE_MISMATCH".into());
++    }
++    let marker =
++        task_directory_for(workspace, project_id, task_id, false)?.join("execution-revoked.json");
++    match fs::symlink_metadata(&marker) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
++        Err(_) => Err("WEB_TASK_GRANT_UNAVAILABLE".into()),
++        Ok(_) if read_assignment_bytes(&marker)? == b"{\"revoked\":true}" => Ok(true),
++        Ok(_) => Err("WEB_TASK_GRANT_INVALID".into()),
++    }
++}
++
+ pub(crate) fn read_assignment_bytes(path: &Path) -> Result<Vec<u8>, String> {
+     if !regular(path) {
+         return Err("PROJECT_TASK_ASSIGNMENT_UNAVAILABLE".into());
+@@ -1341,10 +1405,11 @@ fn check_linked_assignment(
+     project: &ResolvedProjectScopeV1,
+     inspected: &AssignmentInspection,
+     lease: &crate::operator_facade::WebWorkLease,
++    requires_lane: bool,
+ ) -> Result<(), String> {
+     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+     loop {
+-        let result = check_linked_assignment_once(project, inspected, lease);
++        let result = check_linked_assignment_once(project, inspected, lease, requires_lane);
+         if matches!(
+             result.as_ref().map_err(String::as_str),
+             Err("WEB_CONTEXT_REGISTRATION_BUSY" | "WEB_TARGET_WAKE_CONFIG_BUSY")
+@@ -1361,6 +1426,7 @@ fn check_linked_assignment_once(
+     project: &ResolvedProjectScopeV1,
+     inspected: &AssignmentInspection,
+     lease: &crate::operator_facade::WebWorkLease,
++    requires_lane: bool,
+ ) -> Result<(), String> {
+     let source = inspected
+         .web_work
+@@ -1394,11 +1460,37 @@ fn check_linked_assignment_once(
+                 &record,
+                 record.target == current,
+             )?;
+-            check_record_assignment(project, inspected, &record)
++            check_record_assignment(project, inspected, &record)?;
++            if requires_lane {
++                crate::web_work_state::execution_lane::require_owner(
++                    &project.control_workspace,
++                    &project.project.project_id,
++                    &record,
++                )?;
++            }
++            Ok(())
+         },
+     )
+ }
+ 
++pub(crate) fn tool_enters_web_execution_lane(tool: &str) -> bool {
++    matches!(
++        tool,
++        "patch.preview" | "patch.apply" | "verify.command" | "git.checkpoint" | "git.sync"
++    )
++}
++
++pub(crate) fn require_unstarted_lane_task(
++    project: &ResolvedProjectScopeV1,
++    task_id: &str,
++) -> Result<(), String> {
++    let root = task_directory(project, task_id, false)?;
++    match fs::symlink_metadata(root.join("journal")) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
++        _ => Err("WEB_WORK_LANE_EXISTING_TASK_ACTIVITY".into()),
++    }
++}
++
+ /// Admission is durable metadata only. It never starts a service, writer turn,
+ /// endpoint or provider; a later launcher must reacquire and revalidate pins.
+ pub(crate) fn prepare_work_resume(
+@@ -1505,7 +1597,7 @@ impl ProjectTask {
+         require_registered_scope(project)?;
+         let inspected = inspect_assignment(project, assignment, connection_seconds)?;
+         if inspected.web_work.is_some() {
+-            check_linked_assignment(project, &inspected, &project_lease)?;
++            check_linked_assignment(project, &inspected, &project_lease, false)?;
+         }
+         let linked_assignment = inspected.web_work.as_ref().map(|_| inspected.clone());
+         #[cfg(windows)]
+@@ -1799,6 +1891,7 @@ impl ProjectTask {
+                         .project_lease
+                         .as_ref()
+                         .ok_or("PROJECT_TASK_RECOVERY_REQUIRED")?,
++                    tool_enters_web_execution_lane(&call.tool),
+                 )?;
+             }
+             unregistered_task_root(&task.project, &task.root)?;
+@@ -2100,7 +2193,7 @@ impl ProjectTask {
+ 
+ fn schema(tools: Vec<&str>) -> Value {
+     json!({"name":TOOL,"description":"Use this connection's operator-assigned isolated task worktree and existing durable patch tools. Stable callId required; recorded calls are never replayed. No arbitrary shell or native session action.",
+-        "inputSchema":{"type":"object","properties":{"taskId":{"type":"string"},"callId":{"type":"string"},"tool":{"type":"string","enum":tools},"arguments":{"type":"object"}},"required":["taskId","callId","tool","arguments"],"additionalProperties":false}})
++        "inputSchema":{"type":"object","properties":{"taskId":{"type":"string"},"callId":{"type":"string"},"tool":{"type":"string","enum":tools},"arguments":{"type":"object","description":SCOPED_DIFF_ARGUMENTS}},"required":["taskId","callId","tool","arguments"],"additionalProperties":false}})
+ }
+ 
+ #[cfg(all(test, windows))]
+@@ -2208,6 +2301,52 @@ pub(crate) mod tests {
+         json!({"taskId":"task-fixture","callId":id,"tool":tool,"arguments":arguments})
+     }
+ 
++    #[test]
++    fn fresh_assignment_preflight_checks_worktree_without_creating_task_state() {
++        let (scope, _, path) = fixture("alpha");
++        let bytes = fs::read_to_string(&path).unwrap();
++        let directory = state_root(&scope, "task-fixture");
++        let result = preflight_fresh_assignment(&scope, &path).unwrap();
++        assert_eq!(result["status"], "FRESH_ASSIGNMENT_VALIDATED");
++        assert_eq!(
++            result["assignmentSha256"],
++            catdesk_wake::protocol::digest(&bytes)
++        );
++        assert_eq!(result["readOnly"], true);
++        assert_eq!(result["executionAuthorized"], false);
++        assert!(!directory.exists());
++
++        let mut assignment: Value = serde_json::from_str(&bytes).unwrap();
++        assignment["contract"]["featureBranch"] = json!("codex/unrelated");
++        fs::write(&path, assignment.to_string()).unwrap();
++        assert_eq!(
++            preflight_fresh_assignment(&scope, &path).unwrap_err(),
++            "PROJECT_TASK_WORKTREE_IDENTITY_MISMATCH"
++        );
++
++        assignment["contract"]["featureBranch"] = json!("codex/web-task");
++        let event = format!(
++            "web-work-{}",
++            catdesk_wake::protocol::digest("alpha\0request-a")
++        );
++        assignment["webWork"] = json!({"requestId":"request-a","eventId":event});
++        fs::write(&path, assignment.to_string()).unwrap();
++        assert_eq!(
++            preflight_fresh_assignment(&scope, &path).unwrap_err(),
++            "PROJECT_TASK_PREFLIGHT_REQUIRES_UNBOUND_ASSIGNMENT"
++        );
++        assert!(!directory.exists());
++
++        fs::write(&path, bytes).unwrap();
++        fs::create_dir_all(&directory).unwrap();
++        assert_eq!(
++            preflight_fresh_assignment(&scope, &path).unwrap_err(),
++            "PROJECT_TASK_PREFLIGHT_EXISTING_OR_UNAVAILABLE_STATE"
++        );
++        assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
++        remove_read_scope_fixture(&scope);
++    }
++
+     fn read_scope_fixture(id: &str) -> (ResolvedProjectScopeV1, PathBuf, PathBuf) {
+         let (scope, root, assignment) = fixture(id);
+         let mut value: Value = serde_json::from_slice(&fs::read(&assignment).unwrap()).unwrap();
+@@ -2592,6 +2731,20 @@ pub(crate) mod tests {
+         )
+         .unwrap();
+         let task = ProjectTask::open(&scope, &assignment).unwrap();
++        for (call_id, arguments) in [
++            ("missing-paths", json!({})),
++            ("singular-path", json!({"path":"src"})),
++            ("empty-paths", json!({"paths":[]})),
++        ] {
++            assert_eq!(
++                task.execute(call(call_id, "diff.actual", arguments))
++                    .await
++                    .unwrap_err(),
++                "PROJECT_TASK_EXPLICIT_PATH_REQUIRED"
++            );
++        }
++        let run = RunId::new(&task.contract.task_id).unwrap();
++        assert!(task.journal.load_tool_calls(&run).unwrap().is_empty());
+         let outcome = task
+             .execute(call("broad-diff", "diff.actual", json!({"paths":["src"]})))
+             .await;
+@@ -3776,6 +3929,94 @@ pub(crate) mod tests {
+         fs::remove_dir_all(cleanup).unwrap();
+     }
+ 
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn project_task_locked_patch_preserves_unknown_fence_while_peer_progresses() {
++        use std::os::windows::fs::OpenOptionsExt;
++        let (a_scope, a_root, a_assignment) = fixture("alpha");
++        let (b_scope, b_root, b_assignment) = fixture("beta");
++        let a = ProjectTask::open(&a_scope, &a_assignment).unwrap();
++        let b = ProjectTask::open(&b_scope, &b_assignment).unwrap();
++        a.execute(preview("preview-locked")).await.unwrap();
++        b.execute(preview("preview-peer")).await.unwrap();
++        let target = a_root.join("src/lib.rs");
++        let before = fs::read(&target).unwrap();
++        // Permit readers, but make the real Windows rename fail until released.
++        let held = fs::OpenOptions::new()
++            .read(true)
++            .share_mode(1)
++            .open(&target)
++            .unwrap();
++        let apply = call(
++            "apply-locked",
++            "patch.apply",
++            json!({"patchId":"patch-fixture"}),
++        );
++        let (failed, peer) = tokio::join!(
++            a.execute(apply.clone()),
++            b.execute(call(
++                "apply-peer",
++                "patch.apply",
++                json!({"patchId":"patch-fixture"})
++            ))
++        );
++        assert_eq!(
++            failed.unwrap_err(),
++            "PROJECT_TASK_TOOL_REJECTED_SEE_DURABLE_JOURNAL_NO_BLIND_RETRY"
++        );
++        peer.unwrap();
++        assert_eq!(fs::read(&target).unwrap(), before);
++        assert!(!fs::read_dir(a_root.join("src")).unwrap().any(|entry| {
++            entry
++                .unwrap()
++                .file_name()
++                .to_string_lossy()
++                .starts_with(".catdesk-patch-")
++        }));
++        let run = RunId::new("task-fixture").unwrap();
++        let journal = a.journal.run_dir(&run).unwrap().join("tool_calls.json");
++        let retained = fs::read(&journal).unwrap();
++        assert_eq!(
++            a.journal.load_tool_calls(&run).unwrap()["apply-locked"].status,
++            ToolCallStatus::OutcomeUnknown
++        );
++        drop(held);
++        assert_eq!(
++            a.execute(apply).await.unwrap_err(),
++            "PROJECT_TASK_RECOVERY_REQUIRED"
++        );
++        assert_eq!(fs::read(&journal).unwrap(), retained);
++        assert_eq!(fs::read(&target).unwrap(), before);
++        assert!(
++            fs::read_to_string(b_root.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 2 }")
++        );
++        assert!(
++            fs::read_to_string(a_scope.project.workspace.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 1 }")
++        );
++        assert!(
++            fs::read_to_string(b_scope.project.workspace.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 1 }")
++        );
++        assert_eq!(
++            a.close().await.unwrap_err(),
++            "PROJECT_TASK_UNCERTAIN_MARKER_RETAINED"
++        );
++        b.close().await.unwrap();
++        drop(a);
++        drop(b);
++        // Only the two disposable namespaces are removed, after all handles exit.
++        let temporary = std::env::temp_dir().canonicalize().unwrap();
++        for root in [a_root, b_root] {
++            let parent = root.parent().unwrap().canonicalize().unwrap();
++            assert_eq!(parent.parent(), Some(temporary.as_path()));
++            fs::remove_dir_all(parent).unwrap();
++        }
++    }
++
+     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+     async fn project_task_two_worktrees_patch_independently_and_resume_without_duplicate() {
+         let (a_scope, a_root, a_assignment) = fixture("alpha");
+diff --git a/src/project_task_context.rs b/src/project_task_context.rs
+index 81e31de..f508ee7 100644
+--- a/src/project_task_context.rs
++++ b/src/project_task_context.rs
+@@ -6,6 +6,8 @@ use catdesk_wake::{
+     runtime::{TaskContextOperation, TaskContextSubmission},
+     store::{Receipt, atomic},
+ };
++#[path = "project_task_context_checkpoint.rs"]
++mod checkpoint;
+ #[path = "project_task_context_identity.rs"]
+ mod identity;
+ 
+@@ -456,6 +458,11 @@ fn with_context_accounting(
+     target: &Target,
+     store: &catdesk_wake::store::Store,
+ ) -> Value {
++    // The CLI uses the exact timeout schema to return exit 2. Accounting
++    // fields would invalidate that signal after an uncertain submission.
++    if catdesk_wake::runtime::is_scoped_work_timeout(&output) {
++        return output;
++    }
+     let selected = output["eventId"].as_str().map(str::to_owned);
+     output["contextAccounting"] =
+         account_sent_context(scope, record, target, store, selected.as_deref()).unwrap_or_else(
+@@ -476,14 +483,17 @@ fn initial_context_message(
+     request: &str,
+     target: &Target,
+ ) -> Result<String, String> {
+-    let render = |context: &Value, project: &str, request: &str| -> Result<String, String> {
+-        Ok(format!(
+-            "CatDesk private assigned-task context. Project: {}. Request: {}.\n{}\nKeep executionKey private. Do not echo it, log it, write it into project files or disclose it to another conversation. Acknowledge receipt only; wait for the separate exact CatDesk assigned-task continuation event before making tool calls. Preserve current native work and completed/unknown call IDs. This context grants only the existing task scope; it grants no new permissions.",
+-            project,
+-            request,
+-            serde_json::to_string(context).map_err(|_| "WEB_TASK_CONTEXT_INVALID")?
+-        ))
++    let instructions = if context.get("nativeQueue").is_none() {
++        format!(
++            "Never echo, log, store or share executionKey. Acknowledge only. Await the exact CatDesk task continuation before tool calls. Preserve task scope, native work and completed/unknown call IDs. {SCOPED_DIFF_ARGUMENTS}"
++        )
++    } else {
++        "Keep executionKey private. Do not echo it, log it, write it into project files or disclose it to another conversation. Acknowledge receipt only; wait for the separate exact CatDesk assigned-task continuation event before making tool calls. Preserve current native work and completed/unknown call IDs. This context grants only the existing task scope; it grants no new permissions.".to_owned()
+     };
++    let message = format!(
++        "CatDesk private assigned-task context. Project: {project}. Request: {request}.\n{}\n{instructions}",
++        serde_json::to_string(context).map_err(|_| "WEB_TASK_CONTEXT_INVALID")?
++    );
+     let validate = |message: &str| {
+         let event_id = format!("task-context-{}", "0".repeat(64));
+         for operation in [
+@@ -502,7 +512,6 @@ fn initial_context_message(
+         }
+         Ok::<(), String>(())
+     };
+-    let message = render(context, project, request)?;
+     if message.len() > 16 * 1024 {
+         return Err("WEB_TASK_CONTEXT_TOO_LARGE".into());
+     }
+@@ -1147,7 +1156,7 @@ mod tests {
+             evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
+         }
+     }
+-    fn sent(
++    pub(super) fn sent(
+         scope: &ResolvedProjectScopeV1,
+         record: &crate::web_work_state::WorkRecord,
+         store: &Store,
+@@ -1182,6 +1191,15 @@ mod tests {
+         let (reference, payload, root) = load(&scope, &record, &record.target).unwrap();
+         let key = payload.context["executionKey"].as_str().unwrap();
+         assert!(payload.message.contains(key));
++        let arguments = "/inputSchema/properties/arguments/description";
++        for schema in [
++            super::schema(vec!["diff.actual"]),
++            crate::web_task_dispatch::schema(),
++        ] {
++            let hint = schema.pointer(arguments).and_then(Value::as_str).unwrap();
++            assert!(hint.contains(r#"{"paths":["FILE"]}"#));
++            assert!(payload.message.contains(hint));
++        }
+         assert!(!root.starts_with(&scope.control_workspace));
+         assert!(!root.starts_with(&scope.project.workspace));
+         let metadata =
+diff --git a/src/project_task_context_checkpoint.rs b/src/project_task_context_checkpoint.rs
+new file mode 100644
+index 0000000..a409d7b
+--- /dev/null
++++ b/src/project_task_context_checkpoint.rs
+@@ -0,0 +1,474 @@
++//! Receipt-only recovery of a completed scoped checkpoint on the existing
++//! private-context continuation path. It never executes a task tool itself.
++use super::*;
++use catdesk_wake::{
++    protocol::WakePurpose,
++    store::{Phase, Receipt, ResponseState, Store},
++};
++
++#[derive(Serialize, Deserialize, PartialEq, Eq)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct CheckpointRecovery {
++    schema_version: u32,
++    reference: Reference,
++    prior_continuation_receipt: Receipt,
++    checkpoint: Value,
++}
++
++fn proof(
++    scope: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    target: &Target,
++    store: &Store,
++) -> Result<(CheckpointRecovery, PathBuf), String> {
++    let (reference, payload, root) = load(scope, record, target)?;
++    if payload.context.get("nativeQueue").is_some() {
++        return Err("WEB_TASK_CHECKPOINT_DIRECT_TASK_REQUIRED".into());
++    }
++    if state(&root, &reference)?.phase != "SENT" {
++        return Err("WEB_TASK_CONTEXT_RECEIPT_REQUIRED".into());
++    }
++    let id = continuation_identity(&reference, record)?;
++    let prior = store
++        .delivery(&id)?
++        .ok_or("WEB_TASK_CONTEXT_PRIOR_CONTINUATION_REQUIRED")?;
++    let receipt = prior
++        .receipt
++        .clone()
++        .ok_or("WEB_TASK_CONTEXT_PRIOR_CONTINUATION_REQUIRED")?;
++    let selection = json!({"projectId":scope.project.project_id,"requestId":record.request_id,
++        "sourceEventId":record.event_id,"assignmentSha256":reference.assignment.assignment_sha256,
++        "taskId":reference.assignment.task_id,"expectedTargetGeneration":target.generation,
++        "expectedTargetSha256":target.digest});
++    let metadata = prior
++        .event
++        .wake_metadata()?
++        .ok_or("WEB_TASK_CONTEXT_PRIOR_CONTINUATION_REQUIRED")?;
++    if prior.phase != Phase::Sent
++        || prior.target != *target
++        || prior.event.project_id != scope.project.project_id
++        || prior.event.target_generation != target.generation
++        || prior.event.message != continuation_message(&reference.message_sha256, &selection, None)
++        || metadata.purpose != WakePurpose::NewTask
++        || metadata.source_event_id != record.event_id
++        || metadata.source_turn_id != format!("initial-context-{}", reference.storage_id)
++        || receipt.schema_version != 1
++        || receipt.event_id != id
++        || receipt.target_generation != target.generation
++        || receipt.target_digest != target.digest
++        || receipt.message_digest != digest(&prior.event.message)
++        || receipt.evidence != "EXACT_USER_MESSAGE_APPENDED"
++        || receipt.sent_utc == 0
++        || store.timer(&id)?.is_none_or(|timer| {
++            timer.response_state != ResponseState::Complete
++                || timer.completed_utc.is_none()
++                || timer.event_id != id
++                || timer.project_id != scope.project.project_id
++                || timer.target_generation != target.generation
++                || timer.target_digest != target.digest
++        })
++    {
++        return Err("WEB_TASK_CONTEXT_PRIOR_CONTINUATION_REQUIRED".into());
++    }
++    let checkpoint = git_checkpoint::verified_checkpoint_receipt(scope, record)?;
++    Ok((
++        CheckpointRecovery {
++            schema_version: 1,
++            reference,
++            prior_continuation_receipt: receipt,
++            checkpoint,
++        },
++        root,
++    ))
++}
++
++fn encoded(value: &CheckpointRecovery) -> Result<Vec<u8>, String> {
++    serde_json::to_vec(value).map_err(|_| "WEB_TASK_CONTEXT_INVALID".into())
++}
++
++fn message(value: &CheckpointRecovery) -> String {
++    let r = &value.reference;
++    let receipt = &value.checkpoint["receipt"];
++    let call = receipt["callId"].as_str().expect("verified receipt call");
++    let identity = digest(call);
++    format!(
++        "CatDesk verified checkpoint receipt for original project {}/{} task {}. Original private context USER SHA-256={} and assignment SHA-256={} still apply. Checkpoint call {} completed as CHECKPOINTED at commit {} with tree {}; receipt SHA-256={}. All assigned verification receipts passed with cleanup proved, and current Git state matches this checkpoint. Preserve every completed or unknown call. Do not repeat the checkpoint, edit, verification or any prior submission. Using only this task's original private context and v5 connection, call wake.manual_end_turn once with fresh callId checkpoint-wake-{} and arguments {{\"sourceTurnId\":\"checkpoint-{}\",\"priority\":1,\"ttlSeconds\":3600}}. If a Wake is already recorded, preserve it and stop. End the turn after the queue receipt. On the delivered self-Wake, confirm this checkpoint and finish without another Wake. Report any refusal and keep the execution key private.",
++        r.project_id,
++        r.request_id,
++        r.assignment.task_id,
++        r.message_sha256,
++        r.assignment.assignment_sha256,
++        call,
++        receipt["commit"].as_str().expect("verified commit"),
++        receipt["tree"].as_str().expect("verified tree"),
++        value.checkpoint["receiptSha256"]
++            .as_str()
++            .expect("verified receipt hash"),
++        identity,
++        identity
++    )
++}
++
++pub(super) fn validate(
++    scope: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    target: &Target,
++    store: &Store,
++) -> Result<(), String> {
++    let (value, root) = proof(scope, record, target, store)?;
++    if read_assignment_bytes(&root.join("checkpoint-recovery.json"))? != encoded(&value)? {
++        return Err("WEB_TASK_CONTEXT_CHECKPOINT_CHANGED".into());
++    }
++    Ok(())
++}
++
++pub(super) fn queue(
++    scope: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    target: &Target,
++    store: &Store,
++) -> Result<Value, String> {
++    let (value, root) = proof(scope, record, target, store)?;
++    let bytes = encoded(&value)?;
++    exact_file(&root.join("checkpoint-recovery.json"), &bytes)?;
++    let proof_sha = digest(std::str::from_utf8(&bytes).map_err(|_| "WEB_TASK_CONTEXT_INVALID")?);
++    let event = store.produce_expected_wake(
++        &scope.project.project_id,
++        &message(&value),
++        target,
++        catdesk_wake::store::WakeIntent {
++            purpose: WakePurpose::NewTask,
++            source_event_id: &record.event_id,
++            source_turn_id: &format!("initial-context-{proof_sha}"),
++            priority: 0,
++            ttl_seconds: 600,
++        },
++    )?;
++    let delivery = store.delivery(&event.event_id)?;
++    Ok(
++        json!({"status":"TASK_CHECKPOINT_RECEIPT_QUEUED","projectId":scope.project.project_id,
++        "requestId":record.request_id,"taskId":value.reference.assignment.task_id,"eventId":event.event_id,
++        "messageSha256":digest(&event.message),"checkpoint":value.checkpoint["receipt"]["commit"],
++        "targetGeneration":target.generation,"targetSha256":target.digest,"deliveryPhase":delivery.as_ref().map(|v|&v.phase),
++        "queueOnly":true,"newGrantCreated":false,"nativeSessionAction":"NONE","taskCompleted":false,
++        "executionKeyDisclosed":false}),
++    )
++}
++
++#[cfg(all(test, windows))]
++mod tests {
++    use super::*;
++    use crate::delegated::journal::{ToolCallRecordV1, ToolMutationKind};
++
++    fn finish(store: &Store, event: &catdesk_wake::protocol::Event, complete: bool) {
++        let owner = store.host_lock().unwrap();
++        let claimed = store.claim(event, &owner).unwrap();
++        store
++            .transition(
++                &event.event_id,
++                owner.owner(),
++                Phase::Submitting,
++                None,
++                None,
++            )
++            .unwrap();
++        let receipt = Receipt {
++            schema_version: 1,
++            event_id: event.event_id.clone(),
++            target_generation: claimed.target.generation,
++            target_digest: claimed.target.digest,
++            message_digest: digest(&event.message),
++            sent_utc: catdesk_wake::store::now(),
++            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++        };
++        store
++            .record_exact_receipt_timer(&event.event_id, &receipt)
++            .unwrap();
++        store
++            .transition(
++                &event.event_id,
++                owner.owner(),
++                Phase::Sent,
++                Some(receipt),
++                None,
++            )
++            .unwrap();
++        if complete {
++            store.complete_timer(&event.event_id).unwrap();
++        }
++    }
++
++    fn fixture() -> (
++        ResolvedProjectScopeV1,
++        crate::web_work_state::WorkRecord,
++        Store,
++        Value,
++    ) {
++        let (control, assignment, store, mut pins, source) =
++            crate::web_work::tests::assignment_fixture_for("alpha");
++        let mut value: Value = serde_json::from_slice(&fs::read(&assignment).unwrap()).unwrap();
++        value["checkpointPaths"] = json!(["src/lib.rs"]);
++        value["contract"]["allowedCommandProfiles"] = json!(["check"]);
++        value["commandProfiles"] = json!([{"id":"check","argv":[PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/cmd.exe")],"timeoutSeconds":10}]);
++        let bytes = serde_json::to_vec(&value).unwrap();
++        fs::write(&assignment, &bytes).unwrap();
++        pins["assignmentSha256"] = json!(digest(std::str::from_utf8(&bytes).unwrap()));
++        store.publish(&source).unwrap();
++        crate::web_work::associate(&control, pins.clone(), &assignment).unwrap();
++        finish(&store, &source, true);
++        crate::web_work::execution_permission_with_git_capabilities(
++            &control,
++            pins.clone(),
++            false,
++            true,
++            None,
++            true,
++            false,
++        )
++        .unwrap();
++        let scope =
++            crate::delegated::autonomy_projects::resolve_registered_project_from_control_root(
++                &control, "alpha",
++            )
++            .unwrap();
++        let record = crate::web_work_state::WorkLedger::open(&control, "alpha")
++            .unwrap()
++            .record("request-a")
++            .unwrap()
++            .unwrap();
++        super::super::tests::sent(&scope, &record, &store);
++        (scope, record, store, pins)
++    }
++
++    async fn checkpoint(
++        scope: &ResolvedProjectScopeV1,
++        record: &crate::web_work_state::WorkRecord,
++    ) -> PathBuf {
++        let link = record.task_assignment.as_ref().unwrap();
++        let dir = task_directory(scope, &link.task_id, false).unwrap();
++        let task = ProjectTask::open(scope, &dir.join("assignment.json")).unwrap();
++        let args = |id: &str, tool: &str, arguments: Value| json!({"taskId":link.task_id,"callId":id,"tool":tool,"arguments":arguments});
++        task.execute(args("preview","patch.preview",json!({"patchId":"patch","operations":[{"path":"src/lib.rs","old":"{ 1 }","new":"{ 2 }"}]}))).await.unwrap();
++        task.execute(args("apply", "patch.apply", json!({"patchId":"patch"})))
++            .await
++            .unwrap();
++        git_checkpoint::tests::verified(&task, "verified", true);
++        task.execute(args(
++            "checkpoint",
++            "git.checkpoint",
++            json!({"verificationCallIds":["verified"]}),
++        ))
++        .await
++        .unwrap();
++        drop(task);
++        dir
++    }
++
++    fn queued_event(store: &Store, value: &Value) -> catdesk_wake::protocol::Event {
++        catdesk_wake::store::read(
++            &store
++                .root()
++                .join("queue")
++                .join(format!("{}.json", value["eventId"].as_str().unwrap())),
++        )
++        .unwrap()
++    }
++
++    fn cleanup(scope: ResolvedProjectScopeV1, store: Store) {
++        let root = scope.control_workspace.parent().unwrap().to_path_buf();
++        assert_eq!(
++            root.parent(),
++            Some(std::env::temp_dir().canonicalize().unwrap().as_path())
++        );
++        assert!(
++            root.file_name()
++                .unwrap()
++                .to_string_lossy()
++                .starts_with("project-task-")
++        );
++        drop(scope);
++        drop(store);
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[tokio::test]
++    async fn checkpoint_notice_requires_completed_prior_turn_and_preserves_original_authority() {
++        let (scope, record, store, pins) = fixture();
++        assert!(queue(&scope, &record, &record.target, &store).is_err());
++        let prior =
++            super::super::queue_continuation(&scope, &record, &record.target, &store).unwrap();
++        let prior = queued_event(&store, &prior);
++        finish(&store, &prior, false);
++        assert!(queue(&scope, &record, &record.target, &store).is_err());
++        store.complete_timer(&prior.event_id).unwrap();
++        assert!(queue(&scope, &record, &record.target, &store).is_err());
++        let dir = checkpoint(&scope, &record).await;
++        let (reference, _, root) = load(&scope, &record, &record.target).unwrap();
++        let paths = [
++            dir.join("assignment.json"),
++            dir.join("execution-grant.json"),
++            root.join("initial-payload.json"),
++            root.join("initial-delivery.json"),
++        ];
++        let before: Vec<_> = paths.iter().map(|p| fs::read(p).unwrap()).collect();
++        let value = crate::web_work::context_action(
++            &scope.control_workspace,
++            pins.clone(),
++            "context-resume-serving",
++        )
++        .unwrap();
++        assert_eq!(value["status"], "TASK_CHECKPOINT_RECEIPT_QUEUED");
++        assert_eq!(value["newGrantCreated"], false);
++        validate(&scope, &record, &record.target, &store).unwrap();
++        assert_eq!(
++            value,
++            queue(&scope, &record, &record.target, &store).unwrap()
++        );
++        let notice = queued_event(&store, &value);
++        assert_ne!(notice.event_id, prior.event_id);
++        assert!(notice.message.contains("wake.manual_end_turn once"));
++        assert!(notice.message.contains(&reference.message_sha256));
++        let (_, payload, _) = load(&scope, &record, &record.target).unwrap();
++        assert!(
++            !notice
++                .message
++                .contains(payload.context["executionKey"].as_str().unwrap())
++        );
++        let owner = store.host_lock().unwrap();
++        store.claim(&notice, &owner).unwrap();
++        store
++            .transition(
++                &notice.event_id,
++                owner.owner(),
++                Phase::Submitting,
++                None,
++                None,
++            )
++            .unwrap();
++        drop(owner);
++        let repeated = queue(&scope, &record, &record.target, &store).unwrap();
++        assert_eq!(repeated["eventId"], value["eventId"]);
++        assert_eq!(repeated["deliveryPhase"], "SUBMITTING");
++        assert_eq!(
++            before,
++            paths
++                .iter()
++                .map(|p| fs::read(p).unwrap())
++                .collect::<Vec<_>>()
++        );
++        cleanup(scope, store);
++    }
++
++    #[tokio::test]
++    async fn checkpoint_notice_refuses_changed_verification_worktree_grant_and_uncertain_call() {
++        let (scope, record, store, _) = fixture();
++        let prior =
++            super::super::queue_continuation(&scope, &record, &record.target, &store).unwrap();
++        finish(&store, &queued_event(&store, &prior), true);
++        let dir = checkpoint(&scope, &record).await;
++        queue(&scope, &record, &record.target, &store).unwrap();
++        let verified = dir
++            .join("command-results")
++            .join(format!("{}.json", digest("verified")));
++        let original = fs::read(&verified).unwrap();
++        fs::write(&verified, b"{}").unwrap();
++        assert!(validate(&scope, &record, &record.target, &store).is_err());
++        fs::write(&verified, &original).unwrap();
++        let inspected = inspect_assignment(&scope, &dir.join("assignment.json"), 180).unwrap();
++        let source = inspected.root.join("src/lib.rs");
++        let original = fs::read(&source).unwrap();
++        fs::write(&source, b"pub fn value() -> u32 { 3 }\n").unwrap();
++        assert!(validate(&scope, &record, &record.target, &store).is_err());
++        fs::write(&source, &original).unwrap();
++        let grant = dir.join("execution-grant.json");
++        let original = fs::read(&grant).unwrap();
++        fs::write(&grant, b"{}").unwrap();
++        assert!(validate(&scope, &record, &record.target, &store).is_err());
++        fs::write(&grant, &original).unwrap();
++        validate(&scope, &record, &record.target, &store).unwrap();
++        let journal = DelegatedJournal::open(dir.join("journal")).unwrap();
++        let run = RunId::new("task-fixture").unwrap();
++        journal
++            .record_tool_call_requested(ToolCallRecordV1 {
++                schema_version: 1,
++                run_id: run.clone(),
++                tool_call_id: ToolCallId::new("uncertain").unwrap(),
++                tool_name: "read".into(),
++                request_hash: "x".into(),
++                arguments_hash: "x".into(),
++                mutation_kind: ToolMutationKind::ReadOnly,
++                status: ToolCallStatus::Requested,
++                result_hash: None,
++                outcome_summary: None,
++            })
++            .unwrap();
++        assert!(validate(&scope, &record, &record.target, &store).is_err());
++        cleanup(scope, store);
++    }
++
++    #[tokio::test]
++    async fn checkpoint_notice_refuses_recorded_wake_and_changed_target() {
++        let (scope, record, store, pins) = fixture();
++        let prior =
++            super::super::queue_continuation(&scope, &record, &record.target, &store).unwrap();
++        finish(&store, &queued_event(&store, &prior), true);
++        let dir = checkpoint(&scope, &record).await;
++        let wrong = Target::new(record.target.generation + 1, record.target.url.clone()).unwrap();
++        assert!(queue(&scope, &record, &wrong, &store).is_err());
++        let (_, payload, _) = load(&scope, &record, &record.target).unwrap();
++        let before = fs::read(dir.join("execution-grant.json")).unwrap();
++        let wake = crate::web_work::manual_wake(
++            &scope.control_workspace,
++            pins,
++            payload.context["executionKey"].as_str().unwrap(),
++            "task-fixture",
++            "actual-wake",
++            json!({"sourceTurnId":"checkpoint-turn","priority":1,"ttlSeconds":600}),
++        )
++        .unwrap();
++        assert_eq!(wake["deliveryProved"], false);
++        assert_eq!(
++            queue(&scope, &record, &record.target, &store).unwrap_err(),
++            "WEB_TASK_CHECKPOINT_WAKE_ALREADY_RECORDED"
++        );
++        assert_eq!(before, fs::read(dir.join("execution-grant.json")).unwrap());
++        cleanup(scope, store);
++    }
++
++    #[tokio::test]
++    async fn checkpoint_notice_passes_native_admission_before_any_browser_connection() {
++        let (scope, record, store, _) = fixture();
++        let prior =
++            super::super::queue_continuation(&scope, &record, &record.target, &store).unwrap();
++        finish(&store, &queued_event(&store, &prior), true);
++        checkpoint(&scope, &record).await;
++        let value = queue(&scope, &record, &record.target, &store).unwrap();
++        let notice = queued_event(&store, &value);
++        let stopped = std::cell::Cell::new(0);
++        let guard = || {
++            let n = stopped.get() + 1;
++            stopped.set(n);
++            if n >= 3 {
++                Err("CHECKPOINT_TEST_STOP_BEFORE_BROWSER".into())
++            } else {
++                Ok(())
++            }
++        };
++        let result = catdesk_wake::runtime::run_scoped_task_continuation_handoff(
++            &store,
++            &notice,
++            &record.target,
++            180,
++            &mut |_, _| panic!("test must stop before submit"),
++            &guard,
++            &mut |_, _| panic!("test must stop before handoff"),
++        );
++        assert_eq!(result.unwrap_err(), "CHECKPOINT_TEST_STOP_BEFORE_BROWSER");
++        assert_eq!(stopped.get(), 3);
++        let observed = store.delivery(&notice.event_id).unwrap().unwrap();
++        assert_eq!(observed.phase, Phase::Attention);
++        assert!(observed.receipt.is_none());
++        assert!(store.timer(&notice.event_id).unwrap().is_none());
++        cleanup(scope, store);
++    }
++}
+diff --git a/src/project_task_context_identity.rs b/src/project_task_context_identity.rs
+index 76c52bd..3a38f18 100644
+--- a/src/project_task_context_identity.rs
++++ b/src/project_task_context_identity.rs
+@@ -625,6 +625,14 @@ pub(super) fn validate_serving(
+     target: &Target,
+     store: &catdesk_wake::store::Store,
+ ) -> Result<(), String> {
++    if load(scope, record, target)?
++        .1
++        .context
++        .get("nativeQueue")
++        .is_none()
++    {
++        return super::checkpoint::validate(scope, record, target, store);
++    }
+     let (value, root) = serving_proof(scope, record, target, store)?;
+     if read_assignment_bytes(&root.join("serving-recovery.json"))? != serving_bytes(&value)? {
+         return Err("WEB_TASK_CONTEXT_SERVING_CHANGED".into());
+@@ -651,6 +659,14 @@ pub(super) fn queue_serving(
+     target: &Target,
+     store: &catdesk_wake::store::Store,
+ ) -> Result<Value, String> {
++    if load(scope, record, target)?
++        .1
++        .context
++        .get("nativeQueue")
++        .is_none()
++    {
++        return super::checkpoint::queue(scope, record, target, store);
++    }
+     let (value, root) = serving_proof(scope, record, target, store)?;
+     let encoded = serving_bytes(&value)?;
+     exact_file(&root.join("serving-recovery.json"), &encoded)?;
+diff --git a/src/project_task_git.rs b/src/project_task_git.rs
+index 434fad8..c5e37ec 100644
+--- a/src/project_task_git.rs
++++ b/src/project_task_git.rs
+@@ -1825,6 +1825,29 @@ pub(super) mod tests {
+         assert!(end_turn.is_ok());
+     }
+ 
++    #[tokio::test]
++    async fn end_turn_checkpoint_recheck_refuses_post_checkpoint_edit() {
++        let fixture = Fixture::new();
++        let path = fixture.root.join("src/lib.rs");
++        fs::write(&path, b"VERIFIED_FIXTURE\n").unwrap();
++        let task = fixture.task();
++        verified(&task, "wake-check", true);
++        task.execute(call(
++            "wake-save",
++            "git.checkpoint",
++            json!({"verificationCallIds":["wake-check"]}),
++        ))
++        .await
++        .unwrap();
++        task.close().await.unwrap();
++        let inspected = inspect_assignment(&fixture.scope, &fixture.assignment, 180).unwrap();
++        require_end_turn_checkpoint(&fixture.scope, &inspected).unwrap();
++        fs::write(&path, b"UNVERIFIED_EDIT_AFTER_QUEUE\n").unwrap();
++        let refused = require_end_turn_checkpoint(&fixture.scope, &inspected).unwrap_err();
++        assert_eq!(refused, "PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED");
++        assert_eq!(crate::operator_web_error_code(&refused), refused);
++    }
++
+     #[tokio::test]
+     async fn task_git_checkpoint_precommit_interruption_proves_not_applied_without_replay() {
+         let fixture = Fixture::new();
+@@ -2006,3 +2029,99 @@ pub(super) fn require_recovery_state(
+     }
+     Err("PROJECT_TASK_RECOVERY_WORKTREE_NOT_CLEAN".into())
+ }
++
++/// A receipt-only continuation must prove the current checkpoint and every
++/// verification dependency without executing the original call again.
++pub(super) fn verified_checkpoint_receipt(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++) -> Result<Value, String> {
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
++    let directory = task_directory(project, &link.task_id, false)?;
++    let inspected = inspect_assignment(project, &directory.join("assignment.json"), 180)?;
++    check_record_assignment(project, &inspected, record)?;
++    if !load_policy(&directory, &link.assignment_sha256)?.checkpoint {
++        return Err("PROJECT_TASK_GIT_CAPABILITY_NOT_GRANTED".into());
++    }
++    let calls = manual_delivery::manual_wake_calls(project, record, true)?;
++    if calls
++        .values()
++        .any(|call| call.tool_name == "wake.manual_end_turn")
++    {
++        return Err("WEB_TASK_CHECKPOINT_WAKE_ALREADY_RECORDED".into());
++    }
++    require_end_turn_checkpoint(project, &inspected)?;
++    let head = accepted_head(
++        &inspected.root,
++        &directory,
++        &link.assignment_sha256,
++        &inspected.original_base,
++        &inspected.witness.3,
++    )?;
++    let (_, intent) = intents(&directory)?
++        .into_iter()
++        .find(|(_, intent)| intent.commit == head)
++        .ok_or("PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED")?;
++    let call = calls
++        .get(&intent.call_id)
++        .filter(|call| {
++            call.tool_name == "git.checkpoint" && call.status == ToolCallStatus::Completed
++        })
++        .ok_or("PROJECT_TASK_CHECKPOINT_CHAIN_INVALID")?;
++    let bytes = read_assignment_bytes(&path_for_receipt(&directory, &intent.call_id))?;
++    let receipt: Value =
++        serde_json::from_slice(&bytes).map_err(|_| "PROJECT_TASK_GIT_EVIDENCE_INVALID")?;
++    let expected = json!({"schemaVersion":1,"status":"CHECKPOINTED","taskId":intent.task_id,"callId":intent.call_id,
++        "assignmentSha256":intent.assignment_sha256,"originalBaseCommit":intent.original_base,
++        "parentCommit":intent.parent,"tree":intent.tree,"commit":intent.commit,"branch":intent.branch,
++        "requestSha256":intent.request_sha256,"verificationCalls":intent.verification_calls,"files":intent.snapshot.files});
++    if call.result_hash.as_deref() != Some(hash(&bytes).as_str()) || receipt != expected {
++        return Err("PROJECT_TASK_CHECKPOINT_CHAIN_INVALID".into());
++    }
++    let mut profiles = std::collections::BTreeSet::new();
++    for id in &intent.verification_calls {
++        let verified = calls
++            .get(id)
++            .filter(|call| {
++                call.tool_name == "verify.command" && call.status == ToolCallStatus::Completed
++            })
++            .ok_or("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED")?;
++        let bytes = read_assignment_bytes(
++            &directory
++                .join("command-results")
++                .join(format!("{}.json", hash(id.as_bytes()))),
++        )?;
++        let value: Value =
++            serde_json::from_slice(&bytes).map_err(|_| "PROJECT_TASK_GIT_EVIDENCE_INVALID")?;
++        if verified.result_hash.as_deref() != Some(hash(&bytes).as_str())
++            || value["success"] != true
++            || value["exitCode"] != 0
++            || value["timedOut"] != false
++            || value["cleanupProved"] != true
++            || value["checkpointSnapshot"]
++                != serde_json::to_value(&intent.snapshot)
++                    .map_err(|_| "PROJECT_TASK_GIT_EVIDENCE_INVALID")?
++        {
++            return Err("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED".into());
++        }
++        profiles.insert(
++            value["profileId"]
++                .as_str()
++                .ok_or("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED")?
++                .to_owned(),
++        );
++    }
++    if inspected.command_profiles.is_empty()
++        || inspected
++            .command_profiles
++            .iter()
++            .any(|profile| !profiles.contains(&profile.id))
++    {
++        return Err("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED".into());
++    }
++    Ok(json!({"receipt":receipt,"receiptSha256":hash(&bytes),
++        "callsSha256":hash(&encode(&calls)?)}))
++}
+diff --git a/src/project_task_manual_wake.rs b/src/project_task_manual_wake.rs
+index d70e959..2150b1d 100644
+--- a/src/project_task_manual_wake.rs
++++ b/src/project_task_manual_wake.rs
+@@ -2,7 +2,10 @@
+ //! This never creates a grant, task call, event or replacement identity.
+ use super::*;
+ use crate::delegated::journal::{ToolCallRecordV1, ToolMutationKind};
+-use catdesk_wake::protocol::{Event, Target, WakePurpose};
++use catdesk_wake::{
++    protocol::{Event, Target, WakePurpose, valid_id},
++    store::{Phase, ResponseState, Store, read},
++};
+ 
+ pub(crate) fn authorize_manual_wake_delivery(
+     project: &ResolvedProjectScopeV1,
+@@ -11,7 +14,38 @@ pub(crate) fn authorize_manual_wake_delivery(
+     event: &Event,
+     call_id: &str,
+     require_quiescent: bool,
++) -> Result<(), String> {
++    let calls = manual_wake_calls(project, record, require_quiescent)?;
++    let call = calls
++        .get(call_id)
++        .ok_or("WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN")?;
++    validate_selection(project, record, target, event, call_id, call)
++}
++
++/// Recheck the checkpoint from the original assignment just before a send.
++/// The project lease still excludes a concurrent scoped tool call here.
++pub(crate) fn require_manual_wake_checkpoint(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
+ ) -> Result<(), String> {
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
++    let directory = task_directory(project, &link.task_id, false)?;
++    if !git_checkpoint::load_policy(&directory, &link.assignment_sha256)?.checkpoint {
++        return Ok(());
++    }
++    let inspected = inspect_assignment(project, &directory.join("assignment.json"), 180)?;
++    check_record_assignment(project, &inspected, record)?;
++    git_checkpoint::require_end_turn_checkpoint(project, &inspected)
++}
++
++pub(super) fn manual_wake_calls(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    require_quiescent: bool,
++) -> Result<std::collections::BTreeMap<String, ToolCallRecordV1>, String> {
+     let link = record
+         .task_assignment
+         .as_ref()
+@@ -21,8 +55,29 @@ pub(crate) fn authorize_manual_wake_delivery(
+     )?)?)
+     .map_err(|_| "WEB_TASK_GRANT_INVALID")?;
+     let archive = authorized_manual_wake_assignment(project, record, &key)?;
+-    let assignment: Assignment = serde_json::from_slice(&read_assignment_bytes(&archive)?)
+-        .map_err(|_| "PROJECT_TASK_ASSIGNMENT_INVALID")?;
++    read_task_calls(project, record, &archive, require_quiescent)
++}
++
++fn read_task_calls(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    archive: &Path,
++    require_quiescent: bool,
++) -> Result<std::collections::BTreeMap<String, ToolCallRecordV1>, String> {
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
++    let bytes = read_assignment_bytes(archive)?;
++    if catdesk_wake::protocol::digest(
++        std::str::from_utf8(&bytes).map_err(|_| "PROJECT_TASK_ASSIGNMENT_INVALID")?,
++    ) != link.assignment_sha256
++        || link.scope_sha256 != assignment_scope_sha256(project)
++    {
++        return Err("PROJECT_TASK_CONTRACT_CHANGED".into());
++    }
++    let assignment: Assignment =
++        serde_json::from_slice(&bytes).map_err(|_| "PROJECT_TASK_ASSIGNMENT_INVALID")?;
+     if assignment.schema_version != 1
+         || assignment.project_id != project.project.project_id
+         || assignment.contract.task_id != link.task_id
+@@ -70,12 +125,246 @@ pub(crate) fn authorize_manual_wake_delivery(
+     {
+         return Err("PROJECT_TASK_RECOVERY_REQUIRED".into());
+     }
++    Ok(calls)
++}
++
++/// Admission may queue or claim a released lane. An already journaled tool
++/// call must never do either, even though it can still be observed elsewhere.
++pub(crate) fn require_fresh_lane_call(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    call_id: &str,
++) -> Result<(), String> {
++    ToolCallId::new(call_id).map_err(|_| "PROJECT_TASK_CALL_INVALID")?;
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_WORK_ASSIGNMENT_REQUIRED")?;
++    let directory = task_directory(project, &link.task_id, false)?;
++    match fs::symlink_metadata(directory.join("journal")) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
++        Err(_) => return Err("PROJECT_TASK_RECOVERY_REQUIRED".into()),
++        Ok(_) => {}
++    }
++    let calls = read_task_calls(project, record, &directory.join("assignment.json"), true)?;
++    if calls.contains_key(call_id) {
++        return Err("PROJECT_TASK_CALL_RECORDED_NO_REPLAY".into());
++    }
++    Ok(())
++}
++
++/// Closing or retiring assigned work cannot abandon a live or uncertain task
++/// call or replace the exact response evidence for a requested self-Wake.
++pub(crate) fn require_completed_task_continuations(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    wake: &Store,
++) -> Result<(), String> {
++    require_task_continuations(project, record, wake, None)
++}
++
++/// Pausing may park an untouched intent. It leaves every original journal
++/// row and envelope available for the same task when the lane is resumed.
++pub(crate) fn require_pause_safe_task_continuations(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    wake: &Store,
++    current: &Target,
++) -> Result<(), String> {
++    require_task_continuations(project, record, wake, Some(current))
++}
++
++fn require_task_continuations(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    wake: &Store,
++    park_unclaimed_at: Option<&Target>,
++) -> Result<(), String> {
++    let Some(link) = record.task_assignment.as_ref() else {
++        return Ok(());
++    };
++    let directory = task_directory(project, &link.task_id, false)?;
++    match fs::symlink_metadata(directory.join("journal")) {
++        Ok(_) => {}
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
++            return match fs::symlink_metadata(directory.join("execution-grant.json")) {
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
++                _ => Err("PROJECT_TASK_RECOVERY_REQUIRED".into()),
++            };
++        }
++        Err(_) => return Err("PROJECT_TASK_RECOVERY_REQUIRED".into()),
++    }
++    let calls = read_task_calls(project, record, &directory.join("assignment.json"), true)?;
++    for (call_id, call) in calls {
++        if !is_completed_manual_wake(&call) {
++            continue;
++        }
++        let id = manual_wake_event_id(&call)?;
++        let observed = wake.delivery(id)?;
++        if observed.is_none()
++            && let Some(current) = park_unclaimed_at
++            && let Some(event) =
++                wake.unclaimed_task_manual_wake(id, &project.project.project_id, current)?
++        {
++            validate_selection(project, record, current, &event, &call_id, &call)?;
++            continue;
++        }
++        if let Some(delivery) = &observed
++            && delivery.phase == Phase::Stale
++            && wake.expired_task_manual_wake_archived(delivery)?
++        {
++            validate_selection(
++                project,
++                record,
++                &delivery.target,
++                &delivery.event,
++                &call_id,
++                &call,
++            )?;
++            continue;
++        }
++        let delivery = observed
++            .filter(|delivery| delivery.phase == Phase::Sent)
++            .ok_or("WEB_WORK_CONTINUATION_PENDING")?;
++        validate_selection(
++            project,
++            record,
++            &delivery.target,
++            &delivery.event,
++            &call_id,
++            &call,
++        )?;
++        let timer = wake.timer(id)?.ok_or("WEB_WORK_CONTINUATION_PENDING")?;
++        if timer.project_id != project.project.project_id
++            || timer.target_generation != delivery.target.generation
++            || timer.target_digest != delivery.target.digest
++            || timer.response_state != ResponseState::Complete
++        {
++            return Err("WEB_WORK_CONTINUATION_PENDING".into());
++        }
++    }
++    Ok(())
++}
++
++/// Local retirement reads the original journal even if execution permission
++/// has been revoked. It grants no authority to send or amend the task.
++pub(crate) fn require_retirable_task_manual_wake(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    target: &Target,
++    event: &Event,
++    call_id: &str,
++) -> Result<(), String> {
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
++    let directory = task_directory(project, &link.task_id, false)?;
++    let calls = read_task_calls(project, record, &directory.join("assignment.json"), true)?;
+     let call = calls
+         .get(call_id)
+         .ok_or("WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN")?;
+     validate_selection(project, record, target, event, call_id, call)
+ }
+ 
++pub(crate) fn require_journaled_manual_wake(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    delivery: &catdesk_wake::store::Delivery,
++) -> Result<(), String> {
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
++    let directory = task_directory(project, &link.task_id, false)?;
++    let calls = read_task_calls(project, record, &directory.join("assignment.json"), false)?;
++    let mut matched = false;
++    for (call_id, call) in &calls {
++        if is_completed_manual_wake(call) && manual_wake_event_id(call)? == delivery.event.event_id
++        {
++            // Every alias must independently bind the original event. An
++            // exact replay under a fresh call ID does not create a new send.
++            validate_selection(
++                project,
++                record,
++                &delivery.target,
++                &delivery.event,
++                call_id,
++                call,
++            )?;
++            matched = true;
++        }
++    }
++    if !matched {
++        return Err("WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN".into());
++    }
++    Ok(())
++}
++
++fn is_completed_manual_wake(call: &ToolCallRecordV1) -> bool {
++    call.tool_name == "wake.manual_end_turn" && call.status == ToolCallStatus::Completed
++}
++
++fn manual_wake_event_id(call: &ToolCallRecordV1) -> Result<&str, String> {
++    // The summary is only a locator. validate_selection checks the exact event
++    // against the immutable journal hashes before using any delivery evidence.
++    call.outcome_summary
++        .as_deref()
++        .and_then(|summary| summary.strip_prefix("manual Wake intent "))
++        .and_then(|summary| summary.strip_suffix(" recorded; delivery unverified"))
++        .filter(|id| valid_id(id) && id.starts_with("wake-intent-"))
++        .ok_or_else(|| "WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN".into())
++}
++
++pub(crate) fn next_manual_wake(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    target: &Target,
++    wake: &Store,
++) -> Result<(String, Event), String> {
++    let mut pending: Option<(String, Event)> = None;
++    for (call_id, call) in manual_wake_calls(project, record, true)? {
++        if !is_completed_manual_wake(&call) {
++            continue;
++        }
++        let id = manual_wake_event_id(&call)?;
++        let delivery = wake.delivery(id)?;
++        let event: Event = match &delivery {
++            Some(saved) => saved.event.clone(),
++            None => read(&wake.root().join("queue").join(format!("{id}.json")))?,
++        };
++        if event.event_id != id {
++            return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
++        }
++        validate_selection(
++            project,
++            record,
++            delivery.as_ref().map_or(target, |saved| &saved.target),
++            &event,
++            &call_id,
++            &call,
++        )?;
++        if let Some(saved) = delivery {
++            match saved.phase {
++                Phase::Sent => continue,
++                Phase::Stale if wake.expired_task_manual_wake_archived(&saved)? => continue,
++                Phase::Claimed if saved.target == *target => {}
++                _ => return Err("WEB_TASK_MANUAL_WAKE_DELIVERY_HELD".into()),
++            }
++        }
++        if let Some((_, selected)) = &pending {
++            if selected != &event {
++                return Err("WEB_TASK_MANUAL_WAKE_MULTIPLE_PENDING".into());
++            }
++            // The ordered journal gives a stable selector for equivalent
++            // aliases. Each alias has passed its own exact hash checks.
++        } else {
++            pending = Some((call_id, event));
++        }
++    }
++    pending.ok_or_else(|| "WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT".into())
++}
++
+ fn validate_selection(
+     project: &ResolvedProjectScopeV1,
+     record: &crate::web_work_state::WorkRecord,
+diff --git a/src/web_task_dispatch.rs b/src/web_task_dispatch.rs
+index 8726758..3d7b8fb 100644
+--- a/src/web_task_dispatch.rs
++++ b/src/web_task_dispatch.rs
+@@ -175,7 +175,7 @@ pub(crate) fn schema() -> Value {
+         "expectedTargetGeneration":{"type":"integer","minimum":1},"expectedTargetSha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+         "executionKey":{"type":"string","pattern":"^[a-f0-9]{64}$","description":"Private key from this task's LOCAL execution-grant; never use a sibling project's key."},
+         "taskId":{"type":"string"},"callId":{"type":"string"},
+-        "tool":{"type":"string","enum":["read","search","patch.preview","patch.apply","patch.compare","diff.actual","verify.command","git.checkpoint","git.sync","wake.manual_end_turn","native.codex.dispatch","native.codex.status"],"description":"git.checkpoint requires an explicit local Git checkpoint grant and reviewed assignment checkpointPaths; arguments are {verificationCallIds:[successful verify.command call IDs]}. git.sync additionally requires the sync grant; arguments are {checkpointCallId:completed checkpoint call ID}; an uncertain earlier push is observed, never resent. wake.manual_end_turn requires an explicit local manual-wake grant and records one queue-only intent. native.codex.dispatch requires an additional exact frozen native-queue task grant; arguments must be {}. Native CLI arguments and runtime bound come from local authority, never this request. native.codex.status reads only that grant's task/receipt, including while dispatch owns its project lease; it never replays."},"arguments":{"type":"object"}},
++        "tool":{"type":"string","enum":["read","search","patch.preview","patch.apply","patch.compare","diff.actual","verify.command","git.checkpoint","git.sync","wake.manual_end_turn","native.codex.dispatch","native.codex.status"],"description":"git.checkpoint requires an explicit local Git checkpoint grant and reviewed assignment checkpointPaths; arguments are {verificationCallIds:[successful verify.command call IDs]}. git.sync additionally requires the sync grant; arguments are {checkpointCallId:completed checkpoint call ID}; an uncertain earlier push is observed, never resent. wake.manual_end_turn requires an explicit local manual-wake grant and records one queue-only intent. native.codex.dispatch requires an additional exact frozen native-queue task grant; arguments must be {}. Native CLI arguments and runtime bound come from local authority, never this request. native.codex.status reads only that grant's task/receipt, including while dispatch owns its project lease; it never replays."},"arguments":{"type":"object","description":crate::project_mcp_task::SCOPED_DIFF_ARGUMENTS}},
+     "required":["projectId","requestId","sourceEventId","assignmentSha256","expectedTargetGeneration","expectedTargetSha256","executionKey","taskId","callId","tool","arguments"],"additionalProperties":false},
+     "annotations":{"readOnlyHint":false,"destructiveHint":true,"openWorldHint":true}})
+ }
+@@ -214,8 +214,14 @@ impl Call {
+ }
+ 
+ fn authorize(control: &Path, call: &Call) -> Result<PathBuf, String> {
+-    let admission =
+-        crate::web_work::authorized_assignment(control, call.pins(), &call.execution_key)?;
++    let lane_call = crate::project_mcp_task::tool_enters_web_execution_lane(&call.tool)
++        .then_some((call.task_id.as_str(), call.call_id.as_str()));
++    let admission = crate::web_work::authorized_assignment_for_tool(
++        control,
++        call.pins(),
++        &call.execution_key,
++        lane_call,
++    )?;
+     if admission["taskId"].as_str() != Some(&call.task_id) {
+         return Err("WEB_TASK_GRANT_SCOPE_MISMATCH".into());
+     }
+@@ -1627,6 +1633,835 @@ pub(crate) mod tests {
+         central_http_route_fixture(true).await;
+     }
+ 
++    async fn start_frozen_cycle_backend(
++        image: &Path,
++        control: &Path,
++        route: &str,
++        token: &str,
++    ) -> (std::net::SocketAddr, String, tokio::process::Child) {
++        use sha2::{Digest, Sha256};
++        use std::process::Stdio;
++        use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
++
++        assert!(image.is_absolute() && fs::metadata(image).unwrap().len() <= 128 * 1024 * 1024);
++        let digest = format!("{:x}", Sha256::digest(fs::read(image).unwrap()));
++        let expected = std::env::var("CATDESK_FROZEN_BACKEND_TEST_SHA256").unwrap();
++        assert_eq!(digest, expected);
++        let config = control.join(".catdesk/web-development/catdesk.toml");
++        let mut command = tokio::process::Command::new(image);
++        command
++            .current_dir(control)
++            .args([
++                "--headless-mcp",
++                "--host",
++                "127.0.0.1",
++                "--port",
++                "0",
++                "--workspace",
++            ])
++            .arg(control)
++            .arg("--config-path")
++            .arg(&config)
++            .args([
++                "--mcp-path",
++                route,
++                "--mode",
++                "computer",
++                "--tool-mode",
++                "supervisor-only",
++                "--no-ngrok",
++                "--no-web-auto",
++                "--max-runtime-seconds",
++                "60",
++            ])
++            .env("CATDESK_MCP_AUTH_TOKEN", token)
++            .stdin(Stdio::null())
++            .stdout(Stdio::piped())
++            .stderr(Stdio::null())
++            .kill_on_drop(true);
++        let mut child = command.spawn().unwrap();
++        let mut output = BufReader::new(child.stdout.take().unwrap()).take(8193);
++        let mut ready = Vec::new();
++        let read = tokio::time::timeout(
++            Duration::from_secs(12),
++            output.read_until(b'\n', &mut ready),
++        )
++        .await
++        .unwrap()
++        .unwrap();
++        assert!(
++            (1..=8192).contains(&read),
++            "frozen backend did not publish bounded readiness"
++        );
++        let descriptor: Value = serde_json::from_slice(&ready).unwrap();
++        assert_eq!(descriptor["status"], "ready");
++        assert_eq!(descriptor["web_auto_scheduler_enabled"], false);
++        assert_eq!(
++            Path::new(descriptor["workspace"].as_str().unwrap())
++                .canonicalize()
++                .unwrap(),
++            control.canonicalize().unwrap()
++        );
++        let url = descriptor["mcp_url"].as_str().unwrap().to_owned();
++        let parsed = reqwest::Url::parse(&url).unwrap();
++        assert_eq!(parsed.scheme(), "http");
++        assert_eq!(parsed.host_str(), Some("127.0.0.1"));
++        assert_eq!(parsed.path(), route);
++        assert!(parsed.username().is_empty() && parsed.password().is_none());
++        assert!(parsed.query().is_none() && parsed.fragment().is_none());
++        let port = parsed.port().filter(|port| *port != 3200).unwrap();
++        (([127, 0, 0, 1], port).into(), url, child)
++    }
++
++    async fn qualify_frozen_manual_wake_admission(
++        image: &Path,
++        f: &Fixture,
++        wake: &Store,
++        source: &protocol::Event,
++        event_id: &str,
++    ) {
++        let wake_root = catdesk_wake::development_runtime::root_for_workspace(&f.control)
++            .unwrap()
++            .unwrap();
++        assert_eq!(wake.root(), wake_root);
++        // The final refusal is a real Windows image-load failure. The fixture
++        // interpreter is intentionally inert, so no browser can be started.
++        assert_eq!(
++            fs::read(wake.root().join("runtime/python.exe")).unwrap(),
++            b"inert fixture Python"
++        );
++        let queue_path = wake.root().join("queue").join(format!("{event_id}.json"));
++        let submission_start = wake
++            .root()
++            .join("logs")
++            .join(format!("submission-start-{event_id}.json"));
++        let queued = fs::read(&queue_path).unwrap();
++        let event: protocol::Event = serde_json::from_slice(&queued).unwrap();
++        let target = wake.config().unwrap().targets[&source.project_id].clone();
++        let source_delivery = wake.delivery(&source.event_id).unwrap().unwrap();
++        let invoke = |call_id| async move {
++            let output = tokio::time::timeout(
++                Duration::from_secs(10),
++                tokio::process::Command::new(image)
++                    .current_dir(&f.control)
++                    .args([
++                        "operator",
++                        "web",
++                        "work",
++                        "manual-wake-deliver",
++                        "--project-id",
++                        &source.project_id,
++                        "--request-id",
++                        "request-a",
++                        "--call-id",
++                        call_id,
++                        "--event-id",
++                        event_id,
++                    ])
++                    .kill_on_drop(true)
++                    .output(),
++            )
++            .await
++            .expect("frozen manual Wake operator exceeded its fixture bound")
++            .unwrap();
++            assert_eq!(output.status.code(), Some(2));
++            serde_json::from_slice::<Value>(&output.stdout).unwrap()
++        };
++
++        assert_eq!(
++            invoke("wrong-call").await["errorCode"],
++            "WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN"
++        );
++        assert_eq!(
++            invoke("end-turn").await["errorCode"],
++            "SCOPED_REVIEW_PROJECT_BUSY"
++        );
++        assert!(wake.delivery(event_id).unwrap().is_none());
++        assert!(!submission_start.try_exists().unwrap());
++        assert_eq!(fs::read(&queue_path).unwrap(), queued);
++
++        // The source receipt was synthetic. In live use only an attributed
++        // completed browser response permits this timer transition.
++        wake.complete_timer(&source.event_id).unwrap();
++        assert_eq!(
++            invoke("end-turn").await["errorCode"],
++            "BROWSER_ADAPTER_START_FAILED"
++        );
++        let delivery = wake.delivery(event_id).unwrap().unwrap();
++        assert_eq!(delivery.phase, Phase::Attention);
++        assert_eq!(delivery.event, event);
++        assert_eq!(delivery.target, target);
++        assert_eq!(
++            delivery.reason.as_deref(),
++            Some("BROWSER_ADAPTER_START_FAILED")
++        );
++        assert!(delivery.receipt.is_none());
++        assert_eq!(
++            invoke("end-turn").await["errorCode"],
++            "SCOPED_REVIEW_REPLAY_REFUSED"
++        );
++        assert_eq!(wake.delivery(event_id).unwrap(), Some(delivery));
++        assert!(!submission_start.try_exists().unwrap());
++        assert!(wake.timer(event_id).unwrap().is_none());
++        assert_eq!(fs::read(queue_path).unwrap(), queued);
++        assert_eq!(
++            wake.delivery(&source.event_id).unwrap(),
++            Some(source_delivery)
++        );
++    }
++
++    fn grant_cycle_checkpoint(
++        control: PathBuf,
++        mut pins: Value,
++        assignment: &Path,
++        envelope: Value,
++        event: &protocol::Event,
++        wake: &Store,
++        manual_wake: bool,
++    ) -> Fixture {
++        let project = &event.project_id;
++        let task = PathBuf::from(envelope["contract"]["workspace"].as_str().unwrap());
++        let content = serde_json::to_string_pretty(&envelope).unwrap();
++        fs::write(assignment, &content).unwrap();
++        pins["assignmentSha256"] = json!(protocol::digest(&content));
++        wake.publish(event).unwrap();
++        crate::web_work::associate(&control, pins.clone(), assignment).unwrap();
++        sent(wake, event);
++        let key_path = fresh_fixture_key_path(&control, project);
++        let grant = crate::web_work::execution_permission_with_git_capabilities(
++            &control,
++            pins.clone(),
++            false,
++            manual_wake,
++            None,
++            true,
++            false,
++        )
++        .unwrap();
++        let owned_key = OwnedFixtureKey::retain(key_path, &grant);
++        let native = resolve_registered_project_from_control_root(&control, project)
++            .unwrap()
++            .project
++            .workspace;
++        let key = serde_json::from_slice(&owned_key.bytes).unwrap();
++        Fixture {
++            control,
++            pins,
++            key,
++            task,
++            native,
++            keys: vec![owned_key],
++            _native_queue: None,
++        }
++    }
++
++    /// Only the randomly allocated root created by assignment_fixture_for can be removed.
++    struct DocsCycleRoot(PathBuf);
++    impl Drop for DocsCycleRoot {
++        fn drop(&mut self) {
++            if let Err(error) = fs::remove_dir_all(&self.0) {
++                eprintln!("disposable docs fixture cleanup failed: {error}");
++                assert!(std::thread::panicking(), "docs fixture retained");
++            }
++        }
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    #[ignore = "exact frozen Windows backend and fixed docs verifier on a new offline linked worktree"]
++    async fn frozen_docs_verifier_and_scoped_checkpoint() {
++        const BASE: &str = "ac112e8c05c29566163dce8f6fb1f77f06a26a51";
++        const FROZEN: &str = "eeacab849df818d08ebdf948ca0d3b7b5e83923b0cc475c798f613cbad71a465";
++        const DOC: &str = "CATDESK_IMPORTANT_COMMANDS.md";
++        const TITLE: &str = "# CatDesk important commands";
++        const EDIT: &str = "# CatDesk important commands\n\nThis disposable documentation fixture verifies the scoped checkpoint.";
++
++        let image = PathBuf::from(std::env::var_os("CATDESK_FROZEN_BACKEND_TEST_IMAGE").unwrap());
++        assert_eq!(
++            std::env::var("CATDESK_FROZEN_BACKEND_TEST_SHA256").unwrap(),
++            FROZEN
++        );
++        let seed = PathBuf::from(std::env::var_os("CATDESK_DOCS_TEST_LOCAL_SOURCE").unwrap());
++        let python = PathBuf::from(std::env::var_os("CATDESK_DOCS_TEST_PYTHON").unwrap());
++        assert!(seed.is_absolute() && seed.join(".git").is_dir());
++        assert!(python.is_absolute() && python.is_file());
++
++        // Fetch only this public snapshot from a local repository into the fresh fixture.
++        // Both the native and assigned worktree then use its objects without writing the seed.
++        let git_bytes = |dir: &Path, args: &[&str], input: &[u8]| {
++            use std::{
++                io::Write,
++                process::{Command, Stdio},
++            };
++            let mut child = Command::new("git")
++                .current_dir(dir)
++                .env("GIT_ALLOW_PROTOCOL", "file")
++                .env("GIT_NO_LAZY_FETCH", "1")
++                .args(["-c", "core.hooksPath=NUL"])
++                .args(args)
++                .stdin(Stdio::piped())
++                .stdout(Stdio::piped())
++                .stderr(Stdio::piped())
++                .spawn()
++                .unwrap();
++            child.stdin.take().unwrap().write_all(input).unwrap();
++            let result = child.wait_with_output().unwrap();
++            assert!(
++                result.status.success(),
++                "offline fixture Git {} failed; exit={:?}",
++                args[0],
++                result.status.code()
++            );
++            result.stdout
++        };
++        let git =
++            move |dir: &Path, args: &[&str]| String::from_utf8(git_bytes(dir, args, &[])).unwrap();
++        let project = "frozen-docs-cycle";
++        let (control, assignment, wake, pins, event) =
++            crate::web_work::tests::assignment_fixture_for(project);
++        let root = assignment.parent().unwrap().canonicalize().unwrap();
++        assert_eq!(
++            root.parent().unwrap(),
++            std::env::temp_dir().canonicalize().unwrap()
++        );
++        assert!(
++            uuid::Uuid::parse_str(
++                root.file_name()
++                    .unwrap()
++                    .to_str()
++                    .unwrap()
++                    .strip_prefix("project-task-")
++                    .unwrap()
++            )
++            .is_ok()
++        );
++        let cleanup = DocsCycleRoot(root);
++        let mut contract: Value = serde_json::from_slice(&fs::read(&assignment).unwrap()).unwrap();
++        let task = PathBuf::from(contract["contract"]["workspace"].as_str().unwrap());
++        let native = resolve_registered_project_from_control_root(&control, project)
++            .unwrap()
++            .project
++            .workspace;
++        assert_eq!(task.parent(), Some(cleanup.0.as_path()));
++        assert_eq!(native.parent(), Some(cleanup.0.as_path()));
++        let handoff = git(
++            &seed,
++            &["show", &format!("{BASE}:CATDESK_PROJECT_HANDOFF.md")],
++        );
++        let commits: std::collections::BTreeSet<_> = handoff
++            .split(|ch: char| !(ch.is_ascii_digit() || ('a'..='f').contains(&ch)))
++            .filter(|word| word.len() == 40)
++            .collect();
++        assert_eq!(commits.len(), 13, "unexpected public handoff commit set");
++        git(
++            &native,
++            &[
++                "fetch",
++                "--no-tags",
++                "--depth=1",
++                seed.to_str().unwrap(),
++                BASE,
++            ],
++        );
++        // The seed can be a partial clone. The checker reads these commit objects,
++        // not their historic trees. Import their exact bytes without traversing parents.
++        let commit_list = commits.iter().copied().collect::<Vec<_>>().join("\n") + "\n";
++        let pack = git_bytes(
++            &seed,
++            &["pack-objects", "--stdout", "--no-reuse-delta"],
++            commit_list.as_bytes(),
++        );
++        git_bytes(&native, &["index-pack", "--stdin"], &pack);
++        git(&native, &["switch", "-q", "-c", "docs-native", BASE]);
++        git(&task, &["switch", "-q", "-c", "docs-web", BASE]);
++        let initial = fs::read(native.join(DOC)).unwrap();
++        assert_eq!(fs::read(task.join(DOC)).unwrap(), initial);
++        for commit in &commits {
++            git(&task, &["cat-file", "-e", &format!("{commit}^{{commit}}")]);
++        }
++        let original = std::str::from_utf8(&initial).unwrap();
++        assert_eq!(original.matches(TITLE).count(), 1);
++        let documentation = task.join(DOC);
++        let expected = original.replacen(TITLE, EDIT, 1);
++        fs::write(&documentation, &expected).unwrap();
++        let checker = std::process::Command::new(&python)
++            .current_dir(&task)
++            .args(["-I", "-B", "scripts/catdesk_docs.py", "check"])
++            .env("GIT_ALLOW_PROTOCOL", "file")
++            .env("GIT_NO_LAZY_FETCH", "1")
++            .output()
++            .unwrap();
++        fs::write(&documentation, &initial).unwrap();
++        let report: Value = serde_json::from_slice(&checker.stdout).unwrap();
++        assert!(
++            checker.status.success() && report["passed"] == true,
++            "preflight documentation checker failed; exit={:?}, errors={:?}",
++            checker.status.code(),
++            report["errors"].as_array().map(Vec::len)
++        );
++        assert_eq!(report["errors"], json!([]));
++        assert_eq!(report["internalLinksChecked"], 521);
++        println!(
++            "docs preflight passed on the same linked worktree and postimage, with all 13 public handoff commits available"
++        );
++        contract["baseCommit"] = json!(BASE);
++        contract["contract"]["featureBranch"] = json!("docs-web");
++        contract["contract"]["allowedPaths"] = json!([DOC]);
++        contract["contract"]["allowedCommandProfiles"] = json!(["verify-docs"]);
++        contract["contract"]["verificationProfile"] = json!("verify-docs");
++        contract["commandProfiles"] = json!([{"id":"verify-docs","argv":[python,"-I","-B","scripts/catdesk_docs.py","check"],"timeoutSeconds":30}]);
++        contract["checkpointPaths"] = json!([DOC]);
++        let f = grant_cycle_checkpoint(control, pins, &assignment, contract, &event, &wake, false);
++        let token = uuid::Uuid::new_v4().simple().to_string();
++        let (address, url, mut child) =
++            start_frozen_cycle_backend(&image, &f.control, "/docs-cycle/mcp", &token).await;
++        // Keep ownership of the backend outside the assertions, also when a task call fails.
++        let run = tokio::spawn(async move {
++            let client = reqwest::Client::builder()
++                .no_proxy()
++                .timeout(Duration::from_secs(45))
++                .build()
++                .unwrap();
++            let rpc = |id, tool, args| {
++                let mut body = request(&f, id, tool, args);
++                let command = format!("{}{}", CACHED_COMMAND_PREFIX, body["params"]["arguments"]);
++                body["params"] = json!({"name":"run_command","arguments":{"command":command}});
++                let operation = client.post(&url).bearer_auth(&token).json(&body);
++                async move {
++                    let reply = operation
++                        .send()
++                        .await
++                        .unwrap()
++                        .error_for_status()
++                        .unwrap()
++                        .json::<Value>()
++                        .await
++                        .unwrap();
++                    assert!(
++                        reply.get("error").is_none(),
++                        "{tool} refused: {}",
++                        reply["error"]["message"]
++                    );
++                    assert_eq!(reply["result"]["isError"], false, "{tool} failed");
++                    assert_eq!(
++                        reply["result"]["_meta"]["catdeskTaskTransport"]["shellExecuted"],
++                        false
++                    );
++                    reply["result"]["structuredContent"]["payload"].clone()
++                }
++            };
++            rpc(
++                "preview",
++                "patch.preview",
++                json!({"patchId":"docs","operations":[{"path":DOC,"old":TITLE,"new":EDIT}]}),
++            )
++            .await;
++            rpc("apply", "patch.apply", json!({"patchId":"docs"})).await;
++            let verified = rpc("verify", "verify.command", json!({"profile":"verify-docs"})).await;
++            let stdout = verified["stdout"].as_str().unwrap_or_default();
++            let stderr = verified["stderr"].as_str().unwrap_or_default();
++            let denied = stderr.to_ascii_lowercase().contains("denied");
++            let unresolved = stdout.contains("HANDOFF_COMMIT_UNRESOLVED");
++            assert_eq!(verified["success"],true,
++                "docs verification failed; code={} timedOut={} cleanup={} denied={denied} unresolved={unresolved} stdoutBytes={} stderrBytes={}",
++                verified["exitCode"],verified["timedOut"],verified["cleanupProved"],stdout.len(),stderr.len());
++            assert_eq!(verified["cleanupProved"], true);
++            assert_eq!(verified["modelCalls"], 0);
++            let sandbox_report: Value = serde_json::from_str(stdout).expect("sandbox checker report is not JSON");
++            assert_eq!(sandbox_report, report, "sandbox and native preflight checker reports differ");
++            println!("sandbox documentation check: primaryDocuments={} tickets={} milestones={} internalLinksChecked={} errors=0",
++                sandbox_report["primaryDocuments"],sandbox_report["tickets"],sandbox_report["milestones"],sandbox_report["internalLinksChecked"]);
++            let saved = rpc(
++                "checkpoint",
++                "git.checkpoint",
++                json!({"verificationCallIds":["verify"]}),
++            )
++            .await;
++            assert_eq!(saved["status"], "CHECKPOINTED");
++            assert_eq!(git(&f.task, &["rev-parse", "HEAD^"]).trim(), BASE);
++            assert_eq!(
++                git(
++                    &f.task,
++                    &["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]
++                )
++                .trim(),
++                DOC
++            );
++            let committed = git(&f.task, &["show", &format!("HEAD:{DOC}")]);
++            assert!(committed.replace("\r\n","\n") == expected.replace("\r\n","\n"), "complete committed document differs from the single replacement");
++            assert_eq!(git(&f.native, &["rev-parse", "HEAD"]).trim(), BASE);
++            assert_eq!(fs::read(f.native.join(DOC)).unwrap(), initial);
++        })
++        .await;
++        child.kill().await.ok();
++        child.wait().await.unwrap();
++        assert!(tokio::net::TcpStream::connect(address).await.is_err());
++        drop(wake);
++        let root = cleanup.0.clone();
++        drop(cleanup);
++        assert!(!root.exists());
++        if let Err(error) = run {
++            std::panic::resume_unwind(error.into_panic());
++        }
++    }
++
++    #[cfg(windows)]
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    #[ignore = "explicit bounded qualification with the installed native Windows command sandbox"]
++    async fn cached_http_checkpoint_precedes_manual_wake() {
++        let project = "cached-http-cycle";
++        let (control, assignment, wake, pins, event) =
++            crate::web_work::tests::assignment_fixture_for(project);
++        let mut envelope: Value = serde_json::from_slice(&fs::read(&assignment).unwrap()).unwrap();
++        let findstr =
++            PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/findstr.exe");
++        envelope["contract"]["allowedCommandProfiles"] = json!(["check-content"]);
++        envelope["commandProfiles"] = json!([{
++            "id":"check-content", "argv":[findstr, "/L", "/C:{ 42 }", r"src\lib.rs"], "timeoutSeconds":25
++        }]);
++        envelope["checkpointPaths"] = json!(["src/lib.rs"]);
++        let f = grant_cycle_checkpoint(control, pins, &assignment, envelope, &event, &wake, true);
++        let wake = ready_manual_wake(&f);
++        let original = fs::read(f.native.join("src/lib.rs")).unwrap();
++        let token = uuid::Uuid::new_v4().simple().to_string();
++        let path = "/cached-cycle/mcp";
++        let frozen_image = std::env::var_os("CATDESK_FROZEN_BACKEND_TEST_IMAGE");
++        let (addr, url, mut child, local_server) = if let Some(image) = frozen_image.as_deref() {
++            let (addr, url, child) =
++                start_frozen_cycle_backend(Path::new(image), &f.control, path, &token).await;
++            (addr, url, Some(child), None)
++        } else {
++            let mut app = crate::state::AppState::new_isolated_fixture(
++                0,
++                f.control.to_str().unwrap().into(),
++                f.control.join("inert-config.toml"),
++            )
++            .unwrap();
++            app.mode = crate::state::Mode::Computer;
++            app.tool_mode = crate::state::ToolMode::SupervisorOnly;
++            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
++            let state = Arc::new(tokio::sync::Mutex::new(app));
++            crate::configure_native_mcp_auth(&state, Ok(token.clone()))
++                .await
++                .unwrap();
++            let router = crate::native_mcp_router(state, None, path.into(), tx).await;
++            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++            let addr = listener.local_addr().unwrap();
++            let (stop, stopped) = tokio::sync::oneshot::channel();
++            let server = tokio::spawn(async move {
++                axum::serve(listener, router)
++                    .with_graceful_shutdown(async {
++                        let _ = stopped.await;
++                    })
++                    .await
++                    .unwrap();
++            });
++            (
++                addr,
++                format!("http://{addr}{path}"),
++                None,
++                Some((stop, server)),
++            )
++        };
++        let client = reqwest::Client::builder()
++            .no_proxy()
++            .timeout(Duration::from_secs(30))
++            .build()
++            .unwrap();
++        let transport = |mut body: Value| {
++            let command = format!("{}{}", CACHED_COMMAND_PREFIX, body["params"]["arguments"]);
++            body["params"] = json!({"name":"run_command","arguments":{"command":command}});
++            body
++        };
++        let rpc = |body| {
++            let request = client.post(&url).bearer_auth(&token).json(&transport(body));
++            async move {
++                request
++                    .send()
++                    .await
++                    .unwrap()
++                    .error_for_status()
++                    .unwrap()
++                    .json::<Value>()
++                    .await
++                    .unwrap()
++            }
++        };
++        let expect_success = |answer: &Value| {
++            assert!(answer.get("error").is_none());
++            assert_eq!(answer["result"]["isError"], false);
++            assert_eq!(
++                answer["result"]["_meta"]["catdeskTaskTransport"]["shellExecuted"],
++                false
++            );
++        };
++
++        let early = manual_request(&f, "too-early", "fixture-turn");
++        let unauthorized = client
++            .post(&url)
++            .json(&transport(early.clone()))
++            .send()
++            .await
++            .unwrap();
++        assert_eq!(unauthorized.status(), reqwest::StatusCode::UNAUTHORIZED);
++        assert_eq!(
++            rpc(early).await["error"]["message"],
++            "PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED"
++        );
++        let preview = request(
++            &f,
++            "preview",
++            "patch.preview",
++            json!({
++                "patchId":"fixture-patch",
++                "operations":[{"path":"src/lib.rs","old":"{ 1 }","new":"{ 42 }"}]
++            }),
++        );
++        expect_success(&rpc(preview).await);
++        let apply = request(
++            &f,
++            "apply",
++            "patch.apply",
++            json!({"patchId":"fixture-patch"}),
++        );
++        expect_success(&rpc(apply).await);
++        let verify = request(
++            &f,
++            "verify",
++            "verify.command",
++            json!({"profile":"check-content"}),
++        );
++        let result = rpc(verify).await;
++        expect_success(&result);
++        let verified = &result["result"]["structuredContent"]["payload"];
++        assert_eq!(verified["success"], true);
++        assert_eq!(verified["modelCalls"], 0);
++        assert_eq!(verified["cleanupProved"], true);
++        let checkpoint = request(
++            &f,
++            "checkpoint",
++            "git.checkpoint",
++            json!({"verificationCallIds":["verify"]}),
++        );
++        let saved = rpc(checkpoint.clone()).await;
++        expect_success(&saved);
++        assert_eq!(
++            saved["result"]["structuredContent"]["payload"]["status"],
++            "CHECKPOINTED"
++        );
++        let git = std::process::Command::new("git")
++            .arg("-C")
++            .arg(&f.task)
++            .args(["show", "HEAD:src/lib.rs"])
++            .output()
++            .unwrap();
++        assert!(git.status.success());
++        assert!(String::from_utf8(git.stdout).unwrap().contains("{ 42 }"));
++        assert_eq!(
++            rpc(checkpoint).await["error"]["message"],
++            "PROJECT_TASK_CALL_ALREADY_COMPLETED"
++        );
++        let intent = manual_request(&f, "end-turn", "fixture-turn");
++        let queued = rpc(intent.clone()).await;
++        expect_success(&queued);
++        let event_id = queued["result"]["structuredContent"]["eventId"]
++            .as_str()
++            .unwrap();
++        assert!(wake.delivery(event_id).unwrap().is_none());
++        assert!(wake.timer(event_id).unwrap().is_none());
++        assert_eq!(
++            rpc(intent).await["error"]["message"],
++            "PROJECT_TASK_CALL_ALREADY_COMPLETED"
++        );
++        assert_eq!(
++            wake.events()
++                .unwrap()
++                .iter()
++                .filter(|event| event.wake_metadata().unwrap().is_some())
++                .count(),
++            1
++        );
++        assert_eq!(fs::read(f.native.join("src/lib.rs")).unwrap(), original);
++        if let Some(image) = frozen_image.as_deref() {
++            qualify_frozen_manual_wake_admission(Path::new(image), &f, &wake, &event, event_id)
++                .await;
++        } else {
++            let retry = rpc(manual_request(&f, "end-turn-retry", "fixture-turn")).await;
++            expect_success(&retry);
++            assert_eq!(
++                retry["result"]["structuredContent"],
++                queued["result"]["structuredContent"]
++            );
++            assert!(wake.delivery(event_id).unwrap().is_none());
++            assert_eq!(
++                wake.events()
++                    .unwrap()
++                    .iter()
++                    .filter(|event| event.wake_metadata().unwrap().is_some())
++                    .count(),
++                1
++            );
++            // Keep transport, verification and Git real. Browser effects
++            // are simulated only after the existing guarded submission fence.
++            assert_eq!(
++                fs::read(wake.root().join("runtime/python.exe")).unwrap(),
++                b"inert fixture Python"
++            );
++            wake.complete_timer(&event.event_id).unwrap();
++            let queue_path = wake.root().join("queue").join(format!("{event_id}.json"));
++            let before = fs::read(&queue_path).unwrap();
++            let assigned_file = f.task.join("src/lib.rs");
++            let verified_bytes = fs::read(&assigned_file).unwrap();
++            let mut changed = verified_bytes.clone();
++            changed.extend_from_slice(b"\n// Unverified change after the queued Wake\n");
++            fs::write(&assigned_file, changed).unwrap();
++            assert_eq!(
++                crate::web_work::deliver_next_manual_wake(&f.control, project).unwrap_err(),
++                "PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED"
++            );
++            assert_eq!(
++                crate::web_work::deliver_manual_wake(
++                    &f.control,
++                    project,
++                    "request-a",
++                    "end-turn",
++                    event_id
++                )
++                .unwrap_err(),
++                "PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED"
++            );
++            assert_eq!(fs::read(queue_path).unwrap(), before);
++            assert!(wake.delivery(event_id).unwrap().is_none());
++            assert!(wake.timer(event_id).unwrap().is_none());
++            assert!(
++                !wake
++                    .root()
++                    .join("logs")
++                    .join(format!("submission-start-{event_id}.json"))
++                    .exists()
++            );
++            fs::write(&assigned_file, &verified_bytes).unwrap();
++            let interrupted =
++                crate::web_work::fixture_manual_submission_fence(&f.control, project).unwrap();
++            assert_eq!(interrupted["phase"], "SUBMITTING");
++            assert_eq!(interrupted["eventId"], event_id);
++            assert_eq!(interrupted["requestId"], "request-a");
++            assert_eq!(interrupted["taskCallId"], "end-turn");
++            let prior = wake.delivery(event_id).unwrap().unwrap();
++            assert!(prior.receipt.is_none());
++            assert!(wake.timer(event_id).unwrap().is_none());
++            let scope = resolve_registered_project_from_control_root(&f.control, project).unwrap();
++            let ledger =
++                crate::web_work_state::WorkLedger::open_read_only(&f.control, project).unwrap();
++            let record = ledger.record("request-a").unwrap().unwrap();
++            crate::project_mcp_task::require_journaled_manual_wake(&scope, &record, &prior)
++                .unwrap();
++            let receipt = Receipt {
++                schema_version: 1,
++                event_id: event_id.into(),
++                target_generation: prior.target.generation,
++                target_digest: prior.target.digest.clone(),
++                message_digest: prior.message_digest.clone(),
++                sent_utc: catdesk_wake::store::now(),
++                evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++            };
++            wake.reconcile_task_continuation_sent_expected(event_id, receipt.clone(), &prior)
++                .unwrap();
++            let resolution = json!({"projectId":project,"requestId":"request-a",
++                "expectedTargetGeneration":prior.target.generation,"expectedTargetSha256":prior.target.digest,
++                "outcome":"completed","summary":"Fixture continuation completed"});
++            assert_eq!(
++                crate::web_work::resolve(&f.control, resolution.clone()).unwrap_err(),
++                "WEB_WORK_CONTINUATION_PENDING"
++            );
++
++            // This is a fresh authenticated MCP call under the original grant,
++            // with the checkpoint at the exact current HEAD on the new turn.
++            let next_read = request(&f, "after-self-wake", "read", json!({"path":"src/lib.rs"}));
++            let answer = rpc(next_read.clone()).await;
++            expect_success(&answer);
++            assert!(
++                answer["result"]["structuredContent"]["payload"]
++                    .to_string()
++                    .contains("{ 42 }")
++            );
++            assert_eq!(
++                rpc(next_read).await["error"]["message"],
++                "PROJECT_TASK_CALL_ALREADY_COMPLETED"
++            );
++            let run = crate::delegated::contracts::RunId::new("task-fixture").unwrap();
++            let journal = crate::delegated::journal::DelegatedJournal::open(
++                &f.control
++                    .join(".catdesk/project-mcp-tasks")
++                    .join(project)
++                    .join("task-fixture/journal"),
++            )
++            .unwrap();
++            let calls = journal.load_tool_calls(&run).unwrap();
++            assert_eq!(
++                calls["end-turn"].result_hash,
++                calls["end-turn-retry"].result_hash
++            );
++            assert_eq!(
++                calls["after-self-wake"].status,
++                crate::delegated::journal::ToolCallStatus::Completed
++            );
++            assert_eq!(calls["after-self-wake"].tool_name, "read");
++            assert_eq!(fs::read(&assigned_file).unwrap(), verified_bytes);
++            assert_eq!(fs::read(f.native.join("src/lib.rs")).unwrap(), original);
++            assert_eq!(
++                crate::web_work::deliver_next_manual_wake(&f.control, project).unwrap_err(),
++                "WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT"
++            );
++            // The fixture's assistant response completes only this bound timer.
++            wake.complete_timer(event_id).unwrap();
++            assert_eq!(
++                wake.delivery(event_id).unwrap().unwrap().receipt,
++                Some(receipt)
++            );
++            let closed = crate::web_work::resolve(&f.control, resolution).unwrap();
++            assert_eq!(closed["phase"], "CLOSED");
++            assert_eq!(closed["taskCompletionVerified"], false);
++        }
++        drop(client);
++        if let Some((stop, server)) = local_server {
++            stop.send(()).unwrap();
++            tokio::time::timeout(Duration::from_secs(5), server)
++                .await
++                .unwrap()
++                .unwrap();
++        }
++        if let Some(child) = &mut child {
++            assert!(
++                tokio::time::timeout(Duration::from_secs(62), child.wait())
++                    .await
++                    .unwrap()
++                    .unwrap()
++                    .success()
++            );
++        }
++        assert!(tokio::net::TcpStream::connect(addr).await.is_err());
++
++        // Only the UUID-owned temporary root returned by the fixture is
++        // eligible for cleanup. Drop the exact fixture key first.
++        let fixture_root = assignment.parent().unwrap().canonicalize().unwrap();
++        let temp = std::env::temp_dir().canonicalize().unwrap();
++        assert_eq!(fixture_root.parent(), Some(temp.as_path()));
++        let leaf = fixture_root.file_name().unwrap().to_str().unwrap();
++        assert!(uuid::Uuid::parse_str(leaf.strip_prefix("project-task-").unwrap()).is_ok());
++        drop((wake, f));
++        fs::remove_dir_all(&fixture_root).unwrap();
++        assert!(!fixture_root.exists());
++        if child.is_some() {
++            println!(
++                "frozen backend: exact image, authenticated edit, sandbox verification, Git checkpoint, exact manual Wake admission and refusal, natural exit and fixture cleanup"
++            );
++        } else {
++            println!(
++                "development backend: authenticated edit, sandbox verification, Git checkpoint, guarded Wake fence, simulated receipt and response, authenticated same-task next read, listener and fixture cleanup"
++            );
++        }
++    }
++
+     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+     async fn native_http_uses_scoped_grant_and_drains_after_disconnect() {
+         native_http_fixture(false).await;
+@@ -2634,6 +3469,613 @@ pub(crate) mod tests {
+         (alpha, beta)
+     }
+ 
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn serial_web_lane_preserves_owner_through_wake_and_allows_safe_yield() {
++        use crate::web_work_state::{WorkLedger, execution_lane};
++        let (alpha, beta) = paired_fixtures(false);
++        let wake = ready_manual_wake(&alpha);
++        let root = &alpha.control;
++        assert_eq!(
++            execution_lane::status(root, "alpha")["status"],
++            "NOT_ENABLED"
++        );
++        let transition = |project: &str, select| {
++            use execution_lane::Transition;
++            crate::web_work::transition_execution_lane(
++                root,
++                project,
++                "request-a",
++                if select {
++                    Transition::Select
++                } else {
++                    Transition::Yield
++                },
++            )
++        };
++        let select_alpha = [
++            "operator",
++            "web",
++            "work",
++            "lane-select",
++            "--project-id",
++            "alpha",
++            "--request-id",
++            "request-a",
++        ]
++        .map(str::to_string);
++        let old_journal = root.join(".catdesk/project-mcp-tasks/beta/task-fixture/journal");
++        fs::create_dir(&old_journal).unwrap();
++        assert_eq!(
++            transition("alpha", true).unwrap_err(),
++            "WEB_WORK_LANE_EXISTING_TASK_ACTIVITY"
++        );
++        assert_eq!(
++            execution_lane::status(root, "alpha")["status"],
++            "NOT_ENABLED"
++        );
++        fs::remove_dir(&old_journal).unwrap();
++        let action = crate::operator_facade::parse_operator_action(select_alpha)
++            .unwrap()
++            .unwrap();
++        let selected = crate::operator_facade::execute_operator_action(action, root)
++            .await
++            .unwrap();
++        assert_eq!(selected["status"], "ACTIVE");
++        assert_eq!(execution_lane::status(root, "beta")["status"], "QUEUED");
++        assert_eq!(
++            transition("beta", true).unwrap_err(),
++            "WEB_WORK_LANE_ALREADY_OWNED"
++        );
++
++        let preview = |f: &Fixture| {
++            request(
++                f,
++                "serial-preview",
++                "patch.preview",
++                json!({"patchId":"serial-patch","operations":[{"path":"src/lib.rs","old":"{ 1 }","new":"{ 52 }"}]}),
++            )
++        };
++        let lane_file = root.join(".catdesk/web-work/.execution-lane.json");
++        let before_wait = fs::read(&lane_file).unwrap();
++        let mut wrong_task = preview(&beta);
++        wrong_task["params"]["arguments"]["taskId"] = json!("another-task");
++        assert_eq!(
++            call(&beta, wrong_task).await["error"]["message"],
++            "WEB_TASK_GRANT_SCOPE_MISMATCH"
++        );
++        assert_eq!(fs::read(&lane_file).unwrap(), before_wait);
++        assert_eq!(
++            call(&beta, preview(&beta)).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        let waiting = fs::read(&lane_file).unwrap();
++        assert_ne!(waiting, before_wait);
++        assert_eq!(
++            call(&beta, preview(&beta)).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        assert_eq!(fs::read(&lane_file).unwrap(), waiting);
++        assert!(
++            !root
++                .join(".catdesk/project-mcp-tasks/beta/task-fixture/journal")
++                .exists()
++        );
++        let alpha_preview = call(&alpha, preview(&alpha)).await;
++        assert!(alpha_preview.get("error").is_none(), "{alpha_preview}");
++        let beta_read = call(
++            &beta,
++            request(&beta, "queued-read", "read", json!({"path":"src/lib.rs"})),
++        )
++        .await;
++        assert!(beta_read.get("error").is_none(), "{beta_read}");
++        let queued = WorkLedger::open_read_only(root, "beta")
++            .unwrap()
++            .record("request-a")
++            .unwrap()
++            .unwrap();
++        assert_eq!(queued.phase, "OPEN");
++        assert_eq!(
++            call(&beta, manual_request(&beta, "not-owner", "beta-turn")).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        let alpha_wake = call(&alpha, manual_request(&alpha, "alpha-wake", "alpha-turn")).await;
++        assert!(alpha_wake.get("error").is_none(), "{alpha_wake}");
++        let event_id = alpha_wake["result"]["structuredContent"]["eventId"]
++            .as_str()
++            .unwrap();
++        assert_eq!(
++            transition("alpha", false).unwrap_err(),
++            "WEB_WORK_CONTINUATION_PENDING"
++        );
++        let event = wake
++            .events()
++            .unwrap()
++            .into_iter()
++            .find(|event| event.event_id == event_id)
++            .unwrap();
++        // Simulate the exact browser receipt without opening a browser or
++        // sending any message. A delivered USER alone cannot release ownership.
++        sent(&wake, &event);
++        assert_eq!(
++            transition("alpha", false).unwrap_err(),
++            "WEB_WORK_CONTINUATION_PENDING"
++        );
++        assert_eq!(execution_lane::status(root, "alpha")["status"], "ACTIVE");
++        wake.complete_timer(event_id).unwrap();
++        assert_eq!(transition("alpha", false).unwrap()["status"], "YIELDED");
++        assert_eq!(
++            execution_lane::status(root, "beta")["status"],
++            "NEXT_IN_QUEUE"
++        );
++        let after_yield = fs::read(&lane_file).unwrap();
++        assert_eq!(
++            call(&alpha, preview(&alpha)).await["error"]["message"],
++            "PROJECT_TASK_CALL_RECORDED_NO_REPLAY"
++        );
++        assert_eq!(fs::read(&lane_file).unwrap(), after_yield);
++        let alpha_apply = request(
++            &alpha,
++            "released-owner-next",
++            "patch.apply",
++            json!({"patchId":"serial-patch"}),
++        );
++        assert_eq!(
++            call(&alpha, alpha_apply.clone()).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        let beta_preview = call(&beta, preview(&beta)).await;
++        assert!(beta_preview.get("error").is_none(), "{beta_preview}");
++        assert_eq!(execution_lane::status(root, "beta")["status"], "ACTIVE");
++        let beta_apply = call(
++            &beta,
++            request(
++                &beta,
++                "serial-apply",
++                "patch.apply",
++                json!({"patchId":"serial-patch"}),
++            ),
++        )
++        .await;
++        assert!(beta_apply.get("error").is_none(), "{beta_apply}");
++        assert_eq!(
++            call(&alpha, alpha_apply.clone()).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        assert!(
++            fs::read_to_string(beta.task.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 52 }")
++        );
++        assert!(
++            fs::read_to_string(alpha.task.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 1 }")
++        );
++        let reopened = WorkLedger::open_read_only(root, "beta")
++            .unwrap()
++            .record("request-a")
++            .unwrap()
++            .unwrap();
++        assert_eq!(reopened, queued);
++        assert_eq!(wake.delivery(event_id).unwrap().unwrap().phase, Phase::Sent);
++        wake.complete_timer(&queued.event_id).unwrap();
++        let resolved = crate::web_work::resolve(
++            root,
++            json!({
++                "projectId":"beta","requestId":queued.request_id,
++                "expectedTargetGeneration":queued.target.generation,
++                "expectedTargetSha256":queued.target.digest,
++                "outcome":"completed","summary":"Fixture Web work settled",
++            }),
++        )
++        .unwrap();
++        assert_eq!(resolved["phase"], "CLOSED");
++        assert_eq!(
++            execution_lane::status(root, "alpha")["status"],
++            "NEXT_IN_QUEUE"
++        );
++        let alpha_after_close = call(&alpha, alpha_apply).await;
++        assert!(
++            alpha_after_close.get("error").is_none(),
++            "{alpha_after_close}"
++        );
++        assert_eq!(execution_lane::status(root, "alpha")["status"], "ACTIVE");
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn serial_web_lane_pause_and_revoked_waiters_preserve_original_tasks() {
++        use crate::web_work_state::{WorkLedger, execution_lane};
++        let (alpha, beta) = paired_fixtures(false);
++        let wake = ready_manual_wake(&alpha);
++        let root = &alpha.control;
++        let change = |project: &'static str, verb: &'static str| async move {
++            let args = [
++                "operator",
++                "web",
++                "work",
++                verb,
++                "--project-id",
++                project,
++                "--request-id",
++                "request-a",
++            ]
++            .map(str::to_string);
++            let action = crate::operator_facade::parse_operator_action(args)
++                .unwrap()
++                .unwrap();
++            crate::operator_facade::execute_operator_action(action, root).await
++        };
++        let preview = |f: &Fixture, id| {
++            request(
++                f,
++                id,
++                "patch.preview",
++                json!({"patchId":id,"operations":[{"path":"src/lib.rs","old":"{ 1 }","new":"{ 53 }"}]}),
++            )
++        };
++        assert_eq!(
++            change("alpha", "lane-select").await.unwrap()["status"],
++            "ACTIVE"
++        );
++        assert_eq!(
++            call(&beta, preview(&beta, "beta-waiting")).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        let wake_queued = call(
++            &alpha,
++            manual_request(&alpha, "alpha-pause-wake", "alpha-turn"),
++        )
++        .await;
++        assert!(wake_queued.get("error").is_none(), "{wake_queued}");
++        let event_id = wake_queued["result"]["structuredContent"]["eventId"]
++            .as_str()
++            .unwrap();
++        let event = wake
++            .events()
++            .unwrap()
++            .into_iter()
++            .find(|event| event.event_id == event_id)
++            .unwrap();
++        let host = wake.host_lock().unwrap();
++        wake.claim(&event, &host).unwrap();
++        drop(host);
++        assert_eq!(
++            change("alpha", "lane-pause").await.unwrap_err(),
++            "WEB_WORK_CONTINUATION_PENDING"
++        );
++        assert_eq!(execution_lane::status(root, "alpha")["status"], "ACTIVE");
++        // Only fixture receipt/response data. Production and the browser are outside the test.
++        sent(&wake, &event);
++        wake.complete_timer(event_id).unwrap();
++        assert_eq!(
++            change("alpha", "lane-pause").await.unwrap()["status"],
++            "PAUSED"
++        );
++        assert_eq!(execution_lane::status(root, "alpha")["status"], "PAUSED");
++        assert_eq!(
++            call(&alpha, preview(&alpha, "alpha-next")).await["error"]["message"],
++            "WEB_WORK_LANE_PAUSED"
++        );
++        let read = call(
++            &alpha,
++            request(&alpha, "paused-read", "read", json!({"path":"src/lib.rs"})),
++        )
++        .await;
++        assert!(read.get("error").is_none(), "{read}");
++        let selected_beta = call(&beta, preview(&beta, "beta-waiting")).await;
++        assert!(selected_beta.get("error").is_none(), "{selected_beta}");
++        assert_eq!(execution_lane::status(root, "beta")["status"], "ACTIVE");
++        assert_eq!(
++            change("alpha", "lane-resume").await.unwrap()["status"],
++            "RESUMED"
++        );
++        assert_eq!(
++            call(&alpha, preview(&alpha, "alpha-next")).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        let ledger = WorkLedger::open_read_only(root, "alpha").unwrap();
++        let before = ledger.record("request-a").unwrap().unwrap();
++        let grant_path =
++            root.join(".catdesk/project-mcp-tasks/alpha/task-fixture/execution-grant.json");
++        let grant = fs::read(&grant_path).unwrap();
++        let revocation =
++            crate::web_work::execution_permission(root, alpha.pins.clone(), true).unwrap();
++        assert_eq!(revocation["status"], "EXECUTION_REVOKED");
++        assert_eq!(
++            execution_lane::status(root, "alpha")["status"],
++            "EXECUTION_REVOKED"
++        );
++        assert_eq!(execution_lane::status(root, "beta")["status"], "ACTIVE");
++        assert_eq!(
++            change("beta", "lane-yield").await.unwrap()["status"],
++            "YIELDED"
++        );
++        assert_eq!(
++            execution_lane::status(root, "beta")["status"],
++            "AVAILABLE_FOR_SELECTION"
++        );
++        let continued_beta = call(
++            &beta,
++            request(
++                &beta,
++                "beta-apply",
++                "patch.apply",
++                json!({"patchId":"beta-waiting"}),
++            ),
++        )
++        .await;
++        assert!(continued_beta.get("error").is_none(), "{continued_beta}");
++        assert_eq!(
++            call(&alpha, preview(&alpha, "alpha-next")).await["error"]["message"],
++            "WEB_TASK_GRANT_REVOKED"
++        );
++        assert_eq!(ledger.record("request-a").unwrap(), Some(before));
++        assert_eq!(fs::read(grant_path).unwrap(), grant);
++        assert_eq!(wake.delivery(event_id).unwrap().unwrap().phase, Phase::Sent);
++        assert!(
++            fs::read_to_string(beta.task.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 53 }")
++        );
++        assert!(
++            fs::read_to_string(alpha.task.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 1 }")
++        );
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn serial_web_lane_parks_untouched_wake_and_resumes_its_original_event() {
++        use crate::web_work_state::execution_lane::{self, Transition};
++        let (alpha, beta) = paired_fixtures(false);
++        let wake = ready_manual_wake(&alpha);
++        let root = &alpha.control;
++        let action = |project, transition| {
++            crate::web_work::transition_execution_lane(root, project, "request-a", transition)
++        };
++        action("alpha", Transition::Select).unwrap();
++        wake.complete_timer(alpha.pins["sourceEventId"].as_str().unwrap())
++            .unwrap();
++        let queued = call(
++            &alpha,
++            manual_request(&alpha, "park-original", "alpha-turn"),
++        )
++        .await;
++        assert!(queued.get("error").is_none(), "{queued}");
++        let id = queued["result"]["structuredContent"]["eventId"]
++            .as_str()
++            .unwrap();
++        let envelope = wake.root().join("queue").join(format!("{id}.json"));
++        let original_bytes = fs::read(&envelope).unwrap();
++        let witness = wake
++            .root()
++            .join("logs")
++            .join(format!("submission-start-{id}.json"));
++        fs::write(&witness, b"incomplete fixture witness").unwrap();
++        assert_eq!(
++            action("alpha", Transition::Pause).unwrap_err(),
++            "WEB_WORK_CONTINUATION_PENDING"
++        );
++        assert_eq!(fs::read(&witness).unwrap(), b"incomplete fixture witness");
++        fs::remove_file(&witness).unwrap();
++        assert_eq!(
++            action("alpha", Transition::Yield).unwrap_err(),
++            "WEB_WORK_CONTINUATION_PENDING"
++        );
++        assert_eq!(
++            action("alpha", Transition::Pause).unwrap()["status"],
++            "PAUSED"
++        );
++        assert_eq!(execution_lane::status(root, "alpha")["status"], "PAUSED");
++        assert_eq!(
++            crate::web_work::fixture_manual_submission_fence(root, "alpha").unwrap_err(),
++            "WEB_WORK_LANE_PAUSED"
++        );
++        assert!(wake.delivery(id).unwrap().is_none());
++        assert!(wake.timer(id).unwrap().is_none());
++        assert_eq!(fs::read(&envelope).unwrap(), original_bytes);
++
++        let preview = call(&beta, request(
++            &beta, "peer-preview", "patch.preview",
++            json!({"patchId":"peer-patch","operations":[{"path":"src/lib.rs","old":"{ 1 }","new":"{ 65 }"}]}),
++        )).await;
++        assert!(preview.get("error").is_none(), "{preview}");
++        let edited = call(
++            &beta,
++            request(
++                &beta,
++                "peer-edit",
++                "patch.apply",
++                json!({"patchId":"peer-patch"}),
++            ),
++        )
++        .await;
++        assert!(edited.get("error").is_none(), "{edited}");
++        assert!(
++            fs::read_to_string(beta.task.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 65 }")
++        );
++        assert!(
++            fs::read_to_string(alpha.task.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 1 }")
++        );
++        action("beta", Transition::Yield).unwrap();
++        action("alpha", Transition::Resume).unwrap();
++        action("alpha", Transition::Select).unwrap();
++        assert_eq!(fs::read(&envelope).unwrap(), original_bytes);
++        let fenced = crate::web_work::fixture_manual_submission_fence(root, "alpha").unwrap();
++        assert_eq!(fenced["eventId"], id);
++        assert_eq!(fenced["taskCallId"], "park-original");
++        assert_eq!(fenced["phase"], "SUBMITTING");
++        let receiptless = wake.delivery(id).unwrap().unwrap();
++        assert!(receiptless.receipt.is_none());
++        assert_eq!(
++            action("alpha", Transition::Pause).unwrap_err(),
++            "WEB_WORK_CONTINUATION_PENDING"
++        );
++        assert_eq!(wake.delivery(id).unwrap(), Some(receiptless));
++        assert_eq!(fs::read(&envelope).unwrap(), original_bytes);
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn expired_task_manual_wake_preserves_original_and_allows_fresh_continuation() {
++        use crate::web_work_state::{WorkLedger, execution_lane::Transition};
++        let f = fixture_with_manual_wake("alpha", true);
++        let wake = ready_manual_wake(&f);
++        let root = &f.control;
++        let lane =
++            |action| crate::web_work::transition_execution_lane(root, "alpha", "request-a", action);
++        lane(Transition::Select).unwrap();
++        let mut expiring = manual_request(&f, "wake-expiring", "old-turn");
++        expiring["params"]["arguments"]["arguments"]["ttlSeconds"] = json!(1);
++        let issued = call(&f, expiring.clone()).await;
++        assert!(issued.get("error").is_none(), "{issued}");
++        let id = issued["result"]["structuredContent"]["eventId"]
++            .as_str()
++            .unwrap();
++        let path = wake.root().join("queue").join(format!("{id}.json"));
++        let original_bytes = fs::read(&path).unwrap();
++        let archive = wake.root().join("archive").join(format!("{id}.json"));
++        let delivery_path = wake.root().join("deliveries").join(format!("{id}.json"));
++        let record = WorkLedger::open_read_only(root, "alpha")
++            .unwrap()
++            .record("request-a")
++            .unwrap()
++            .unwrap();
++        lane(Transition::Pause).unwrap();
++        tokio::time::timeout(Duration::from_secs(4), async {
++            while catdesk_wake::store::now()
++                < issued["result"]["structuredContent"]["expiresUtc"]
++                    .as_u64()
++                    .unwrap()
++            {
++                tokio::time::sleep(Duration::from_millis(50)).await;
++            }
++        })
++        .await
++        .unwrap();
++        assert_eq!(
++            wake.retire_stale(id).unwrap_err(),
++            "TASK_MANUAL_WAKE_RETIREMENT_REQUIRES_EXACT_SCOPE"
++        );
++        assert_eq!(
++            crate::web_work::retire_expired_manual_wake(
++                root,
++                "alpha",
++                "request-a",
++                "another-call",
++                id
++            )
++            .unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN"
++        );
++        let witness = wake
++            .root()
++            .join("logs")
++            .join(format!("submission-start-{id}.json"));
++        fs::write(&witness, b"incomplete fixture witness").unwrap();
++        assert_eq!(
++            crate::web_work::retire_expired_manual_wake(
++                root,
++                "alpha",
++                "request-a",
++                "wake-expiring",
++                id
++            )
++            .unwrap_err(),
++            "TASK_MANUAL_WAKE_RETIREMENT_UNPROVEN"
++        );
++        assert_eq!(fs::read(&path).unwrap(), original_bytes);
++        assert!(!delivery_path.exists());
++        fs::remove_file(&witness).unwrap();
++        let args = [
++            "operator",
++            "web",
++            "work",
++            "manual-wake-retire-expired",
++            "--project-id",
++            "alpha",
++            "--request-id",
++            "request-a",
++            "--call-id",
++            "wake-expiring",
++            "--event-id",
++            id,
++        ]
++        .map(str::to_string);
++        let action = crate::operator_facade::parse_operator_action(args)
++            .unwrap()
++            .unwrap();
++        let retired = crate::operator_facade::execute_operator_action(action, root)
++            .await
++            .unwrap();
++        assert_eq!(retired["status"], "TASK_WAKE_EXPIRED_UNSUBMITTED");
++        let evidence_bytes = fs::read(&delivery_path).unwrap();
++        assert_eq!(fs::read(&archive).unwrap(), original_bytes);
++        assert!(!path.exists());
++        let evidence = wake.delivery(id).unwrap().unwrap();
++        assert!(wake.expired_task_manual_wake_archived(&evidence).unwrap());
++        assert!(evidence.receipt.is_none());
++        assert!(wake.timer(id).unwrap().is_none());
++        // Isolate the partial transaction cut: journal persisted, archive not yet written.
++        fs::rename(&archive, &path).unwrap();
++        assert!(!wake.expired_task_manual_wake_archived(&evidence).unwrap());
++        assert_eq!(
++            crate::web_work::retire_expired_manual_wake(
++                root,
++                "alpha",
++                "request-a",
++                "wake-expiring",
++                id
++            )
++            .unwrap(),
++            retired
++        );
++        assert_eq!(fs::read(&delivery_path).unwrap(), evidence_bytes);
++        assert_eq!(fs::read(&archive).unwrap(), original_bytes);
++        assert!(wake.expired_task_manual_wake_archived(&evidence).unwrap());
++        lane(Transition::Resume).unwrap();
++        lane(Transition::Select).unwrap();
++        lane(Transition::Yield).unwrap();
++        lane(Transition::Select).unwrap();
++        assert_eq!(
++            call(&f, expiring).await["error"]["message"],
++            "PROJECT_TASK_CALL_ALREADY_COMPLETED"
++        );
++        let fresh = call(&f, manual_request(&f, "wake-fresh", "new-turn")).await;
++        assert!(fresh.get("error").is_none(), "{fresh}");
++        let new_id = fresh["result"]["structuredContent"]["eventId"]
++            .as_str()
++            .unwrap();
++        assert_ne!(new_id, id);
++        assert_eq!(
++            crate::web_work::retire_expired_manual_wake(
++                root,
++                "alpha",
++                "request-a",
++                "wake-fresh",
++                new_id
++            )
++            .unwrap_err(),
++            "TASK_MANUAL_WAKE_NOT_EXPIRED"
++        );
++        wake.complete_timer(f.pins["sourceEventId"].as_str().unwrap())
++            .unwrap();
++        let next = crate::web_work::fixture_manual_submission_fence(root, "alpha").unwrap();
++        assert_eq!(next["eventId"], new_id);
++        assert_eq!(next["phase"], "SUBMITTING");
++        assert_eq!(wake.delivery(id).unwrap(), Some(evidence));
++        assert_eq!(
++            WorkLedger::open_read_only(root, "alpha")
++                .unwrap()
++                .record("request-a")
++                .unwrap(),
++            Some(record)
++        );
++    }
++
+     async fn central_http_route_fixture(cached: bool) {
+         let (alpha, beta) = paired_fixtures(false);
+         let shared_wake = ready_manual_wake(&alpha);
