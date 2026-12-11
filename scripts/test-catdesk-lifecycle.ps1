@@ -129,6 +129,11 @@ try {
     $realCanonicalRoot = Join-Path ([IO.Path]::GetTempPath()) ("catdesk-lifecycle-real-" + [Guid]::NewGuid().ToString('N'))
     $realRelease = Join-Path $realCanonicalRoot 'target\release'
     [void](New-Item -ItemType Directory -Path $realRelease -Force)
+    # Cross-installation readback requires the installation's own lifecycle
+    # files. These inert fixtures must never be evaluated by the source facade.
+    [void][IO.Directory]::CreateDirectory((Join-Path $realCanonicalRoot 'scripts'))
+    [IO.File]::WriteAllText((Join-Path $realCanonicalRoot 'catdesk.ps1'), 'throw ''fixture facade must not execute''')
+    [IO.File]::WriteAllText((Join-Path $realCanonicalRoot 'scripts\catdesk-autostart-supervisor.ps1'), 'throw ''fixture supervisor must not execute''')
     $realBinary = Join-Path $realRelease 'catdesk.exe'
     [IO.File]::WriteAllBytes($realBinary, [Text.Encoding]::UTF8.GetBytes('fixture-catdesk-binary'))
     $realHash = (Get-FileHash -LiteralPath $realBinary -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -1073,6 +1078,7 @@ static class PromotionRefusal {
     $Global:CatDeskAutostartSupervisorRunning = $false
     $Global:CatDeskAutostartDefinitions = [Collections.Generic.List[object]]::new()
     $autostart = $base.Clone()
+    $autostart.AutostartCallerContext = { [pscustomobject]@{ Verified=$true; Elevated=$false; InWindowsJob=$false; KillOnJobClose=$false } }
     $autostart.ScheduledTaskGet = { param($definition) [void]$Global:CatDeskAutostartDefinitions.Add($definition); $Global:CatDeskAutostartFixtureTask }
     $autostart.ScheduledTaskRegister = { param($definition) [void]$actions.Add('task-register'); $Global:CatDeskAutostartFixtureTask = New-OwnedTask $definition }
     $autostart.ScheduledTaskUnregister = { param($definition) [void]$actions.Add('task-unregister'); $Global:CatDeskAutostartFixtureTask = $null }

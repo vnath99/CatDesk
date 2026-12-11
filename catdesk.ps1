@@ -307,8 +307,11 @@ function Get-LifecycleSha256Hex {
 }
 
 function Get-AutostartSupervisorWorkspaceId {
-    param([string]$Root, [string]$Supervisor)
-    $file = Get-Item -LiteralPath $Supervisor -Force -ErrorAction Stop
+    param([string]$Root)
+    # Only the current trusted facade's companion supplies executable identity
+    # logic. A different installed workspace is registration data, not code.
+    $supervisor = Join-Path $PSScriptRoot 'scripts\catdesk-autostart-supervisor.ps1'
+    $file = Get-Item -LiteralPath $supervisor -Force -ErrorAction Stop
     if ($file -isnot [IO.FileInfo] -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'autostart supervisor is unavailable' }
     # Read only the existing owner's identity function, avoiding its script
     # parameter block and any top-level monitor action in this facade's scope.
@@ -330,9 +333,17 @@ function Get-AutostartDefinition {
     # Preserve existing task/Run names and arguments. Only the singleton's
     # directory identity is independent of caller casing.
     $workspaceId = (Get-LifecycleSha256Hex $root).Substring(0, 16)
-    $supervisor = Join-Path $PSScriptRoot 'scripts\catdesk-autostart-supervisor.ps1'
-    if (-not (Test-Path -LiteralPath $supervisor -PathType Leaf)) { throw 'autostart supervisor is unavailable' }
-    $supervisorWorkspaceId = Get-AutostartSupervisorWorkspaceId -Root $root -Supervisor $supervisor
+    # Persist/read the installation's lifecycle, even when this newer facade
+    # is invoked from a separate development checkout. Never evaluate that
+    # installation's scripts merely to recognize its existing registration.
+    $supervisor = Join-Path $root 'scripts\catdesk-autostart-supervisor.ps1'
+    foreach ($companion in @((Join-Path $root 'catdesk.ps1'), $supervisor)) {
+        $file = Get-Item -LiteralPath $companion -Force -ErrorAction Stop
+        if ($file -isnot [IO.FileInfo] -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw 'autostart installation lifecycle is unavailable'
+        }
+    }
+    $supervisorWorkspaceId = Get-AutostartSupervisorWorkspaceId -Root $root
     $powershellHost = Get-AutostartPowerShellHost
     $arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Workspace "{1}"' -f $supervisor, $root
     $monitorArguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}" -Workspace "{1}" -InitialDelaySeconds 0' -f $supervisor, $root
@@ -607,8 +618,90 @@ function New-AutostartSupervisorProcessStartInfo {
     return $info
 }
 
+function Get-AutostartCallerContext {
+    Invoke-LifecycleSeam -Name 'AutostartCallerContext' -Arguments @() -Default {
+        # Read only this process's effective privilege and reported Job limits.
+        # No breakaway, token changes, Job changes or process creation occurs.
+        try {
+            $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+            try {
+                $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+                $elevated = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+            } finally { $identity.Dispose() }
+            if (-not ('CatDesk.AutostartCallerJobV1' -as [type])) {
+                Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+namespace CatDesk {
+    public static class AutostartCallerJobV1 {
+        [StructLayout(LayoutKind.Sequential)] struct BasicLimits {
+            public long ProcessTime, JobTime;
+            public uint Flags;
+            public UIntPtr MinWorkingSet, MaxWorkingSet;
+            public uint ActiveProcesses;
+            public UIntPtr Affinity;
+            public uint Priority, Scheduling;
+        }
+        [StructLayout(LayoutKind.Sequential)] struct IoCounters {
+            public ulong ReadOps, WriteOps, OtherOps, ReadBytes, WriteBytes, OtherBytes;
+        }
+        [StructLayout(LayoutKind.Sequential)] struct ExtendedLimits {
+            public BasicLimits Basic;
+            public IoCounters Io;
+            public UIntPtr ProcessMemory, JobMemory, PeakProcessMemory, PeakJobMemory;
+        }
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        [DllImport("kernel32.dll", SetLastError=true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool IsProcessInJob(IntPtr process, IntPtr job, out bool inJob);
+        [DllImport("kernel32.dll", SetLastError=true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool QueryInformationJobObject(IntPtr job, int infoClass,
+            out ExtendedLimits limits, uint size, out uint returned);
+        public static bool Read(out bool inJob, out uint flags) {
+            flags=0;
+            if (!IsProcessInJob(GetCurrentProcess(), IntPtr.Zero, out inJob)) return false;
+            if (!inJob) return true;
+            ExtendedLimits limits; uint returned;
+            uint size=(uint)Marshal.SizeOf(typeof(ExtendedLimits));
+            if (!QueryInformationJobObject(IntPtr.Zero, 9, out limits, size, out returned)
+                || returned != size) return false;
+            flags=limits.Basic.Flags;
+            return true;
+        }
+    }
+}
+"@ -ErrorAction Stop
+            }
+            $inJob = $false; $flags = [uint32]0
+            if (-not [CatDesk.AutostartCallerJobV1]::Read([ref]$inJob, [ref]$flags)) {
+                throw 'autostart caller context query failed'
+            }
+            [pscustomobject]@{ Verified=$true; Elevated=[bool]$elevated; InWindowsJob=$inJob; KillOnJobClose=([bool]($flags -band 0x2000)) }
+        } catch {
+            [pscustomobject]@{ Verified=$false; Elevated=$false; InWindowsJob=$false; KillOnJobClose=$false }
+        }
+    }
+}
+
+function Assert-AutostartDirectOwnerContext {
+    try { $context = Get-AutostartCallerContext } catch { throw 'AUTOSTART_OWNER_CONTEXT_UNVERIFIED' }
+    foreach ($field in @('Verified','Elevated','InWindowsJob','KillOnJobClose')) {
+        if ($null -eq $context -or $null -eq $context.PSObject.Properties[$field] -or $context.$field -isnot [bool]) {
+            throw 'AUTOSTART_OWNER_CONTEXT_UNVERIFIED'
+        }
+    }
+    if (-not $context.Verified -or ($context.KillOnJobClose -and -not $context.InWindowsJob)) {
+        throw 'AUTOSTART_OWNER_CONTEXT_UNVERIFIED'
+    }
+    if ($context.Elevated) { throw 'AUTOSTART_STANDARD_USER_REQUIRED' }
+    if ($context.KillOnJobClose) { throw 'AUTOSTART_INDEPENDENT_OWNER_REQUIRED' }
+}
+
 function Start-AutostartSupervisor {
     param($Definition)
+    # Recheck at the actual spawn boundary, including a disappearing owner.
+    Assert-AutostartDirectOwnerContext
     Invoke-LifecycleSeam -Name 'AutostartSupervisorStart' -Arguments @($Definition) -Default {
         param($expected)
         $process = [Diagnostics.Process]::Start((New-AutostartSupervisorProcessStartInfo -Definition $expected))
@@ -679,6 +772,12 @@ function Invoke-AutostartLifecycle {
                 Write-LifecycleStatus 'AUTOSTART_DISABLED'; return
             }
             'enable' {
+                # An existing owner's readback needs no launcher authority. A
+                # new direct child inherits this process's token and Job, so
+                # refuse unsafe/unknown callers before any persistence writes.
+                if (-not (Test-AutostartSupervisorRunning -Definition $definition)) {
+                    Assert-AutostartDirectOwnerContext
+                }
                 if (-not $taskOwned -and -not $runOwned) {
                     # Disable only removes persistence. A surviving monitor
                     # has no independently established scope and must exit
@@ -725,8 +824,13 @@ function Invoke-AutostartLifecycle {
             }
         }
     } catch {
-        Invoke-LifecycleSeam -Name 'AutostartFailure' -Arguments @($_.Exception.Message) -Default { param($ignored) }
-        Write-LifecycleStatus 'AUTOSTART_UNAVAILABLE'
+        $code = $_.Exception.Message
+        Invoke-LifecycleSeam -Name 'AutostartFailure' -Arguments @($code) -Default { param($ignored) }
+        if (@('AUTOSTART_STANDARD_USER_REQUIRED','AUTOSTART_INDEPENDENT_OWNER_REQUIRED','AUTOSTART_OWNER_CONTEXT_UNVERIFIED') -ccontains $code) {
+            Write-LifecycleStatus $code
+        } else {
+            Write-LifecycleStatus 'AUTOSTART_UNAVAILABLE'
+        }
     }
 }
 

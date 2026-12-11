@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T02:02:57.726860+00:00",
+  "state": "SOURCE_QUALIFIED_INSTALLED_OWNER_ACTIVATED",
+  "sourceBase": "f6d639c8863854ed9bf1f58041dde21d6062a489",
+  "independentSourceReview": "PENDING",
+  "actualInstalledOwner": {
+    "standardUser": true,
+    "pid": 70220,
+    "launcherExited": true,
+    "originalElevatedOwnerStopped": true,
+    "autostartState": "AUTOSTART_ENABLED",
+    "normalRestartLogonQualified": false
+  },
+  "regressions": {
+    "beforeCorrection": "Focused inert cross-installation registration assertion reproduced the false conflict.",
+    "focusedPowerShellCore": {
+      "checks": 29,
+      "passed": true
+    },
+    "focusedWindowsPowerShell": {
+      "checks": 29,
+      "passed": true
+    },
+    "fullConsumerLifecycleSuite": "PASS after adding missing inert installation companion files to the cross-installation fixture.",
+    "actualCallerObservation": {
+      "verified": true,
+      "elevated": false,
+      "inWindowsJob": true,
+      "killOnClose": true,
+      "launchRefused": true
+    },
+    "readbackBothFacades": "AUTOSTART_ENABLED",
+    "singletonIdentityFunctionsEqualAfterLineEndingNormalization": true,
+    "unknownOrMalformedContextsRefused": true,
+    "unsafeCallerBeforePersistence": true,
+    "disappearingOwnerRecheckedAtSpawn": true,
+    "workspaceScriptsNotEvaluatedDuringReadback": true
+  },
+  "installedHashesUnchanged": {
+    "catdesk.ps1": "a2a7f64a65377e9d4d75231bf969ec729f071dbc7dfbbac874027a80000cf632",
+    "scripts/catdesk-autostart-supervisor.ps1": "ec98614183ecd97d7ac51bec2de9b535f767c955d1623fe57eaa92e7fe7a5b4a",
+    "scripts/start-catdesk-stack.ps1": "5e41d805fda408b2878dfca6e4049db68c506329c95400bf908ec294ac41b5d6",
+    "target/release/catdesk.exe": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf"
+  },
+  "productionChangedBySourceTests": false,
+  "limits": [
+    "Caller observation covers the reported current Job, not an independently enumerated outer Job chain.",
+    "Idempotent owner presence does not itself prove owner token or health; actual installed owner was separately verified.",
+    "Production lifecycle files remain frozen; source guards require their normal release procedure before installation.",
+    "Normal reboot and logon, uninterrupted installed coding cycles, guarded rollback and formatter promotion remain outstanding."
+  ]
+}
