@@ -1,0 +1,384 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T16:04:08.629140+00:00",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "nativeContractId": "dec11-cf74869-cumulative-backend-review",
+  "nativeContractHash": "fnv1a64:acd20d7ed67f04d2",
+  "originalAssessment": {
+    "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/current-cumulative-assessment.json",
+    "rawSha256": "e656e1b8fd9cd0dc1e290e1dfd102121b606eaede939e86c60d28d0e39f7068a",
+    "verdict": "INCONCLUSIVE",
+    "findings": [],
+    "originalNativeEventId": "web-work-dc8f3836547ea792353eb228063af97366293f4fc9f198199c64d4be5a74a7df"
+  },
+  "scope": "Only the exact material integration reads named by the independent assessor. Preserve previously completed bodies, accepted unchanged contracts and historical judgments. Manifest data is not source-code inspection or release authority.",
+  "plannedNewMessages": 6,
+  "nativeProviderTurnCap": 8,
+  "taskSourceMutations": false,
+  "batches": [
+    {
+      "batch": "A",
+      "originalCriticalReadIds": [
+        1,
+        2
+      ],
+      "lines": 526,
+      "entries": [
+        {
+          "id": 1,
+          "path": "src/operator_installed_project.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "6c81a3746fcc2eb04bd18de026bd09d28fae0e65",
+          "ranges": [
+            {
+              "startLine": 518,
+              "endLine": 757
+            }
+          ],
+          "requiredGuarantee": "Close run_owned admission: the newly pinned executable's measured digest must remain bound to independently authorized installed-release identity and the exact registered project. The changed pinning body is covered, but the supplied reports explicitly leave this surrounding authority relationship unqualified. This and the installed-backend run_owned composition are independently sufficient blockers to cumulative PASS."
+        },
+        {
+          "id": 2,
+          "path": "src/operator_installed_backend.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "00498f25b417e118f2b778c0fdc0dc8c510bb6ca",
+          "ranges": [
+            {
+              "startLine": 1074,
+              "endLine": 1359
+            }
+          ],
+          "requiredGuarantee": "Close the relationship between installed authority, retained executable/input identity, the completed-promotion interpreter exception and the program actually invoked. The exception proof at 282\u2013339 already has substantive coverage and is not requested again."
+        }
+      ]
+    },
+    {
+      "batch": "B",
+      "originalCriticalReadIds": [
+        3,
+        7,
+        8
+      ],
+      "lines": 475,
+      "entries": [
+        {
+          "id": 3,
+          "path": "src/promotion_source_bridge.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "3cca47f794e9de1d71a3b43f12d5c90c1bc5cf66",
+          "ranges": [
+            {
+              "startLine": 85,
+              "endLine": 156
+            },
+            {
+              "startLine": 202,
+              "endLine": 260
+            }
+          ],
+          "requiredGuarantee": "Reconcile the newly admitted existing-listener path with authenticated source readiness and the startup path's ownership/readiness contract. The reports establish stable canonical-image listener ownership and lifecycle retention, but expressly do not establish authenticated MCP readiness from listener identity alone. Preserve the completed changed prepare_local_source and daemon lease-retention reads."
+        },
+        {
+          "id": 7,
+          "path": "src/reviewed_build.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "d40c9595eae1cc3749d5026464a849ae9a5c7e8f",
+          "ranges": [
+            {
+              "startLine": 5135,
+              "endLine": 5172
+            }
+          ],
+          "requiredGuarantee": "Reconcile the existing producer-attestation validator with the new original-producer-root and nested-candidate composition. The complete new producer module and changed active-candidate predicates are already covered; this is the remaining attestation relationship."
+        },
+        {
+          "id": 8,
+          "path": "src/delegated/autonomy_supervisor.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "c11b7dee8d2189ed18c82befff7bc5f458f5a371",
+          "ranges": [
+            {
+              "startLine": 1775,
+              "endLine": 1960
+            },
+            {
+              "startLine": 2318,
+              "endLine": 2437
+            }
+          ],
+          "requiredGuarantee": "Close promotion authority-root selection and actual reviewed-build promotion arguments against the producer's nested-candidate restriction and attestation. The accepted typed completion-report predicate and already inspected promotion convenience route do not, by themselves, qualify this relationship."
+        }
+      ]
+    },
+    {
+      "batch": "C",
+      "originalCriticalReadIds": [
+        4,
+        5,
+        6
+      ],
+      "lines": 346,
+      "entries": [
+        {
+          "id": 4,
+          "path": "src/promotion_retirement.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "d43c763c0b770c510760523089522ebf833548a2",
+          "ranges": [
+            {
+              "startLine": 714,
+              "endLine": 824
+            },
+            {
+              "startLine": 964,
+              "endLine": 1035
+            },
+            {
+              "startLine": 1359,
+              "endLine": 1405
+            }
+          ],
+          "requiredGuarantee": "Close broadened steady-canonical-owner admission through exact terminal validation and archive settlement: permitted ownership must not conceal another active promotion or unrelated listener, and archival must consume the same admitted transaction/ownership evidence. The changed owner predicates, handoff/escrow bodies and expired-preflight correction remain covered."
+        },
+        {
+          "id": 5,
+          "path": "scripts/catdesk-release-recovery.ps1",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "c90380bae47329663211f42cbe889a866250b5ca",
+          "ranges": [
+            {
+              "startLine": 297,
+              "endLine": 309
+            },
+            {
+              "startLine": 705,
+              "endLine": 751
+            }
+          ],
+          "requiredGuarantee": "Close original slot selection and canonical restoration against the already inspected selected/displaced-slot and retirement-escrow changes. Eligible absence must remain distinct from corrupt or ambiguous evidence, and restoration must preserve the exact authorized predecessor."
+        },
+        {
+          "id": 6,
+          "path": "scripts/promote-reviewed-catdesk-build.ps1",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+          "ranges": [
+            {
+              "startLine": 590,
+              "endLine": 645
+            }
+          ],
+          "requiredGuarantee": "Close interrupted recovery composition, particularly interruption after rollback pointer replacement but before transaction clearing. Reconcile original settlement behavior with the already inspected exact escrow-selection changes; do not reinterpret those changed bodies as unread."
+        }
+      ]
+    },
+    {
+      "batch": "D",
+      "originalCriticalReadIds": [
+        9,
+        10,
+        11,
+        12
+      ],
+      "lines": 763,
+      "entries": [
+        {
+          "id": 9,
+          "path": "wake/src/install_broker_offline_pins.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "e48e1096e6a883b4599009845f6773933d46f18b",
+          "ranges": [
+            {
+              "startLine": 334,
+              "endLine": 336
+            },
+            {
+              "startLine": 347,
+              "endLine": 393
+            }
+          ],
+          "requiredGuarantee": "Close the original open, bounded-read and pathname-revalidation contracts used by prepared-login journal pins, local-attempt evidence and protected review receipts: exact retained-object bytes and identity, appropriate file/directory admission, and required write/delete/replacement exclusion. The new callers and ACL wrapper remain substantively covered."
+        },
+        {
+          "id": 10,
+          "path": "wake/src/install_broker_bootstrap_files.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "6032e32c01d9fb7f808f830d015a351038715a00",
+          "ranges": [
+            {
+              "startLine": 256,
+              "endLine": 276
+            },
+            {
+              "startLine": 329,
+              "endLine": 368
+            }
+          ],
+          "requiredGuarantee": "Close original security-descriptor, trusted-owner and dangerous-access-mask interpretation underlying protected review intake. The changed distinction between permissible outer-ancestor creation rights and protected immediate intake/receipt mutation rights is already read."
+        },
+        {
+          "id": 11,
+          "path": "wake/src/install_broker_service_runtime.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "68d912cc4dca7356ff0e7edad7a72593a7b9355f",
+          "ranges": [
+            {
+              "startLine": 169,
+              "endLine": 324
+            }
+          ],
+          "requiredGuarantee": "Close enclosing submission order around the already inspected REFUSED_BEFORE_INTENT branch. Follow resource acquisition to the first protected INTENT, package publication or selection mutation and establish that none precedes that refusal. Lock-file creation is permitted by the reported contract and is not itself a defect."
+        },
+        {
+          "id": 12,
+          "path": "wake/src/runtime_same_state_install.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+          "ranges": [
+            {
+              "startLine": 637,
+              "endLine": 659
+            },
+            {
+              "startLine": 1025,
+              "endLine": 1193
+            },
+            {
+              "startLine": 1254,
+              "endLine": 1499
+            },
+            {
+              "startLine": 1501,
+              "endLine": 1558
+            }
+          ],
+          "requiredGuarantee": "Close three specific original compositions: the actual qualification verifier used by working-current promotion; acquisition/commit ordering supporting refusal before protected INTENT; and continuous exact predecessor/package retention through publication, handoff and terminal settlement. The changed working-evidence construction, exclusive-handle transition, retained-selection consumer and changed transaction assertions are already covered."
+        }
+      ]
+    },
+    {
+      "batch": "E",
+      "originalCriticalReadIds": [
+        13,
+        14,
+        15,
+        16
+      ],
+      "lines": 822,
+      "entries": [
+        {
+          "id": 13,
+          "path": "wake/src/install_broker_ledger_same_state.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "37fc8114a09cf8526d9ef7164564dd39e1a99e25",
+          "ranges": [
+            {
+              "startLine": 384,
+              "endLine": 504
+            }
+          ],
+          "requiredGuarantee": "Close original protected history-chain and escrow validation feeding retained signed-selection authority. The new immediately preceding eligible signed-generation producer and its actual consumer are already read; their original evidence authentication remains distinct."
+        },
+        {
+          "id": 14,
+          "path": "wake/src/install_broker_ledger.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "ed9d422ef857d7e3b676fe0efcc2ff600771796b",
+          "ranges": [
+            {
+              "startLine": 1623,
+              "endLine": 1773
+            }
+          ],
+          "requiredGuarantee": "Close historical_intent's exact envelope, record-chain and terminal-binding guarantees consumed by the retained signed-history path. This function is in install_broker_ledger.rs, not install_broker_ledger_same_state.rs."
+        },
+        {
+          "id": 15,
+          "path": "wake/src/install_broker_same_state_approval.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "c6f3ab289d756164f1ec368c77ec8af3abc1e3e2",
+          "ranges": [
+            {
+              "startLine": 282,
+              "endLine": 466
+            }
+          ],
+          "requiredGuarantee": "Close qualification-digest, release-equality and working-evidence admissibility for the new working-current promotion composition. Establish that the old and promoted qualifications describe the same immutable package/release and that the added working evidence is admissible. The changed remove-only-working_evidence caller and its regressions remain covered."
+        },
+        {
+          "id": 16,
+          "path": "wake/src/install_broker_source_runtime.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "deca15885cb16b81a79197b3b28a2b922ddb4358",
+          "ranges": [
+            {
+              "startLine": 262,
+              "endLine": 408
+            },
+            {
+              "startLine": 767,
+              "endLine": 890
+            },
+            {
+              "startLine": 917,
+              "endLine": 1010
+            }
+          ],
+          "requiredGuarantee": "Close original package opening, publication and revalidation behavior under the newly retained exclusive predecessor executable handles. Establish continuous exact package identity through publication and terminal settlement. The changed handle transition and consumers are already read; the rollback-specific early return noted in the reports is not, by itself, an established defect."
+        }
+      ]
+    },
+    {
+      "batch": "F",
+      "originalCriticalReadIds": [
+        17,
+        18
+      ],
+      "lines": 545,
+      "entries": [
+        {
+          "id": 17,
+          "path": "wake/src/store.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "68216ff6215b27a09dcc655dfc47976829cadd34",
+          "ranges": [
+            {
+              "startLine": 1913,
+              "endLine": 1968
+            },
+            {
+              "startLine": 2067,
+              "endLine": 2077
+            },
+            {
+              "startLine": 2539,
+              "endLine": 2692
+            },
+            {
+              "startLine": 2972,
+              "endLine": 3135
+            }
+          ],
+          "requiredGuarantee": "Close the original transactions supporting three newly restricted routes: interrupted-submission fencing through actual durable claim publication; exact prior-delivery CAS and audit preservation during task-owned startup recovery; and same-event, non-overwriting settlement of interrupted expired-intent retirement. The changed scanners, scoped wrappers, eligibility predicates and expiry-preservation changes are already covered. Accepted checkpoint receipt/timer primitives are not reopened."
+        },
+        {
+          "id": 18,
+          "path": "wake/src/runtime_snapshot.rs",
+          "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+          "blobSha": "8e7a146d81503af1944436cfd2546e6bb133a8d3",
+          "ranges": [
+            {
+              "startLine": 172,
+              "endLine": 220
+            },
+            {
+              "startLine": 236,
+              "endLine": 346
+            }
+          ],
+          "requiredGuarantee": "Close the original delivered_review/needs_sent_event classifier and exact receipt-selection chain that authorize the larger private source-review observation budget. An arbitrary SENT delivery or unrelated review must not qualify that branch. The changed budget, conditional and bounded-frame regressions are already covered; request-constructor follow-through is needed only if these functions delegate an otherwise unqualified binding property to it."
+        }
+      ]
+    }
+  ]
+}
