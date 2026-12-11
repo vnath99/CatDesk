@@ -111,7 +111,7 @@ function Invoke-DevLaneStoragePreflight([hashtable]$Budget,[string]$SourceRoot,[
         }
         if ($receipt.admitted -isnot [bool] -or $receipt.heavy -isnot [bool] -or !$receipt.heavy -or
             $receipt.owner -cne 'CatDesk' -or $receipt.task_id -cne $Budget.taskId -or
-            $receipt.reserve_bytes -ne 50GB -or $receipt.authorization_reference -or
+            $receipt.reserve_bytes -ne 0 -or $receipt.authorization_reference -or
             @($receipt.write_roots).Count -ne 2 -or
             $receipt.write_roots[0] -cne $roots[0] -or $receipt.write_roots[1] -cne $roots[1] -or
             (($code -eq 0) -ne $receipt.admitted)) { throw 'INVALID_RECEIPT' }

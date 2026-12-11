@@ -42,7 +42,7 @@ function python {
         peak_additional_bytes=[long]([double]::Parse((& $get '--peak-gib'),[Globalization.CultureInfo]::InvariantCulture)*1GB);
         expected_retained_bytes=[long]([double]::Parse((& $get '--retained-gib'),[Globalization.CultureInfo]::InvariantCulture)*1GB);
         rollback_bytes=[long]([double]::Parse((& $get '--rollback-gib'),[Globalization.CultureInfo]::InvariantCulture)*1GB);
-        write_roots=$writeRoots;free_bytes=[long](200GB);reserve_bytes=[long](50GB);authorization_reference=$null;
+        write_roots=$writeRoots;free_bytes=[long](200GB);reserve_bytes=[long]0;authorization_reference=$null;
         heavy=$true;admitted=$true;reasons=@()}
     $global:LASTEXITCODE=0
     switch -CaseSensitive($admissionFixture.Mode){
@@ -56,7 +56,7 @@ function python {
         'wrong_roots' {$r.write_roots=@('C:\unrelated','C:\unrelated')}
         'lightweight' {$r.heavy=$false}
         'wrong_budget' {$r.peak_additional_bytes++}
-        'wrong_reserve' {$r.reserve_bytes=0}
+        'wrong_reserve' {$r.reserve_bytes=[long](50GB)}
         'approval_override' {$r.authorization_reference='UNREQUESTED'}
         'false_success' {$r.admitted=$false;$r.reasons=@('PROJECTED_RESERVE_BREACH')}
         'false_denial' {$global:LASTEXITCODE=2}
