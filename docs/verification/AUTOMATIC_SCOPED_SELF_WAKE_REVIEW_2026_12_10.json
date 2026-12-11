@@ -1,0 +1,209 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T00:46:18.528007+00:00",
+  "state": "GENUINE_INDEPENDENT_DEVELOPMENT_DELTA_PASS_NOT_INSTALLED",
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "sourceReviewScope": "DEVELOPMENT_DELTA_REVIEW",
+  "authorization": "Existing standing bounded public read-only reviews in the registered reviewer conversation",
+  "newOperatorReviewDecisions": 0,
+  "browserMessagesSent": 5,
+  "maximumSecondsPerMessage": 180,
+  "allFiveRequestsClosed": true,
+  "reports": [
+    {
+      "reportSha256": "6270141411f1b2089086ca13bfffbab97efafb1f7f934456f0c2d33729182155",
+      "verdict": "INCONCLUSIVE",
+      "verdictScope": "DEVELOPMENT_DELTA_REVIEW",
+      "findings": [],
+      "remainingReadCount": 6,
+      "verifiedBlobCount": 3,
+      "eventId": "web-work-3b0249b4ed8b8b03a3865a64856fd3903141a1cf640b2b5a1da8ee3b937f7b33",
+      "requestClosed": true
+    },
+    {
+      "reportSha256": "e526c02e72bd2aec2fe863a27de1e58a29a209da12cbabc302d7e44398314f84",
+      "verdict": "INCONCLUSIVE",
+      "verdictScope": "DEVELOPMENT_DELTA_REVIEW",
+      "findings": [],
+      "remainingReadCount": 5,
+      "verifiedBlobCount": 4,
+      "eventId": "web-work-c644277bf1228cb57b9062d4837fa12b92337e9737bd3b258cd077373060e06f",
+      "requestClosed": true
+    },
+    {
+      "reportSha256": "58f6ef7aebfc3857b786c18d5c69e205005d92ed5f894cd4e774bd232109edc6",
+      "verdict": "INCONCLUSIVE",
+      "verdictScope": "DEVELOPMENT_DELTA_REVIEW",
+      "findings": [],
+      "remainingReadCount": 2,
+      "verifiedBlobCount": 7,
+      "eventId": "web-work-32800df7ff80490ed1f2846b6bbc11a0e8c3df79b54b96efc184bcdba9150526",
+      "requestClosed": true
+    },
+    {
+      "reportSha256": "8347d5949ef94572540b3d56fa69f055db472a7a041b679b48a8fd6d2989d3fb",
+      "verdict": "INCONCLUSIVE",
+      "verdictScope": "DEVELOPMENT_DELTA_REVIEW",
+      "findings": [],
+      "remainingReadCount": 2,
+      "verifiedBlobCount": 7,
+      "eventId": "web-work-22bb18f49f847c6b51ee07c511be70b97971347ffae8dfa920869880efc2f1c0",
+      "requestClosed": true
+    },
+    {
+      "reportSha256": "f4f149c5c5a02e5110ecab0bb5a4a0b793d4497af64f723cca6469a076177610",
+      "verdict": "PASS",
+      "verdictScope": "DEVELOPMENT_DELTA_REVIEW",
+      "findings": [],
+      "remainingReadCount": 0,
+      "verifiedBlobCount": 8,
+      "eventId": "web-work-6ac8eecdfb48a79420243d5e98ccc3af3ad3a80f2bc26cf70eb886e7d561f172",
+      "requestClosed": true
+    }
+  ],
+  "finalVerdict": "PASS",
+  "finalFindings": [],
+  "finalRemainingCriticalReads": [],
+  "finalVerifiedBlobs": [
+    {
+      "path": "wake/src/runtime.rs",
+      "expectedBlob": "22a693fa6ba3f836018343f9eb0e05a826837477",
+      "reportedBlob": "22a693fa6ba3f836018343f9eb0e05a826837477",
+      "matches": true
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "expectedBlob": "69135cec3f12a138ddd2f35b5f90294bc7ef0dd6",
+      "reportedBlob": "69135cec3f12a138ddd2f35b5f90294bc7ef0dd6",
+      "matches": true
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "expectedBlob": "82126fe67108b35a06160c643b61102bdfd61386",
+      "reportedBlob": "82126fe67108b35a06160c643b61102bdfd61386",
+      "matches": true
+    },
+    {
+      "path": "src/operator_web_auto.rs",
+      "expectedBlob": "893f71233250a70416b5bb4dbf7276572fd87c2e",
+      "reportedBlob": "893f71233250a70416b5bb4dbf7276572fd87c2e",
+      "matches": true
+    },
+    {
+      "path": "src/web_context_control.rs",
+      "expectedBlob": "4c71ef5b265c5992850f113b96340a4759673830",
+      "reportedBlob": "4c71ef5b265c5992850f113b96340a4759673830",
+      "matches": true
+    },
+    {
+      "path": "src/web_conversation_context.rs",
+      "expectedBlob": "04da753f7355605b243b69708ddd68c6929ea01b",
+      "reportedBlob": "04da753f7355605b243b69708ddd68c6929ea01b",
+      "matches": true
+    },
+    {
+      "path": "src/web_work.rs",
+      "expectedBlob": "c19c5e6991ff94f111c4ca4af60d8e4eb8d650ed",
+      "reportedBlob": "c19c5e6991ff94f111c4ca4af60d8e4eb8d650ed",
+      "matches": true
+    },
+    {
+      "path": "src/main.rs",
+      "expectedBlob": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+      "reportedBlob": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+      "matches": true
+    }
+  ],
+  "originalInconclusiveReportsPreserved": 4,
+  "sourceChecks": {
+    "relevantTestsPassed": 60,
+    "strictClippyExit": 0,
+    "qualificationEvidenceSha256": "007c2582e59bad6d059f1eee2f1dad122aa52810e369824b20ce52b4bdb2c857",
+    "completedTestsRepeatedWithoutSourceChange": false
+  },
+  "localOrchestrationRecovery": {
+    "firstResultParserStoppedAfterProvenSent": true,
+    "cause": "Delivery is wrapped under result rather than at the outer JSON level",
+    "originalAttemptRetained": true,
+    "originalUserMessageResent": false,
+    "nextOperationWasExactOriginalResponseRead": true,
+    "automaticResponseReadbackUsedForAllFiveReviews": true
+  },
+  "canonicalV5Preservation": {
+    "schemaVersion": 1,
+    "checkedFrom": "CODEX_CANONICAL_V5_TOOL_CALLS_NOT_WEB_ACCEPTANCE",
+    "transportCallSucceeded": true,
+    "supervisorCallSucceeded": true,
+    "localMcpAuth": "BEARER_REQUIRED",
+    "servingCanonicalParity": "MATCH",
+    "servingSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "canonicalSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "transportHealth": "CONFIGURED_UNVERIFIED",
+    "centralConnectionReady": true,
+    "centralExecutionAuthorized": false,
+    "webCallerVerified": false,
+    "clientCatalogVerified": false,
+    "officialRuntimeMonitorRunning": false,
+    "independentWakeObservation": "STALE_STATUS_FILE",
+    "stableSupervisor": {
+      "action": "supervisor_status",
+      "activationBlocked": "SUPERVISOR_PROTECTED_INITIALIZATION_REQUIRED",
+      "frontDoor3201": "SUPERVISOR_3201_PROBE_UNAVAILABLE",
+      "readiness": "SUPERVISOR_ROOT_UNAVAILABLE",
+      "reviewedSupervisorImage": "SUPERVISOR_LIFECYCLE_READY",
+      "startup": "SUPERVISOR_LIFECYCLE_READY",
+      "startupDefinition": "SUPERVISOR_STARTUP_DEFINITION_ABSENT",
+      "startupPolicy": "SUPERVISOR_LIFECYCLE_READY"
+    },
+    "observedUtc": "2026-12-11T00:41:34.891424+00:00"
+  },
+  "releaseAuthority": {
+    "formatterCandidate": "ca74181eab1ef3f703b3fe4c216687d2c4c7b097",
+    "formatterOriginalNativeContract": "dec10-ca74181-response-format-source-review",
+    "originalNativeReviewState": "COMPLETED_VERIFIED",
+    "genuineTypedFormatterReviewAlreadyRetained": true,
+    "typedFormatterNativeContract": "dec10-ca74181-producer-format-review",
+    "typedFormatterNativeHash": "fnv1a64:7e78410b5f124063",
+    "typedFormatterContractSha256": "9be20515d53999cd6c47a1da751a2af54c3a097ad9178fbc7c797c530f6242fb",
+    "typedFormatterState": "DRAFT_APPROVAL_REQUIRED",
+    "typedFormatterExpiresUtc": "2026-12-13T21:18:27Z",
+    "approvalReason": "Existing native validation requires approval for direct ChatGPT contracts independently of the optional lease flag. The original exact approval remains tied to its completed original contract.",
+    "newAutoWakeDeltaIsProducerOrInstallationAuthority": false,
+    "productionOrWakeSelectionChanged": false,
+    "pendingOrHistoricalTaskReplayed": false
+  },
+  "storageCloseout": {
+    "initialFreeBytes": 66311921664,
+    "initialAdditionalPeakEstimateBytes": 8589934592,
+    "peakMeasuredBytes": null,
+    "finalWarmAdditionalPeakEstimateBytes": 1073741824,
+    "compilerEntriesRetired": 4886,
+    "compilerDirectoriesRetired": 855,
+    "uniqueAllocatedCompilerBytes": 2666809144,
+    "freeBytesBeforeRetirement": 60586688512,
+    "freeBytesAfterRetirement": 63255240704,
+    "observedFreeBytesRecovered": 2668552192,
+    "retainedFixtureLogicalBytes": 897614,
+    "retainedPrivateStageLogicalBytes": 4454181,
+    "retainedDisposition": "Minimal inert regression fixtures and immutable source, native receipts, raw test/review logs and closeout evidence. Compiler root absent. Physical retained allocation not measured.",
+    "retirementReceiptSha256": "dbee3f84d8479ec9823c784f3517d2b50ab832ca488e1b9ffd8823869b4dd86a",
+    "concurrentActivityMayAffectFreeSpaceDelta": true,
+    "historicalOutputsOrProductionDeleted": false
+  },
+  "installedAcceptance": {
+    "newUninterruptedCodingCycles": 0,
+    "requiredConsecutiveCycles": 3,
+    "twoProjectsRegisteredAndPaired": true,
+    "freshCodingAssignmentsReadOnlyAdmitted": 2,
+    "freshCodingExecutionGrantsIssued": 0,
+    "twoProjectExecutionAccepted": false,
+    "normalRestartLogonAccepted": false,
+    "guardedRollbackAccepted": false,
+    "oldDecember3RecoveredCyclePreserved": true
+  },
+  "nextExecutableSteps": [
+    "Use the pending exact typed formatter-contract decision with the prepared existing native claim and producer route.",
+    "Qualify a frozen compatible release and the existing normal or scoped serving owner before enabling automatic task Wake policy.",
+    "Execute the two prepared original fresh coding assignments, bind the third to the actual first checkpoint, and verify installed edits, tests, checkpoints, self-Wakes and next turns."
+  ]
+}
