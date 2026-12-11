@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T03:46:56.885723+00:00",
+  "state": "EXACT_GROUP1_CHANGED_BODIES_READ_CUMULATIVE_REVIEW_INCOMPLETE",
+  "installedSource": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "candidateNativeSource": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "reviewDataPublishedCommit": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+  "candidateAndInstalledUnchanged": true,
+  "sourceBodyCoverage": {
+    "group": 1,
+    "parts": 18,
+    "originalPatchLines": 3081,
+    "originalBytes": 138569,
+    "exactReassemblyVerified": true,
+    "reportedSubstantiveBodyRead": true,
+    "reviewReports": [
+      {
+        "reportSha256": "aaffdb81d12df610edf2e08fb49c53a6742d12cae9d8a54ae164ca92211462ae",
+        "resolutionSha256": "543bae18b90061b85e9273042c120b7133fb2b1505883efba2a6c4cd7a2afab4",
+        "responseReadOnly": true,
+        "exactOriginalEventVerified": true,
+        "requestClosed": true,
+        "findings": [],
+        "verdict": "INCONCLUSIVE",
+        "partCount": 1
+      },
+      {
+        "reportSha256": "acce89a992d56b21363bdb48b82e49ac637ceefc55caaa88adc90521a27fe03f",
+        "resolutionSha256": "f5f2f86f2cfafbf169359f16af7014a2ec1eaa66f5ced7022171196569a363c6",
+        "responseReadOnly": true,
+        "exactOriginalEventVerified": true,
+        "requestClosed": true,
+        "findings": [],
+        "verdict": "INCONCLUSIVE",
+        "partCount": 5
+      },
+      {
+        "reportSha256": "83b3b784c430864a5c13a48afe846c2c6e1c224499957d54de7fa8e4994aec1f",
+        "resolutionSha256": "a7ac6f8526c5d1b3a8899fe804ab7c2afdb160c4bc88bbd2bce9f3ec1063d3f9",
+        "responseReadOnly": true,
+        "exactOriginalEventVerified": true,
+        "requestClosed": true,
+        "findings": [],
+        "verdict": "INCONCLUSIVE",
+        "partCount": 5
+      },
+      {
+        "reportSha256": "93217ccf28fecedf592fcf760cfb56af4a1d1adfc2cd202ff46e61e5d2b933fa",
+        "resolutionSha256": "7407bce48f5acdc6c395166885658e654d69b850c0d147139d315a574198b9f6",
+        "responseReadOnly": true,
+        "exactOriginalEventVerified": true,
+        "requestClosed": true,
+        "findings": [],
+        "verdict": "INCONCLUSIVE",
+        "partCount": 7
+      }
+    ],
+    "findings": [],
+    "cumulativeVerdict": "INCONCLUSIVE",
+    "dependenciesClosed": false,
+    "remainingSourceGroups": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  },
+  "retrievalCorrection": "The initial large-diff retrieval exposed metadata rather than complete bodies. Literal <=8192-byte, <=180-line contiguous fragments allowed substantive independent source reads. Original metadata-only reports remain preserved and are not counted as body coverage.",
+  "compatibility": {
+    "schemaVersion": 1,
+    "observedUtc": "2026-12-11T02:48:24.441464+00:00",
+    "state": "READ_ONLY_COMPATIBILITY_CHECK_COMPLETE",
+    "frozenFormatterSource": "ca74181eab1ef3f703b3fe4c216687d2c4c7b097",
+    "existingConsumerSource": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+    "patchSha256": "3469545ca9ed76f29619b7207e5edc0555d20f5ea9e3f01179d619f404fa8844",
+    "paths": [
+      "src/operator_web_auto.rs",
+      "src/web_context_control.rs",
+      "src/web_conversation_context.rs",
+      "src/web_work.rs",
+      "src/web_work_manual_delivery.rs"
+    ],
+    "applyCheckExit": 1,
+    "formatterHeadStatusAndRetainedReviewUnchanged": true,
+    "originalReviewArtifactPreservedSha256": "86bb9aa41394929e5a3a5c4e6f6958a7954049508cd5d71c4b3587a12c61e19c",
+    "patchApplied": false,
+    "newCandidateCreated": false,
+    "releaseAuthorityChanged": false,
+    "initialPreflightRefusal": "An initial empty-status assertion stopped before patch creation. The only untracked file is the original completed-review artifact under its original allowed path; it is preserved, not removed."
+  },
+  "publication": {
+    "groups2Through8BoundedFragments": 117,
+    "allGroupsBytes": 988299,
+    "nativeSourceModified": false,
+    "newCandidateBuilt": false,
+    "contractCreated": false,
+    "releaseAuthorityCreated": false
+  },
+  "remainingReleaseAndAcceptance": {
+    "typedFormatterContract": "dec10-ca74181-producer-format-review",
+    "nativeStart": "EXACT_DECISION_ALREADY_PENDING_NOT_SELF_APPROVED",
+    "cumulativeConsumerReview": "IN_PROGRESS",
+    "producerBuildAndAttestation": "NOT_ATTEMPTED",
+    "productionPromotion": "NOT_ATTEMPTED",
+    "freshInstalledCodingTasks": "NOT_STARTED_AT_LAST_NATIVE_EVIDENCE_OBSERVATION",
+    "uninterruptedCycles": 0,
+    "normalRestartLogon": "NOT_ACCEPTED"
+  },
+  "preservation": {
+    "oldInconclusiveReports": true,
+    "frozenFormatterReviewArtifact": true,
+    "originalUnknownDeliveries": true,
+    "productionReleaseAndRollback": true,
+    "noProjectExecution": true,
+    "noNativeCodexTaskModelCalls": true
+  },
+  "scope": "Genuine independent bounded changed-body inspection. It does not supply cumulative PASS, producer authority, installation authority or installed Web coding acceptance."
+}
