@@ -1,0 +1,148 @@
++            "schemaVersion":1, "state":"PROMOTION_COMPLETED", "authorizationGeneration":3,
++            "candidateSha256":digest, "transactionId":transaction
++        });
++        let handoff = json!({
++            "schemaVersion":1, "authorizationId":authorization_id, "transactionId":transaction,
++            "stage":"CANONICAL_HANDOFF_PROVEN", "candidateHash":digest,
++            "canonicalSha256":digest, "canonicalRelativePath":r"target\release\catdesk.exe"
++        });
++        let inputs = [
++            (control.join("authorization.json"), authorization),
++            (control.join("claim.json"), claim),
++            (control.join("result.json"), result),
++            (recovery.join("reviewed-promotion.json"), handoff),
++        ];
++        for (path, value) in &inputs {
++            fs::write(path, value.to_string()).unwrap();
++        }
++        let pins =
++            pin_completed_promotion_interpreter(&root, &powershell, &interpreter_digest, &digest)
++                .unwrap();
++        assert!(fs::write(&inputs[0].0, b"replacement").is_err());
++        drop(pins);
++        assert!(
++            pin_completed_promotion_interpreter(&root, &powershell, &"f".repeat(64), &digest)
++                .is_err()
++        );
++        assert!(
++            pin_completed_promotion_interpreter(
++                &root,
++                &powershell,
++                &interpreter_digest,
++                &"f".repeat(64)
++            )
++            .is_err()
++        );
++        for (index, field, changed) in [
++            (0, "trustedPowershellPath", json!(root.join("other.exe"))),
++            (1, "transactionId", json!("f".repeat(32))),
++            (2, "state", json!("PROMOTION_FAILED_OR_AMBIGUOUS")),
++            (2, "authorizationGeneration", json!(2)),
++            (3, "authorizationId", json!("f".repeat(32))),
++        ] {
++            let (path, value) = &inputs[index];
++            let mut different = value.clone();
++            different[field] = changed;
++            fs::write(path, different.to_string()).unwrap();
++            assert!(
++                pin_completed_promotion_interpreter(
++                    &root,
++                    &powershell,
++                    &interpreter_digest,
++                    &digest
++                )
++                .is_err(),
++                "a change to {field} must refuse"
++            );
++            fs::write(path, value.to_string()).unwrap();
++        }
++        let pending = recovery.join("promotion-transaction.json");
++        fs::write(&pending, "{}").unwrap();
++        assert!(
++            pin_completed_promotion_interpreter(&root, &powershell, &interpreter_digest, &digest)
++                .is_err()
++        );
++        fs::remove_file(pending).unwrap();
++        for (path, _) in inputs {
++            fs::remove_file(path).unwrap();
++        }
++        fs::remove_dir(control).unwrap();
++        fs::remove_dir(recovery).unwrap();
++        fs::remove_dir(root.join(".catdesk")).unwrap();
++        fs::remove_dir(root).unwrap();
++    }
++
++    #[test]
++    fn installed_helper_pins_distinguish_interpreter_drift() {
++        let reconcile = "a".repeat(64);
++        let recovery = "b".repeat(64);
++        let powershell = "c".repeat(64);
++        let changed = "d".repeat(64);
++        let authority = json!({"authorization":{
++            "scriptSha256":reconcile,
++            "recoveryHelperSha256":recovery,
++            "powershellSha256":powershell
++        }});
++        verify_helper_digests(&authority, &reconcile, &recovery, &powershell).unwrap();
++        assert_eq!(
++            verify_helper_digests(&authority, &reconcile, &recovery, &changed).unwrap_err(),
++            "INSTALLED_BACKEND_POWERSHELL_IDENTITY_CHANGED"
++        );
++        assert_eq!(
++            verify_helper_digests(&authority, &changed, &recovery, &powershell).unwrap_err(),
++            "INSTALLED_BACKEND_HELPER_UNQUALIFIED"
++        );
++        assert_eq!(
++            verify_helper_digests(&authority, &reconcile, &changed, &powershell).unwrap_err(),
++            "INSTALLED_BACKEND_HELPER_UNQUALIFIED"
++        );
++        assert_eq!(
++            diagnostic_error_code("INSTALLED_BACKEND_POWERSHELL_IDENTITY_CHANGED: private detail"),
++            "INSTALLED_BACKEND_POWERSHELL_IDENTITY_CHANGED"
++        );
++    }
++
+     #[test]
+     fn readiness_diagnostics_keep_every_gate_and_never_export_child_text() {
+         let root = std::env::temp_dir()
+diff --git a/src/operator_installed_project.rs b/src/operator_installed_project.rs
+index 677f247..6c81a37 100644
+--- a/src/operator_installed_project.rs
++++ b/src/operator_installed_project.rs
+@@ -557,14 +557,8 @@ pub(super) fn run_owned(
+         131072,
+     )?;
+     let powershell = super::super::trusted_windows_powershell(&root)?;
+-    if auth["authorization"]["scriptSha256"] != hash(&reconcile)?
+-        || auth["authorization"]["recoveryHelperSha256"] != hash(&recovery)?
+-        || auth["authorization"]["powershellSha256"] != hash(&powershell)?
+-    {
+-        return Err("INSTALLED_BACKEND_HELPER_UNQUALIFIED".into());
+-    }
+     use std::os::windows::fs::OpenOptionsExt;
+-    let fixed_inputs = [&recovery, &reconcile, &powershell]
++    let fixed_inputs = [&binary, &recovery, &reconcile, &powershell]
+         .into_iter()
+         .map(|path| Ok((path.clone(), hash(path)?)))
+         .collect::<Result<Vec<_>, String>>()?;
+@@ -579,12 +573,14 @@ pub(super) fn run_owned(
+         })
+         .collect::<Result<Vec<_>, _>>()?;
+     verify_pins(&fixed_inputs)?;
+-    if auth["authorization"]["scriptSha256"] != hash(&reconcile)?
+-        || auth["authorization"]["recoveryHelperSha256"] != hash(&recovery)?
+-        || auth["authorization"]["powershellSha256"] != hash(&powershell)?
+-    {
+-        return Err("INSTALLED_BACKEND_HELPER_UNQUALIFIED".into());
+-    }
++    let _promotion_interpreter_pins = verify_helper_pins(
++        &root,
++        &auth,
++        &reconcile,
++        &recovery,
++        &powershell,
++        &hash(&binary)?,
++    )?;
+     let rt = tokio::runtime::Builder::new_current_thread()
+         .enable_all()
+         .build()

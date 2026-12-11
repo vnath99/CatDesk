@@ -1,0 +1,165 @@
++    #[cfg(windows)]
++    #[test]
++    fn routine_promote_wait_matches_the_confirmed_transaction() {
++        let root = temp_workspace("promotion-result-binding");
++        let path = reviewed_promotion_result_path(&root);
++        fs::create_dir_all(path.parent().unwrap()).unwrap();
++        let result = ReviewedPromotionResultV1 {
++            schema_version: 1,
++            state: "PROMOTION_COMPLETED".into(),
++            authorization_generation: 42,
++            candidate_sha256: "a".repeat(64),
++            transaction_id: "b".repeat(32),
++            serving_state: Some("STOPPED_AFTER_BOUNDED_OWNER".into()),
++        };
++        atomic_json_write(&path, &result).unwrap();
++        let read = |id: &str, generation, sha: &str| {
++            reviewed_promotion_result_for_transaction(&root, id, generation, sha).unwrap()
++        };
++        assert!(read(&result.transaction_id, 42, &result.candidate_sha256).is_some());
++        assert!(read(&"c".repeat(32), 42, &result.candidate_sha256).is_none());
++        assert!(read(&result.transaction_id, 41, &result.candidate_sha256).is_none());
++        assert!(read(&result.transaction_id, 42, &"d".repeat(64)).is_none());
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[tokio::test]
++    async fn routine_promote_result_reads_only_the_bound_native_records_offline() {
++        use crate::operator_facade::{execute_operator_action, parse_operator_action};
++
++        let root = temp_workspace("promotion-offline");
++        let mut authorization = sample_reviewed_promotion_authorization();
++        authorization.local_backend_only = true;
++        authorization.expires_at_unix = 0;
++        let digest = authorization.candidate_sha256.clone();
++        let reenter = |sha: &str| existing_local_promotion_result(&root, sha);
++        let reconcile = "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED";
++        let command = |verb: &str, sha: &str| {
++            let action = parse_operator_action(["operator", verb, sha].map(str::to_owned))
++                .unwrap()
++                .unwrap();
++            execute_operator_action(action, &root)
++        };
++        let run = |sha: &str| command("promote-result", sha);
++        let resolve = |sha: &str| command("promote-resolve", sha);
++        assert!(resolve(&digest).await.is_err());
++        assert_eq!(
++            run(&digest).await.unwrap()["state"],
++            "PROMOTION_RESULT_NOT_LOCATED_NO_RETRY"
++        );
++        assert!(reenter(&digest).unwrap().is_none());
++        assert!(!root.join(".catdesk").exists());
++        let control = reviewed_promotion_control_dir(&root);
++        fs::create_dir_all(&control).unwrap();
++        let claim = ReviewedPromotionClaimV1 {
++            schema_version: 1,
++            authorization_id: authorization.authorization_id.clone(),
++            claim_id: authorization.claim_id.clone(),
++            transaction_id: authorization.transaction_id.clone(),
++            candidate_relative_path: authorization.candidate_relative_path.clone(),
++            state: "CLAIMED_PENDING".into(),
++        };
++        let mut result = ReviewedPromotionResultV1 {
++            schema_version: 1,
++            state: "PROMOTION_COMPLETED".into(),
++            authorization_generation: authorization.generation,
++            candidate_sha256: digest.clone(),
++            transaction_id: authorization.transaction_id.clone(),
++            serving_state: Some("STOPPED_AFTER_BOUNDED_OWNER".into()),
++        };
++        let result_path = reviewed_promotion_result_path(&root);
++        let auth_path = reviewed_promotion_authorization_path(&root);
++        let claim_path = reviewed_promotion_claim_path(&root);
++        atomic_json_write(&result_path, &result).unwrap();
++        // A bare receipt cannot identify an active attempt. The old one-hash
++        // shortcut would have accepted this receipt by artifact hash alone.
++        assert_eq!(
++            reviewed_promotion_result(&root)
++                .unwrap()
++                .unwrap()
++                .candidate_sha256,
++            digest
++        );
++        assert_eq!(reenter(&digest).unwrap_err(), reconcile);
++        assert_eq!(reenter(&"0".repeat(64)).unwrap_err(), reconcile);
++        assert_eq!(
++            run(&digest).await.unwrap()["state"],
++            "PROMOTION_RESULT_NOT_LOCATED_NO_RETRY"
++        );
++        fs::remove_file(&result_path).unwrap();
++        atomic_json_write(&auth_path, &authorization).unwrap();
++        atomic_json_write(&claim_path, &claim).unwrap();
++        assert_eq!(reenter(&digest).unwrap_err(), reconcile);
++        assert_eq!(reenter(&"0".repeat(64)).unwrap_err(), reconcile);
++        let pending = run(&digest).await.unwrap();
++        assert_eq!(pending["state"], "PROMOTION_RESULT_PENDING_NO_RETRY");
++        assert_eq!(pending["transactionId"], authorization.transaction_id);
++        for hash in [&digest, &"0".repeat(64)] {
++            assert_eq!(resolve(hash).await.unwrap_err(), reconcile);
++        }
++        assert_eq!(
++            run(&"0".repeat(64)).await.unwrap()["state"],
++            "PROMOTION_RESULT_NOT_LOCATED_NO_RETRY"
++        );
++        atomic_json_write(&result_path, &result).unwrap();
++        let before = [&auth_path, &claim_path, &result_path].map(|path| fs::read(path).unwrap());
++        assert_eq!(reenter(&digest).unwrap().unwrap(), result);
++        assert!(reenter(&"0".repeat(64)).unwrap().is_none());
++        let read = run(&digest.to_ascii_uppercase()).await.unwrap();
++        assert_eq!(read["state"], "PROMOTION_COMPLETED");
++        assert_eq!(read["recordedServingState"], "STOPPED_AFTER_BOUNDED_OWNER");
++        assert_eq!(read["authorizationGeneration"], authorization.generation);
++        assert_eq!(read["readOnly"], true);
++        let resolved = resolve(&digest).await.unwrap();
++        assert_eq!(resolved["state"], "PROMOTION_COMPLETED");
++        assert_eq!(resolved["candidateSha256"], digest);
++        assert_eq!(resolved["existingResult"], true);
++        assert_eq!(
++            resolved["authorizationGeneration"],
++            authorization.generation
++        );
++        assert_eq!(resolved["servingState"], "STOPPED_AFTER_BOUNDED_OWNER");
++        assert!(resolved.get("buildAttemptId").is_none());
++        assert!(resolve(&"0".repeat(64)).await.is_err());
++        assert_eq!(command("promote", &digest).await.unwrap(), resolved);
++        assert_eq!(
++            [&auth_path, &claim_path, &result_path].map(|path| fs::read(path).unwrap()),
++            before
++        );
++        assert_eq!(fs::read_dir(&control).unwrap().count(), 3);
++        assert!(!root.join("target").exists());
++        result.state = "PROMOTION_FAILED_OR_AMBIGUOUS".into();
++        result.serving_state = None;
++        atomic_json_write(&result_path, &result).unwrap();
++        let ambiguous = resolve(&digest).await.unwrap();
++        assert_eq!(ambiguous["state"], "PROMOTION_FAILED_OR_AMBIGUOUS");
++        assert_eq!(ambiguous["existingResult"], true);
++        for (transaction, generation) in [
++            ("9".repeat(32), authorization.generation),
++            (
++                authorization.transaction_id.clone(),
++                authorization.generation + 1,
++            ),
++        ] {
++            result.transaction_id = transaction;
++            result.authorization_generation = generation;
++            atomic_json_write(&result_path, &result).unwrap();
++            assert_eq!(reenter(&digest).unwrap_err(), reconcile);
++            assert_eq!(
++                run(&digest).await.unwrap_err(),
++                "REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY"
++            );
++        }
++        fs::remove_file(&result_path).unwrap();
++        fs::create_dir(&result_path).unwrap();
++        assert_eq!(reenter(&digest).unwrap_err(), reconcile);
++        assert_eq!(
++            run(&digest).await.unwrap_err(),
++            "REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY"
++        );
++        fs::remove_dir_all(root).unwrap();
++    }
++
+     fn sample_release_pair_authorization() -> ReleasePairReconcileAuthorizationV1 {
+         ReleasePairReconcileAuthorizationV1 {

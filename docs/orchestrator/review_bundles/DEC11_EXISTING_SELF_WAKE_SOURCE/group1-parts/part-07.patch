@@ -1,0 +1,167 @@
++            );
++            assert_eq!(
++                fs::read(reviewed_promotion_preflight_path(&root)).unwrap(),
++                original
++            );
++            assert!(!reviewed_promotion_claim_path(&root).exists());
++            fs::remove_dir_all(root).unwrap();
++        }
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn repeated_promotion_confirmation_observes_the_original_claim_without_rewriting_it() {
+diff --git a/src/main.rs b/src/main.rs
+index ebeaf79..18d0de5 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -2810,6 +2810,7 @@ fn operator_web_error_code(error: &str) -> &str {
+             | "SCOPED_RECONCILE_RECEIPT_UNPROVEN"
+             | "SCOPED_RECONCILE_SCOPE_CHANGED"
+             | "SCOPED_RECONCILE_TIMEOUT"
++            | "SCOPED_PROJECT_SUBMISSION_UNRESOLVED"
+             | "SCOPED_REVIEW_ARGUMENTS_INVALID"
+             | "SCOPED_REVIEW_DUPLICATE_SUBMIT"
+             | "SCOPED_REVIEW_EVENT_INVALID"
+@@ -2828,6 +2829,11 @@ fn operator_web_error_code(error: &str) -> &str {
+             | "SUBMISSION_RETRY_EVIDENCE_UNAVAILABLE"
+             | "SUBMISSION_RETRY_PRIOR_EVIDENCE_CONFLICT"
+             | "CONVERSATION_NATIVE_ENTRY_REQUIRED"
++            | "PROJECT_TASK_REGISTRATION_UNAVAILABLE"
++            | "PROJECT_TASK_PREFLIGHT_REQUIRES_UNBOUND_ASSIGNMENT"
++            | "PROJECT_TASK_PREFLIGHT_EXISTING_OR_UNAVAILABLE_STATE"
++            | "PROJECT_TASK_ASSIGNMENT_UNAVAILABLE"
++            | "PROJECT_TASK_ASSIGNMENT_TOO_LARGE"
+             | "PROJECT_TASK_ASSIGNMENT_INVALID"
+             | "PROJECT_TASK_ASSIGNMENT_DIGEST_CHANGED"
+             | "PROJECT_TASK_CONTRACT_INVALID"
+@@ -2835,6 +2841,7 @@ fn operator_web_error_code(error: &str) -> &str {
+             | "PROJECT_TASK_COMMAND_AUTHORITY_INVALID"
+             | "PROJECT_TASK_COMMAND_AUTHORITY_CHANGED"
+             | "PROJECT_TASK_COMMAND_PROFILE_NOT_ASSIGNED"
++            | "PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED"
+             | "PROJECT_TASK_REQUIRES_SEPARATE_LINKED_WORKTREE"
+             | "PROJECT_TASK_WORKTREE_IDENTITY_MISMATCH"
+             | "PROJECT_TASK_WORKTREE_UNAVAILABLE"
+@@ -2966,6 +2973,45 @@ fn operator_release_pair_error_code(error: &str) -> &'static str {
+     }
+ }
+ 
++fn operator_promote_error_code(error: &str) -> &'static str {
++    match error {
++        "operator promote requires one full artifact SHA-256"
++        | "REVIEWED_PROMOTION_ARTIFACT_SHA256_REQUIRED" => {
++            "REVIEWED_PROMOTION_ARTIFACT_SHA256_REQUIRED"
++        }
++        "REVIEWED_PROMOTION_NO_ACTIVE_ATTESTED_BUILD" => {
++            "REVIEWED_PROMOTION_NO_ACTIVE_ATTESTED_BUILD"
++        }
++        "REVIEWED_PROMOTION_ACTIVE_ARTIFACT_MISMATCH" => {
++            "REVIEWED_PROMOTION_ACTIVE_ARTIFACT_MISMATCH"
++        }
++        "REVIEWED_PROMOTION_USE_ATTESTED_CANDIDATE_CONTROLLER" => {
++            "REVIEWED_PROMOTION_USE_ATTESTED_CANDIDATE_CONTROLLER"
++        }
++        "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED" => {
++            "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED"
++        }
++        "REVIEWED_PROMOTION_ALREADY_RETIRED_INSPECT_RESULT" => {
++            "REVIEWED_PROMOTION_ALREADY_RETIRED_INSPECT_RESULT"
++        }
++        "REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY" => {
++            "REVIEWED_PROMOTION_RESULT_UNVERIFIED_NO_RETRY"
++        }
++        "REVIEWED_PROMOTION_STOPPED_SOURCE_UNQUALIFIED" => {
++            "REVIEWED_PROMOTION_STOPPED_SOURCE_UNQUALIFIED"
++        }
++        "REVIEWED_PROMOTION_SOURCE_LISTENER_UNPROVEN" => {
++            "REVIEWED_PROMOTION_SOURCE_LISTENER_UNPROVEN"
++        }
++        "REVIEWED_PROMOTION_SOURCE_PAIR_UNPROVEN" => "REVIEWED_PROMOTION_SOURCE_PAIR_UNPROVEN",
++        "REVIEWED_PROMOTION_CANDIDATE_ALREADY_AT_CANONICAL_PATH" => {
++            "REVIEWED_PROMOTION_CANDIDATE_ALREADY_AT_CANONICAL_PATH"
++        }
++        "independent review authority is unavailable" => "REVIEWED_PROMOTION_REVIEW_REQUIRED",
++        _ => "REVIEWED_PROMOTION_REFUSED_INSPECT_RESULT",
++    }
++}
++
+ #[tokio::main]
+ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+     let args: Vec<String> = std::env::args().skip(1).collect();
+@@ -2976,12 +3022,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+         && args.get(1).is_some_and(|arg| arg == "web-dev-runtime");
+     let operator_web = args.first().is_some_and(|arg| arg == "operator")
+         && args.get(1).is_some_and(|arg| arg == "web");
++    let operator_wake_broker = args.first().is_some_and(|arg| arg == "operator")
++        && args.get(1).is_some_and(|arg| arg == "wake-broker");
+     let operator_project = args.first().is_some_and(|arg| arg == "operator")
+         && args.get(1).is_some_and(|arg| arg == "project");
+     let operator_installed_backend = args.first().is_some_and(|arg| arg == "operator")
+         && args.get(1).is_some_and(|arg| arg == "installed-backend");
+     let operator_release_pair = args.first().is_some_and(|arg| arg == "operator")
+         && args.get(1).is_some_and(|arg| arg == "release-pair");
++    let operator_promote = args.first().is_some_and(|arg| arg == "operator")
++        && args.get(1).is_some_and(|arg| {
++            matches!(
++                arg.as_str(),
++                "promote" | "promote-resolve" | "promote-result"
++            )
++        });
+     match operator_facade::parse_operator_action(args.clone()) {
+         Ok(Some(action)) => {
+             let workspace = std::env::current_dir()?;
+@@ -2997,7 +3052,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+                     return Ok(());
+                 }
+                 Err(error) => {
+-                    if operator_codex || operator_web_development {
++                    if operator_wake_broker {
++                        println!("{}", operator_facade::wake_broker_refusal(&error));
++                    } else if operator_codex || operator_web_development {
+                         println!(
+                             "{}",
+                             serde_json::json!({"status":"attention","error":error})
+@@ -3022,6 +3079,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+                             "{}",
+                             serde_json::json!({"status":"attention","errorCode":operator_release_pair_error_code(&error)})
+                         );
++                    } else if operator_promote {
++                        println!(
++                            "{}",
++                            serde_json::json!({"status":"attention","errorCode":operator_promote_error_code(&error)})
++                        );
+                     } else {
+                         println!("{{\"status\":\"attention\"}}");
+                     }
+@@ -3031,7 +3093,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+         }
+         Ok(None) => {}
+         Err(error) => {
+-            if operator_codex || operator_web_development {
++            if operator_wake_broker {
++                println!("{}", operator_facade::wake_broker_refusal(&error));
++            } else if operator_codex || operator_web_development {
+                 println!(
+                     "{}",
+                     serde_json::json!({"status":"attention","error":error})
+@@ -3056,6 +3120,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
+                     "{}",
+                     serde_json::json!({"status":"attention","errorCode":operator_release_pair_error_code(&error)})
+                 );
++            } else if operator_promote {
++                println!(
++                    "{}",
++                    serde_json::json!({"status":"attention","errorCode":operator_promote_error_code(&error)})
++                );
+             } else {
+                 println!("{{\"status\":\"attention\"}}");
+             }
+@@ -4056,6 +4125,11 @@ mod tests {
+     #[test]
+     fn project_assignment_error_codes_keep_fixed_categories_without_private_details() {
+         for code in [
++            "PROJECT_TASK_REGISTRATION_UNAVAILABLE",
++            "PROJECT_TASK_PREFLIGHT_REQUIRES_UNBOUND_ASSIGNMENT",
++            "PROJECT_TASK_PREFLIGHT_EXISTING_OR_UNAVAILABLE_STATE",
++            "PROJECT_TASK_ASSIGNMENT_UNAVAILABLE",

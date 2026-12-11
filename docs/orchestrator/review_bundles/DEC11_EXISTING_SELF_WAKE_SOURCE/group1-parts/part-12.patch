@@ -1,0 +1,180 @@
++    }
++}
++
+ pub fn normalize_admin_base_url(value: &str) -> Result<reqwest::Url, OpenaiTunnelError> {
+     let trimmed = value.trim().trim_end_matches('/');
+     let without_ui = trimmed.strip_suffix("/ui").unwrap_or(trimmed);
+@@ -2525,9 +2606,45 @@ mod tests {
+                 .expect("probe");
+         assert!(report.health_live);
+         assert!(report.ready);
++        assert!(report.redacted_reason.is_none());
+         server.abort();
+     }
+ 
++    #[tokio::test]
++    async fn readiness_retains_only_fixed_mcp_probe_notes() {
++        use axum::{Router, routing::get};
++        for (body, expected) in [
++            (
++                "ready (mcp initialize requires auth: fixture response)".into(),
++                "OFFICIAL_RUNTIME_MCP_INITIALIZE_REQUIRES_AUTH",
++            ),
++            (
++                "ready (mcp startup probe timed out: fixture response)".into(),
++                "OFFICIAL_RUNTIME_MCP_PROBE_TIMED_OUT",
++            ),
++            (
++                "unexpected readiness format".into(),
++                "OFFICIAL_RUNTIME_MCP_PROBE_UNVERIFIED",
++            ),
++            ("x".repeat(2048), "OFFICIAL_RUNTIME_MCP_PROBE_UNVERIFIED"),
++        ] {
++            let app = Router::new()
++                .route("/healthz", get(|| async { "live" }))
++                .route("/readyz", get(move || async move { body }));
++            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++            let addr = listener.local_addr().unwrap();
++            let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
++            let report =
++                probe_tunnel_client_readiness(&format!("http://{addr}"), Duration::from_secs(1))
++                    .await
++                    .unwrap();
++            server.abort();
++            let _ = server.await;
++            assert!(report.health_live && report.ready);
++            assert_eq!(report.redacted_reason.as_deref(), Some(expected));
++        }
++    }
++
+     #[test]
+     fn tunnel_output_redacts_credentials_and_routes() {
+         let output = redact_tunnel_output(
+@@ -2650,6 +2767,52 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn runtime_process_status_must_be_explicit_and_consistent() {
++        for ambiguous in [
++            r#"{}"#,
++            r#"{"error":"unavailable","ready":false}"#,
++            r#"{"process_running":"false"}"#,
++            r#"{"process_running":false,"running":true}"#,
++            r#"{"process_running":false,"status":"ready"}"#,
++        ] {
++            assert!(parse_runtime_status_json("fixture-alias", ambiguous).is_err());
++        }
++        let stopped =
++            parse_runtime_status_json("fixture-alias", r#"{"process_running":false}"#).unwrap();
++        assert!(!stopped.process_running);
++    }
++
++    #[cfg(windows)]
++    #[tokio::test]
++    async fn runtime_status_failure_requires_inventory_before_recovery() {
++        let root = temp_dir("runtime-inventory");
++        let path = root.join("fixture-client.cmd");
++        for (inventory, expect_absent) in [
++            (r#"{"aliases":[{"alias":"other-alias"}]}"#, true),
++            (r#"{"aliases":[]}"#, true),
++            (r#"{"aliases":[{"alias":"FIXTURE-ALIAS"}]}"#, false),
++            (r#"{"aliases":[{}]}"#, false),
++            (r#"{"error":"inventory unavailable"}"#, false),
++        ] {
++            std::fs::write(
++                &path,
++                format!(
++                    "@echo off\r\nif \"%1 %2 %3\"==\"runtimes list --json\" (echo {inventory} & exit /b 0)\r\nexit /b 1\r\n"
++                ),
++            )
++            .unwrap();
++            match official_runtime_status(&path, "fixture-alias").await {
++                Ok(status) => {
++                    assert!(expect_absent);
++                    assert!(!status.process_running);
++                }
++                Err(_) => assert!(!expect_absent),
++            }
++        }
++        std::fs::remove_dir_all(root).unwrap();
++    }
++
+     #[test]
+     fn stale_runtime_reconnect_requires_exact_client_alias_and_runtime_identity() {
+         let path =
+diff --git a/src/operator_facade.rs b/src/operator_facade.rs
+index 5cf2842..83317d2 100644
+--- a/src/operator_facade.rs
++++ b/src/operator_facade.rs
+@@ -21,6 +21,12 @@ mod development_backend;
+ 
+ #[path = "operator_installed_backend.rs"]
+ mod installed_backend;
++#[path = "operator_wake_broker.rs"]
++mod wake_broker;
++
++pub(crate) fn wake_broker_refusal(error: &str) -> serde_json::Value {
++    wake_broker::refusal(error)
++}
+ #[cfg(windows)]
+ #[path = "operator_review_observation.rs"]
+ mod review_observation;
+@@ -119,6 +125,7 @@ const MAX_REPAIR_OUTPUT_BYTES: usize = 64 * 1024;
+ 
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub(crate) enum OperatorAction {
++    WakeBroker(wake_broker::Action),
+     Codex(crate::operator_codex_cli::OperatorCodexAction),
+     Web(web::WebAction),
+     WebDevelopment(WebDevelopmentAction),
+@@ -136,6 +143,15 @@ pub(crate) enum OperatorAction {
+         expected_current_target_sha256: String,
+     },
+     ReviewedBuild(ReviewedBuildOperatorAction),
++    PromoteReviewedBackend {
++        candidate_sha256: String,
++    },
++    ResolveReviewedBackendPromotion {
++        candidate_sha256: String,
++    },
++    ObserveReviewedBackendPromotion {
++        candidate_sha256: String,
++    },
+     ReleasePair(ReleasePairOperatorAction),
+     RepairWakeBridgeEnvironment,
+     CoreHostAcceptancePreflight,
+@@ -170,9 +186,11 @@ pub(crate) enum WebDevelopmentAction {
+     },
+     Login {
+         project_id: String,
++        initial_intent_id: Option<String>,
+     },
+     InspectReadiness {
+         project_id: String,
++        initial_intent_id: Option<String>,
+         frozen_request: Option<(PathBuf, String)>,
+     },
+     InspectReviewRequest {
+@@ -183,6 +201,7 @@ pub(crate) enum WebDevelopmentAction {
+     },
+     ReconcileLogin {
+         project_id: String,
++        initial_intent_id: Option<String>,
+         marker_sha256: String,
+         execute: bool,
+     },
+@@ -244,6 +263,7 @@ pub(crate) enum ReleasePairOperatorAction {
+     },
+     InspectCompletedPromotion {
+         transaction_id: String,
++        receipt_sha256: Option<String>,
+     },
+     RetireFailedPromotion {
+         transaction_id: String,
+@@ -252,6 +272,7 @@ pub(crate) enum ReleasePairOperatorAction {
+     RetireCompletedPromotion {
+         transaction_id: String,
+         evidence_sha256: String,
++        receipt_sha256: Option<String>,
+     },

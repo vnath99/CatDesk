@@ -1,0 +1,3 @@
+# These fragments are literal review data, not source edits.
+part-*.patch -text -whitespace
+INDEX.json text eol=lf

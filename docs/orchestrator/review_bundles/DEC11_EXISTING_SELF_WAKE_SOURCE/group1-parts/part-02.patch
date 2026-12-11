@@ -1,0 +1,180 @@
++    _release: crate::windows_protected_fs::ProtectedDirectoryGuard,
++    _sidecar: crate::windows_protected_fs::RetainedReviewedArtifact,
++    _binary: crate::windows_protected_fs::RetainedReviewedArtifact,
++}
++
++#[cfg(windows)]
++fn pin_local_promotion_source_pair(
++    workspace: &Path,
++    expected_sha256: &str,
++) -> Result<LocalPromotionSourcePair, String> {
++    use crate::windows_protected_fs::{
++        ProtectedDirectoryGuard, read_relative_regular, retain_reviewed_regular_artifact,
++    };
++
++    let label = LOCAL_PROMOTION_PAIR_UNPROVEN;
++    let pins = (|| -> Result<_, String> {
++        let mut release = ProtectedDirectoryGuard::acquire(workspace, label)?;
++        release.descend_existing("target", label)?;
++        release.descend_existing("release", label)?;
++        let fingerprint = read_relative_regular(&release, "catdesk.exe.sha256", 128, label)?;
++        if release_sidecar_value(&fingerprint)? != expected_sha256 {
++            return Err(label.into());
++        }
++        let sidecar = retain_reviewed_regular_artifact(
++            &release,
++            "catdesk.exe.sha256",
++            &sha256_bytes(&fingerprint),
++            128,
++            label,
++        )?;
++        let binary = retain_reviewed_regular_artifact(
++            &release,
++            "catdesk.exe",
++            expected_sha256,
++            128 * 1024 * 1024,
++            label,
++        )?;
++        Ok(LocalPromotionSourcePair {
++            _release: release,
++            _sidecar: sidecar,
++            _binary: binary,
++        })
++    })();
++    pins.map_err(|_| label.into())
++}
++
++/// Retain the exact interpreter frozen at preflight until this phase exits.
++/// The normal trusted resolver still selects the executable; this adds no
++/// caller-selectable program or replacement authority.
+ fn retain_reviewed_promotion_interpreter(
+     authorization: &ReviewedPromotionAuthorizationV1,
+     current: &Path,
+@@ -655,6 +826,15 @@ pub fn confirm_reviewed_promotion(
+     {
+         return Ok(outcome);
+     }
++    #[cfg(windows)]
++    let source_pair = if preflight.authorization.local_backend_only {
++        Some(pin_local_promotion_source_pair(
++            &workspace,
++            &preflight.authorization.prior_canonical_sha256,
++        )?)
++    } else {
++        None
++    };
+     let canonical = canonical_workspace_file(
+         &workspace,
+         &workspace.join("target/release/catdesk.exe"),
+@@ -669,16 +849,16 @@ pub fn confirm_reviewed_promotion(
+         .map_err(|_| "trusted promotion PowerShell is unavailable".to_string())?;
+     let _powershell_pin =
+         retain_reviewed_promotion_interpreter(&preflight.authorization, &powershell)?;
+-    let attestation = validate_producer_attestation(
+-        &workspace,
+-        &preflight.authorization.review_session_id,
+-        &preflight.authorization.review_record_id,
+-        &preflight.authorization.review_record_sha256,
+-        &preflight.authorization.snapshot_expected,
+-        &relative,
+-        &preflight.authorization.candidate_sha256,
+-    )
+-    .map_err(|_| "reviewed promotion evidence drifted".to_string())?;
++    let producer = producer::for_authorization(&workspace, &preflight.authorization)?;
++    let attestation = producer
++        .validate_attestation(
++            &preflight.authorization.review_session_id,
++            &preflight.authorization.review_record_id,
++            &preflight.authorization.review_record_sha256,
++            &preflight.authorization.snapshot_expected,
++            &preflight.authorization.candidate_sha256,
++        )
++        .map_err(|_| "reviewed promotion evidence drifted".to_string())?;
+     if attestation.attestation_digest != preflight.authorization.build_attestation_sha256
+         || attestation.build_attempt_id != preflight.authorization.build_attempt_id
+         || attestation.snapshot_id != preflight.authorization.snapshot_id
+@@ -691,7 +871,9 @@ pub fn confirm_reviewed_promotion(
+     {
+         return Err("reviewed promotion evidence drifted".into());
+     }
+-    if sha256_file(&canonical)? != preflight.authorization.prior_canonical_sha256
++    let pair_already_verified = cfg!(windows) && preflight.authorization.local_backend_only;
++    if (!pair_already_verified
++        && sha256_file(&canonical)? != preflight.authorization.prior_canonical_sha256)
+         || sha256_file(&script)? != preflight.authorization.promotion_script_sha256
+     {
+         return Err("reviewed promotion evidence drifted".into());
+@@ -721,16 +903,12 @@ pub fn confirm_reviewed_promotion(
+                 .and_then(|_| file.sync_all())
+                 .map_err(|_| "reviewed promotion claim is unavailable".to_string())?;
+         }
+-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+-            let existing: ReviewedPromotionClaimV1 =
+-                read_bounded_json(&claim_path, "reviewed promotion claim")?;
+-            if existing != claim {
+-                return Err("reviewed promotion claim is unavailable".into());
+-            }
+-            return reviewed_promotion_claim_outcome(&workspace, &preflight.authorization);
+-        }
+         Err(_) => return Err("reviewed promotion claim is unavailable".into()),
+     }
++    // Keep both files stable through claim publication. The guarded worker
++    // repeats its own checks and must be free to replace the exact old pair.
++    #[cfg(windows)]
++    drop(source_pair);
+     let current = std::env::current_exe()
+         .map_err(|_| "reviewed promotion helper is unavailable".to_string())?;
+     let mut command = Command::new(current);
+@@ -773,6 +951,31 @@ pub fn reviewed_promotion_preflight_authority(
+     Ok(preflight.authorization)
+ }
+ 
++#[cfg(windows)]
++pub(crate) fn require_new_local_promotion(
++    workspace: &Path,
++    candidate_sha256: &str,
++) -> Result<(), String> {
++    if reviewed_promotion_claim_path(workspace)
++        .try_exists()
++        .map_err(|_| "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED")?
++    {
++        return Err("REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".into());
++    }
++    let canonical = canonical_workspace_file(
++        workspace,
++        &workspace.join("target/release/catdesk.exe"),
++        "canonical release",
++    )?;
++    if sha256_file(&canonical)? == candidate_sha256 {
++        return Err("REVIEWED_PROMOTION_CANDIDATE_ALREADY_AT_CANONICAL_PATH".into());
++    }
++    Ok(())
++}
++
++/// Persist ambiguity for a failure after exclusive worker ownership.
++/// The original claim and owner remain; this never proves zero side effects
++/// or grants permission to replay the attempt.
+ fn record_promotion_worker_failure<T>(
+     workspace: &Path,
+     authorization: &ReviewedPromotionAuthorizationV1,
+@@ -815,25 +1018,19 @@ pub fn run_reviewed_promotion_worker(args: ReviewedPromotionWorkerArgsV1) -> Res
+         &reviewed_promotion_claim_path(&workspace),
+         "reviewed promotion claim",
+     )?;
+-    if claim.schema_version != 1
+-        || claim.state != "CLAIMED_PENDING"
+-        || claim.authorization_id != authorization.authorization_id
+-        || claim.claim_id != authorization.claim_id
+-        || claim.transaction_id != authorization.transaction_id
+-        || claim.candidate_relative_path != authorization.candidate_relative_path
+-    {
++    if !promotion_claim_matches(&claim, &authorization) {
+         return Err("reviewed promotion claim is unavailable".into());
+     }
+-    let attestation = validate_producer_attestation(
+-        &workspace,
+-        &authorization.review_session_id,
+-        &authorization.review_record_id,
+-        &authorization.review_record_sha256,
+-        &authorization.snapshot_expected,
+-        &authorization.candidate_relative_path,

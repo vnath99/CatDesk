@@ -1,0 +1,180 @@
++        assert!(
++            matches!(parse_operator_action(args.clone()), Ok(Some(OperatorAction::WebDevelopment(
++            WebDevelopmentAction::InspectReadiness { project_id, initial_intent_id: Some(intent), frozen_request:None }
++        ))) if project_id=="alpha" && intent=="first")
++        );
++        for extra in [
++            "--send",
++            "--url",
++            "--profile",
++            "--inspect-app-menu",
++            "--frozen-observation-file",
++        ] {
++            let mut extended = args.clone();
++            extended.push(extra.into());
++            assert!(parse_operator_action(extended).is_err());
++        }
++        args[6] = "../other".into();
++        assert!(parse_operator_action(args).is_err());
++    }
++
++    #[test]
++    fn initial_login_arguments_require_project_intent_and_fixed_destination() {
++        let login = [
++            "operator",
++            "web-dev-runtime",
++            "login",
++            "--project-id",
++            "alpha",
++        ];
++        let args = |suffix: &[&str]| {
++            login
++                .iter()
++                .chain(suffix)
++                .map(|s| s.to_string())
++                .collect::<Vec<_>>()
++        };
++        assert!(
++            matches!(parse_operator_action(args(&["--initial-intent-id", "first"])),
++            Ok(Some(OperatorAction::WebDevelopment(WebDevelopmentAction::Login {
++                project_id, initial_intent_id: Some(intent) }))) if project_id == "alpha" && intent == "first")
++        );
++        for suffix in [
++            vec!["--initial-intent-id"],
++            vec!["--initial-intent-id", "../first"],
++            vec!["--url", "https://chatgpt.com/"],
++            vec!["--initial-intent-id", "first", "--send"],
++        ] {
++            assert!(parse_operator_action(args(&suffix)).is_err());
++        }
++        let hash = "a".repeat(64);
++        let base = [
++            "operator",
++            "web-dev-runtime",
++            "reconcile-login",
++            "--project-id",
++            "alpha",
++            "--expected-marker-sha256",
++            &hash,
++            "--initial-intent-id",
++            "first",
++        ]
++        .map(str::to_string)
++        .to_vec();
++        let mut execute = base.clone();
++        execute.push("--execute".into());
++        for (args, committed) in [(base, false), (execute, true)] {
++            assert!(matches!(parse_operator_action(args),
++                Ok(Some(OperatorAction::WebDevelopment(WebDevelopmentAction::ReconcileLogin {
++                    initial_intent_id: Some(intent), execute, .. }))) if intent == "first" && execute == committed));
++        }
++    }
++
+     #[test]
+     fn web_development_login_requires_prepared_root_before_any_browser_action() {
+         let workspace =
+             std::env::temp_dir().join(format!("catdesk-login-unprepared-{}", Uuid::new_v4()));
+         fs::create_dir(&workspace).unwrap();
+         assert_eq!(
+-            login_web_development(&workspace, "alpha").unwrap_err(),
++            login_web_development(&workspace, "alpha", None).unwrap_err(),
+             "DEV_RUNTIME_NOT_PREPARED"
+         );
+         assert_eq!(
+-            inspect_web_development_readiness(&workspace, "alpha", None).unwrap_err(),
++            inspect_web_development_readiness(&workspace, "alpha", None, None).unwrap_err(),
+             "DEV_RUNTIME_NOT_PREPARED"
+         );
+         fs::remove_dir(workspace).unwrap();
+@@ -3591,6 +3930,39 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn routine_promote_operator_only_accepts_an_exact_artifact_hash() {
++        let digest = "Ab".repeat(32);
++        assert_eq!(
++            parse_operator_action(["operator", "promote", &digest].map(str::to_string)),
++            Ok(Some(OperatorAction::PromoteReviewedBackend {
++                candidate_sha256: digest.to_ascii_lowercase(),
++            }))
++        );
++        assert_eq!(
++            parse_operator_action(["operator", "promote-resolve", &digest].map(str::to_string)),
++            Ok(Some(OperatorAction::ResolveReviewedBackendPromotion {
++                candidate_sha256: digest.to_ascii_lowercase(),
++            }))
++        );
++        for args in [
++            vec!["operator", "promote"],
++            vec![
++                "operator",
++                "promote",
++                "56aa9912fe790bc50084329aa4932b02c0bbfc4e",
++            ],
++            vec!["operator", "promote", "./target/release/catdesk.exe"],
++            vec!["operator", "promote", &digest, "--force"],
++            vec!["operator", "promote-resolve", &digest, "--workspace"],
++            vec!["operator", "promote-result"],
++            vec!["operator", "promote-result", "./target/release/catdesk.exe"],
++            vec!["operator", "promote-result", &digest, "--workspace"],
++        ] {
++            assert!(parse_operator_action(args.into_iter().map(str::to_string)).is_err());
++        }
++    }
++
+     #[test]
+     fn reviewed_build_bridge_constructs_only_fixed_supervisor_requests() {
+         let prepare = reviewed_build_request(&ReviewedBuildOperatorAction::Prepare {
+diff --git a/src/operator_installed_backend.rs b/src/operator_installed_backend.rs
+index c068bb0..00498f2 100644
+--- a/src/operator_installed_backend.rs
++++ b/src/operator_installed_backend.rs
+@@ -245,6 +245,140 @@ fn hash(path: &Path) -> Result<String, String> {
+     }
+     Ok(format!("{:x}", sha.finalize()))
+ }
++#[cfg(windows)]
++fn verify_helper_pins(
++    root: &Path,
++    authority: &Value,
++    reconcile: &Path,
++    recovery: &Path,
++    powershell: &Path,
++    installed_sha: &str,
++) -> Result<Option<CompletedPromotionInterpreterPins>, String> {
++    let powershell_sha = hash(powershell)?;
++    match verify_helper_digests(
++        authority,
++        &hash(reconcile)?,
++        &hash(recovery)?,
++        &powershell_sha,
++    ) {
++        Ok(()) => Ok(None),
++        Err(reason) if reason == "INSTALLED_BACKEND_POWERSHELL_IDENTITY_CHANGED" => {
++            pin_completed_promotion_interpreter(root, powershell, &powershell_sha, installed_sha)
++                .map(Some)
++                .map_err(|_| reason)
++        }
++        Err(reason) => Err(reason),
++    }
++}
++
++#[cfg(windows)]
++struct CompletedPromotionInterpreterPins {
++    _control: crate::windows_protected_fs::ProtectedDirectoryGuard,
++    _recovery: crate::windows_protected_fs::ProtectedDirectoryGuard,
++    _files: [fs::File; 4],
++}
++
++#[cfg(windows)]
++fn pin_completed_promotion_interpreter(
++    root: &Path,
++    powershell: &Path,
++    powershell_sha: &str,
++    installed_sha: &str,
++) -> Result<CompletedPromotionInterpreterPins, String> {
++    use crate::windows_protected_fs::{
++        ProtectedDirectoryGuard, open_relative_regular_file, read_optional_relative_regular,
++        read_relative_regular,
++    };

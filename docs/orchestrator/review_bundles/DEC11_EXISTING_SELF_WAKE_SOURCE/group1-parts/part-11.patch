@@ -1,0 +1,180 @@
+             let mut app = state.lock().await;
+-            app.transport_health.health = TransportHealth::ConnectedVerified;
+-            app.transport_health.redacted_reason = None;
++            app.transport_health.health = if report.redacted_reason.is_some() {
++                TransportHealth::ConfiguredUnverified
++            } else {
++                TransportHealth::ConnectedVerified
++            };
++            app.transport_health.redacted_reason = report.redacted_reason;
+             app.transport_health.last_checked_at = Some(crate::tunnel::current_startup_time());
+             clear_existing_runtime_not_ready_warning(&mut app.transport_health.warnings);
+             let ready_warning = "OpenAI tunnel-client /readyz returned ready".to_string();
+@@ -832,12 +808,12 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn existing_degraded_runtime_recovery_requires_every_safety_gate_and_budget() {
++    fn automatic_runtime_recovery_requires_absence_and_every_safety_gate() {
+         let config = monitor_config();
+         let now = Instant::now();
+         let mut tracker = RuntimeMonitorState::default();
+ 
+-        assert!(recovery_is_eligible_for_official_runtime(
++        assert!(!recovery_is_eligible_for_official_runtime(
+             TransportHealth::Degraded,
+             true,
+             true,
+@@ -859,8 +835,8 @@ mod tests {
+             (true, true, true, false),
+         ] {
+             assert!(!recovery_is_eligible_for_official_runtime(
+-                TransportHealth::Degraded,
+-                true,
++                TransportHealth::Disconnected,
++                false,
+                 local_mcp_ready,
+                 auto_recover,
+                 credential_present,
+@@ -891,6 +867,14 @@ mod tests {
+             true,
+             true,
+         ));
++        assert!(!recovery_is_eligible_for_official_runtime(
++            TransportHealth::Disconnected,
++            true,
++            true,
++            true,
++            true,
++            true,
++        ));
+     }
+ 
+     #[test]
+diff --git a/src/openai_tunnel.rs b/src/openai_tunnel.rs
+index bdcc910..e76a4f6 100644
+--- a/src/openai_tunnel.rs
++++ b/src/openai_tunnel.rs
+@@ -1133,7 +1133,22 @@ pub async fn official_runtime_status(
+         ],
+         None,
+     )
+-    .await?;
++    .await;
++    let output = match output {
++        Ok(output) => output,
++        Err(status_error) => {
++            // An unregistered alias can make status exit nonzero. A timeout
++            // or other failed query for a registered alias proves no such thing.
++            let inventory = run_client_command(path, ["runtimes", "list", "--json"]).await?;
++            if runtime_alias_is_registered(alias, &inventory)? {
++                return Err(status_error);
++            }
++            return Ok(OfficialRuntimeStatus::stopped(
++                alias,
++                "official runtime alias is not registered",
++            ));
++        }
++    };
+     let mut status = parse_runtime_status_json(alias, &output)?;
+     if status.health_base_url.is_none() {
+         status.health_base_url = runtime_health_url_from_file(alias, &output)?;
+@@ -1141,6 +1156,25 @@ pub async fn official_runtime_status(
+     Ok(status)
+ }
+ 
++fn runtime_alias_is_registered(alias: &str, text: &str) -> Result<bool, OpenaiTunnelError> {
++    let invalid = || OpenaiTunnelError::Command("runtime inventory was not valid".into());
++    if text.len() > MAX_CHILD_OUTPUT_BYTES {
++        return Err(invalid());
++    }
++    let inventory: Value = serde_json::from_str(text).map_err(|_| invalid())?;
++    let aliases = inventory["aliases"].as_array().ok_or_else(invalid)?;
++    let mut found = false;
++    for entry in aliases {
++        let listed = entry["alias"].as_str().ok_or_else(invalid)?;
++        validate_safe_alias(listed, "listed runtime alias").map_err(|_| invalid())?;
++        if listed != listed.trim() {
++            return Err(invalid());
++        }
++        found |= alias.eq_ignore_ascii_case(listed);
++    }
++    Ok(found)
++}
++
+ pub async fn stop_official_runtime(path: &Path, alias: &str) -> Result<String, OpenaiTunnelError> {
+     validate_safe_alias(alias, "runtime alias")?;
+     run_client_command_vec(
+@@ -1196,8 +1230,26 @@ pub fn parse_runtime_status_json(
+         .and_then(Value::as_str)
+         .unwrap_or_default()
+         .to_ascii_lowercase();
+-    let process_running = lookup_bool(&["process_running", "processRunning", "running"])
+-        || matches!(status_text.as_str(), "running" | "ready" | "connected");
++    let mut process_running = match status_text.as_str() {
++        "running" | "ready" | "connected" => Some(true),
++        "stopped" | "not_running" => Some(false),
++        _ => None,
++    };
++    for field in ["process_running", "processRunning", "running"] {
++        if let Some(value) = object.get(field) {
++            let running = value.as_bool().ok_or_else(|| {
++                OpenaiTunnelError::Command("runtime process status was not a boolean".into())
++            })?;
++            if process_running.is_some_and(|observed| observed != running) {
++                return Err(OpenaiTunnelError::Command(
++                    "runtime process status disagreed".into(),
++                ));
++            }
++            process_running = Some(running);
++        }
++    }
++    let process_running = process_running
++        .ok_or_else(|| OpenaiTunnelError::Command("runtime process status was missing".into()))?;
+     let healthy = lookup_bool(&["healthy", "health_ok", "healthOk"])
+         || matches!(status_text.as_str(), "healthy" | "ready" | "connected");
+     let ready =
+@@ -1361,11 +1413,12 @@ pub async fn probe_tunnel_client_readiness(
+         }
+ 
+         match client.get(ready_url.clone()).send().await {
+-            Ok(response) if response.status().is_success() && health_live => {
++            Ok(mut response) if response.status().is_success() && health_live => {
++                let reason = read_successful_readyz_note(&mut response).await;
+                 return Ok(OpenaiTunnelReadiness {
+                     ready: true,
+                     health_live,
+-                    redacted_reason: None,
++                    redacted_reason: reason.map(str::to_owned),
+                 });
+             }
+             Ok(response) if response.status().is_success() => {
+@@ -1396,6 +1449,34 @@ pub async fn probe_tunnel_client_readiness(
+     })
+ }
+ 
++async fn read_successful_readyz_note(response: &mut reqwest::Response) -> Option<&'static str> {
++    const MAX_READYZ_BYTES: usize = 1024;
++    const UNVERIFIED: &str = "OFFICIAL_RUNTIME_MCP_PROBE_UNVERIFIED";
++    let mut body = Vec::new();
++    loop {
++        match response.chunk().await {
++            Ok(Some(chunk)) if body.len() + chunk.len() <= MAX_READYZ_BYTES => {
++                body.extend_from_slice(&chunk)
++            }
++            Ok(None) => break,
++            Ok(Some(_)) | Err(_) => return Some(UNVERIFIED),
++        }
++    }
++    let Ok(text) = std::str::from_utf8(&body) else {
++        return Some(UNVERIFIED);
++    };
++    let text = text.trim();
++    if text == "ready" {
++        None
++    } else if text.starts_with("ready (mcp initialize requires auth:") {
++        Some("OFFICIAL_RUNTIME_MCP_INITIALIZE_REQUIRES_AUTH")
++    } else if text.starts_with("ready (mcp startup probe timed out:") {
++        Some("OFFICIAL_RUNTIME_MCP_PROBE_TIMED_OUT")
++    } else {
++        Some(UNVERIFIED)

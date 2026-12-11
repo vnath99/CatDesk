@@ -1,0 +1,180 @@
++    }
+     let target = mcp::operator_read_project_web_target(&workspace, project_id)
+         .map_err(|_| "DEV_RUNTIME_PAIRED_TARGET_REQUIRED")?
+         .ok_or("DEV_RUNTIME_PAIRED_TARGET_REQUIRED")?;
+@@ -477,12 +551,33 @@ fn inspect_web_development_readiness(
+     workspace: &Path,
+     project_id: &str,
+     frozen_request: Option<(&Path, &str)>,
++    initial_intent: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
+     let workspace = workspace
+         .canonicalize()
+         .map_err(|_| "DEV_WORKSPACE_UNAVAILABLE")?;
+     let root = catdesk_wake::development_runtime::root_for_workspace(&workspace)?
+         .ok_or("DEV_RUNTIME_NOT_PREPARED")?;
++    if let Some(intent) = initial_intent {
++        if frozen_request.is_some() {
++            return Err("DEV_INITIAL_READINESS_ARGUMENTS_INVALID".into());
++        }
++        #[cfg(windows)]
++        {
++            let (proof, check) = web::prepared_login(&workspace, project_id, intent)?;
++            let mut result = catdesk_wake::development_runtime::inspect_initial_readiness(
++                &workspace, &proof, check,
++            )?;
++            result["projectId"] = json!(project_id);
++            result["intentId"] = json!(intent);
++            return Ok(result);
++        }
++        #[cfg(not(windows))]
++        {
++            let _ = intent;
++            return Err("DEV_RUNTIME_PLATFORM_UNSUPPORTED".into());
++        }
++    }
+     let lease = acquire_web_work_lease(&workspace, project_id)?;
+     let target = mcp::operator_read_project_web_target(&workspace, project_id)
+         .map_err(|_| "DEV_RUNTIME_PAIRED_TARGET_REQUIRED")?
+@@ -523,7 +618,26 @@ fn reconcile_web_development_login(
+     project: &str,
+     marker_sha256: &str,
+     execute: bool,
++    initial_intent: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
++    if let Some(intent) = initial_intent {
++        #[cfg(not(windows))]
++        {
++            let _ = intent;
++            return Err("DEV_RUNTIME_PLATFORM_UNSUPPORTED".into());
++        }
++        #[cfg(windows)]
++        {
++            let (proof, check) = web::prepared_login(workspace, project, intent)?;
++            return catdesk_wake::development_runtime::reconcile_initial_login(
++                workspace,
++                marker_sha256,
++                execute,
++                &proof,
++                check,
++            );
++        }
++    }
+     let mut result = catdesk_wake::development_runtime::reconcile_login(
+         workspace,
+         marker_sha256,
+@@ -806,7 +920,14 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
+             }
+         }
+         Some(command @ ("inspect-failed-promotion" | "inspect-completed-promotion"))
+-            if args.len() == 5
++            if (args.len() == 5
++                || (command == "inspect-completed-promotion"
++                    && args.len() == 7
++                    && args[5] == "--expected-receipt-sha256"
++                    && args[6].len() == 64
++                    && args[6]
++                        .bytes()
++                        .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())))
+                 && args[3] == "--transaction-id"
+                 && args[4].len() == 32
+                 && args[4]
+@@ -816,6 +937,7 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
+             if command == "inspect-completed-promotion" {
+                 ReleasePairOperatorAction::InspectCompletedPromotion {
+                     transaction_id: args[4].clone(),
++                    receipt_sha256: args.get(6).cloned(),
+                 }
+             } else {
+                 ReleasePairOperatorAction::InspectFailedPromotion {
+@@ -827,7 +949,14 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
+             command @ ("retire-failed-promotion"
+             | "retire-completed-promotion"
+             | "qualify-promotion-source"),
+-        ) if args.len() == 7
++        ) if (args.len() == 7
++            || (command == "retire-completed-promotion"
++                && args.len() == 9
++                && args[7] == "--expected-receipt-sha256"
++                && args[8].len() == 64
++                && args[8]
++                    .bytes()
++                    .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())))
+             && args[3] == "--transaction-id"
+             && args[5] == "--expected-evidence-sha256"
+             && args[4].len() == 32
+@@ -848,6 +977,7 @@ fn parse_release_pair_action(args: &[String]) -> Result<Option<OperatorAction>,
+                 ReleasePairOperatorAction::RetireCompletedPromotion {
+                     transaction_id: args[4].clone(),
+                     evidence_sha256: args[6].clone(),
++                    receipt_sha256: args.get(8).cloned(),
+                 }
+             } else {
+                 ReleasePairOperatorAction::RetireFailedPromotion {
+@@ -1110,6 +1240,7 @@ pub(crate) async fn execute_operator_action(
+         return Err("WEB_DEVELOPMENT_INSTALLED_OPERATION_UNAVAILABLE".into());
+     }
+     match action {
++        OperatorAction::WakeBroker(action) => wake_broker::execute(action),
+         OperatorAction::WebDevelopment(action) => {
+             use catdesk_wake::development_runtime;
+             match action {
+@@ -1135,11 +1266,13 @@ pub(crate) async fn execute_operator_action(
+                     project_id,
+                     event_id,
+                 } => retry_web_development(workspace, &project_id, &event_id),
+-                WebDevelopmentAction::Login { project_id } => {
+-                    login_web_development(workspace, &project_id)
+-                }
++                WebDevelopmentAction::Login {
++                    project_id,
++                    initial_intent_id,
++                } => login_web_development(workspace, &project_id, initial_intent_id.as_deref()),
+                 WebDevelopmentAction::InspectReadiness {
+                     project_id,
++                    initial_intent_id,
+                     frozen_request,
+                 } => inspect_web_development_readiness(
+                     workspace,
+@@ -1147,14 +1280,20 @@ pub(crate) async fn execute_operator_action(
+                     frozen_request
+                         .as_ref()
+                         .map(|(path, hash)| (path.as_path(), hash.as_str())),
++                    initial_intent_id.as_deref(),
+                 ),
+                 WebDevelopmentAction::ReconcileLogin {
+                     project_id,
++                    initial_intent_id,
+                     marker_sha256,
+                     execute,
+-                } => {
+-                    reconcile_web_development_login(workspace, &project_id, &marker_sha256, execute)
+-                }
++                } => reconcile_web_development_login(
++                    workspace,
++                    &project_id,
++                    &marker_sha256,
++                    execute,
++                    initial_intent_id.as_deref(),
++                ),
+                 WebDevelopmentAction::InspectReviewRequest {
+                     workflow,
+                     expected_sha256,
+@@ -1257,6 +1396,57 @@ pub(crate) async fn execute_operator_action(
+                 "targetUrl": result.url,
+             }))
+         }
++        OperatorAction::ResolveReviewedBackendPromotion { candidate_sha256 } => {
++            #[cfg(windows)]
++            {
++                if let Some(receipt) = crate::daemon_reload::existing_local_promotion_receipt(
++                    workspace,
++                    &candidate_sha256,
++                )? {
++                    return Ok(receipt);
++                }
++                let release = crate::reviewed_build::active_reviewed_promotion_candidate(
++                    workspace,
++                    &candidate_sha256,
++                )?;
++                Ok(json!({

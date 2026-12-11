@@ -1,0 +1,171 @@
+         }
+         Ok(status) if status.process_running => {
+-            let local_mcp_ready = crate::tunnel::run_mcp_endpoint_self_check(
+-                &local_mcp_url,
+-                mcp_auth_token.as_deref(),
+-                crate::tunnel::MCP_SELF_CHECK_TIMEOUT,
+-                false,
+-            )
+-            .await
+-            .is_ok();
+-            let recovery_identity = verified_official_runtime_recovery_identity(
+-                &client_path,
+-                &trusted_client_identity,
+-                &alias,
+-                &profile,
+-                &status,
+-            )
+-            .ok();
+             let mut app = state.lock().await;
+             app.ngrok_running = false;
+             app.ngrok_url = None;
+@@ -258,56 +243,23 @@ async fn configure_official_runtime_mode(
+             app.transport_health =
+                 TransportHealthSnapshot::configured_unverified(app.tunnel_config.remote_self_check);
+             app.transport_health.health = TransportHealth::Connecting;
+-            app.transport_health.redacted_reason = Some(if !local_mcp_ready {
+-                "OFFICIAL_RUNTIME_REATTACH_WAITING_LOCAL_MCP".into()
+-            } else if !auto_recover {
+-                "OFFICIAL_RUNTIME_REATTACH_DISABLED".into()
+-            } else if recovery_identity.is_none() {
+-                "OFFICIAL_RUNTIME_IDENTITY_UNAVAILABLE".into()
+-            } else if !tunnel_id_environment_present(|name| std::env::var_os(name)) {
+-                "OFFICIAL_RUNTIME_TUNNEL_REFERENCE_UNAVAILABLE".into()
+-            } else if !credential_environment_present(|name| std::env::var_os(name)) {
+-                "OFFICIAL_RUNTIME_CREDENTIAL_REFERENCE_UNAVAILABLE".into()
+-            } else {
+-                "OFFICIAL_RUNTIME_REATTACH_PENDING".into()
+-            });
++            // Same-tunnel connect reuses a running owner. It cannot reload
++            // that owner's environment and still writes native profile state.
++            app.transport_health.redacted_reason =
++                Some("OFFICIAL_RUNTIME_RUNNING_NOT_READY".into());
+             app.transport_health
+                 .warnings
+                 .push(EXISTING_RUNTIME_NOT_READY_WARNING.into());
+-            let reconnect_now = local_mcp_ready
+-                && auto_recover
+-                && recovery_identity.is_some()
+-                && tunnel_id_environment_present(|name| std::env::var_os(name))
+-                && credential_environment_present(|name| std::env::var_os(name));
+-            if reconnect_now {
+-                app.log(
+-                    "WARN",
+-                    "Attempting bounded official runtime reattach through the configured alias"
+-                        .into(),
+-                );
+-            }
+-            drop(app);
+-            if reconnect_now {
+-                if let Ok(tunnel_id) = std::env::var("CATDESK_OPENAI_TUNNEL_ID") {
+-                    if connect_official_runtime(
+-                        &client_path,
+-                        &alias,
+-                        &tunnel_id,
+-                        &local_mcp_url,
+-                        mcp_auth_token.as_deref(),
+-                    )
+-                    .await
+-                    .is_err()
+-                    {
+-                        let mut app = state.lock().await;
+-                        app.transport_health.health = TransportHealth::Degraded;
+-                        app.transport_health.redacted_reason =
+-                            Some("OFFICIAL_RUNTIME_REATTACH_FAILED".into());
+-                    }
+-                }
+-            }
+         }
+-        Ok(_) | Err(_) => {
++        Err(_) => {
++            set_transport_health(
++                &state,
++                TransportHealth::Degraded,
++                OFFICIAL_RUNTIME_STATUS_UNVERIFIED,
++            )
++            .await;
++        }
++        Ok(_) => {
+             if !auto_connect {
+                 set_transport_health(
+                     &state,
+@@ -442,10 +394,8 @@ async fn start_openai_runtime_monitor_if_needed(
+             if !should_continue {
+                 break;
+             }
+-            let runtime = official_runtime_status(&client_path, &alias)
+-                .await
+-                .unwrap_or_else(|error| OfficialRuntimeStatus::stopped(&alias, error.to_string()));
+-            let (local_endpoint, health_base_url, auto_recover, mcp_auth_token) = {
++            let runtime = official_runtime_status(&client_path, &alias).await;
++            let (local_endpoint, auto_recover, mcp_auth_token) = {
+                 let app = monitor_state.lock().await;
+                 (
+                     format!(
+@@ -454,7 +404,6 @@ async fn start_openai_runtime_monitor_if_needed(
+                         app.port,
+                         app.mcp_path()
+                     ),
+-                    runtime.health_base_url.clone(),
+                     app.openai_tunnel_config.auto_recover,
+                     app.mcp_auth_token.clone(),
+                 )
+@@ -467,6 +416,24 @@ async fn start_openai_runtime_monitor_if_needed(
+             )
+             .await
+             .is_ok();
++            let runtime = match runtime {
++                Ok(runtime) => runtime,
++                Err(_) => {
++                    {
++                        let mut app = monitor_state.lock().await;
++                        app.transport_health.health = TransportHealth::Degraded;
++                        app.transport_health.local_mcp =
++                            if local_mcp_ready { "READY" } else { "FAILED" }.into();
++                        app.transport_health.last_checked_at =
++                            Some(crate::tunnel::current_startup_time());
++                        app.transport_health.redacted_reason =
++                            Some(OFFICIAL_RUNTIME_STATUS_UNVERIFIED.into());
++                    }
++                    tokio::time::sleep(config.degraded_interval).await;
++                    continue;
++                }
++            };
++            let health_base_url = runtime.health_base_url.clone();
+             let readiness = if let Some(health_base_url) = health_base_url.as_deref() {
+                 probe_tunnel_client_readiness(health_base_url, OPENAI_TUNNEL_READINESS_TIMEOUT)
+                     .await
+@@ -508,13 +475,19 @@ async fn start_openai_runtime_monitor_if_needed(
+                 runtime_for_health.redacted_reason =
+                     Some("OFFICIAL_RUNTIME_IDENTITY_UNAVAILABLE".into());
+             }
+-            let (health, reason) = monitor_health_from_status(
++            let (mut health, mut reason) = monitor_health_from_status(
+                 &runtime_for_health,
+                 local_mcp_ready,
+                 &mut state_tracker,
+                 &config,
+                 Instant::now(),
+             );
++            if health == TransportHealth::ConnectedVerified
++                && let Some(note) = readiness.and_then(|report| report.redacted_reason)
++            {
++                health = TransportHealth::ConfiguredUnverified;
++                reason = Some(note);
++            }
+             {
+                 let mut app = monitor_state.lock().await;
+                 app.transport_health.health = health;
+@@ -539,8 +512,7 @@ async fn start_openai_runtime_monitor_if_needed(
+                 auto_recover,
+                 credential_environment_present(|name| std::env::var_os(name)),
+                 tunnel_id_environment_present(|name| std::env::var_os(name)),
+-            ) && (!runtime_for_health.process_running || existing_runtime_identity.is_some())
+-                && should_attempt_recovery(&mut state_tracker, &config, Instant::now())
++            ) && should_attempt_recovery(&mut state_tracker, &config, Instant::now())
+             {
+                 if let Ok(tunnel_id) = std::env::var("CATDESK_OPENAI_TUNNEL_ID") {
+                     let command = build_runtime_connect_command(
+@@ -614,8 +586,12 @@ pub async fn refresh_openai_readiness_from_admin_url(state: &SharedState) {
+     match probe_tunnel_client_readiness(&admin_url, OPENAI_TUNNEL_READINESS_TIMEOUT).await {
+         Ok(report) if report.ready => {

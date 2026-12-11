@@ -1,0 +1,180 @@
++            generation,
++            transaction_id,
++        } if candidate_sha256 == sha => json!({
++            "state":"PROMOTION_RESULT_PENDING_NO_RETRY", "candidateSha256":sha,
++            "authorizationGeneration":generation, "transactionId":transaction_id, "readOnly":true
++        }),
++        LocalPromotionObservation::Recorded(result) if result.candidate_sha256 == sha => json!({
++            "state":result.state, "candidateSha256":sha,
++            "authorizationGeneration":result.authorization_generation,
++            "transactionId":result.transaction_id, "recordedServingState":result.serving_state,
++            "readOnly":true
++        }),
++        LocalPromotionObservation::Missing
++        | LocalPromotionObservation::Claimed { .. }
++        | LocalPromotionObservation::Recorded(_) => {
++            retirement::observe_retired_promotion(workspace, &sha)?.unwrap_or_else(|| {
++                json!({
++                    "state":"PROMOTION_RESULT_NOT_LOCATED_NO_RETRY", "candidateSha256":sha,
++                    "readOnly":true
++                })
++            })
++        }
++        _ => json!({
++            "state":"PROMOTION_RESULT_NOT_LOCATED_NO_RETRY", "candidateSha256":sha,
++            "readOnly":true
++        }),
++    })
++}
++
++/// Admit only an exact terminal receipt for an idempotent one-hash response.
++/// An unbound receipt or unfinished claim requires reconciliation before any new attempt.
++#[cfg(windows)]
++pub(crate) fn existing_local_promotion_result(
++    workspace: &Path,
++    candidate_sha256: &str,
++) -> Result<Option<ReviewedPromotionResultV1>, String> {
++    const RECONCILE: &str = "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED";
++    let sha = normalize_sha256(candidate_sha256)?;
++    match read_local_promotion(workspace).map_err(|_| RECONCILE)? {
++        LocalPromotionObservation::Recorded(result) if result.candidate_sha256 == sha => {
++            Ok(Some(result))
++        }
++        LocalPromotionObservation::Missing | LocalPromotionObservation::Recorded(_) => Ok(None),
++        LocalPromotionObservation::Claimed { .. } | LocalPromotionObservation::UnboundResult => {
++            Err(RECONCILE.into())
++        }
++    }
++}
++
++/// Project only the fields needed by the one-hash command to reuse a
++/// retained terminal result. This does not attest the current installed pair.
++#[cfg(windows)]
++pub(crate) fn existing_local_promotion_receipt(
++    workspace: &Path,
++    candidate_sha256: &str,
++) -> Result<Option<serde_json::Value>, String> {
++    let sha = normalize_sha256(candidate_sha256)?;
++    if let Some(result) = existing_local_promotion_result(workspace, &sha)? {
++        return Ok(Some(serde_json::json!({
++            "state": result.state,
++            "candidateSha256": result.candidate_sha256,
++            "existingResult": true,
++            "authorizationGeneration": result.authorization_generation,
++            "servingState": result.serving_state,
++        })));
++    }
++    // A hash alone cannot distinguish an old invocation from a deliberate
++    // request to reinstall a retired release. Keep retirement read-only here.
++    let retired = retirement::observe_retired_promotion(workspace, &sha)
++        .map_err(|_| "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED")?;
++    match retired {
++        Some(result) if result["archived"] == true => {
++            Err("REVIEWED_PROMOTION_ALREADY_RETIRED_INSPECT_RESULT".into())
++        }
++        Some(_) => Err("REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".into()),
++        None => Ok(None),
+     }
+-    Ok(Some(result))
++}
++
++#[cfg(windows)]
++pub(crate) fn reviewed_promotion_result_for_transaction(
++    workspace: &Path,
++    transaction_id: &str,
++    generation: u64,
++    candidate_sha256: &str,
++) -> Result<Option<ReviewedPromotionResultV1>, String> {
++    Ok(reviewed_promotion_result(workspace)?.filter(|result| {
++        result.transaction_id == transaction_id
++            && result.authorization_generation == generation
++            && result.candidate_sha256 == candidate_sha256
++    }))
+ }
+ 
+ #[cfg(windows)]
+@@ -1239,16 +1640,16 @@ fn validate_release_pair_review_freshness(
+         workspace,
+         &reviewed.authorization,
+     )?;
+-    let attestation = validate_producer_attestation(
+-        workspace,
+-        &reviewed.authorization.review_session_id,
+-        &reviewed.authorization.review_record_id,
+-        &reviewed.authorization.review_record_sha256,
+-        &reviewed.authorization.snapshot_expected,
+-        &authorization.candidate_relative_path,
+-        &authorization.candidate_sha256,
+-    )
+-    .map_err(|_| "release-pair reviewed build attestation drifted".to_string())?;
++    let producer = producer::for_authorization(workspace, &reviewed.authorization)?;
++    let attestation = producer
++        .validate_attestation(
++            &reviewed.authorization.review_session_id,
++            &reviewed.authorization.review_record_id,
++            &reviewed.authorization.review_record_sha256,
++            &reviewed.authorization.snapshot_expected,
++            &authorization.candidate_sha256,
++        )
++        .map_err(|_| "release-pair reviewed build attestation drifted".to_string())?;
+     if attestation.attestation_digest != reviewed.authorization.build_attestation_sha256
+         || attestation.build_attempt_id != reviewed.authorization.build_attempt_id
+         || attestation.snapshot_id != reviewed.authorization.snapshot_id
+@@ -3120,18 +3521,8 @@ fn reviewed_promotion_worker_owner_path(workspace: &Path) -> PathBuf {
+     reviewed_promotion_control_dir(workspace).join("worker-owner")
+ }
+ 
+-fn promotion_claim_matches(
+-    claim: &ReviewedPromotionClaimV1,
+-    authorization: &ReviewedPromotionAuthorizationV1,
+-) -> bool {
+-    claim.schema_version == 1
+-        && claim.state == "CLAIMED_PENDING"
+-        && claim.authorization_id == authorization.authorization_id
+-        && claim.claim_id == authorization.claim_id
+-        && claim.transaction_id == authorization.transaction_id
+-        && claim.candidate_relative_path == authorization.candidate_relative_path
+-}
+-
++/// Confirmation holds the promotion mutation lease. A consumed token can only
++/// observe its original claim and authorization, even after the pair changed.
+ fn observe_existing_promotion_confirmation(
+     workspace: &Path,
+     authorization: &ReviewedPromotionAuthorizationV1,
+@@ -3424,6 +3815,32 @@ mod tests {
+         root
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn routine_promote_preserves_an_existing_claim_and_selected_binary() {
++        let root = temp_workspace("promotion-reconciliation");
++        let root = root.canonicalize().unwrap();
++        let binary = root.join("target/release/catdesk.exe");
++        fs::create_dir_all(binary.parent().unwrap()).unwrap();
++        fs::write(&binary, b"previously installed test fixture").unwrap();
++        let digest = sha256_file(&binary).unwrap();
++        assert_eq!(
++            require_new_local_promotion(&root, &digest).unwrap_err(),
++            "REVIEWED_PROMOTION_CANDIDATE_ALREADY_AT_CANONICAL_PATH"
++        );
++        assert!(require_new_local_promotion(&root, &"1".repeat(64)).is_ok());
++        let claim = reviewed_promotion_claim_path(&root);
++        fs::create_dir_all(claim.parent().unwrap()).unwrap();
++        fs::write(&claim, b"unresolved exact claim").unwrap();
++        assert_eq!(
++            require_new_local_promotion(&root, &"1".repeat(64)).unwrap_err(),
++            "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED"
++        );
++        assert_eq!(fs::read(&claim).unwrap(), b"unresolved exact claim");
++        assert_eq!(sha256_file(&binary).unwrap(), digest);
++        fs::remove_dir_all(root).unwrap();
++    }
++
+     #[test]
+     fn reviewed_promotion_serving_projection_preserves_legacy_and_refuses_false_health() {
+         let root = temp_workspace("promotion-serving-projection");
+@@ -3474,6 +3891,169 @@ mod tests {
+         fs::remove_dir_all(root).unwrap();
+     }
+ 
