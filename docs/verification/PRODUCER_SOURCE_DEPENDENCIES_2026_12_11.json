@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T04:12:00.220986+00:00",
+  "state": "GROUP4_CHANGED_BODIES_AND_DAEMON_CORE_READ_CUMULATIVE_REVIEW_INCOMPLETE",
+  "candidateSourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "installedSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "group4": {
+    "partsRead": 25,
+    "originalPatchLines": 4336,
+    "originalPatchBytes": 181524,
+    "completeChangedBodyCoverage": true,
+    "reports": [
+      {
+        "reportSha256": "6116770d0c0eee114415c0425dd7dfa990aac025930ee21a4e164cbb657bd7d8",
+        "resolutionSha256": "0322202b72cd5afe1a277b244adf0ce1b2a2670b1e2e10ebe4170b8b9b12aea9",
+        "verdict": "INCONCLUSIVE",
+        "findings": [],
+        "originalRequestClosed": true,
+        "partsRead": 5
+      },
+      {
+        "reportSha256": "325f225b4c7b03912f4688a3d6c7d3b226f855936453ad0986340fab900ae4c2",
+        "resolutionSha256": "23c1fd87d889ea318fe96b39438284017c2cd5ec259e27540275c48984157b6d",
+        "verdict": "INCONCLUSIVE",
+        "findings": [],
+        "originalRequestClosed": true,
+        "partsRead": 5
+      },
+      {
+        "reportSha256": "54247485089a62529fc868dd59a5d41ba27e716b021879b8b3f1dbf9d3ae3ba5",
+        "resolutionSha256": "b518811bf332475ed4fd7d6fcc3cfb002770c9fd3378f2cf76a4e0a5daf7431d",
+        "verdict": "INCONCLUSIVE",
+        "findings": [],
+        "originalRequestClosed": true,
+        "partsRead": 5
+      },
+      {
+        "reportSha256": "dcc768f3b7e06578e6ac1168afeb8284f89d4f66f058b650efddaa7c450c20cf",
+        "resolutionSha256": "4b74f1371de88d47bea921b3012d7f03ab3147c7a419ea928c3c96c33a3d18df",
+        "verdict": "INCONCLUSIVE",
+        "findings": [],
+        "originalRequestClosed": true,
+        "partsRead": 5
+      },
+      {
+        "reportSha256": "446a12be5b0e10518a58a0ca6e2c01236a0cac2a154bf020be07582294ed55aa",
+        "resolutionSha256": "ccfe703b73167c623fdbd887860ed4d504db23f6466e66f875601cc0d1cb4b5a",
+        "verdict": "INCONCLUSIVE",
+        "findings": [],
+        "originalRequestClosed": true,
+        "partsRead": 5
+      }
+    ],
+    "findings": [],
+    "surroundingDependenciesClosed": false
+  },
+  "daemonCore": {
+    "reportSha256": "61631a9ff5307829c02de30aa5f89c7a7d08033f6c1ad5aef4912b3a0cf9e79b",
+    "rangeCoverage": [
+      {
+        "path": "src/daemon_reload.rs",
+        "startLine": 415,
+        "endLine": 598,
+        "substantiveBodyRead": true
+      },
+      {
+        "path": "src/daemon_reload.rs",
+        "startLine": 599,
+        "endLine": 710,
+        "substantiveBodyRead": true
+      },
+      {
+        "path": "src/daemon_reload.rs",
+        "startLine": 711,
+        "endLine": 978,
+        "substantiveBodyRead": true
+      },
+      {
+        "path": "src/daemon_reload.rs",
+        "startLine": 979,
+        "endLine": 1158,
+        "substantiveBodyRead": true
+      },
+      {
+        "path": "src/daemon_reload.rs",
+        "startLine": 3520,
+        "endLine": 3673,
+        "substantiveBodyRead": true
+      }
+    ],
+    "originalGitBlob": "23f2e0fe4a26fe913be6887b5d9c5802f39bf78e",
+    "originalRequestClosed": true,
+    "findings": [],
+    "surroundingDependenciesClosed": false
+  },
+  "completedChangedBodyGroups": [
+    1,
+    4
+  ],
+  "remainingChangedBodyGroups": [
+    2,
+    3,
+    5,
+    6,
+    7,
+    8
+  ],
+  "independentCumulativeVerdict": "INCONCLUSIVE",
+  "currentIndependentReviewPassClaimed": false,
+  "rangeReadCapability": "The existing GitHub fetch_file API accepts original-source start_line/end_line and returns the whole-file blob identity with selected content. One actual 754-789 request returned the complete interpreter-retention function. No replacement source service is required.",
+  "priorReviewReuse": "PRIOR_REVIEW_APPLICABILITY.json records exact facts for independent scope-limited assessment; it supplies no new review verdict or authority. The accepted baseline has 47 matching recorded hashes and one explicitly unretained metadata identity.",
+  "localLauncherCorrection": {
+    "observedUtc": "2026-12-11T03:45:24.671844+00:00",
+    "state": "LOCAL_NAME_ERROR_BEFORE_NATIVE_AUTHORIZATION_CORRECTED",
+    "originalSha256": "fa2cc6881d901c7ab318c55a2f6f48dced50afd3489bfd1ca6182005baabb9cc",
+    "correctedSha256": "f6d656ea39c680dbb4c4ba59accada9095ddb88c3850fee7e32b0415ee4c9941",
+    "originalPreserved": true,
+    "emptyRunScopeProven": true,
+    "authorizationAttempts": 0,
+    "browserSubmissions": 0,
+    "manifestParts": 25
+  },
+  "runtimePostflight": {
+    "normalRestartLogonQualified": false,
+    "processes": [
+      {
+        "creationFileTime": 134404733697134651,
+        "originalIdentityPreserved": true,
+        "pid": 28328
+      },
+      {
+        "creationFileTime": 134414270490181717,
+        "originalIdentityPreserved": true,
+        "pid": 70220
+      },
+      {
+        "creationFileTime": 134404384894810683,
+        "originalIdentityPreserved": true,
+        "pid": 35940
+      }
+    ],
+    "runtimeActions": 0,
+    "originalPinsVerified": 4,
+    "autostartState": "AUTOSTART_ENABLED",
+    "state": "READ_ONLY_RUNTIME_OWNER_POSTFLIGHT",
+    "observedUtc": "2026-12-11T04:10:51.3161779Z",
+    "coreState": "READY"
+  },
+  "preserved": {
+    "frozenFormatterSource": true,
+    "originalReviewAndAttemptRecords": true,
+    "sourceCodeAndInstalledReleaseUnchanged": true,
+    "unknownTasksNotReplayed": true,
+    "releaseAuthorityUnchanged": true,
+    "newCandidateBuilt": false,
+    "newCodingTasksStarted": false,
+    "normalRestartLogonAccepted": false,
+    "uninterruptedInstalledCycles": 0
+  },
+  "nextOperation": "Independently assess prior-review applicability, complete the six remaining changed-body groups and concrete affected dependencies, and use the already-pending exact native start decision only when actually supplied."
+}

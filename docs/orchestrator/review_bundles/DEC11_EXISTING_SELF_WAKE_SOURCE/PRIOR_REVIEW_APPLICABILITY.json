@@ -1,0 +1,714 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T04:09:02.648495+00:00",
+  "state": "PRIOR_REVIEW_APPLICABILITY_FACTS_FOR_INDEPENDENT_ASSESSMENT",
+  "candidateSourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "independentCurrentVerdictSupplied": false,
+  "nativeAuthorityCreated": false,
+  "productionChanged": false,
+  "baseline": {
+    "sourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "originalReportSha256": "f826b873a5b4543228e98b3f1321333e974054231b65da7745fcfe092a20d862",
+    "publicProvenance": "docs/verification/BACKEND_REVIEW_PRODUCER_CHAIN_2026_11_29.json",
+    "originalVerdict": "PASS",
+    "originalVerdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+    "inspectionCoverageBasis": {
+      "priorSubstantiveCoverageReused": true,
+      "previouslyInspectedRangesRemainApplicable": true,
+      "freshFullAuditPerformed": false,
+      "freshSourceRetrievalPerformed": false,
+      "wholeFileCoverageClaimedForEveryListedPath": false,
+      "knownOpenConcreteSourceDefects": []
+    },
+    "originalRecordedHashesVerified": 47,
+    "explicitlyUnretainedMetadataWitnesses": 1,
+    "bindings": [
+      {
+        "path": "src/server.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "33ce3507b6441f47273bcaeb58afc9cf10f211fb",
+        "actualAtDeclaredRef": "33ce3507b6441f47273bcaeb58afc9cf10f211fb",
+        "candidateBlob": "33ce3507b6441f47273bcaeb58afc9cf10f211fb",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/web_task_dispatch.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "87267581616c73d124df0cf1a9cd1e39905c8ecb",
+        "actualAtDeclaredRef": "87267581616c73d124df0cf1a9cd1e39905c8ecb",
+        "candidateBlob": "3d7b8fbcecb82e467ba091165a18f977a02a89b3",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/project_mcp.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "337566f99289c459fc1cff740bcf797ece7e10ca",
+        "actualAtDeclaredRef": "337566f99289c459fc1cff740bcf797ece7e10ca",
+        "candidateBlob": "7bcb851be8d7521537e2c7748824181e805e0c6f",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/project_mcp_task.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "2a328c501ca5db451aaae9be18740b2735cda93d",
+        "actualAtDeclaredRef": "2a328c501ca5db451aaae9be18740b2735cda93d",
+        "candidateBlob": "8791a7e975b863394563f18240e6e93f6ed8a748",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/project_task_git.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "434fad84f7b197721f13624e1199d222f9729bd8",
+        "actualAtDeclaredRef": "434fad84f7b197721f13624e1199d222f9729bd8",
+        "candidateBlob": "c5e37ecb308b0991ad529ea7e55a5f9def85011f",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/project_task_command.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "f887d2b2e9d702cd1d579ebe32f82fe83287b849",
+        "actualAtDeclaredRef": "f887d2b2e9d702cd1d579ebe32f82fe83287b849",
+        "candidateBlob": "f887d2b2e9d702cd1d579ebe32f82fe83287b849",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/project_task_recovery.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "87b4f8c8eecd9cbf0927af9dd08837b898ab22e5",
+        "actualAtDeclaredRef": "87b4f8c8eecd9cbf0927af9dd08837b898ab22e5",
+        "candidateBlob": "87b4f8c8eecd9cbf0927af9dd08837b898ab22e5",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/delegated/patch_engine.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "35ec47cb5e97f795bc215a7169c71f84f393cf57",
+        "actualAtDeclaredRef": "35ec47cb5e97f795bc215a7169c71f84f393cf57",
+        "candidateBlob": "35ec47cb5e97f795bc215a7169c71f84f393cf57",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/delegated/integrated.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "4744c45590ec2b1663a81eaa63da8fe8241f9448",
+        "actualAtDeclaredRef": "4744c45590ec2b1663a81eaa63da8fe8241f9448",
+        "candidateBlob": "4744c45590ec2b1663a81eaa63da8fe8241f9448",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/workspace_tools.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "c3500966676adc16c6f89c7d091a0c5257e2013e",
+        "actualAtDeclaredRef": "c3500966676adc16c6f89c7d091a0c5257e2013e",
+        "candidateBlob": "c3500966676adc16c6f89c7d091a0c5257e2013e",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/reviewed_candidate_owner.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "35f6f277156bfeea8c9fcd3fcc69bdf9496994b2",
+        "actualAtDeclaredRef": "35f6f277156bfeea8c9fcd3fcc69bdf9496994b2",
+        "candidateBlob": "35f6f277156bfeea8c9fcd3fcc69bdf9496994b2",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/main.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "ebeaf79c835aba4f4f9f9897a2e99dc38c786178",
+        "actualAtDeclaredRef": "ebeaf79c835aba4f4f9f9897a2e99dc38c786178",
+        "candidateBlob": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/mcp.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "2c649759f84c0a9168343e18d064ee2dfef9da93",
+        "actualAtDeclaredRef": "2c649759f84c0a9168343e18d064ee2dfef9da93",
+        "candidateBlob": "1db70abf1a48f478f2fd9450fb3365db16b66cbd",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/web_work.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "f6e3e92f07a9207993f507b93b5166ca23b85cd6",
+        "actualAtDeclaredRef": "f6e3e92f07a9207993f507b93b5166ca23b85cd6",
+        "candidateBlob": "c19c5e6991ff94f111c4ca4af60d8e4eb8d650ed",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/web_work_delivery.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "43c69e30c2f035f7f750555afab38bf6720b6c27",
+        "actualAtDeclaredRef": "43c69e30c2f035f7f750555afab38bf6720b6c27",
+        "candidateBlob": "1cd7447c9f6801c84888811d9379a4e730615314",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/web_work_manual_delivery.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "037bdc67753d16563790e724ef3c9d9660a9ee01",
+        "actualAtDeclaredRef": "037bdc67753d16563790e724ef3c9d9660a9ee01",
+        "candidateBlob": "82126fe67108b35a06160c643b61102bdfd61386",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/project_task_manual_wake.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "d70e9592968412df8804fe0035b472ebbe6b37be",
+        "actualAtDeclaredRef": "d70e9592968412df8804fe0035b472ebbe6b37be",
+        "candidateBlob": "2150b1dbd96f6acd86ed9af588b851f228188747",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "wake/src/store.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "ec479a011d675b9ceb66d79ff48c12b549ed084c",
+        "actualAtDeclaredRef": "ec479a011d675b9ceb66d79ff48c12b549ed084c",
+        "candidateBlob": "68216ff6215b27a09dcc655dfc47976829cadd34",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "wake/src/runtime.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "a07e144e8f773d84473dc2b84f6e385271312da1",
+        "actualAtDeclaredRef": "a07e144e8f773d84473dc2b84f6e385271312da1",
+        "candidateBlob": "22a693fa6ba3f836018343f9eb0e05a826837477",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "wake/src/runtime_scoped_review.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "041fea5a0aa6be6a31fc38061e928206ba36f889",
+        "actualAtDeclaredRef": "041fea5a0aa6be6a31fc38061e928206ba36f889",
+        "candidateBlob": "69135cec3f12a138ddd2f35b5f90294bc7ef0dd6",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "wake/src/runtime_readiness.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "88c1ee0e4514210d039e54d66efd245c0501b018",
+        "actualAtDeclaredRef": "88c1ee0e4514210d039e54d66efd245c0501b018",
+        "candidateBlob": "cb23d33ad6f094644601252e253f62f9760559fa",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "wake/adapter.py",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "889c6db99ca39e89a51f712d111054c14eecae4d",
+        "actualAtDeclaredRef": "889c6db99ca39e89a51f712d111054c14eecae4d",
+        "candidateBlob": "ab8c14f73e9e24ccae06acfd198fe5dbd74b7ffa",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "scripts/wake_bridge.py",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "8589542c796ef92d351b610ec6282c7fcde28c24",
+        "actualAtDeclaredRef": "8589542c796ef92d351b610ec6282c7fcde28c24",
+        "candidateBlob": "61f918be9717506b8781ec12e45fc3d0b344469c",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "scripts/wake_readiness_visual_probe.py",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "6446fc6b3df50e9ea01d730267cbbe20ca22bc0c",
+        "actualAtDeclaredRef": "6446fc6b3df50e9ea01d730267cbbe20ca22bc0c",
+        "candidateBlob": "c513b1a2285087b66264b832f35cf49638894f82",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/delegated/autonomous_controller.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "c03dae48b51703ff68aa1fd38af372a9c74151a7",
+        "actualAtDeclaredRef": "c03dae48b51703ff68aa1fd38af372a9c74151a7",
+        "candidateBlob": "8932a238f2425bca2f59a1d21f8ac9fbd7a7d72f",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/delegated/autonomy_runtime.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "62da648421f5ac77013609a0d07bfffa55a42e22",
+        "actualAtDeclaredRef": "62da648421f5ac77013609a0d07bfffa55a42e22",
+        "candidateBlob": "62da648421f5ac77013609a0d07bfffa55a42e22",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/delegated/autonomy_state.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "d7679027f260d973cb93e7744f0ed148b042df03",
+        "actualAtDeclaredRef": "d7679027f260d973cb93e7744f0ed148b042df03",
+        "candidateBlob": "d7679027f260d973cb93e7744f0ed148b042df03",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/delegated/autonomy_verifier.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "44c7b9d17a413e5c64ff9b8d450bb4d57a2ba94e",
+        "actualAtDeclaredRef": "44c7b9d17a413e5c64ff9b8d450bb4d57a2ba94e",
+        "candidateBlob": "44c7b9d17a413e5c64ff9b8d450bb4d57a2ba94e",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/delegated/autonomy_supervisor.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "eec58f4d6bd7395dc4dc6ac3157f2de9b0d7e84a",
+        "actualAtDeclaredRef": "eec58f4d6bd7395dc4dc6ac3157f2de9b0d7e84a",
+        "candidateBlob": "c11b7dee8d2189ed18c82befff7bc5f458f5a371",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/reviewed_source_snapshot.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "f71419cd4018f6c4e67bbcb44f2ad01146501d2b",
+        "actualAtDeclaredRef": "f71419cd4018f6c4e67bbcb44f2ad01146501d2b",
+        "candidateBlob": "f71419cd4018f6c4e67bbcb44f2ad01146501d2b",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/reviewed_build.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "5aa6b146686a6642dea62ade7424ce87488ee64b",
+        "actualAtDeclaredRef": "5aa6b146686a6642dea62ade7424ce87488ee64b",
+        "candidateBlob": "d40c9595eae1cc3749d5026464a849ae9a5c7e8f",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/windows_protected_fs.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "8685c3f0f25b73a74a62fd9717a311368ea404f8",
+        "actualAtDeclaredRef": "8685c3f0f25b73a74a62fd9717a311368ea404f8",
+        "candidateBlob": "8685c3f0f25b73a74a62fd9717a311368ea404f8",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/operator_facade.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "5cf2842847f6507032ceacd0eb959d2eec41b741",
+        "actualAtDeclaredRef": "5cf2842847f6507032ceacd0eb959d2eec41b741",
+        "candidateBlob": "83317d2106a0c0bc738064b3235ed98b70b58aad",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "src/daemon_reload.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "80f45d00044d8dec9f4d7dfd7bd3fcb4c7ffa817",
+        "actualAtDeclaredRef": "80f45d00044d8dec9f4d7dfd7bd3fcb4c7ffa817",
+        "candidateBlob": "23f2e0fe4a26fe913be6887b5d9c5802f39bf78e",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "scripts/promote-reviewed-catdesk-build.ps1",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "e37c7925a603acf7b5a913cbcaffd894d60d4e6c",
+        "actualAtDeclaredRef": "e37c7925a603acf7b5a913cbcaffd894d60d4e6c",
+        "candidateBlob": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "scripts/test-promote-reviewed-catdesk-build.ps1",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "24bb3f98b8fc9165d2959dd1f03ae6d9e03f216c",
+        "actualAtDeclaredRef": "24bb3f98b8fc9165d2959dd1f03ae6d9e03f216c",
+        "candidateBlob": "34a1bedbb06862f2ac496c43ec19a905400cf938",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "scripts/restart_catdesk_daemon.ps1",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "aaedd5692369faadcf37493b6562a8aaed69a350",
+        "actualAtDeclaredRef": "aaedd5692369faadcf37493b6562a8aaed69a350",
+        "candidateBlob": "aaedd5692369faadcf37493b6562a8aaed69a350",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "scripts/restart_catdesk_daemon_worker.ps1",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "6b9bbc1836929cfea2fd7088bfcc3566db4b5e8a",
+        "actualAtDeclaredRef": "6b9bbc1836929cfea2fd7088bfcc3566db4b5e8a",
+        "candidateBlob": "6b9bbc1836929cfea2fd7088bfcc3566db4b5e8a",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "scripts/catdesk-release-recovery.ps1",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "b7864706c9da5eaf2799cd4b2e4371c0f9b0285a",
+        "actualAtDeclaredRef": "b7864706c9da5eaf2799cd4b2e4371c0f9b0285a",
+        "candidateBlob": "c90380bae47329663211f42cbe889a866250b5ca",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "scripts/start-catdesk-stack.ps1",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "d176fa74f51f66dbe111c63db5e600896b1b50a0",
+        "actualAtDeclaredRef": "d176fa74f51f66dbe111c63db5e600896b1b50a0",
+        "candidateBlob": "9eb8af4444b9148f97761ed71c74c7665178eed3",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "catdesk.ps1",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "8650b11fd7cfd89eced127093befce601e5756fb",
+        "actualAtDeclaredRef": "8650b11fd7cfd89eced127093befce601e5756fb",
+        "candidateBlob": "35d4bdeebc9563716c70695b572a03b3962cc640",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": null
+      },
+      {
+        "path": "Cargo.toml",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "228016a713d5f10002c26ebb8e7a3f03863970d0",
+        "actualAtDeclaredRef": "228016a713d5f10002c26ebb8e7a3f03863970d0",
+        "candidateBlob": "228016a713d5f10002c26ebb8e7a3f03863970d0",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "wake/Cargo.toml",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "daeccf3afc91a29275770bfc85755e14e5efd3a9",
+        "actualAtDeclaredRef": "daeccf3afc91a29275770bfc85755e14e5efd3a9",
+        "candidateBlob": "daeccf3afc91a29275770bfc85755e14e5efd3a9",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "wake/src/install_broker_operator.rs",
+        "reviewedRef": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+        "reportedBlob": "f828e6a983fcfa7fba20af6c0dae5950dc3c9523",
+        "actualAtDeclaredRef": "f828e6a983fcfa7fba20af6c0dae5950dc3c9523",
+        "candidateBlob": "f828e6a983fcfa7fba20af6c0dae5950dc3c9523",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "docs/verification/NOV28_78D05A9_BUILD_INPUTS/manifest.json",
+        "reviewedRef": "6f7a9627a374606c9eb6cd6f8e858ac8e7b43b9e",
+        "reportedBlob": "ca3db782475cc046d599f9457d2fd11b47b15154",
+        "actualAtDeclaredRef": "ca3db782475cc046d599f9457d2fd11b47b15154",
+        "candidateBlob": "ca3db782475cc046d599f9457d2fd11b47b15154",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "docs/verification/NOV28_78D05A9_BUILD_INPUTS/release-inputs.tsv",
+        "reviewedRef": "6f7a9627a374606c9eb6cd6f8e858ac8e7b43b9e",
+        "reportedBlob": "54e0543867428a7a7f95cdce861da925fceb325a",
+        "actualAtDeclaredRef": "54e0543867428a7a7f95cdce861da925fceb325a",
+        "candidateBlob": "54e0543867428a7a7f95cdce861da925fceb325a",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      },
+      {
+        "path": "docs/verification/NOV28_78D05A9_BUILD_INPUTS/literal-includes.tsv",
+        "reviewedRef": "6f7a9627a374606c9eb6cd6f8e858ac8e7b43b9e",
+        "reportedBlob": null,
+        "actualAtDeclaredRef": "282cfcb446edb2dcfd2f4af98ec38315bc3b0805",
+        "candidateBlob": "282cfcb446edb2dcfd2f4af98ec38315bc3b0805",
+        "witnessStatus": "DECLARED_UNRETAINED_METADATA_IDENTITY",
+        "candidateExactKnownWitness": false,
+        "reportedQualification": "Complete content previously inspected; blob identity was not retained in the emitted tool result."
+      },
+      {
+        "path": "docs/verification/NOV28_78D05A9_BUILD_INPUTS/other-compile-time-reference-mentions.txt",
+        "reviewedRef": "6f7a9627a374606c9eb6cd6f8e858ac8e7b43b9e",
+        "reportedBlob": "ff71c6d9e15a42cd9a69d425ca43c8f3c2b214c9",
+        "actualAtDeclaredRef": "ff71c6d9e15a42cd9a69d425ca43c8f3c2b214c9",
+        "candidateBlob": "ff71c6d9e15a42cd9a69d425ca43c8f3c2b214c9",
+        "witnessStatus": "MATCH",
+        "candidateExactKnownWitness": true,
+        "reportedQualification": null
+      }
+    ]
+  },
+  "automaticSelfWakeDelta": {
+    "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+    "baseCommit": "9b971902f886b133c01511f5ed6c01132e87f658",
+    "publicProvenance": "docs/verification/AUTOMATIC_SCOPED_SELF_WAKE_REVIEW_2026_12_10.json",
+    "originalReportSha256": "f4f149c5c5a02e5110ecab0bb5a4a0b793d4497af64f723cca6469a076177610",
+    "originalVerdict": "PASS",
+    "scope": "DEVELOPMENT_DELTA_REVIEW only. Five changed production files and bounded downstream runtime/scoped-guard dependencies; does not cover preceding changes from installed78 to the delta base.",
+    "bindings": [
+      {
+        "path": "wake/src/runtime.rs",
+        "candidateBlob": "22a693fa6ba3f836018343f9eb0e05a826837477",
+        "matchesOriginalWitness": true
+      },
+      {
+        "path": "wake/src/runtime_scoped_review.rs",
+        "candidateBlob": "69135cec3f12a138ddd2f35b5f90294bc7ef0dd6",
+        "matchesOriginalWitness": true
+      },
+      {
+        "path": "src/web_work_manual_delivery.rs",
+        "candidateBlob": "82126fe67108b35a06160c643b61102bdfd61386",
+        "matchesOriginalWitness": true
+      },
+      {
+        "path": "src/operator_web_auto.rs",
+        "candidateBlob": "893f71233250a70416b5bb4dbf7276572fd87c2e",
+        "matchesOriginalWitness": true
+      },
+      {
+        "path": "src/web_context_control.rs",
+        "candidateBlob": "4c71ef5b265c5992850f113b96340a4759673830",
+        "matchesOriginalWitness": true
+      },
+      {
+        "path": "src/web_conversation_context.rs",
+        "candidateBlob": "04da753f7355605b243b69708ddd68c6929ea01b",
+        "matchesOriginalWitness": true
+      },
+      {
+        "path": "src/web_work.rs",
+        "candidateBlob": "c19c5e6991ff94f111c4ca4af60d8e4eb8d650ed",
+        "matchesOriginalWitness": true
+      },
+      {
+        "path": "src/main.rs",
+        "candidateBlob": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+        "matchesOriginalWitness": true
+      }
+    ]
+  },
+  "maintenance": [
+    {
+      "originalReportSha256": "c05a467613687617c521721385815b4702646f9d32f836b835a13a53f0e97f0b",
+      "reviewedSourceCommit": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+      "scopeLimit": "SELECT-only maintenance source and continuation-wrapper review. Matching files do not expand the original inspected ranges or authorize installation. Changed dependencies remain held.",
+      "bindings": [
+        {
+          "path": "src/operator_wake_broker.rs",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "f29886292726c0548634b74a7c10a9864f3e8465",
+          "candidateBlob": "f29886292726c0548634b74a7c10a9864f3e8465",
+          "exactMatch": true
+        },
+        {
+          "path": "src/operator_facade.rs",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "83317d2106a0c0bc738064b3235ed98b70b58aad",
+          "candidateBlob": "83317d2106a0c0bc738064b3235ed98b70b58aad",
+          "exactMatch": true
+        },
+        {
+          "path": "src/main.rs",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+          "candidateBlob": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+          "exactMatch": true
+        },
+        {
+          "path": "wake/src/install_broker_client.rs",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+          "candidateBlob": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+          "exactMatch": true
+        },
+        {
+          "path": "wake/src/install_broker_legacy_owner.rs",
+          "reviewedRef": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "reviewedBlob": "25efbb22351d676747c8bff14e16037076688edf",
+          "candidateBlob": "124d9efb7ff912765d563c5111212eb69852680d",
+          "exactMatch": false
+        },
+        {
+          "path": "wake/src/runtime.rs",
+          "reviewedRef": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "reviewedBlob": "e2443f9c3a4c9fc1897004da3c97219f35b34624",
+          "candidateBlob": "22a693fa6ba3f836018343f9eb0e05a826837477",
+          "exactMatch": false
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "reviewedRef": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "reviewedBlob": "49ab00527326e9ffc95ba4a6ebe608b73087f9b1",
+          "candidateBlob": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+          "exactMatch": false
+        },
+        {
+          "path": "wake/src/install_broker_service_runtime.rs",
+          "reviewedRef": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "reviewedBlob": "82c50d77c8d03ea5546cc85a2646f985663fc590",
+          "candidateBlob": "68d912cc4dca7356ff0e7edad7a72593a7b9355f",
+          "exactMatch": false
+        }
+      ]
+    },
+    {
+      "originalReportSha256": "52286a6eb0413a6cb2fbb2b8060c0abeefbe5a1689411c1a256d15e4b0cd689f",
+      "reviewedSourceCommit": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+      "scopeLimit": "SELECT-only maintenance source and continuation-wrapper review. Matching files do not expand the original inspected ranges or authorize installation. Changed dependencies remain held.",
+      "bindings": [
+        {
+          "path": "scripts/continue-reviewed-wake-first-selection.ps1",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "0c59329cee53b0364120c4e44bc154b838e5dacc",
+          "candidateBlob": "0c59329cee53b0364120c4e44bc154b838e5dacc",
+          "exactMatch": true
+        },
+        {
+          "path": "scripts/test-reviewed-wake-first-selection.ps1",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "1ce4930fae9f0976b02c10f8c6dbe6da9ef0e0c6",
+          "candidateBlob": "1ce4930fae9f0976b02c10f8c6dbe6da9ef0e0c6",
+          "exactMatch": true
+        },
+        {
+          "path": "docs/verification/WAKE_MAINTENANCE_WRAPPER_QUALIFICATION_2026_12_01.json",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "f22540e2bd26013ca37c5cc5f5615cd7e42e4dc4",
+          "candidateBlob": "f22540e2bd26013ca37c5cc5f5615cd7e42e4dc4",
+          "exactMatch": true
+        },
+        {
+          "path": "src/operator_wake_broker.rs",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "f29886292726c0548634b74a7c10a9864f3e8465",
+          "candidateBlob": "f29886292726c0548634b74a7c10a9864f3e8465",
+          "exactMatch": true
+        },
+        {
+          "path": "src/operator_facade.rs",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "83317d2106a0c0bc738064b3235ed98b70b58aad",
+          "candidateBlob": "83317d2106a0c0bc738064b3235ed98b70b58aad",
+          "exactMatch": true
+        },
+        {
+          "path": "src/main.rs",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+          "candidateBlob": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+          "exactMatch": true
+        },
+        {
+          "path": "wake/src/install_broker_client.rs",
+          "reviewedRef": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+          "reviewedBlob": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+          "candidateBlob": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+          "exactMatch": true
+        },
+        {
+          "path": "wake/src/install_broker_legacy_owner.rs",
+          "reviewedRef": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "reviewedBlob": "25efbb22351d676747c8bff14e16037076688edf",
+          "candidateBlob": "124d9efb7ff912765d563c5111212eb69852680d",
+          "exactMatch": false
+        },
+        {
+          "path": "wake/src/runtime.rs",
+          "reviewedRef": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "reviewedBlob": "e2443f9c3a4c9fc1897004da3c97219f35b34624",
+          "candidateBlob": "22a693fa6ba3f836018343f9eb0e05a826837477",
+          "exactMatch": false
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "reviewedRef": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "reviewedBlob": "49ab00527326e9ffc95ba4a6ebe608b73087f9b1",
+          "candidateBlob": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+          "exactMatch": false
+        },
+        {
+          "path": "wake/src/install_broker_service_runtime.rs",
+          "reviewedRef": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+          "reviewedBlob": "82c50d77c8d03ea5546cc85a2646f985663fc590",
+          "candidateBlob": "68d912cc4dca7356ff0e7edad7a72593a7b9355f",
+          "exactMatch": false
+        }
+      ]
+    }
+  ],
+  "reuseRules": [
+    "The independent assessor decides applicability within each original declared scope; this index supplies measurements, not a verdict.",
+    "Do not infer whole-file or whole-product coverage from a cited Git blob alone.",
+    "Do not automatically inherit findings disposition, producer authority, native start approval, grants or installation permission.",
+    "Unchanged accepted-baseline contracts may be carried forward where the changed composition still satisfies them; identify concrete affected dependencies requiring fresh reads.",
+    "Changed blobs, unretained identities and changed caller assumptions require explicit disposition; original reports and limitations remain unchanged."
+  ]
+}
