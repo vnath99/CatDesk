@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T07:49:05.189285+00:00",
+  "state": "READ_ONLY_DURABLE_CONTINUATION_CORRELATION_QUALIFIED",
+  "developmentBaseCommit": "140b5b03cf9b04c259867a954b0a5324a2353b57",
+  "inputHashes": {
+    "scripts/catdesk_acceptance_inventory.py": "9e9c050b5b0a6e3f0dc4ab2a4bbd357f4d69085e126cc56dfe03bdd952fbccde",
+    "tests/test_catdesk_task_evidence.py": "c66d3927638835db3195a52d66b0d42017c3de9bb9c03905bfdf76863bbf1265"
+  },
+  "implementation": {
+    "existingTool": "scripts/catdesk_acceptance_inventory.py",
+    "newOptionalFlag": "--include-cycle",
+    "requiresExactTaskProjectAndTaskId": true,
+    "ordinaryTaskEvidenceBehaviorPreserved": true,
+    "unchangedExistingFunctionAsts": [
+      "plain",
+      "read",
+      "digest",
+      "document",
+      "observe",
+      "source_inventory",
+      "canonical_inventory",
+      "package_inventory",
+      "build_inventory",
+      "test_inventory",
+      "task_inventory"
+    ],
+    "requiredNativeBindings": [
+      "immutable assignment and execution-grant association",
+      "exact original project/request/source-event and single matching work ledger row",
+      "verified target URL digest and generation",
+      "original USER receipt and completed exact response timer",
+      "one completed native manual-Wake call with original request/argument/result hashes",
+      "canonical manual-Wake event identity, metadata, message and TTL",
+      "exact manual-Wake USER receipt and completed response timer",
+      "native edit, verification and scoped Git checkpoint from existing task reader",
+      "caller-reported CLOSED completed ledger disposition",
+      "before-and-after content witnesses for all continuation records"
+    ],
+    "responseBodiesOrTaskKeysExported": false,
+    "newBrowserNetworkModelOrExecutionActions": 0,
+    "releaseAuthority": false
+  },
+  "verification": {
+    "distinctAffectedTestsPassed": 32,
+    "runs": [
+      {
+        "command": "python -I -B -m unittest discover -s tests -p test_catdesk_task_evidence.py -v",
+        "passed": true,
+        "tests": 30,
+        "scope": "21 existing affected task cases and 9 new continuation cases, including actual disposable Git checkpoint"
+      },
+      {
+        "command": "python -B -m unittest test_catdesk_task_evidence.ContinuationEvidenceTests.test_default_inventory_does_not_read_continuations test_catdesk_task_evidence.ContinuationEvidenceTests.test_cycle_cli_requires_exact_task_selection_before_reading -v",
+        "passed": true,
+        "tests": 2,
+        "scope": "two subsequently added CLI/backward-compatibility cases; application reader unchanged from first run"
+      }
+    ],
+    "unchangedPackageTestsReusedWithoutRerun": true,
+    "newCompiledApplicationBuilds": 0
+  },
+  "actualRetainedInstalledEvidence": {
+    "meaning": "New read-only observation of the already-accepted recovered December3 cycle, not a new installed execution",
+    "correlation": {
+      "status": "PASS",
+      "classification": "NATIVE_CONTINUATION_RECORDS_ONLY",
+      "nativeTaskEvidence": {
+        "status": "PASS",
+        "classification": "NATIVE_TASK_EVIDENCE_ONLY",
+        "assignmentSha256": "7eaa2eedce81ff101683685927ac6356e4491dec3f5e4d930961d9f150371e5b",
+        "toolCalls": 8,
+        "verificationCalls": 1,
+        "checkpoint": "8d1d167e7ba046c0a905ac3926368add338cadc7",
+        "changedFiles": 1,
+        "nativeCodexToolCallsRecorded": 0,
+        "verificationModelCallsRecorded": 0,
+        "manualWakeCalls": 1,
+        "selfWakeDelivery": "NOT_INFERRED",
+        "nextTurnContinuation": "NOT_INFERRED",
+        "taskClosure": "NOT_INFERRED",
+        "uninterruptedCycle": "NOT_INFERRED",
+        "liveAcceptance": "NOT_INFERRED",
+        "samplesAtomic": false,
+        "externalActions": 0,
+        "meaning": "LOCAL_RECORD_AND_GIT_CONSISTENCY_NOT_RELEASE_OR_EXECUTION_AUTHORITY"
+      },
+      "selfWakeEventId": "wake-intent-2dc61a24e986e1baab419ca5d4b91c8b92866e3d4295ff295d05f9d6e402057b",
+      "assignmentSha256": "7eaa2eedce81ff101683685927ac6356e4491dec3f5e4d930961d9f150371e5b",
+      "targetGeneration": 1,
+      "targetSha256": "3569eeab4ecafe840505d8e9c90038ad8d2cf23a98e4061aff9e90c20479920d",
+      "originalResponse": "COMPLETE",
+      "selfWakeDelivery": "EXACT_USER_MESSAGE_APPENDED",
+      "selfWakeResponse": "COMPLETE",
+      "taskClosure": "CALLER_REPORTED_COMPLETED",
+      "nativeCodexToolCallsRecorded": 0,
+      "nextTurnSemanticAcknowledgement": "NOT_INFERRED",
+      "uninterruptedCycle": "NOT_INFERRED",
+      "liveAcceptance": "NOT_INFERRED",
+      "samplesAtomic": false,
+      "externalActions": 0,
+      "meaning": "CORRELATED_LOCAL_RECORDS_NOT_BROWSER_TEXT_OR_RELEASE_AUTHORITY"
+    },
+    "protectedTaskAndLedgerHashesUnchanged": true,
+    "originalObservationSha256": "4a826560119c832affa6d1fcdf26c02a717a94285f64f88581a01a0eb2f2b8f2"
+  },
+  "freshFrozenAcceptanceAssignments": {
+    "a1": "NOT_STARTED",
+    "b1": "NOT_STARTED",
+    "newGrantsOrTaskDispatches": 0
+  },
+  "releaseImpact": {
+    "applicationSourceOrSelectedReleaseChanged": false,
+    "editedFilesAbsentFromDeclaredLiteralInputSet": true,
+    "noNewProductionGateOrFramework": true,
+    "nativeReviewAndReleaseApprovalSupplied": false,
+    "originalUnknownDeliveriesPreserved": true
+  },
+  "limits": [
+    "A completed timer corroborates response completion, not the semantics of an assistant acknowledgement.",
+    "CLOSED completed is an attributed coordinator report; native receipts and Git are independently correlated.",
+    "Local-file samples are bounded and rechecked but are not an atomic snapshot or a tamper-proof signature.",
+    "Source qualification and recovered historical evidence do not count as new live acceptance or an uninterrupted cycle.",
+    "All three uninterrupted installed cycles, two-project independence, normal restart/logon and guarded rollback acceptance remain open."
+  ],
+  "installedUninterruptedCycles": 0,
+  "requiredInstalledUninterruptedCycles": 3,
+  "goalComplete": false,
+  "nextExecutableOperation": "Use the existing pending exact formatter review start and separately authorized frozen new review-only route when decided. Complete current review, producer and guarded promotion prerequisites, then execute the existing frozen Web assignments and use this optional inventory readback for durable evidence alongside exact native response observation."
+}

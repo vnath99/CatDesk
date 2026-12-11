@@ -1,6 +1,6 @@
 # CatDesk user guide
 
-Updated December 10, 2026 local time. This is the pre-release operating guide for the existing canonical v5 connection. Three uninterrupted installed coding cycles, two-project execution, normal reboot/logon and guarded rollback acceptance are still open. The December 3 recovered cycle remains valid evidence of recovery, rather than an uninterrupted run.
+Updated December 11, 2026 local time. This is the pre-release operating guide for the existing canonical v5 connection. Three uninterrupted installed coding cycles, two-project execution, normal reboot/logon and guarded rollback acceptance are still open. The December 3 recovered cycle remains valid evidence of recovery, rather than an uninterrupted run.
 
 **Check startup.** In PowerShell, change to the canonical installation:
 
@@ -36,7 +36,7 @@ In that project's paired chat, ask it to complete the assigned local task, run t
 
 At the end of the turn, keep the owned browser open through response completion. CatDesk observes the exact delivered exchange, its completion controls and qualified refreshed-page evidence. A draft, an assistant response-load failure, active generation, target drift and an unknown submission require their distinct guarded outcomes. Confirmed USER-message delivery is never a reason to send another wake when the assistant response fails.
 
-A complete cycle needs native edit and verification records, a matching checkpoint and postimages, an exact SENT self-Wake receipt, completed next-turn observation and correct task closure. The development inventory's optional `--task-project PROJECT --task-id TASK` checks the native record/Git portion only; its PASS does not infer the remaining cycle evidence. A Git checkpoint is local unless a separate granted publication step succeeds.
+A complete cycle needs native edit and verification records, a matching checkpoint and postimages, an exact SENT self-Wake receipt, completed next-turn observation and correct task closure. The development inventory's optional `--task-project PROJECT --task-id TASK` checks the native record/Git portion only; its PASS does not infer the remaining cycle evidence. A Git checkpoint is local unless a separate granted publication step succeeds. Add `--include-cycle` with the same exact task selection to correlate original/self-Wake receipts, completed response timers and recorded closure. That optional readback still leaves semantic acknowledgement, uninterrupted operation and live acceptance unproven; use the exact native response observer for the answer itself.
 
 **Use multiple projects.** Each chat retains its own registered target, assignment, worktree and receipts. When an eligible project waits behind another execution owner, retain the queued work. Supported yield/resume and quiescence checks control ownership transitions; blocked or uncertain work must retain its audit evidence. Project A's context or grant cannot authorize project B.
 

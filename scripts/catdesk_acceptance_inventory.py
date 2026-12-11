@@ -416,8 +416,182 @@ def task_inventory(control, project_id, task_id):
             'meaning': 'LOCAL_RECORD_AND_GIT_CONSISTENCY_NOT_RELEASE_OR_EXECUTION_AUTHORITY'}
 
 
-def inventory(source, canonical, development, wake, build_evidence=None, test_evidence=None, task_project=None, task_id=None):
+
+def continuation_inventory(control, wake, project_id, task_id):
+    """Correlate durable self-Wake records, never infer full live acceptance.
+
+    Uses no assistant bodies, keys, model, browser, network or assigned code.
+    Response completion and caller-reported closure remain distinct facts.
+    """
+    for value in (project_id, task_id):
+        if not isinstance(value, str) or not PACKAGE.fullmatch(value) or value in ('.', '..'):
+            raise ValueError('TASK_ID_INVALID')
+    control, wake = plain(control), plain(wake)
+    root = control / '.catdesk/project-mcp-tasks' / project_id / task_id
+    witnesses = {}
+
+    def record(path):
+        data = read(path)
+        def unique(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError('DUPLICATE_CONTINUATION_FIELD')
+                result[key] = value
+            return result
+        value = json.loads(data.decode('utf-8'), object_pairs_hook=unique,
+                           parse_constant=lambda ignored: (_ for _ in ()).throw(ValueError('NONFINITE_CONTINUATION_VALUE')))
+        if not isinstance(value, dict):
+            raise ValueError('CONTINUATION_OBJECT_REQUIRED')
+        witnesses[Path(path)] = hashlib.sha256(data).hexdigest()
+        return value
+
+    def uint(value):
+        if type(value) is not int or not 0 < value <= 2**64 - 1:
+            raise ValueError('CONTINUATION_TIMESTAMP_OR_GENERATION_INVALID')
+        return value
+
+    def identifier(value, maximum=200):
+        if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,' + str(maximum) + r'}', value):
+            raise ValueError('CONTINUATION_ID_INVALID')
+        return value
+
+    def compact(value, ordered=False):
+        return json.dumps(value, sort_keys=not ordered, separators=(',', ':'), ensure_ascii=False).encode()
+
+    try:
+        assignment = record(root / 'assignment.json')
+    except FileNotFoundError:
+        return {'status': 'NOT_STARTED', 'classification': 'NO_NATIVE_TASK_ASSIGNMENT',
+                'liveAcceptance': 'NOT_INFERRED', 'externalActions': 0}
+    request = identifier(assignment['webWork']['requestId'], 128)
+    source_event = 'web-work-' + hashlib.sha256((project_id + chr(0) + request).encode()).hexdigest()
+    if assignment['webWork']['eventId'] != source_event:
+        raise ValueError('CONTINUATION_SOURCE_EVENT_MISMATCH')
+    ledger = record(control / '.catdesk/web-work' / (project_id + '.json'))
+    rows = ledger.get('records')
+    if (type(ledger.get('schemaVersion')) is not int or ledger['schemaVersion'] != 1
+            or ledger.get('projectId') != project_id or not isinstance(rows, list) or len(rows) > 128):
+        raise ValueError('CONTINUATION_LEDGER_INVALID')
+    selected = [r for r in rows if isinstance(r, dict) and r.get('requestId') == request]
+    if len(selected) != 1:
+        raise ValueError('CONTINUATION_WORK_AMBIGUOUS')
+    work = selected[0]; link = work['taskAssignment']; target = work['target']
+    grant = record(root / 'execution-grant.json')
+    if (work.get('eventId') != source_event or link.get('taskId') != task_id
+            or link.get('assignmentSha256') != witnesses[root / 'assignment.json']
+            or link != grant.get('assignment')):
+        raise ValueError('CONTINUATION_ASSIGNMENT_MISMATCH')
+    generation = uint(target['generation']); target_digest = target['digest']; url = target['url']
+    if (not isinstance(url, str) or len(url) > 512
+            or not re.fullmatch(r'https://(?:chatgpt[.]com|chat[.]openai[.]com)/(?:g/[A-Za-z0-9_-]+/)?c/(?:WEB:)?[A-Za-z0-9_-]+', url)
+            or hashlib.sha256(url.encode()).hexdigest() != target_digest):
+        raise ValueError('CONTINUATION_TARGET_INVALID')
+
+    def exchange(event_id):
+        identifier(event_id)
+        delivery = record(wake / 'deliveries' / (event_id + '.json'))
+        event = delivery['event']; receipt = delivery['receipt']
+        timer = record(wake / 'turns' / (event_id + '.json'))
+        for value in (delivery, event, receipt, timer):
+            if not isinstance(value, dict) or type(value.get('schemaVersion')) is not int or value['schemaVersion'] != 1:
+                raise ValueError('CONTINUATION_SCHEMA_INVALID')
+        if not isinstance(event.get('message'), str):
+            raise ValueError('CONTINUATION_MESSAGE_INVALID')
+        message_digest = hashlib.sha256(event['message'].encode()).hexdigest()
+        if (delivery.get('phase') != 'SENT' or delivery.get('target') != target
+                or event.get('eventId') != event_id or event.get('projectId') != project_id
+                or event.get('eventType') != 'engineering_attention'
+                or type(event.get('targetGeneration')) is not int or event['targetGeneration'] != generation
+                or delivery.get('messageDigest') != message_digest
+                or receipt.get('eventId') != event_id or type(receipt.get('targetGeneration')) is not int
+                or receipt['targetGeneration'] != generation or receipt.get('targetDigest') != target_digest
+                or receipt.get('messageDigest') != message_digest
+                or receipt.get('evidence') != 'EXACT_USER_MESSAGE_APPENDED'
+                or timer.get('eventId') != event_id or timer.get('projectId') != project_id
+                or type(timer.get('targetGeneration')) is not int or timer['targetGeneration'] != generation
+                or timer.get('targetDigest') != target_digest or timer.get('responseState') != 'COMPLETE'):
+            raise ValueError('CONTINUATION_EXCHANGE_UNPROVEN')
+        created = uint(event['createdUtc']); sent = uint(receipt['sentUtc'])
+        started = uint(timer['startedUtc']); completed = uint(timer['completedUtc'])
+        if sent < created or started < created or completed < max(sent, started):
+            raise ValueError('CONTINUATION_TIME_ORDER_INVALID')
+        return event, message_digest, sent
+
+    _, original_digest, _ = exchange(source_event)
+    if work.get('messageSha256') != original_digest:
+        raise ValueError('CONTINUATION_ORIGINAL_MESSAGE_MISMATCH')
+    runs = []
+    for p in plain(root / 'journal').iterdir():
+        runs.append(p)
+        if len(runs) > 16:
+            raise ValueError('CONTINUATION_RUN_BOUND')
+    runs = [p for p in runs if re.fullmatch(re.escape(task_id) + r'-[a-f0-9]{16}', p.name)]
+    if len(runs) != 1:
+        raise ValueError('CONTINUATION_RUN_AMBIGUOUS')
+    calls = record(runs[0] / 'tool_calls.json')
+    selected_calls = [c for c in calls.values() if isinstance(c, dict) and c.get('toolName') == 'wake.manual_end_turn']
+    if len(selected_calls) != 1:
+        raise ValueError('CONTINUATION_WAKE_CALL_AMBIGUOUS')
+    call = selected_calls[0]
+    locator = re.fullmatch(r'manual Wake intent (wake-intent-[a-f0-9]{64}) recorded; delivery unverified', call.get('outcomeSummary', ''))
+    if not locator:
+        raise ValueError('CONTINUATION_WAKE_LOCATOR_INVALID')
+    event, _, sent = exchange(locator[1]); refs = event.get('auditReferences')
+    if not isinstance(refs, list) or len(refs) != 5 or not all(isinstance(r, str) for r in refs):
+        raise ValueError('CONTINUATION_WAKE_METADATA_INVALID')
+    values = {}; keys = ['purpose', 'source-event', 'source-turn', 'priority', 'expires-utc']
+    for key, ref in zip(keys, refs):
+        prefix = 'catdesk.wake.v1:' + key + ':'
+        if not ref.startswith(prefix):
+            raise ValueError('CONTINUATION_WAKE_METADATA_INVALID')
+        values[key] = ref[len(prefix):]
+    source_turn = identifier(values['source-turn'], 128)
+    if (values['purpose'] != 'MANUAL_END_TURN' or values['source-event'] != source_event
+            or not re.fullmatch(r'0|[1-9][0-9]{0,2}', values['priority'])
+            or int(values['priority']) > 255
+            or not re.fullmatch(r'[1-9][0-9]{0,19}', values['expires-utc'])):
+        raise ValueError('CONTINUATION_WAKE_METADATA_INVALID')
+    expires = uint(int(values['expires-utc'])); ttl = expires - event['createdUtc']
+    identity = [project_id, source_event, source_turn, 'MANUAL_END_TURN']
+    expected_event = 'wake-intent-' + hashlib.sha256(compact(identity)).hexdigest()
+    message = (f'CatDesk manual continuation. Project: {project_id} Request: {request} Task: {task_id} '
+               f"Source event: {source_event} Source turn: {source_turn} Continue this project's unfinished "
+               'authorized task using its existing handoff and current grants. Preserve task ownership and '
+               'reconcile unknown outcomes before further execution.')
+    args = {'sourceTurnId': source_turn, 'priority': int(values['priority']), 'ttlSeconds': ttl}
+    argument_hash = 'sha256:' + hashlib.sha256(compact(args, ordered=True)).hexdigest()
+    result = {'status': 'WAKE_INTENT_RECORDED', 'projectId': project_id, 'eventId': event['eventId'],
+              'createdUtc': event['createdUtc'], 'targetGeneration': generation, 'sourceTurnId': source_turn,
+              'expiresUtc': expires, 'deliveryProved': False, 'taskCompletionVerified': False,
+              'nativeSessionAction': 'NONE', 'browserStarted': False, 'wakeHostStarted': False}
+    if (not 1 <= ttl <= 86400 or sent > expires or event['eventId'] != expected_event
+            or event['message'] != message or call.get('mutationKind') != 'MUTATING'
+            or call.get('requestHash') != argument_hash or call.get('argumentsHash') != argument_hash
+            or call.get('resultHash') != hashlib.sha256(compact(result)).hexdigest()):
+        raise ValueError('CONTINUATION_JOURNALED_WAKE_MISMATCH')
+    if (work.get('phase') != 'CLOSED' or work.get('outcome') != 'completed'
+            or not isinstance(work.get('summarySha256'), str) or not HEX.fullmatch(work['summarySha256'])):
+        raise ValueError('CONTINUATION_CLOSURE_NOT_RECORDED')
+    native = task_inventory(control, project_id, task_id)
+    if native.get('status') != 'PASS' or native.get('assignmentSha256') != link['assignmentSha256']:
+        raise ValueError('CONTINUATION_NATIVE_TASK_UNPROVEN')
+    if any(hashlib.sha256(read(path)).hexdigest() != value for path, value in witnesses.items()):
+        raise ValueError('CONTINUATION_EVIDENCE_CHANGED_DURING_READ')
+    return {'status': 'PASS', 'classification': 'NATIVE_CONTINUATION_RECORDS_ONLY',
+            'nativeTaskEvidence': native, 'selfWakeEventId': event['eventId'],
+            'assignmentSha256': native['assignmentSha256'], 'targetGeneration': generation,
+            'targetSha256': target_digest, 'originalResponse': 'COMPLETE',
+            'selfWakeDelivery': 'EXACT_USER_MESSAGE_APPENDED', 'selfWakeResponse': 'COMPLETE',
+            'taskClosure': 'CALLER_REPORTED_COMPLETED', 'nativeCodexToolCallsRecorded': 0,
+            'nextTurnSemanticAcknowledgement': 'NOT_INFERRED', 'uninterruptedCycle': 'NOT_INFERRED',
+            'liveAcceptance': 'NOT_INFERRED', 'samplesAtomic': False, 'externalActions': 0,
+            'meaning': 'CORRELATED_LOCAL_RECORDS_NOT_BROWSER_TEXT_OR_RELEASE_AUTHORITY'}
+
+
+def inventory(source, canonical, development, wake, build_evidence=None, test_evidence=None, task_project=None, task_id=None, include_cycle=False):
     source_result = observe(lambda: source_inventory(source))
+    cycle_result = observe(lambda: continuation_inventory(canonical, wake, task_project, task_id)) if include_cycle else {"status": "NOT_RUN"}
     return {
         "schemaVersion": 1, "gate": "C0", "observedUtc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "readOnly": True, "samplesAtomic": False, "source": source_result,
@@ -427,7 +601,8 @@ def inventory(source, canonical, development, wake, build_evidence=None, test_ev
         "selectedDevelopment": observe(lambda: package_inventory(development, True)),
         "installedWake": observe(lambda: package_inventory(wake)),
         "runtimeAndConnector": "USE_EXISTING_DOCTOR_AND_BOUNDED_OWNER_EVIDENCE",
-        "taskEvidence": observe(lambda: task_inventory(canonical, task_project, task_id)) if task_project and task_id else {"status": "NOT_RUN"},
+        "taskEvidence": cycle_result.get("nativeTaskEvidence", {"status": "NOT_RUN"}) if include_cycle else observe(lambda: task_inventory(canonical, task_project, task_id)) if task_project and task_id else {"status": "NOT_RUN"},
+        "continuationEvidence": cycle_result,
         "c1": "NOT_RUN", "externalActions": 0,
     }
 
@@ -440,7 +615,10 @@ if __name__ == "__main__":
     parser.add_argument("--test-evidence", type=Path)
     parser.add_argument("--task-project")
     parser.add_argument("--task-id")
+    parser.add_argument("--include-cycle", action="store_true", help="Correlate exact durable Wake/closure records; never infer uninterrupted acceptance")
     args = parser.parse_args()
     if bool(args.task_project) != bool(args.task_id):
         parser.error("--task-project and --task-id must be supplied together")
-    print(json.dumps(inventory(args.source, args.canonical, args.development, args.wake, args.build_evidence, args.test_evidence, args.task_project, args.task_id), indent=2))
+    if args.include_cycle and not args.task_project:
+        parser.error("--include-cycle requires --task-project and --task-id")
+    print(json.dumps(inventory(args.source, args.canonical, args.development, args.wake, args.build_evidence, args.test_evidence, args.task_project, args.task_id, args.include_cycle), indent=2))

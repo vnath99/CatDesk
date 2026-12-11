@@ -298,5 +298,183 @@ class TaskEvidenceTests(unittest.TestCase):
         self.assertEqual(self.commit, value["checkpoint"])
 
 
+
+class ContinuationEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        f = self.f = TaskEvidenceTests('test_correlated_native_evidence_never_claims_full_cycle')
+        f.setUp(); self.addCleanup(f.doCleanups)
+        self.wake = f.control / 'wake'; self.wake.mkdir()
+        self.source = 'web-work-' + hashlib.sha256(b'project\0request').hexdigest()
+        f.assignment['webWork']['eventId'] = self.source
+        f.save(f.root / 'assignment.json', f.assignment)
+        f.sha = m.digest(f.root / 'assignment.json')
+        f.grant['sourceEventId'] = self.source; f.grant['assignment']['assignmentSha256'] = f.sha
+        f.save(f.root / 'execution-grant.json', f.grant)
+        f.checkpoint['assignmentSha256'] = f.sha
+        self.target = {'generation': 1, 'url': 'https://chatgpt.com/c/conversation'}
+        self.target['digest'] = hashlib.sha256(self.target['url'].encode()).hexdigest()
+        self.event = 'wake-intent-' + result_hash(['project', self.source, 'turn-1', 'MANUAL_END_TURN'])
+        message = (f'CatDesk manual continuation. Project: project Request: request Task: task Source event: {self.source} '
+                   "Source turn: turn-1 Continue this project's unfinished authorized task using its existing handoff and current grants. "
+                   'Preserve task ownership and reconcile unknown outcomes before further execution.')
+        self.original = self.exchange(self.source, 'PRIVATE_TASK_MUST_NOT_EXPORT', 900)
+        self.manual = self.exchange(self.event, message, 1000)
+        self.manual['event']['auditReferences'] = ['catdesk.wake.v1:' + k + ':' + v for k, v in [
+            ('purpose', 'MANUAL_END_TURN'), ('source-event', self.source), ('source-turn', 'turn-1'),
+            ('priority', '5'), ('expires-utc', '1600')]]
+        self.ledger = {'schemaVersion': 1, 'projectId': 'project', 'records': [{
+            'requestId': 'request', 'eventId': self.source, 'messageSha256': self.original['messageDigest'],
+            'target': self.target, 'phase': 'CLOSED', 'outcome': 'completed', 'summarySha256': 'a' * 64,
+            'taskAssignment': f.grant['assignment']}]}
+        self.ledger_path = f.control / '.catdesk/web-work/project.json'
+        args = {'sourceTurnId': 'turn-1', 'priority': 5, 'ttlSeconds': 600}
+        ah = 'sha256:' + hashlib.sha256(json.dumps(args, separators=(',', ':')).encode()).hexdigest()
+        f.calls['wake'].update({'outcomeSummary': f'manual Wake intent {self.event} recorded; delivery unverified',
+                                'mutationKind': 'MUTATING', 'requestHash': ah, 'argumentsHash': ah,
+                                'resultHash': result_hash({'status': 'WAKE_INTENT_RECORDED', 'projectId': 'project',
+                                'eventId': self.event, 'createdUtc': 1000, 'targetGeneration': 1,
+                                'sourceTurnId': 'turn-1', 'expiresUtc': 1600, 'deliveryProved': False,
+                                'taskCompletionVerified': False, 'nativeSessionAction': 'NONE',
+                                'browserStarted': False, 'wakeHostStarted': False})})
+        f.write_results(); self.save_cycle()
+
+    def exchange(self, event, message, created):
+        value = hashlib.sha256(message.encode()).hexdigest()
+        self.f.save(self.wake / 'turns' / (event + '.json'), {
+            'schemaVersion': 1, 'eventId': event, 'projectId': 'project', 'targetGeneration': 1,
+            'targetDigest': self.target['digest'], 'startedUtc': created + 1,
+            'completedUtc': created + 5, 'responseState': 'COMPLETE'})
+        return {'schemaVersion': 1, 'phase': 'SENT', 'target': self.target, 'messageDigest': value,
+                'event': {'schemaVersion': 1, 'eventId': event, 'projectId': 'project',
+                          'eventType': 'engineering_attention', 'createdUtc': created, 'message': message,
+                          'targetGeneration': 1, 'auditReferences': []},
+                'receipt': {'schemaVersion': 1, 'eventId': event, 'targetGeneration': 1,
+                            'targetDigest': self.target['digest'], 'messageDigest': value,
+                            'sentUtc': created + 2, 'evidence': 'EXACT_USER_MESSAGE_APPENDED'}}
+
+    def save_cycle(self):
+        self.f.save(self.ledger_path, self.ledger)
+        for key, value in [(self.source, self.original), (self.event, self.manual)]:
+            self.f.save(self.wake / 'deliveries' / (key + '.json'), value)
+
+    def inspect(self):
+        with patch.object(m.subprocess, 'run', side_effect=self.f.git_response):
+            return m.observe(lambda: m.continuation_inventory(self.f.control, self.wake, 'project', 'task'))
+
+    def test_completed_correlated_records_keep_acceptance_limits(self):
+        result = self.inspect()
+        self.assertEqual('PASS', result['status'])
+        self.assertEqual('EXACT_USER_MESSAGE_APPENDED', result['selfWakeDelivery'])
+        self.assertEqual('COMPLETE', result['selfWakeResponse'])
+        self.assertEqual('CALLER_REPORTED_COMPLETED', result['taskClosure'])
+        for key in ['nextTurnSemanticAcknowledgement', 'uninterruptedCycle', 'liveAcceptance']:
+            self.assertEqual('NOT_INFERRED', result[key])
+        self.assertEqual(0, result['nativeCodexToolCallsRecorded'])
+        self.assertNotIn('PRIVATE', json.dumps(result))
+        self.assertNotIn(str(self.f.control), json.dumps(result))
+
+    def test_unknown_missing_or_incomplete_delivery_refuses(self):
+        import copy
+        original = copy.deepcopy(self.manual)
+        for key, value in [('phase', 'SUBMITTING'), ('receipt', None)]:
+            with self.subTest(key=key):
+                self.manual = copy.deepcopy(original); self.manual[key] = value; self.save_cycle()
+                self.assertEqual('FAIL', self.inspect()['status'])
+        self.manual = original; self.save_cycle()
+        path = self.wake / 'turns' / (self.event + '.json')
+        timer = json.loads(path.read_bytes()); timer['responseState'] = 'ATTENTION'; self.f.save(path, timer)
+        self.assertEqual('FAIL', self.inspect()['status'])
+        path.unlink(); self.assertEqual('NOT_INSTALLED', self.inspect()['status'])
+
+    def test_foreign_project_generation_event_and_message_refuse(self):
+        import copy
+        original = copy.deepcopy(self.manual)
+        for section, field, value in [('event', 'projectId', 'other'), ('event', 'eventId', 'other'),
+                                      ('receipt', 'targetGeneration', 2), ('receipt', 'targetDigest', 'b' * 64),
+                                      ('event', 'message', 'foreign task'), ('receipt', 'evidence', 'SUBMISSION_ACCEPTED')]:
+            with self.subTest(section=section, field=field):
+                self.manual = copy.deepcopy(original); self.manual[section][field] = value; self.save_cycle()
+                self.assertEqual('FAIL', self.inspect()['status'])
+
+    def test_metadata_and_journal_hash_mismatches_refuse(self):
+        import copy
+        original = copy.deepcopy(self.manual)
+        for index, value in [(0, 'catdesk.wake.v1:purpose:NEW_TASK'),
+                              (1, 'catdesk.wake.v1:source-event:wrong'),
+                              (2, 'catdesk.wake.v1:source-turn:other'),
+                              (3, 'catdesk.wake.v1:priority:256')]:
+            with self.subTest(index=index):
+                self.manual = copy.deepcopy(original); self.manual['event']['auditReferences'][index] = value; self.save_cycle()
+                self.assertEqual('FAIL', self.inspect()['status'])
+        self.manual = original; self.save_cycle()
+        for key in ['requestHash', 'argumentsHash', 'resultHash']:
+            with self.subTest(key=key):
+                old = self.f.calls['wake'][key]; self.f.calls['wake'][key] = '0' * 64; self.f.write_results()
+                self.assertEqual('FAIL', self.inspect()['status'])
+                self.f.calls['wake'][key] = old
+
+    def test_receipt_and_timer_time_order_and_types_refuse(self):
+        path = self.wake / 'turns' / (self.event + '.json'); original = json.loads(path.read_bytes())
+        for key, value in [('completedUtc', 1001), ('completedUtc', True), ('startedUtc', 999),
+                           ('targetGeneration', True)]:
+            with self.subTest(key=key):
+                timer = dict(original); timer[key] = value; self.f.save(path, timer)
+                self.assertEqual('FAIL', self.inspect()['status'])
+
+    def test_closure_label_cannot_replace_native_task_or_delivery(self):
+        self.f.calls['verify']['status'] = 'EXECUTING'; self.f.save(self.f.call_path, self.f.calls)
+        self.assertEqual('FAIL', self.inspect()['status'])
+
+    def test_unclosed_retired_or_duplicate_work_refuses(self):
+        import copy
+        original = copy.deepcopy(self.ledger)
+        for field, value in [('phase', 'OPEN'), ('outcome', 'retired')]:
+            self.ledger = copy.deepcopy(original); self.ledger['records'][0][field] = value; self.save_cycle()
+            self.assertEqual('FAIL', self.inspect()['status'])
+        self.ledger = original; self.ledger['records'] *= 2; self.save_cycle()
+        self.assertEqual('FAIL', self.inspect()['status'])
+
+    def test_duplicate_json_and_changing_witness_refuse(self):
+        self.ledger_path.write_text('{"schemaVersion":1,"schemaVersion":1}', encoding='utf-8')
+        self.assertEqual('FAIL', self.inspect()['status'])
+        self.save_cycle(); real = m.read; counts = {}; watched = self.wake / 'deliveries' / (self.event + '.json')
+        def changing(path, *args, **kwargs):
+            data = real(path, *args, **kwargs)
+            if Path(path) == watched:
+                counts[watched] = counts.get(watched, 0) + 1
+                if counts[watched] > 1:
+                    return data + b' '
+            return data
+        with patch.object(m, 'read', side_effect=changing):
+            self.assertEqual('FAIL', self.inspect()['status'])
+
+    def test_default_inventory_does_not_read_continuations(self):
+        with patch.object(m, 'source_inventory', return_value={'status': 'PASS'}), \
+             patch.object(m, 'canonical_inventory', return_value={}), \
+             patch.object(m, 'package_inventory', return_value={}), \
+             patch.object(m, 'task_inventory', return_value={'status': 'NOT_STARTED'}) as task, \
+             patch.object(m, 'continuation_inventory', side_effect=AssertionError('unexpected new read')):
+            value = m.inventory(self.f.control, self.f.control, self.f.control, self.wake,
+                                task_project='project', task_id='task')
+        self.assertEqual({'status': 'NOT_RUN'}, value['continuationEvidence'])
+        self.assertEqual({'status': 'NOT_STARTED'}, value['taskEvidence'])
+        task.assert_called_once_with(self.f.control, 'project', 'task')
+
+    def test_cycle_cli_requires_exact_task_selection_before_reading(self):
+        import sys
+        result = subprocess.run([sys.executable, '-I', '-B', str(SPEC.origin),
+                                 '--source', str(self.f.control), '--canonical', str(self.f.control),
+                                 '--development', str(self.f.control), '--wake', str(self.wake), '--include-cycle'],
+                                capture_output=True, timeout=10)
+        self.assertEqual(2, result.returncode)
+        self.assertEqual(b'', result.stdout)
+        self.assertIn(b'--include-cycle requires --task-project and --task-id', result.stderr)
+
+    def test_missing_assignment_is_read_only_not_started(self):
+        missing = self.f.control / 'empty'; missing.mkdir()
+        self.assertEqual('NOT_STARTED', m.continuation_inventory(missing, self.wake, 'project', 'task')['status'])
+        self.assertEqual([], list(missing.iterdir()))
+
+
 if __name__ == "__main__":
     unittest.main()
