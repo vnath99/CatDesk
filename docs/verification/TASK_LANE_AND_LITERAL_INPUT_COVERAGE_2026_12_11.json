@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T05:06:51.736476+00:00",
+  "state": "TASK_CHECKPOINT_AND_LANE_CHANGED_BODIES_READ_REMAINING_RELEASE_COVERAGE_OPEN",
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "installedSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "newGroups": [
+    {
+      "group": 2,
+      "changedBodyCoverageComplete": true,
+      "parts": 18,
+      "patchLines": 3003,
+      "requestsClosed": 4,
+      "reports": [
+        {
+          "reportSha256": "2a7787fb6b341fbe0fb55319912779d024d169e86602d4c2e27a03122d3a5610",
+          "closedReceiptSha256": "5ed5de370cb31671b44befd1bc5ea65bc0bdd473404210a1e1c305d3772a1c49",
+          "verdict": "INCONCLUSIVE",
+          "findings": [],
+          "originalRequestClosed": true,
+          "partsRead": 5
+        },
+        {
+          "reportSha256": "8b8412a11b45c27e3a23ecc05885e4f6ebe530bfeb6d1f7b0ffee70897354dde",
+          "closedReceiptSha256": "d9a6498f453d76f9ea87b7ae0dbaddbe4c0050c55682a66e8234875a7e3afe3b",
+          "verdict": "INCONCLUSIVE",
+          "findings": [],
+          "originalRequestClosed": true,
+          "partsRead": 5
+        },
+        {
+          "reportSha256": "2bb61b57f21619892f48e20f2ee36ee66536e6bf36df0ad47d440c1b19cec3ea",
+          "closedReceiptSha256": "cd913db347b9e4b6ac0c4588aeff25ea2e68073606c2c95baeccd17db0024f42",
+          "verdict": "INCONCLUSIVE",
+          "findings": [],
+          "originalRequestClosed": true,
+          "partsRead": 4
+        },
+        {
+          "reportSha256": "d77f648f72fde9ba8d73853269c232a47226c210c6e0ad62d3c8cb1f62435246",
+          "closedReceiptSha256": "fba0cb3a0cb5c7c07b1e4479dc290549ad0733fd22ac210fde74347bba3380d2",
+          "verdict": "INCONCLUSIVE",
+          "findings": [],
+          "originalRequestClosed": true,
+          "partsRead": 4
+        }
+      ],
+      "findings": [],
+      "externalDependenciesClosed": false
+    },
+    {
+      "group": 3,
+      "changedBodyCoverageComplete": true,
+      "parts": 13,
+      "patchLines": 2321,
+      "requestsClosed": 3,
+      "reports": [
+        {
+          "reportSha256": "639f9fe4e48c32e0f3b4076ac4d42bb51de81acd5441b9b423de19e7c843a49f",
+          "closedReceiptSha256": "3871acc29051b0ddf320d6a3ae8649a186c3794c73e1cef03013db47b99729d0",
+          "verdict": "INCONCLUSIVE",
+          "findings": [],
+          "originalRequestClosed": true,
+          "partsRead": 5
+        },
+        {
+          "reportSha256": "a100fa9885ffdadf715333065a591df7901ee1d809923fc0a906565dc25abace",
+          "closedReceiptSha256": "c044ab7354a8a3f8d902d269e0a9593039ca3e4a7a4f768578e6555a6504540d",
+          "verdict": "INCONCLUSIVE",
+          "findings": [],
+          "originalRequestClosed": true,
+          "partsRead": 5
+        },
+        {
+          "reportSha256": "0231f8b12aa64ea154d00219c1e4fd333ef77a8d06c5f9871c8477d31bbddc74",
+          "closedReceiptSha256": "a4ca8f17b1a381e1ba284290dc1e1f8aedfb8d0ab6cf2324ac6747b86d50df18",
+          "verdict": "INCONCLUSIVE",
+          "findings": [],
+          "originalRequestClosed": true,
+          "partsRead": 3
+        }
+      ],
+      "findings": [],
+      "externalDependenciesClosed": false
+    }
+  ],
+  "completedChangedBodyGroups": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "remainingChangedBodyGroups": [
+    5,
+    6,
+    7,
+    8
+  ],
+  "independentCumulativeVerdict": "INCONCLUSIVE",
+  "newSourceDefectsEstablished": [],
+  "literalInputInventory": {
+    "schemaVersion": 1,
+    "observedUtc": "2026-12-11T04:40:46.842267+00:00",
+    "scope": "READ_ONLY_RECOGNIZED_LITERAL_INCLUDE_INVENTORY_NOT_COMPILER_OR_RELEASE_AUTHORITY",
+    "base": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "candidate": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+    "existingQualifiedScannerReused": true,
+    "scannerSha256": "7b116cca009fc030ebf51b5be83ec539a7bb8a0e3ba40f432d1dcde7387f7b1e",
+    "scannerLexerSourceSha256": "554548fd526e706f6d3b9a34dd4257d8f8d227239fe37bc98d35516a27f990e1",
+    "newCompilationOrCandidateBuild": false,
+    "positiveBaselineInvocationCount": 147,
+    "positiveBaselineExactRowsMatched": true,
+    "candidateRustFilesScanned": 243,
+    "candidateLiteralInvocationCount": 148,
+    "candidateRecognizedInputFiles": 265,
+    "changedNonNativeRecognizedInputs": [
+      {
+        "path": "scripts/catdesk-release-recovery.ps1",
+        "baseBlob": "b7864706c9da5eaf2799cd4b2e4371c0f9b0285a",
+        "candidateBlob": "c90380bae47329663211f42cbe889a866250b5ca",
+        "literalCallsites": [
+          "src/daemon_reload.rs",
+          "src/operator_installed_backend.rs",
+          "src/operator_installed_project.rs"
+        ],
+        "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+      },
+      {
+        "path": "scripts/promote-reviewed-catdesk-build.ps1",
+        "baseBlob": "e37c7925a603acf7b5a913cbcaffd894d60d4e6c",
+        "candidateBlob": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+        "literalCallsites": [
+          "src/daemon_reload.rs"
+        ],
+        "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+      },
+      {
+        "path": "scripts/wake_bridge.py",
+        "baseBlob": "8589542c796ef92d351b610ec6282c7fcde28c24",
+        "candidateBlob": "61f918be9717506b8781ec12e45fc3d0b344469c",
+        "literalCallsites": [
+          "src/operator_development_backend.rs",
+          "src/operator_web_rollover.rs",
+          "src/project_mcp.rs",
+          "src/stable_wake_owner_mode.rs",
+          "src/web_development_tests.rs",
+          "src/web_work.rs",
+          "wake/src/development_runtime.rs",
+          "wake/src/install_authority.rs",
+          "wake/src/runtime.rs",
+          "wake/src/runtime_readiness.rs",
+          "wake/src/runtime_scoped_review.rs"
+        ],
+        "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+      },
+      {
+        "path": "scripts/wake_development_login.py",
+        "baseBlob": "d721f5526e56638ce8cb64372a86d22a2f417077",
+        "candidateBlob": "96eb6410763bd2f690f5c198ba9ed1f51fe2069d",
+        "literalCallsites": [
+          "wake/src/profile_login_owner.rs"
+        ],
+        "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+      },
+      {
+        "path": "scripts/wake_readiness_visual_probe.py",
+        "baseBlob": "6446fc6b3df50e9ea01d730267cbbe20ca22bc0c",
+        "candidateBlob": "c513b1a2285087b66264b832f35cf49638894f82",
+        "literalCallsites": [
+          "wake/src/development_runtime.rs",
+          "wake/src/readiness_probe.rs",
+          "wake/src/runtime_readiness.rs"
+        ],
+        "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+      },
+      {
+        "path": "wake/adapter.py",
+        "baseBlob": "889c6db99ca39e89a51f712d111054c14eecae4d",
+        "candidateBlob": "ab8c14f73e9e24ccae06acfd198fe5dbd74b7ffa",
+        "literalCallsites": [
+          "src/operator_development_backend.rs",
+          "src/operator_web_rollover.rs",
+          "src/project_mcp.rs",
+          "src/web_development_tests.rs",
+          "src/web_work.rs",
+          "wake/src/development_runtime.rs",
+          "wake/src/install_authority.rs",
+          "wake/src/runtime.rs",
+          "wake/src/runtime_scoped_review.rs"
+        ],
+        "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+      }
+    ],
+    "sourceOrProductionChanged": false,
+    "limitations": [
+      "Source inventory includes literal includes in test code and non-Windows code; it is deliberately not a claim of production reachability.",
+      "Existing unchanged lexer recognizes literal include_str/include_bytes. Other build mechanisms and external toolchain/dependency integrity retain their existing producer gates.",
+      "Current immutable Git objects only; private workspaces, credentials, profiles and journals were not inventoried.",
+      "The baseline run is a positive control for retained scanner reuse on a new candidate, not a repeated application regression or a new independent verdict."
+    ]
+  },
+  "helperCompatibility": {
+    "scope": "Source/physical-project-root comparison only; this is not an observation of the selected protected Wake package. Root Python source copies must not be mistaken for installed runtime artifacts.",
+    "recoveryHelper": {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "baseBlob": "b7864706c9da5eaf2799cd4b2e4371c0f9b0285a",
+      "candidateBlob": "c90380bae47329663211f42cbe889a866250b5ca",
+      "baseSha256": "c90dcacaf94642c57fc682c727dcff1a1e2fd98146e348d223535435788dc1db",
+      "candidateSha256": "99d53fc655147f61d22f7db7b88d8e46030ad40e5d08b0479a38b342320cab96",
+      "sourceChanged": true,
+      "physicalRootExists": true,
+      "physicalSha256": "7e70001a9de315878187fa9bd7f7d40e4ed0af249dcc049e5698835f45d91bed",
+      "physicalNormalizedMatchesBase": true,
+      "physicalNormalizedMatchesCandidate": false,
+      "normalizationIsNotNativeByteIdentity": true
+    },
+    "demonstratedSourceCondition": "The candidate bounded installed-backend/project checker hashes the root recovery helper against its embedded bytes before invocation. The current root helper is the older accepted source. This optional checker would refuse a mixed helper version; no live checker failure or serving failure was induced.",
+    "normalServingStateAltered": false,
+    "newRequiredOperatorActionClaimed": false,
+    "nextDisposition": "Use the applicable existing released verification path, or qualify a matching helper through supported release procedures if that entry is actually required. Do not edit the guard, substitute hashes or overwrite production files."
+  },
+  "resourceAdmission": {
+    "group2InitialFreeBytes": 56740737024,
+    "group3DefaultRefusedBeforeAnySubmission": true,
+    "originalRefusalPreserved": true,
+    "priorDirectUserReserveWaiverAppliedNarrowly": true,
+    "newExactBudgetApprovalClaimed": false,
+    "genericGlobalPolicyChanged": false,
+    "group3FreshAdmissionFreeBytes": 50622881792,
+    "estimatedPeakBytes": 1610612736,
+    "expectedRetainedBytes": 21474836,
+    "scope": "Existing-profile bounded read-only CatDesk source reviews only. No builds, deletion, credentials, production or release authority included. Remaining capacity and artifact accounting continue."
+  },
+  "nativeOrInstalledEffects": {
+    "newNativeCodexTaskModelCalls": 0,
+    "newCodingTasksStarted": 0,
+    "newSourceOrCandidateCompilation": false,
+    "productionFilesOrBindingsChanged": false,
+    "historicalRequestsReplayed": false,
+    "uninterruptedInstalledCodingCycles": 0,
+    "formatterNativeStart": "PREVIOUS_EXACT_DECISION_STILL_PENDING"
+  },
+  "nextExecutableOperations": [
+    "Read the published exact six-input supplement with bounded GitHub line slices using existing standing source-review authorization.",
+    "Complete the four remaining changed-body groups and only their concrete affected dependencies. Do not repeat completed Groups1-4, daemon core or accepted unchanged baseline contracts.",
+    "Once legitimately qualified, use the existing source-bound producer/promotion and actual normal or scoped automatic-driver activation for installed coding acceptance."
+  ]
+}

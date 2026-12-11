@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "recordedUtc": "2026-12-11T04:44:57.820250+00:00",
+  "scope": "SUPPLEMENTAL_RECOGNIZED_LITERAL_INPUTS_NOT_REVIEW_OR_RELEASE_AUTHORITY",
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "baseSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "scannerSourceSha256": "554548fd526e706f6d3b9a34dd4257d8f8d227239fe37bc98d35516a27f990e1",
+  "retainedReadOnlyScannerReused": true,
+  "baselinePositiveControlRows": 147,
+  "candidateRustSourcesScanned": 243,
+  "literalIncludeInvocations": 148,
+  "recognizedSourceInputFiles": 265,
+  "comparisonMethod": "Direct two-sided git diff of the six changed non-native recognized literal inputs. Test-only and production reachability are distinguished by actual callsites, not assumed from this conservative inventory.",
+  "patch": {
+    "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/extra-inputs.patch",
+    "sha256": "48fbfd0a9d3a8061b5623481c1591911dc98d45d038248bea1cd5a856f15c9c7",
+    "gitBlob": "b5cbfd8ad1be7bbccf271e81da19485180736bbc",
+    "bytes": 45734,
+    "lines": 788
+  },
+  "changedInputs": [
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "baseBlob": "b7864706c9da5eaf2799cd4b2e4371c0f9b0285a",
+      "candidateBlob": "c90380bae47329663211f42cbe889a866250b5ca",
+      "literalCallsites": [
+        "src/daemon_reload.rs",
+        "src/operator_installed_backend.rs",
+        "src/operator_installed_project.rs"
+      ],
+      "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "baseBlob": "e37c7925a603acf7b5a913cbcaffd894d60d4e6c",
+      "candidateBlob": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+      "literalCallsites": [
+        "src/daemon_reload.rs"
+      ],
+      "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+    },
+    {
+      "path": "scripts/wake_bridge.py",
+      "baseBlob": "8589542c796ef92d351b610ec6282c7fcde28c24",
+      "candidateBlob": "61f918be9717506b8781ec12e45fc3d0b344469c",
+      "literalCallsites": [
+        "src/operator_development_backend.rs",
+        "src/operator_web_rollover.rs",
+        "src/project_mcp.rs",
+        "src/stable_wake_owner_mode.rs",
+        "src/web_development_tests.rs",
+        "src/web_work.rs",
+        "wake/src/development_runtime.rs",
+        "wake/src/install_authority.rs",
+        "wake/src/runtime.rs",
+        "wake/src/runtime_readiness.rs",
+        "wake/src/runtime_scoped_review.rs"
+      ],
+      "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+    },
+    {
+      "path": "scripts/wake_development_login.py",
+      "baseBlob": "d721f5526e56638ce8cb64372a86d22a2f417077",
+      "candidateBlob": "96eb6410763bd2f690f5c198ba9ed1f51fe2069d",
+      "literalCallsites": [
+        "wake/src/profile_login_owner.rs"
+      ],
+      "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+    },
+    {
+      "path": "scripts/wake_readiness_visual_probe.py",
+      "baseBlob": "6446fc6b3df50e9ea01d730267cbbe20ca22bc0c",
+      "candidateBlob": "c513b1a2285087b66264b832f35cf49638894f82",
+      "literalCallsites": [
+        "wake/src/development_runtime.rs",
+        "wake/src/readiness_probe.rs",
+        "wake/src/runtime_readiness.rs"
+      ],
+      "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+    },
+    {
+      "path": "wake/adapter.py",
+      "baseBlob": "889c6db99ca39e89a51f712d111054c14eecae4d",
+      "candidateBlob": "ab8c14f73e9e24ccae06acfd198fe5dbd74b7ffa",
+      "literalCallsites": [
+        "src/operator_development_backend.rs",
+        "src/operator_web_rollover.rs",
+        "src/project_mcp.rs",
+        "src/web_development_tests.rs",
+        "src/web_work.rs",
+        "wake/src/development_runtime.rs",
+        "wake/src/install_authority.rs",
+        "wake/src/runtime.rs",
+        "wake/src/runtime_scoped_review.rs"
+      ],
+      "scope": "Recognized source-input dependency; caller production/test relevance still requires interpretation."
+    }
+  ],
+  "sourceOrInstalledStateChanged": false,
+  "candidateOrControllerBuilt": false,
+  "limits": [
+    "Source inventory includes literal includes in test code and non-Windows code; it is deliberately not a claim of production reachability.",
+    "Existing unchanged lexer recognizes literal include_str/include_bytes. Other build mechanisms and external toolchain/dependency integrity retain their existing producer gates.",
+    "Current immutable Git objects only; private workspaces, credentials, profiles and journals were not inventoried.",
+    "The baseline run is a positive control for retained scanner reuse on a new candidate, not a repeated application regression or a new independent verdict."
+  ]
+}
