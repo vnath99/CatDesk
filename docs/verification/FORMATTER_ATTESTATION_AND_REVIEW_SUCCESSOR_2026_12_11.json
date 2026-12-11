@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T14:54:44.790348+00:00",
+  "formatter": {
+    "sourceCommit": "ca74181eab1ef3f703b3fe4c216687d2c4c7b097",
+    "reviewContract": "dec10-ca74181-producer-format-review",
+    "nativeContractHash": "fnv1a64:7e78410b5f124063",
+    "nativeReviewState": "COMPLETED_VERIFIED",
+    "buildAttemptId": "20be17d1f6f44391b230236fb6942e29",
+    "producerState": "BUILD_ATTESTED",
+    "candidateRelativePath": "rf10/target/reviewed-builds/20be17d1f6f44391b230236fb6942e29/catdesk.exe",
+    "candidateSha256": "46d925bfefbe7bbdee74311aa8b4bd1cb7e1c14375ee9aae1fe1a441b697b979",
+    "candidateBytes": 40466944,
+    "attestationSha256": "f16224a8af0e678693d436d8b14c71e5328b4019a27bd79ef38670583cb87628",
+    "producerConfirmationCalls": 1,
+    "workerAndCompilerExited": true,
+    "idleControllerExactCleanupAfterDurableAttestation": true,
+    "installed": false
+  },
+  "reviewSuccessor": {
+    "operatorAuthorizedExactNewDestination": true,
+    "initializationCalls": 1,
+    "bound": true,
+    "executionGranted": false,
+    "existingUnknownSubmissionPreserved": true,
+    "sourceReads": [
+      {
+        "reportSha256": "1550c44ff3279115d6ee68ae827a9fb9d2cf56f121fe4f67fc96cfdcab09e988",
+        "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+        "verdict": "INCONCLUSIVE",
+        "findings": [],
+        "remainingCriticalReads": [
+          {
+            "id": "I1-R1",
+            "subject": "Production callers of authorized_assignment_for_tool and the immediate authorization-to-execution handoff.",
+            "callerEvidence": [
+              "src/web_work.rs:569-601",
+              "src/web_work.rs:899-925"
+            ],
+            "requiredGuarantee": "Every side-effecting task-dispatch path must supply the exact task_id/call_id tuple and perform lane admission, or enforce an equivalent accepted admission contract before effects. A successful lane_call=None authorization must not become an execution path that bypasses lane ownership or fresh-call checks. The subsequent task startup must also preserve the accepted writer/continuation exclusion contract through its journaled admission.",
+            "reasonMaterial": "authorized_web_assignment runs unconditionally, but the supplied task-ID comparison, execution_lane::admit_owner and require_fresh_lane_call are conditional on lane_call being Some. The function returns an assignment archive when that option is None. The supporting read establishes that the convenience wrapper explicitly passing None is test-only; however, the production authorized_assignment_for_tool wrapper still forwards a caller-supplied Option. The production consumers were not established by these reads.",
+            "minimumFurtherRead": "Read the production call sites of web_work::authorized_assignment_for_tool and their immediate use of the returned archive. An attributable, already accepted unchanged contract establishing these same guarantees can discharge this dependency without rereading unrelated helpers.",
+            "classification": "UNPROVEN_CALLER_INTEGRATION_GUARANTEE_NOT_CONFIRMED_DEFECT"
+          }
+        ],
+        "requestClosed": true
+      },
+      {
+        "reportSha256": "577b9b68ac5511e28e9e7a54bbd7f937e91456fc6c5141c184b37bc248c9fdad",
+        "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+        "verdict": "INCONCLUSIVE",
+        "findings": [],
+        "remainingCriticalReads": [],
+        "requestClosed": true
+      }
+    ],
+    "globalVerdict": "INCONCLUSIVE",
+    "liveCodingAcceptanceInferred": false
+  },
+  "promotionBlocker": {
+    "state": "CONFIRMED_COMPATIBILITY_DEFECT_REPAIR_IN_PROGRESS",
+    "nativeWriter": "src/daemon_reload.rs::renew_unclaimed_reviewed_preflight",
+    "nativeReader": "src/promotion_retirement.rs::record_hashes",
+    "cause": "Native renewal preserves content-addressed expired preflights; retirement rejects those legitimate audit filenames.",
+    "retainedExpiredRecords": 2,
+    "allAuthorityEvidenceMatchesCompletedPredecessor": true,
+    "expiredRecordBytesRemovedOrRewritten": false,
+    "promotionConfirmCalls": 0,
+    "installedReleaseMutations": 0
+  },
+  "productionPins": {
+    "catdesk.ps1": "a2a7f64a65377e9d4d75231bf969ec729f071dbc7dfbbac874027a80000cf632",
+    "scripts/catdesk-autostart-supervisor.ps1": "ec98614183ecd97d7ac51bec2de9b535f767c955d1623fe57eaa92e7fe7a5b4a",
+    "scripts/start-catdesk-stack.ps1": "5e41d805fda408b2878dfca6e4049db68c506329c95400bf908ec294ac41b5d6",
+    "target/release/catdesk.exe": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf"
+  },
+  "storage": {
+    "policyRevision": "2026-12-11",
+    "global50GiBAdmissionFloor": false,
+    "exactFormatterBuildBudgetConsumed": true,
+    "candidateAndAuthorityRetained": true,
+    "currentTaskRemovedPaths": [],
+    "physicalRecoveryBytes": 0,
+    "compilerTargetLogicalBytes": 1178399275,
+    "immutableProducerSourceLogicalBytes": 15369942,
+    "allocatedBytesNotMeasured": true
+  },
+  "acceptance": {
+    "uninterruptedInstalledCycles": 0,
+    "requiredCycles": 3,
+    "twoProjectIndependence": false,
+    "normalBootLogonQualified": false,
+    "goalComplete": false
+  },
+  "nextAction": "Qualify the minimal audit-history retirement correction, then use the existing guarded archive and formatter-promotion workflow. Continue the separate cumulative source review."
+}
