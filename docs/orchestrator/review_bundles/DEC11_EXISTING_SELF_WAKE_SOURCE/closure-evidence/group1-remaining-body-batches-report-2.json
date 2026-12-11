@@ -1,0 +1,159 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-12.patch through part-18.patch",
+      "reason": "Complete remaining Group 1 substantive patch lines 1906\u20133081, including the remainder of the readiness-note parser, transport regressions, operator dispatch and installed-owner changes."
+    },
+    {
+      "path": "src/ngrok.rs",
+      "reason": "Inspect the surrounding official-runtime configuration and monitor implementation, particularly recovery identity, positively established runtime absence, monitor-owner lifetime and the complete authenticated local MCP readiness gates."
+    },
+    {
+      "path": "src/openai_tunnel.rs",
+      "reason": "Inspect the existing bounded client-command execution, alias inventory/status binding, complete runtime status parser and readiness probe timeout contract. Verify that failed or incomplete runtime observations cannot become reconnect authority and that readiness notes cannot incorrectly establish authenticated transport."
+    },
+    {
+      "path": "src/mcp.rs",
+      "reason": "Reconcile the surrounding timer-status admission, exact persisted delivery identity contract and execution-lane status projection with their existing read-only project scope. The new identity comparison and diagnostic projection are inspected, but the underlying scope dependencies remain relevant."
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "Inspect the execution-lane status implementation and associated authority model in Group 3. The new registry-status callsite must not confer execution authority or introduce unintended state mutation."
+    },
+    {
+      "path": "src/promotion_producer.rs",
+      "reason": "Preserved dependency from parts 01\u201306: verify producer-root and candidate selection, exact attempt binding and producer attestation validation."
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "reason": "Preserved dependency: verify prepare_local_source, lifecycle lease, persistent owner, authenticated fixed-loopback serving and bounded bridge termination."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Preserved dependency: verify exact archived-result binding and read-only retired-promotion observation."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "Preserved dependency: reconcile the complete interpreter-retention, owned-failure recording, worker ownership, existing confirmation observation, evidence equivalence and promotion mutation-lease implementations."
+    },
+    {
+      "path": "src/windows_protected_fs.rs",
+      "reason": "Preserved dependency: reconcile the protected-directory, retained-artifact, bounded-read, exclusive archive and atomic-replacement contracts with the candidate."
+    },
+    {
+      "path": "src/operator_facade.rs",
+      "reason": "Inspect actual promote, promote-result, promote-resolve and wake-broker dispatch, refusal projection, exact authority admission and transaction-bound result waiting."
+    },
+    {
+      "path": "Cumulative review groups 2\u20138",
+      "reason": "Complete remaining cumulative groups and their relevant dependencies."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/daemon_reload.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "23f2e0fe4a26fe913be6887b5d9c5802f39bf78e"
+    },
+    {
+      "path": "src/main.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "18d0de5fbb1cd58cd0288fc89f1710371fa34834"
+    },
+    {
+      "path": "src/mcp.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "1db70abf1a48f478f2fd9450fb3365db16b66cbd"
+    },
+    {
+      "path": "src/ngrok.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "a9b1b5bf1b9a1c3bbe132cc390486e990a284bd0"
+    },
+    {
+      "path": "src/openai_tunnel.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "e76a4f6d8d947455efe427ac7ca75859806c3ab6"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-07.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "4739b6f20e66e227133cd3c42bb84618a0a3045b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-08.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "46083f46c929b3d90338e34ce718ec3de9bf6472"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-09.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "84113ff7b0da562d182e331eb57a33a0c4b22f5f"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-10.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "53570449b8dd70ea676f23769ce1dffac3dab4bc"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-11.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "d510d259114214a9730c97d02a880361bc408b01"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-07.patch",
+      "firstPatchLine": 1066,
+      "lastPatchLine": 1232,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-08.patch",
+      "firstPatchLine": 1233,
+      "lastPatchLine": 1380,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-09.patch",
+      "firstPatchLine": 1381,
+      "lastPatchLine": 1554,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-10.patch",
+      "firstPatchLine": 1555,
+      "lastPatchLine": 1725,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-11.patch",
+      "firstPatchLine": 1726,
+      "lastPatchLine": 1905,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All five requested individual patch files were retrieved and substantively inspected in full, without header filtering or fetching the larger original patch. Their returned Git blobs match the previously inspected directory INDEX.json, blob c45ec93f0ef758116eef9d43cfd123806111dd1f. This batch adds 840 patch lines and 40112 reported artifact bytes. Combined with preserved parts 01\u201306, Group 1 substantive patch coverage reaches line 1905 of 3081, approximately 61.8 percent by patch lines, not overall review completeness.",
+    "PART 07 ASSESSMENT: The final renewal regression assertions require preservation of original preflight bytes and absence of a new claim after every rejected case. The main.rs changes extend fixed project/task refusal categories and introduce a closed operator_promote_error_code mapping. Both operator execution failures and argument-parsing failures use the appropriate promotion or wake-broker refusal projection. Unrecognized promotion errors become REVIEWED_PROMOTION_REFUSED_INSPECT_RESULT rather than arbitrary private error text. Actual wake-broker refusal implementation and promotion dispatch remain separate dependencies.",
+    "PART 08 ASSESSMENT: The MCP changes add fixed diagnostic codes for missing control/project workspaces, invalid Git pointers and mismatched origins. Shared timer status now admits delivery evidence only when the delivery project, target generation and target digest match the timer's exact identity; otherwise it returns IDENTITY_CONFLICT without projecting the conflicting receipt. Historical response error projection is added through persisted_response_error. Registry status now includes execution-lane status, and PROJECT_TASK_RECOVERY_REQUIRED becomes an explicit work refusal. The inspected regression establishes exact receipt readback, retained response-load attention and refusal of a timer with altered target generation without mutating original delivery evidence.",
+    "PART 09 ASSESSMENT: The timer regression additionally verifies that later response completion preserves historical RESPONSE_LOAD_ERROR evidence and original delivery bytes. The new project-target diagnostic regression exercises missing registered workspace, invalid linked Git pointer, changed origin and invalid control Git pointer, requiring fixed refusal codes, unchanged registry/Wake bindings and no delivery or timer creation. The ngrok recovery predicate is narrowed to require auto-recovery consent, ready local MCP, credential and tunnel-reference presence, a nonrunning runtime and Disconnected health. An observed running degraded owner is no longer eligible for automatic reconnection.",
+    "PART 10 ASSESSMENT: The existing-running-runtime startup path no longer attempts automatic same-alias reconnect, which could write profile state without replacing the existing owner's environment. Failed runtime status now becomes Degraded with OFFICIAL_RUNTIME_STATUS_UNVERIFIED rather than being treated as stopped. The monitoring path likewise preserves unknown runtime status, records a fixed reason and continues after its degraded interval without entering automatic recovery. Recovery remains subject to the existing budget predicate. ConnectedVerified is downgraded to ConfiguredUnverified when the readiness report contains an unverified reason. Complete surrounding monitor lifetime, local authenticated self-check and recovery identity contracts remain outstanding.",
+    "PART 11 ASSESSMENT: Readiness refresh now preserves an unverified readiness reason instead of unconditionally reporting ConnectedVerified. The revised recovery regression refuses both degraded running owners and disconnected observations that still report a running process. Official-runtime status failure now requires a separate successful bounded alias inventory before an unregistered alias can be classified as stopped; a registered alias preserves the original status failure. The inventory parser requires an aliases array and valid trimmed alias strings. The runtime status parser requires an explicit recognized process state or Boolean running field and rejects contradictory or incorrectly typed process-state observations. The newly added readiness-note reader bounds response consumption to 1024 bytes and maps only recognized readiness outcomes to fixed reasons; its final body and regressions continue into part 12.",
+    "SOURCE IDENTITY LIMIT: inspectedPaths identifies the exact candidate blobs supplied by the previously inspected endpoint index and corroborated by the original patch headers. This batch substantively inspected their changed bodies through pinned patch fragments, not independent complete-file retrievals. Every listed inputArtifact Git blob was directly returned by GitHub. Raw-byte reassembly and reported SHA256 digests were not independently recomputed.",
+    "SECURITY DEPENDENCIES REMAIN OPEN: The inspected transport changes strengthen fail-closed recovery and readiness classification, but their complete surrounding authentication, owner identity and command-execution dependencies remain necessary. The previously identified evolved promotion-interpreter, producer-root, owned-failure, retirement and protected-filesystem dependencies are also preserved. No unchanged-ancestry or test-only PASS is inferred.",
+    "FINDINGS AND HISTORICAL JUDGMENTS: No concrete applicable defect was established within these five slices. All earlier findings, INCONCLUSIVE coverage reports and genuine bounded PASS judgments remain unchanged. An empty findings array is not a conclusion that remaining source or dependencies are defect-free.",
+    "PROJECT STATE AND OWNERSHIP: Work remained confined to the explicit report-only batch assigned to this conversation. No fresh live project-state or ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated.",
+    "REMAINING BLOCKERS: Complete Group 1 parts 12\u201318, reconcile the listed original-source dependencies and complete Groups 2\u20138. The cumulative report, substantive coverage and independent PASS fields remain false.",
+    "No project code execution, builds, tests, edits, task mutations, native contract creation, credentials, grants, signing, producer operations, installation, production operations or browser sends were performed. This batch establishes substantive patch coverage only. It creates no producer authority, release authority or verified project-task completion. Browser response completion alone does not establish project-task completion."
+  ]
+}

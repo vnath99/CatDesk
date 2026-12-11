@@ -1,0 +1,106 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "wake/src/store.rs",
+      "reason": "All cumulative changed bodies are now inspected. Complete applicable surrounding read_delivery, Delivery::validate, submission_started_utc, read_timer, claim_inner, exact receipt-timer validation and retirement transaction dependencies. Preserve previously established exact source coverage and avoid redundant inspection."
+    },
+    {
+      "path": "wake/src/store_reobserve.rs",
+      "reason": "Reconcile the completed missing-timer restoration implementation with existing sent_response_scope, response-reobservation admission, original submission-witness validation and final response settlement. A reconstructed timer must remain derivative of existing receipt authority and must not establish replay or completed-response authority."
+    },
+    {
+      "path": "wake/src/install_broker_ledger.rs",
+      "reason": "Inspect applicable callers of the newly introduced atomic_create_bytes primitive. Verify that attempt-fence publication uses filesystem-enforced no-replacement semantics and preserves earlier durable transaction evidence."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "reason": "Complete the changed same-state installation and working-current qualification contracts, including exact retained release identity, new working evidence, transaction ownership and recovery."
+    },
+    {
+      "path": "wake/src/runtime_install_selection.rs",
+      "reason": "Reconcile the already inspected working-current qualification substitution with its actual production verifier and caller. Establish that the new qualification belongs to the same immutable release and represents only additional admissible working evidence."
+    },
+    {
+      "path": "src/web_review_work.rs",
+      "reason": "Reconcile previously inspected advisory route preflight, grant reservation, supplied-Store publication and retained HostLease transfer with the now-complete changed Store idleness and claim-scoped implementations. An advisory idle observation must not be treated as a retained execution lease."
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "reason": "Complete applicable surrounding receipt-bound source-review selection and enlarged response-budget authority. Preserve ordinary snapshot limits and exact USER/assistant attribution."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "All cumulative changed bodies are now covered. Preserve previously qualified exact scoped manual-Wake and checkpoint native-admission regions, and complete remaining external ownership, selected-package and receipt-settlement composition checks."
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "reason": "Preserve the complete changed-body and prior guarded-sender coverage. Reconcile final Store-dependent startup recovery, expiry archival, exact journal selection and retained project/Host/browser lease contracts."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20135 and supplemental source dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract requirements, including promotion/recovery script composition, producer-root authority, interpreter invocation, protected storage, initial-login intent admission and installed package identity. Completed changed-body groups and daemon core ranges remain complete."
+    },
+    {
+      "path": "Cumulative review groups 7\u20138",
+      "reason": "Complete the final two native changed-body groups, including broker bootstrap, native service ownership, retained offline pins, signed same-state maintenance, selected-package installation and operator onboarding. Groups 1\u20136 now have complete changed-body coverage, but applicable dependency closure remains outstanding."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "wake/src/store.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "68216ff6215b27a09dcc655dfc47976829cadd34"
+    },
+    {
+      "path": "wake/src/store_reobserve.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "d970d537e5aca68bbbbdf41bca4b46cb5d43571a"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "7cf76ac08535c7722d34699c332bb8c6b9f87ffd"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-13.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "549eeb5606b813cd5ef86b953d45691c79508932"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-14.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "0fc9133851278655f2ae1662b0642310d91ca9d6"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-13.patch",
+      "firstPatchLine": 2156,
+      "lastPatchLine": 2335,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-14.patch",
+      "firstPatchLine": 2336,
+      "lastPatchLine": 2409,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: Both requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Both returned Git blob identities match their pinned directory index entries. This batch adds 254 original patch lines and 10303 reported artifact bytes. Together with preserved parts 01\u201312, all 2409 original Group 6 patch lines and all 14 fragments have now been inspected. Both path arrays contain full 40-hex Git blob identities. The store_reobserve.rs identity was independently retrieved at the exact candidate ref using a bounded identity read; store.rs retains its previously established exact source witness, corroborated by the current patch header. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 13 ASSESSMENT: The completed observe_host_idle implementation uses a shared lock on an existing regular Host-lock file and distinguishes actual lock contention from unavailable evidence. It returns advisory observation only and does not retain ownership for a later operation. The manual-Wake receipt reconciliation regression rejects a wrong target generation and models timer-publication failure using a non-file timer destination. Failure must preserve the original SUBMITTING delivery, exact queue bytes and submission-start witness. Successful recovery commits the exact receipt with an Observing timer whose start time derives from receipt.sent_utc, without a completion timestamp. Repeating the original expected-record reconciliation is refused. The changed atomic publication implementation preserves existing synchronized temporary-file writes and atomic replacement, while adding a distinct Windows create-only publication primitive. Its MoveFileExW invocation omits REPLACE_EXISTING, retains WRITE_THROUGH and makes only one create-publication attempt. Existing replacement operations retain their bounded transient-sharing retry behavior. This establishes the visible no-replacement publication mechanism; actual attempt-fence callers and surrounding path-safety contracts remain applicable dependencies.",
+    "PART 14 ASSESSMENT: The completed Host-idleness regression requires observation without creating a missing lock, repeated refusal during retained exclusive Host ownership, successful observation after owner release and no change to the existing lock's recorded length. A directory substituted at the lock path must be refused as unavailable. The new restore_missing_sent_response_timer implementation operates under the existing Store mutation lock, refuses to replace an existing timer and requires an exact durable SENT delivery belonging to the selected project and current registered target. It requires the original receipt and submission-start witness, validates chronology from event creation through submission start and receipt time, and rejects a future receipt timestamp. Timer publication delegates to the existing exact receipt-timer validator. Restoration creates only a missing derivative of the original delivery evidence; it does not send another message, create new submission authority or independently establish response completion. Combined with the earlier inspected runtime_reobserve caller, this substantively supports the intended recovery of older SENT receipts whose response timer was not committed.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new source defect was established within these two fragments. The complete Host-idleness observation, exact receipt reconciliation, no-replacement atomic creation and receipt-derived timer restoration bodies support the corresponding previously identified dependencies. Remaining original helper and production caller contracts must still be reconciled where not already covered. All previous findings, genuine bounded source judgments, original-scope carryforward decisions, Groups 1\u20135 coverage, six supplemental source-input inspections and completed daemon core ranges remain preserved. No regression, filesystem operation or native process behavior was independently executed.",
+    "CUMULATIVE REVIEW STATUS: Six of eight native changed-body groups are now complete: Groups 1\u20136. The six supplemental non-native changed-input bodies and requested daemon core ranges also remain complete. This is a changed-body coverage milestone, not a claim that 75 percent of total review effort or dependency closure is complete. Groups 7\u20138 and applicable outstanding dependencies remain. The cumulative verdict remains INCONCLUSIVE, and reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false. Exact source identities do not expand substantive coverage or establish installed runtime qualification.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were not accessed or modified, and no duplicate execution was initiated. Completed artifacts are two full fragment inspections, exact fragment-blob verification, indexed line coverage, one fresh full candidate source-identity measurement and complete Group 6 changed-body assessment. Remaining blockers are Groups 7\u20138 and applicable outstanding dependency closure. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

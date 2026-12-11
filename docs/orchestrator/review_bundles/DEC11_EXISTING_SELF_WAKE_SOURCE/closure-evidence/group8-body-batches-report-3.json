@@ -1,0 +1,121 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-13.patch",
+      "reason": "Complete the final Group 8 substantive patch fragment beginning at original patch line 2150, including the remaining same-state publication, interruption and recovery regression changes."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "reason": "Preserve complete Group 7 changed-body coverage. Reconcile the newly inspected regression assertions with the original qualification verifier, retained installed-predecessor acquisition, stopped-owner admission, require_handoff and durable installation phase-transition contracts."
+    },
+    {
+      "path": "wake/src/runtime_install_selection.rs",
+      "reason": "Complete the original working-release verifier and qualification-digest contracts. The inspected production delta and regression source now substantively support advancement of the exact installed current qualification by adding working evidence, followed by retention as an admissible rollback predecessor."
+    },
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "reason": "Complete applicable original protected history validation, exact envelope escrow, retained preceding signed-selection identity and phase-chain contracts. The newly inspected regressions support immediate signed-history reuse, subsequent local transactions and preservation of earlier completed rollback records."
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "reason": "Reconcile the completed changed-body inspection with exclusive predecessor executable retention, actual immutable package verification and publication ownership. Establish that original handle and namespace protections remain continuously effective through the applicable transaction boundaries."
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "reason": "Complete applicable retained filesystem identity, bounded byte measurement, regular-file admission, sharing exclusions and pathname revalidation supporting review intake, local attempt history and prepared initial-login authority."
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_files.rs",
+      "reason": "Complete original trusted ACL parsing and dangerous access-mask semantics. Reconcile mandatory protected intake admission for newly supplied receipts with exact retained signed-review exceptions."
+    },
+    {
+      "path": "wake/src/install_broker_policy.rs",
+      "reason": "Complete applicable original policy-owned grant and signature-verification contracts. The fixture-only ACL exception must remain excluded from production authorization, and new candidate and working evidence must retain independent protected admission."
+    },
+    {
+      "path": "wake/src/install_broker_service_runtime.rs",
+      "reason": "Complete surrounding resource acquisition and durable INTENT transaction boundaries. The inspected regressions provide expected refusal-before-INTENT evidence for missing receipts and live matching processes, but actual production call ordering must remain established."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20137 and supplemental source dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract requirements, including promotion and recovery scripts, interpreter binding, producer-root authority, protected filesystem and ledger contracts, project/task ownership, exact receipt settlement, installed package identity and initial-login admission. Completed changed-body coverage, six supplemental source-input inspections and requested daemon core ranges remain complete."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "wake/src/runtime_same_state_install_tests.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "6ae6188ef3891543dc4a6f849fd8dcdbd8d75aff"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "9dd72fab838fdc15a284560fce01d38107eb929b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-09.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "0d4841bd1a1ef460a2f730fbb48cd0ec07edd1d8"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-10.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "35b899bbb98d14e462545b02c50b1f9a3c374386"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-11.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "b1ab26b295f86cbb796388ef9d327ade970d1ae9"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-12.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "20b356869cb5e37f1416aadd2e08340c2b3c20e4"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-09.patch",
+      "firstPatchLine": 1441,
+      "lastPatchLine": 1620,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-10.patch",
+      "firstPatchLine": 1621,
+      "lastPatchLine": 1800,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-11.patch",
+      "firstPatchLine": 1801,
+      "lastPatchLine": 1969,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-12.patch",
+      "firstPatchLine": 1970,
+      "lastPatchLine": 2149,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned fragment Git blob matches its pinned directory index entry. This batch adds 709 original patch lines and 31165 reported artifact bytes. Together with preserved parts 01\u201308, Group 8 substantive coverage reaches line 2149 and 12 of 13 fragments. Both path arrays contain full 40-hex Git blob identities. The runtime_same_state_install_tests.rs identity retains its immediately preceding direct candidate measurement and is corroborated by continuous patch coverage. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 09 ASSESSMENT: The completed working-current predecessor regression requires both retained installed executable paths to refuse conflicting data opens with ERROR_SHARING_VIOLATION while installation resources are held. The successful transaction must record SELECTED_STOPPED, preserve the exact previous release pointer, advance its qualification to the working-evidence-bound digest and reach the protected Complete phase. A subsequent distinct native rollback transaction must restore that exact predecessor. The negative qualification branch requires refusal before new protected ledger records or selection mutation. The retained signed rollback regression then establishes an earlier completed signed selection and tests reuse of its exact rollback release authority. Drift in policy, state-root identity, generation, working receipt or original selection digest must prevent reuse, as must a different approval verification-key digest.",
+    "PART 10 ASSESSMENT: The completed retained signed rollback regression distinguishes ordinary receipt admission from the narrow local-user retained-history exception. Removing the original receipt intake causes ordinary admission to refuse; exact matching signed rollback authority permits the authorized local rollback path without recreating those historical receipts. The transaction must restore the original approved working release and preserve the displaced receipt evidence. The first-local-update-after-signed regression constructs a genuinely different candidate and adds new working evidence to the exact earlier signed candidate. It preserves the original signed receipts separately and requires fresh candidate-local, candidate-review and previous-working receipts. Changed predecessor review identity or absence of any mandatory fresh receipt causes refusal. The original selection and protected ledger remain unchanged on these negative paths. The ordinary user-writable fixture also fails explicit protected-intake ACL admission, so exact receipt bytes alone do not establish the protected publisher boundary. Successful transaction testing relies on the previously inspected fixture-only policy exception and must not be treated as a production ACL qualification.",
+    "PART 11 ASSESSMENT: The completed first-local-update regression requires a locally authorized protected Complete record, exact new candidate selection, exact retained working predecessor and preservation of the earlier signed receipt files. The post-rollback update regression separately establishes that a completed local rollback does not permanently strand later independently qualified updates. It retains all original rollback ledger bytes, uses the exact restored working release as predecessor, requires the next protected generation and fresh candidate evidence, and completes a new SELECTED_STOPPED transaction without claiming working acceptance. Historical lookup must still return the original rollback generation and exact original envelope. The resulting selection retains the exact working predecessor qualification and monotonically advances the selection generation. Existing interrupted-pointer regressions are redirected to isolated fixture resource acquisition without visibly weakening their original-request and retained-authority assertions.",
+    "PART 12 ASSESSMENT: Further interruption regressions retain the exact original request and unknown-pointer refusal behavior while adopting the test-only fixture resource helper. The new fresh signed-selection readback regression verifies the actual signed envelope through pinned state and the prospective protected ledger read lock, producing only exact approval and payload-digest evidence. A changed signature or missing required candidate review receipt must refuse without creating INTENT, changing selection or disturbing preserved state. A separate live-owner regression uses the real Windows process census to establish that the running fixture executable is observed and then requires resource acquisition to refuse before protected INTENT or selection mutation. Production process-selection behavior remains distinct from the test-only injected inventory. Existing legacy-handoff conflict and package-publication interruption regressions continue preserving their original evidence and now use the isolated resource-acquisition helper. The final changed regression body continues into part 13.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new source defect was established within these four fragments. The newly inspected regression bodies provide substantive support for exact working-current qualification advancement, retained signed rollback authority, narrowly scoped predecessor-review reuse, mandatory fresh candidate and working receipts, preserved historical transactions and refusal of live matching owners before INTENT. These are inspected regression assertions, not independently executed native qualifications. The complete production helper and caller contracts remain applicable where not already reviewed. All previous findings, genuine bounded judgments, complete Groups 1\u20137 changed-body coverage, six supplemental source-input inspections, requested daemon core ranges and original-scope applicability decisions remain preserved.",
+    "CUMULATIVE REVIEW STATUS: Groups 1\u20137 remain complete at the changed-body level. Group 8 has 12 of 13 fragments inspected, through original patch line 2149. Only part 13 remains for complete coverage of the indexed native changed-body groups. Applicable outstanding dependency closure remains separately necessary; completing the final patch fragment will not by itself justify a cumulative PASS. The cumulative verdict remains INCONCLUSIVE, and reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false. Exact source identity verification does not confer release authority or establish installed runtime qualification.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were not accessed or modified, and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed line coverage and substantive assessment of exclusive predecessor ownership, retained signed-review reuse, post-rollback updates, prospective signed verification and interrupted transaction regressions. Remaining blockers are Group 8 part 13 and applicable outstanding dependency closure. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, service changes, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

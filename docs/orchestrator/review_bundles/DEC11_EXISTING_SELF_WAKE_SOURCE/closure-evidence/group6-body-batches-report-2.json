@@ -1,0 +1,138 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-09.patch through part-14.patch",
+      "reason": "Complete the remaining Group 6 substantive patch bodies beginning at original patch line 1436, including the unfinished scoped-timeout regressions, snapshot admission, Store and response-reobservation changes."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Inspect claim_scoped, has_unresolved_scoped_submission and their exact project/target/event identity contracts. Confirm that interrupted submission witnesses, malformed evidence and unresolved same-project submissions prevent a new send without unnecessarily blocking unrelated projects."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Complete retry_task_manual_wake_startup_expected, exact expired-intent retirement, persisted_response_error, record_exact_receipt_timer and receipt-reconciliation dependencies. Verify durable ordering, exact prior evidence preservation and absence of replay authority."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Preserve previously inspected exact scoped submission, manual-Wake and checkpoint native-admission regions. Complete the remaining cumulative timeout and regression bodies and reconcile the supplied HostLease with exact Store-root ownership and the new claim_scoped contract."
+    },
+    {
+      "path": "src/web_review_work.rs",
+      "reason": "The changed caller obtains the Host lease before reservation/publication and transfers it to run_scoped_review. Reconcile that previously inspected composition with the native retained-lease admission, exact Store identity, final grant guard and unresolved-submission fence."
+    },
+    {
+      "path": "src/wake_protocol_client.rs",
+      "reason": "Complete supplied-Store review publication and exact original project/target/event authority checks. Confirm that event publication and native claim operate against the same authorized runtime root."
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "reason": "Reuse the previously qualified exact manual-end-turn guard, acknowledgement fence and bounded post-ack settlement bodies. Reconcile terminal response-error admission and exact timer Attention settlement with the remaining Store implementation."
+    },
+    {
+      "path": "wake/src/runtime_scheduler.rs",
+      "reason": "The changed scheduler routing and associated regression are now substantively covered. Complete any remaining applicable surrounding scheduler dispatch and post-submit observation dependencies, preserving the exclusion of fresh task-owned manual-Wake submission."
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "reason": "Inspect the expanded private review snapshot admission and exact adapter frame budget selection. Preserve the ordinary snapshot limits and verify exact receipt-bound USER/assistant attribution."
+    },
+    {
+      "path": "wake/src/install_authority.rs",
+      "reason": "Reconcile production selected-package admission with exact retained reviewed adapter/bridge identities. The revised ignored tests explicitly use a retained reviewed package rather than assuming that project-root source copies represent installed contents."
+    },
+    {
+      "path": "wake/src/runtime_install_selection.rs",
+      "reason": "Preserve the outstanding working-current qualification substitution dependency. Complete its verifier and immutable same-release qualification contracts together with the Group 7 caller."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20135 and supplemental source dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract reconciliation requirements. Completed Groups 1\u20135 changed-body coverage, six supplemental source-input inspections, requested daemon core ranges and original-scope carryforward decisions remain complete."
+    },
+    {
+      "path": "Cumulative review groups 7\u20138",
+      "reason": "Complete the two other remaining native changed-body groups and applicable dependency closure, including changed broker ownership, installation authority, retained filesystem pins and same-state installation contracts."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "wake/src/runtime_scheduler.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "31bb28c42536f5031eb83c1f4eba9f1fd7410b34"
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "69135cec3f12a138ddd2f35b5f90294bc7ef0dd6"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "7cf76ac08535c7722d34699c332bb8c6b9f87ffd"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-05.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "23b59c8bde12d1f9aaac935eb6cf2f8103c10811"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-06.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "fa38915b4125a5fc145e246824c11ef9f9bbacf3"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-07.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "e26c50db1e8f6f03cf8987446e109aa7b7e19a5b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-08.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "b3b3d1f8a70b1668d4714eb21d18140455871063"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-05.patch",
+      "firstPatchLine": 721,
+      "lastPatchLine": 900,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-06.patch",
+      "firstPatchLine": 901,
+      "lastPatchLine": 1075,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-07.patch",
+      "firstPatchLine": 1076,
+      "lastPatchLine": 1255,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-08.patch",
+      "firstPatchLine": 1256,
+      "lastPatchLine": 1435,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned fragment Git blob matches its pinned directory index entry. This batch adds 715 original patch lines and 29758 reported artifact bytes. Together with preserved parts 01\u201304, Group 6 substantive patch coverage reaches line 1435 and eight of 14 fragments. Both path arrays contain full 40-hex Git blob identities. The runtime_scheduler.rs identity is preserved from the preceding direct candidate identity read; runtime_scoped_review.rs retains its earlier exact candidate source witness, corroborated by the current patch header. Neither implementation identity was newly measured through a direct source fetch in this batch. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 05 ASSESSMENT: The completed scheduler regression requires generic startup retry to refuse task-owned manual Wakes. Explicit digest-bound recovery of an original adapter-start failure does not make the recovered CLAIMED event eligible for ordinary background submission, including after Store reopening. The exact SUBMITTING and SENT states remain eligible for applicable post-submit observation without manufacturing another delivery. The scoped native module introduces Review-specific transfer of an already acquired HostLease, adds exact action identity to bounded timeout frames and recognizes the additional scoped review and task-continuation timeout categories. Production run_scoped_review accepts the retained lease, while the test-only adapter entry can acquire its own lease. The native runner takes ownership of the supplied lease rather than reacquiring another Host owner.",
+    "PART 06 ASSESSMENT: Scoped execution derives a fixed action from the selected operation, retains exact event-specific admission and changes native claiming to claim_scoped. The existing ScopedReviewGuard receives explicit manual_end_turn scope so the reserved task-owned route cannot be treated as ordinary submission authority. Closed timeout frames now apply to review, task-continuation, ordinary work and manual-end-turn operations, retaining operation-specific action identity and current durable delivery evidence. A successful native result still requires SENT and a receipt, with any persisted response error projected separately. Regression fixtures are changed to distinguish retained reviewed package bytes from current working source files. Positive installed-package identity tests explicitly require retained reviewed artifacts; the altered source fixture remains suitable for negative integrity testing. These source changes do not establish the actual installed runtime package contents.",
+    "PART 07 ASSESSMENT: The retained-package line-ending regression is explicitly ignored without the required reviewed package input. A changed critical-code regression still requires rejection despite internally consistent fixture manifests. The new unresolved-submission regression exercises both a complete SUBMITTING witness and interrupted witness publication before timer creation. Same-project scoped review must refuse before browser connection, authorization consumption or new delivery creation. Independent sibling work may proceed while preserving the original delivery and witness bytes. The response-load-error regression requires exact USER receipt retention, SENT delivery, an Attention response timer with no completion timestamp and refusal of replay. Invalid responseError combinations, including untrusted assistant text and an error attached to SENT, must fail closed. The actual Store unresolved-submission and claim-scoped implementations remain critical dependencies.",
+    "PART 08 ASSESSMENT: The completed invalid-response-error regression retains SUBMITTING with no fabricated receipt. The reserved task-owned manual-Wake regression invokes the native submission path without scoped manual-end-turn authority and requires refusal before consuming adapter frames or acknowledging input, preserving the existing claim. The transferred-HostLease regression requires the original owner to remain active through the before-submit callback, prevents a second Host acquisition, verifies exactly one acknowledgement and binds the final delivery owner to the supplied lease. Ownership is released after the scoped operation, and stopped control remains unchanged. Timeout regressions now require the closed scoped diagnostic frame rather than an unstructured refusal, distinguishing receiptless Attention from post-submit uncertainty. Separate review and task-continuation generation-timeout fixtures begin testing bounded settlement and independent sibling progress; their remaining assertions continue into part 09.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new defect was established within these four fragments. The exact previously reviewed scoped manual-Wake sender, checkpoint native admission and cooperative acknowledgement/settlement protections remain reusable within their original scopes. The new retained HostLease transfer, claim_scoped admission, project-specific unresolved-submission fence and persisted response-error handling require the listed Store and production caller reconciliation. All prior findings, genuine bounded judgments, completed Groups 1\u20135 changed-body coverage, six supplemental source-input inspections, requested daemon core ranges and original-scope applicability decisions remain preserved. No regression or native operation was independently executed.",
+    "CUMULATIVE REVIEW STATUS: Groups 1\u20135 remain complete at the changed-body level. Group 6 has eight of 14 fragments inspected, through original patch line 1435. Remaining blockers are Group 6 parts 09\u201314, Groups 7\u20138 and applicable outstanding dependency closure. The cumulative verdict remains INCONCLUSIVE and reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false. Matching source identities do not expand substantive coverage or establish installed qualification.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were not accessed or modified, and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed line coverage and substantive native scheduling, retained Host-lease, scoped submission and timeout assessment. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

@@ -1,0 +1,196 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "src/operator_installed_backend.rs",
+      "reason": "Inspect the surrounding run_owned authority acquisition, trusted PowerShell resolution, retained input handles and actual helper invocation. Establish that the completed-promotion interpreter exception cannot substitute unrelated or stale authority and that the executed interpreter is the same pinned executable."
+    },
+    {
+      "path": "src/operator_installed_project.rs",
+      "reason": "Inspect the complete surrounding run_owned implementation. The changed code adds the installed binary to fixed-input pins and uses its current hash for completed-promotion interpreter validation. Reconcile this with the earlier independently authorized installed binary digest and exact registered-project ownership."
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "reason": "Inspect promote_active_backend, including the active attested-build selection, mutation admission, exact confirmation, transaction-specific result waiting and failure settlement. The new one-hash promote command delegates actual promotion authority to this implementation."
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "reason": "Inspect active_reviewed_promotion_candidate and its exact artifact, independent review, snapshot and build-attempt binding. The new promote-resolve route must remain observation-only and must not create producer authority."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "Inspect prepared_login and its retained initial-intent authority, project identity, expected destination and revalidation callback. The new initial login/readiness/reconciliation CLI paths delegate authority to this implementation."
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "reason": "Inspect the applicable login_initial, inspect_initial_readiness and reconcile_initial_login implementations and their existing isolated browser/profile ownership contracts."
+    },
+    {
+      "path": "src/operator_wake_broker.rs",
+      "reason": "Reconcile the new operator dispatch against the previously reviewed SELECT-only maintenance implementation and exact current blob identity. Complete this dependency during Group 8."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Inspect the complete archived-result observation, completed-promotion inspection and retirement implementations, including expected receipt SHA256 handling and exact transaction/evidence binding."
+    },
+    {
+      "path": "src/promotion_producer.rs",
+      "reason": "Preserved dependency from earlier slices: verify producer-root retention, candidate/attempt identity and exact attestation admission."
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "reason": "Preserved dependency: verify prepare_local_source, persistent lifecycle lease, authenticated fixed-loopback ownership, bounded bridge termination and failure settlement."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "Preserved dependency: inspect the complete interpreter-retention, owned-failure recording, worker-owner acquisition, existing-confirmation observation, evidence-equivalence and promotion mutation-lease composition."
+    },
+    {
+      "path": "src/windows_protected_fs.rs",
+      "reason": "Reconcile retained regular-file and directory handles, bounded optional-file reads, exclusive archive publication and atomic replacement. Include the new completed-promotion interpreter proof's four retained control/recovery files."
+    },
+    {
+      "path": "src/ngrok.rs",
+      "reason": "Preserved dependency: inspect the complete surrounding official-runtime configuration and monitoring lifecycle, positive absence admission, recovery identity and authenticated local MCP readiness."
+    },
+    {
+      "path": "src/openai_tunnel.rs",
+      "reason": "Preserved dependency: inspect bounded client command execution, runtime alias/status identity, complete readiness probe timeout behavior and authenticated readiness interpretation."
+    },
+    {
+      "path": "src/mcp.rs",
+      "reason": "Preserved dependency: reconcile surrounding shared timer-status admission, persisted delivery identity and read-only execution-lane status projection."
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "Inspect the execution-lane status implementation and underlying authority model during Group 3."
+    },
+    {
+      "path": "Cumulative review groups 2\u20138",
+      "reason": "Complete the remaining seven substantive source groups and applicable dependencies. Group 1 patch-body coverage is complete, but dependency closure and cumulative review remain unfinished."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/openai_tunnel.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "e76a4f6d8d947455efe427ac7ca75859806c3ab6"
+    },
+    {
+      "path": "src/operator_facade.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "83317d2106a0c0bc738064b3235ed98b70b58aad"
+    },
+    {
+      "path": "src/operator_installed_backend.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "00498f25b417e118f2b778c0fdc0dc8c510bb6ca"
+    },
+    {
+      "path": "src/operator_installed_project.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "6c81a3746fcc2eb04bd18de026bd09d28fae0e65"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-12.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "7c61a52ddd8ae09eae7db5e35db82f9e088f50c2"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-13.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "37e3267a24f636b73da60c0c9f9b11b4bd0934c3"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-14.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "137f18d59f82f6443b5cdb5504af1c3d34155c00"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-15.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "bdfd21409e6b26865efbf40a8fc22fa522b0b935"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-16.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "a2e884dda8139082d33c81fd722835c4439efe58"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-17.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "df423744a259110f0ac017cd525ad75cf93ef010"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-18.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "5a31c4c1df7b7ad850eba6779ca1e8c66c1f636f"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-12.patch",
+      "firstPatchLine": 1906,
+      "lastPatchLine": 2085,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-13.patch",
+      "firstPatchLine": 2086,
+      "lastPatchLine": 2216,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-14.patch",
+      "firstPatchLine": 2217,
+      "lastPatchLine": 2396,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-15.patch",
+      "firstPatchLine": 2397,
+      "lastPatchLine": 2576,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-16.patch",
+      "firstPatchLine": 2577,
+      "lastPatchLine": 2756,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-17.patch",
+      "firstPatchLine": 2757,
+      "lastPatchLine": 2933,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-18.patch",
+      "firstPatchLine": 2934,
+      "lastPatchLine": 3081,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All seven requested patch fragments were retrieved and substantively inspected in full. Their returned Git blob identities match the previously inspected directory INDEX.json, blob c45ec93f0ef758116eef9d43cfd123806111dd1f. This batch adds 1176 patch lines and 50965 reported artifact bytes. Together with preserved parts 01\u201311, all 3081 original Group 1 patch lines are now substantively inspected. Group 1 patch-body coverage is 100 percent; Group 1 dependency qualification and the cumulative eight-group review remain incomplete.",
+    "PART 12 ASSESSMENT: The completed readiness-note parser retains only fixed diagnostic categories. New loopback regression fixtures exercise ordinary ready responses, authentication-required responses, timed-out MCP initialization, unexpected formats and oversized readiness bodies. Runtime status regressions reject missing, incorrectly typed and contradictory process-running evidence. The Windows command fixture requires a successful valid inventory before failed alias status can establish absence, and refuses recovery when the alias remains registered or the inventory is malformed. The operator facade begins adding explicit WakeBroker, one-hash promotion and initial-intent actions. The actual surrounding client-command and authentication dependencies remain open.",
+    "PART 13 ASSESSMENT: The new promotion CLI accepts exactly one full 64-character hexadecimal artifact hash and normalizes it to lowercase; arbitrary executable paths and extra flags are not admitted through this parser. Initial-login operations accept an optional validated initial-intent identifier. Reconcile-login retains explicit marker-digest and execute admission, while initial readiness and frozen-observation modes remain separate parser shapes. Initial login requires an existing prepared development runtime, obtains prepared_login proof and revalidation callback, and delegates to the existing development-runtime entry. These delegated authority implementations require substantive dependency inspection.",
+    "PART 14 ASSESSMENT: Initial readiness refuses simultaneous frozen-observation mode, uses the prepared initial-intent proof and revalidation callback, and projects the selected project and intent identities. Initial-login reconciliation likewise delegates the exact marker digest, execute decision and retained proof. Completed-promotion inspection and retirement gain an optional exact lowercase receipt SHA256 argument, restricted to completed-promotion operations. Actual dispatch forwards those identities to the applicable implementations. The WakeBroker action delegates to its dedicated parser/executor rather than constructing a generic command. The promote-resolve route first checks retained terminal evidence before consulting the active reviewed-build candidate selector.",
+    "PART 15 ASSESSMENT: Promote-resolve returns the resolved build-attempt identity and candidate hash when no applicable retained terminal receipt exists. Promote-result invokes read-only promotion observation and maps failures to a fixed NO_RETRY disposition. Promote delegates to promote_active_backend, whose full mutation and authority checks remain outstanding. The completed-promotion dispatch forwards the optional receipt digest to inspection and retirement. Added parser regressions reject malformed, uppercase, duplicate and wrong-operation receipt options and begin checking exact initial-readiness project/intent admission.",
+    "PART 16 ASSESSMENT: Initial readiness and login regression bodies reject arbitrary destination/profile/send arguments, traversal-shaped intent identifiers and unsupported additional modes. Reconciliation requires the exact project, marker digest and optional initial intent, retaining the explicit execute distinction. One-hash promotion regressions reject commit hashes, filesystem paths, missing hashes and extra force/workspace flags. Installed-backend helper verification introduces a narrowly categorized PowerShell-digest mismatch fallback: unchanged reconcile and recovery script digests are still mandatory, while an interpreter mismatch may be admitted only through a completed-promotion proof. The complete proof continues in part 17.",
+    "PART 17 ASSESSMENT: The interpreter exception retains protected promotion-control and recovery directories and four regular files: authorization, claim, result and canonical-handoff receipt. It refuses a pending promotion transaction, requires the currently selected PowerShell path and digest to match recorded promotion authorization, and checks a seven-field CANONICAL_HANDOFF_PROVEN record against the exact installed artifact, transaction, authorization and completed result generation. Installed-backend run_owned verifies the pinned binary against the expected installed digest before invoking the new helper proof. The new distinct interpreter-drift error is added to the diagnostic projection. The complete surrounding interpreter selection and invocation must still establish that the executed program is the exact retained one.",
+    "PART 18 ASSESSMENT: The completed-promotion interpreter regression exercises retained-file write exclusion, changed interpreter digest, wrong installed artifact, changed interpreter path, mismatched claim transaction, failed promotion state, changed result generation, changed handoff authorization and pending promotion transaction refusal. Separate helper-digest tests ensure reconcile/recovery script drift cannot enter the interpreter exception. The installed-project route now adds the binary to its fixed-input pins, revalidates those pins, and uses the shared completed-promotion interpreter verifier. Its use of the pinned binary's current hash rather than a directly visible prior expected digest requires surrounding-source reconciliation before asserting exact installed-artifact authority.",
+    "SOURCE IDENTITY AND FINDINGS LIMIT: The inspectedPaths entries identify the candidate blobs from the previously inspected pinned endpoint index, corroborated by the original patch headers. Changed source bodies were inspected through the exact pinned patch fragments, not complete direct-file rereads. All seven input artifact blob identities were directly returned by GitHub. Raw-byte reassembly and reported SHA256 values were not independently recomputed. No concrete applicable defect was established within these slices; unresolved authority dependencies remain explicit rather than being dismissed or presented as speculative findings.",
+    "PRIOR REPORTS AND DEPENDENCIES PRESERVED: All preceding Group 1 coverage reports, earlier findings and genuine bounded development PASS judgments remain unchanged. The non-patch-equivalent installed-side promotion-interpreter and owned-failure protection still requires substantive dependency reconciliation. The completed Group 1 patch inventory is not proof that every evolved protection is preserved. No cumulative PASS is inferred from regression source or previously reported test results.",
+    "PROJECT STATE AND OWNERSHIP: Work remained confined to the explicitly assigned report-only batch. No fresh live project-state or task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are the seven exact fragment inspections, verified fragment blob inventory, full Group 1 patch-body coverage and consolidated dependency inventory. Remaining blockers are Group 1 dependency closure and substantive Groups 2\u20138 review.",
+    "No project code execution, builds, tests, edits, task mutations, native contract creation, credentials, grants, signing, producer operations, installation, production operations or browser sends were performed. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false. This report creates no producer authority, release authority or verified project-task completion. Browser response completion alone does not establish project-task completion."
+  ]
+}

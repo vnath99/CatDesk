@@ -1,0 +1,132 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-15.patch through part-18.patch",
+      "reason": "Complete remaining Group 2 substantive patch bodies beginning at original patch line 2461, including the unfinished execution-lane regression and remaining task-dispatch integration tests."
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "Inspect the production execution-lane state machine and exact selection, queued ownership, pause, yield, resume and unresolved-work fences. The inspected regression begins exercising these contracts but does not substitute for implementation inspection."
+    },
+    {
+      "path": "src/web_work.rs",
+      "reason": "Complete authorized_assignment_for_tool, transition_execution_lane, resolution admission and related exact project/task/grant authority checks. Reconcile the production implementation with the fixture's expected continuation-pending and lane-ownership refusals."
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "reason": "Preserve outstanding surrounding assignment, worktree, immutable grant, revocation and durable journal dependencies. Verify that lane-governed tool execution rechecks ownership at the actual task admission boundary."
+    },
+    {
+      "path": "src/web_task_dispatch.rs",
+      "reason": "Complete surrounding production task dispatch, cached transport parsing, authentication, lane admission and durable call handling outside the already inspected changed bodies. Confirm that the regression's shellExecuted=false assertion reflects the actual transport implementation."
+    },
+    {
+      "path": "src/project_task_git.rs",
+      "reason": "Reuse previously inspected exact checkpoint proof and verification bodies. Reconcile actual current worktree/index/HEAD proof, checkpoint call authority and post-checkpoint mutation refusal."
+    },
+    {
+      "path": "src/project_task_manual_wake.rs",
+      "reason": "Preserve outstanding exact journal-reader and event-selection dependencies, including every matching call alias, original assignment identity and continuation closure."
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "reason": "Reuse the previously qualified guarded sender bodies. Complete cumulative composition with checkpoint revalidation, exact journal authority, expired retirement, explicit startup retry and lane ownership."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Inspect reconcile_task_continuation_sent_expected, exact receipt-timer settlement, unresolved-submission detection, unclaimed intent validation and expired archival contracts. The new regression relies on these production mechanisms."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Preserve original exact guarded manual-Wake and checkpoint-admission coverage. Complete remaining cumulative native admission and Host-lease composition outside that scope."
+    },
+    {
+      "path": "src/web_work_state.rs",
+      "reason": "Complete remaining ledger, active assignment, execution grant, lane state and resolution authority dependencies."
+    },
+    {
+      "path": "Previously recorded Group 1 and Group 4 dependencies",
+      "reason": "Preserve the outstanding fresh-read and changed-contract reconciliation requirements from the prior-review applicability assessment. Completed Group 1 and Group 4 changed bodies and daemon core ranges remain complete."
+    },
+    {
+      "path": "Cumulative review groups 3 and 5\u20138",
+      "reason": "Complete the other five remaining changed-body groups and applicable dependencies before issuing cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/web_task_dispatch.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "3d7b8fbcecb82e467ba091165a18f977a02a89b3"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "1bd979c7991f95bf8cdfe9826f8149d053f7b296"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-11.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "19020fdf968fafe075cc2bdef5101ff8bef83ae6"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-12.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "19d51b5f30f22d335f6d506c6b33251f215076b3"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-13.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "6399c87fbb272c103c67cb14675dd547f166ccef"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-14.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "09228df68b38cd2e3b764f74bb00e2103e6d00d7"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-11.patch",
+      "firstPatchLine": 1768,
+      "lastPatchLine": 1939,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-12.patch",
+      "firstPatchLine": 1940,
+      "lastPatchLine": 2100,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-13.patch",
+      "firstPatchLine": 2101,
+      "lastPatchLine": 2280,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-14.patch",
+      "firstPatchLine": 2281,
+      "lastPatchLine": 2460,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. All returned Git blob identities match their pinned directory index entries. This batch adds 693 original patch lines and 31706 reported artifact bytes. Together with preserved parts 01\u201310, Group 2 substantive coverage reaches line 2460 and 14 of 18 fragments. The inspected source identity derives from the previously inspected exact endpoint index and corroborating patch header. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 11 ASSESSMENT: The completed fixture constructor retains the exact fixture-owned credential and assigned/native worktree identities. The ignored frozen documentation regression requires an explicitly supplied executable with a fixed expected digest and exact historical base commit. Its disposable-root admission verifies the canonical temporary parent and UUID-shaped fixture identity before enabling cleanup. The Git preparation restricts allowed protocol to local files, disables lazy fetching and hooks, imports the exact public snapshot and 13 referenced commit objects, and creates separate native and assigned branches. The native documentation checker is exercised in the assigned worktree against the intended postimage, then the original bytes are restored. The resulting assignment restricts allowed paths, verification profile and checkpoint paths to the exact documentation task. These are source-level regression assertions; actual fixture inputs and runtime effects were not observed.",
+    "PART 12 ASSESSMENT: The frozen documentation regression uses an authenticated loopback cached-command transport, disables HTTP proxy use and requires the response to report shellExecuted=false. It exercises patch preview, apply, fixed verification and checkpoint, requiring successful verification, cleanup proof, zero model calls and exact agreement between native-preflight and sandbox checker reports. Git assertions require the exact original parent, only the assigned document changed, exact intended committed content and unchanged native worktree. The backend is terminated and awaited, listener absence is checked and only the identified disposable fixture is removed. The subsequent ignored cached-HTTP checkpoint/manual-Wake regression selects either the explicit frozen executable or an isolated in-process development server, uses an exact fixture verification command and establishes a bounded authenticated local transport.",
+    "PART 13 ASSESSMENT: The cached-HTTP regression refuses anonymous calls and rejects premature manual Wake before checkpoint qualification. It requires authenticated scoped preview/apply/verification/checkpoint, successful cleanup, zero model calls and correct committed content. Repeating the original completed checkpoint or manual-Wake call ID is refused without another event. The manual-Wake receipt remains queue-only, with no delivery or timer at that stage. The development branch additionally verifies exact alias idempotence, refuses both next-selection and exact delivery after an unverified post-checkpoint edit, and requires unchanged queue bytes with no delivery, timer or submission-start record. After restoration of verified bytes, the controlled submission fixture establishes the exact SUBMITTING fence and requires journaled original-task attribution. Browser effects remain explicitly simulated in the development branch.",
+    "PART 14 ASSESSMENT: The development fixture reconciles the exact synthetic USER-appended receipt and refuses work resolution while the continuation timer remains incomplete. A subsequent authenticated read under the original grant must observe the checkpointed content, retain completed journal status and refuse repeated call execution. Equivalent manual-Wake aliases retain identical result hashes. Original assigned and native worktree bytes remain unchanged, no new pending Wake is selected and only the exact completed continuation timer permits closure. The closed record explicitly reports taskCompletionVerified=false. Both fixture serving modes require listener exit and scoped temporary-root cleanup, with distinct reporting of frozen startup refusal versus simulated development receipt/response qualification. The new serial-lane regression begins by proving that existing task activity prevents initial lane enablement, selecting alpha makes it ACTIVE and beta QUEUED, and a competing beta selection cannot displace the current owner. Remaining lane assertions continue into part 15.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new production-source defect was established within these four regression fragments. The inspected tests distinguish actual authenticated transport, sandbox and Git operations from simulated browser submission/response evidence, and do not claim genuine live task completion. Their expected production contracts still require the listed implementation and dependency reconciliation. All previous findings, complete Group 1 and Group 4 changed-body coverage, completed daemon core ranges, prior Group 2 coverage and original-scope reuse decisions remain preserved. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false. No test was independently executed.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed line coverage and substantive frozen-backend, cached-transport, checkpoint/manual-Wake and initial lane-regression assessment. Remaining blockers are Group 2 parts 15\u201318, Groups 3 and 5\u20138, and applicable outstanding dependency closure. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

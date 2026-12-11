@@ -1,0 +1,147 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-09.patch through part-12.patch",
+      "reason": "Complete the remaining Group 5 substantive patch bodies beginning at original patch line 1432, including the complete new shared profile-login owner module and remaining readiness changes."
+    },
+    {
+      "path": "wake/src/profile_login_owner.rs",
+      "reason": "Inspect the remaining shared-owner implementation. Reconcile the removed development-runtime interaction and cleanup bodies with the replacement helper, retained Host/browser leases, create-exclusive marker, idle-child admission, pre-START Job assignment, bounded interaction and exact cleanup. Preserve the earlier qualified shared-owner ranges without expanding their original scope."
+    },
+    {
+      "path": "wake/src/process_job.rs",
+      "reason": "The changed process-handle drain implementation is now substantively inspected. Complete applicable caller-composition checks: initial assignment before descendant creation, handling of capture or termination failure, retention of sticky uncertainty evidence and distinction between accounting-only wait_empty and handle-proven terminate_and_wait_empty."
+    },
+    {
+      "path": "wake/src/development_foreground.rs",
+      "reason": "Reconcile the previously inspected removal of separate child.kill/child.wait with the new retained root-process handle and bounded Job drain implementation. Complete applicable foreground startup and ownership dependencies outside the changed body."
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "reason": "Complete remaining validated-authority, selected-root, owner-profile preflight and actual shared-login/readiness execution dependencies. Verify that initial-login authority remains bound to the original prepared project intent through the owned interaction."
+    },
+    {
+      "path": "wake/src/development_login_recovery.rs",
+      "reason": "Complete surrounding recovery journal publication, exact archive settlement, marker removal and current-profile quiescence observation. The newly inspected regressions establish expected identity and preservation behavior but do not independently prove the complete production transaction."
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "reason": "Inspect the full retained filesystem-object identity, bounded raw-byte measurement, pathname revalidation and write/replacement exclusion contracts relied upon by InitialLogin::pin."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "Complete prepared initial-login authority and retained journal pin composition. Verify that the caller supplies the exact registered project, immutable initial intent and fixed destination rather than arbitrary journal/profile authority."
+    },
+    {
+      "path": "wake/src/readiness_probe.rs",
+      "reason": "Inspect the bounded embedded-program runner, strict surface decoder, pre-START process containment and handle-proven descendant cleanup underlying the native initial-home readiness result."
+    },
+    {
+      "path": "wake/src/runtime_readiness.rs",
+      "reason": "Complete cumulative installed-profile login and readiness changes outside previously qualified exact regions. Reconcile shared-owner extraction and selected installed package identity."
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "reason": "Preserve the earlier exact interrupted-login marker repair and scoped browser ownership reviews. Complete applicable shared browser-lock, selected runtime identity and process cleanup dependencies affected by this cumulative composition."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Complete existing-writer Host-lease and read-only Store admission dependencies. Preserve outstanding manual-Wake retirement, startup retry, receipt-timer settlement and unresolved-submission requirements."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20134 and supplemental source dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract reconciliation requirements. Completed Groups 1\u20134 changed-body coverage, six supplemental input inspections, daemon core ranges and original-scope carryforward judgments remain unchanged."
+    },
+    {
+      "path": "Cumulative review groups 6\u20138",
+      "reason": "Complete the three other remaining cumulative native changed-body groups and applicable dependency closure before issuing cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "wake/src/development_runtime.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobShaPrefix": "297313a"
+    },
+    {
+      "path": "wake/src/process_job.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobShaPrefix": "7e2c5e9"
+    },
+    {
+      "path": "wake/src/profile_login_owner.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobShaPrefix": "27cc6db",
+      "coverage": "Opening module documentation only; substantive implementation continues in subsequent fragments."
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "9ba89dc879c10a534d92424127f28b53e56ae401"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-05.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "16f3ed9c179374ffa868346434707f68a93a77c0"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-06.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "7456df942e3477b9ca59b330b4d8b915472fffe1"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-07.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "d34c4b05185dd79cb1e069aa2c9c819b59564a7e"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-08.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "684dd0e7d43d5b38a2e9e60b98da1b82d51eaecd"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-05.patch",
+      "firstPatchLine": 721,
+      "lastPatchLine": 900,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-06.patch",
+      "firstPatchLine": 901,
+      "lastPatchLine": 1071,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-07.patch",
+      "firstPatchLine": 1072,
+      "lastPatchLine": 1251,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-08.patch",
+      "firstPatchLine": 1252,
+      "lastPatchLine": 1431,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned Git blob matches its pinned directory index entry. This batch adds 711 original patch lines and 29304 reported artifact bytes. Together with preserved parts 01\u201304, Group 5 substantive patch coverage reaches line 1431 and eight of 12 fragments. Implementation identities in inspectedPaths are abbreviated candidate blob identities from the inspected patch headers; full endpoint hashes were not independently retrieved in this batch. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 05 ASSESSMENT: Development login is refactored to delegate to the shared profile_login_owner::run implementation. Paired login retains the exact target digest in its owner marker, while initial login uses the previously inspected InitialLogin proof and the closed --initial-home helper selector. The prepared runtime root, Python interpreter, browser profile, marker path and retained Host/browser leases are transferred into the shared owner resource object. The removed inline terminal admission, fixed helper invocation, idle-child Job assignment, START protocol, bounded Enter interaction and cleanup sequence must be reconciled with the replacement module rather than treated as either automatically preserved or removed. Regression imports are redirected to the shared implementation.",
+    "PART 06 ASSESSMENT: The updated regressions distinguish exact registered conversation generations from initial-home or approved-review observations that have no registered generation. The initial-home parser regression requires one complete scoped observation and closed-browser phase, accepts only recognized marker classifications and rejects positive marker evidence when the composer, generation, document, editor, history or assistant state is incompatible. Route drift, login, CAPTCHA and network error cannot establish a positive app marker. Duplicate frames, missing close evidence, arbitrary marker text and inconsistent final route are refused. The command-builder regression verifies the fixed --initial-home destination, prepared profile, pinned primitives, read-only mode, await-START protocol and bounded observation duration, without delivery arguments. An initial-intent refusal must occur without creating an active login marker. The interrupted-marker recovery regression begins constructing exact journal identity evidence and a byte-identical but separately created filesystem object.",
+    "PART 07 ASSESSMENT: The completed recovery regression refuses a different project, intent or byte-identical replacement journal before profile observation. A paired-conversation recovery cannot consume an initial-home marker. Authority drift following profile observation prevents archive settlement. Successful preflight preserves original marker bytes without creating recovery journal/archive files, while execute mode archives the exact marker, binds the original InitialLogin proof, preserves runtime configuration and reports zero messages sent. These are synthetic observer assertions, not actual historical browser-exit proof. The process Job changes introduce an owned clone of the exact root-process handle, retain the existing private kill-on-close Job and begin replacing accounting-only termination confirmation with a bounded process-handle drain.",
+    "PART 08 ASSESSMENT: The completed Job drain implementation first applies a private active-process ceiling of one to prevent additional descendant admission while capturing membership. It requires a complete bounded membership list of at most 1024 entries, opens synchronization/query handles and verifies that each retained live process belongs to the exact private Job. It requests termination even when membership proof fails, but returns success only after the retained root and captured process handles are signaled and Job accounting reaches zero within the shared remaining deadline. It does not terminate arbitrary enumerated PIDs individually. The new regression checks that a contained helper cannot start another descendant after drain capture and that final cleanup reaches the bounded exit condition. The foreground runner's previously inspected reliance on the retained Job is supported by this stronger root-handle and membership settlement mechanism. Actual Windows API behavior and caller preservation of unresolved ownership remain separate qualifications. The fragment ends at the opening documentation of the new shared profile-login owner module; that module's implementation is not newly qualified by this batch.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new defect was established within these four fragments. The changed process Job implementation substantively addresses the earlier dependency concerning removal of redundant child.kill/child.wait calls, but its complete caller composition and failure-handling contracts remain open. The new initial-login proof and recovery regressions provide meaningful identity and evidence-preservation assertions without conferring execution or recovery authority. All previous findings, genuine bounded judgments, Groups 1\u20134 changed-body coverage, six supplemental input inspections, completed daemon core ranges and original-scope applicability decisions remain preserved. No regression or runtime operation was independently executed.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed line coverage and substantive development login, initial-home readiness, recovery and process-handle drain assessment. Remaining blockers are Group 5 parts 09\u201312, Groups 6\u20138 and applicable outstanding dependency closure. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

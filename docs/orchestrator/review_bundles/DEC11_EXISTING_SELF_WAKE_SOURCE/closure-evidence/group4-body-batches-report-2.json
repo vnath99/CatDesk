@@ -1,0 +1,162 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-11.patch through part-25.patch",
+      "reason": "Complete remaining Group 4 substantive patch bodies beginning at original patch line 1791, including the remaining retirement, source-bridge, reviewed-build and review-authorization changes."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Complete the new rollback-escrow authority, journal validation, exact archived-result observation and predecessor retirement implementations. Verify that schema-version-three retirement cannot confuse the selected rollback artifact with the displaced promoted artifact."
+    },
+    {
+      "path": "src/promotion_producer.rs",
+      "reason": "The complete new module has now been inspected. Reconcile its production callsites with the existing canonical_workspace_file implementation, particularly the requirement that nested producer requests use an exact installation-relative candidate pathname."
+    },
+    {
+      "path": "src/windows_protected_fs.rs",
+      "reason": "Verify the exact ProtectedDirectoryGuard acquisition, existing-directory descent and retained identity contracts relied upon by ProducerBinding, including refusal of reparse points and prevention of directory rebinding."
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "reason": "Inspect validate_producer_attestation and active_reviewed_promotion_candidate. The extracted producer binding delegates review, snapshot, build-attempt, tool and candidate-byte authority to these existing mechanisms."
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "reason": "Reconcile the promotion convenience route and existing PREFLIGHT/CONFIRM authority with the now-inspected producer-path restrictions, retained review-store identity and exact candidate argument construction."
+    },
+    {
+      "path": "src/operator_web_cli.rs",
+      "reason": "Inspect the complete surrounding browser-action admission and read_review_using implementation, including exact receipt validation, current paired-target authority, output bounds and the existing project/profile isolation guard."
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "Inspect the actual execution-lane transitions and ownership rules now exposed through the explicit CLI dispatch."
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "reason": "Inspect preflight_fresh_assignment, bounded assignment-file admission and existing manual-Wake authorization. Confirm that assignment preflight cannot create execution authority or mutate an existing assignment."
+    },
+    {
+      "path": "src/web_work.rs",
+      "reason": "Inspect review_route_preflight and transition_execution_lane, including their exact project/request authority and mutation boundaries."
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "reason": "Reconcile the explicit next-delivery, expired-retirement and startup-retry dispatch with previously inspected exact task-journal authority and no-replay contracts."
+    },
+    {
+      "path": "wake/src/runtime_readiness.rs",
+      "reason": "Reconcile the installed browser login/preflight route with the previously reviewed shared-profile login implementation and interrupted-owner reconciliation fence."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Preserved dependency: establish durable exact receipt-timer ordering within manual-Wake reconciliation after removal of the separate CLI timer write."
+    },
+    {
+      "path": "Previously recorded Group 1 and Group 4 dependencies",
+      "reason": "Preserve all unresolved source-bridge, installed process ownership, interpreter retention, owned-failure settlement, protected-filesystem, transport authentication, initial-login and other authority dependencies from earlier batches."
+    },
+    {
+      "path": "Cumulative review groups 2, 3 and 5\u20138",
+      "reason": "Remaining cumulative source groups and applicable dependencies must be substantively completed before cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/operator_web_cli.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "bc6a19b86f72933f8fbc92bfacbdffda87910b05"
+    },
+    {
+      "path": "src/promotion_producer.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "67e5bf45f32d77b4b8e915a816a19e1c0020aa96"
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "fe95c2388f9c263a01631148117de1c92580c19c"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "456e149096f4d9f66a1435cd092da2cbc602321b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-06.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "9223254de8fbf484fde55629ea4d98d18c179e83"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-07.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "c6cac54a3dfebc0b7f92f10adf7b89c5bc44e431"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-08.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "ca9694469e4b214f5dd8fe185e473a0845e111f6"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-09.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "b38181da1bb8cc25d19f920e9153433d4b5d505a"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-10.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "88adfa526c292e75695f11758ad4f74c3ad4cba9"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-06.patch",
+      "firstPatchLine": 891,
+      "lastPatchLine": 1070,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-07.patch",
+      "firstPatchLine": 1071,
+      "lastPatchLine": 1250,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-08.patch",
+      "firstPatchLine": 1251,
+      "lastPatchLine": 1430,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-09.patch",
+      "firstPatchLine": 1431,
+      "lastPatchLine": 1610,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-10.patch",
+      "firstPatchLine": 1611,
+      "lastPatchLine": 1790,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All five requested patch fragments were retrieved and substantively inspected in full, without header-only filtering or fetching the larger original patch. Their returned Git blob identities match the applicable entries in the pinned directory index. This batch adds 900 original patch lines and 33238 reported artifact bytes. Combined with parts 01\u201305, Group 4 coverage reaches line 1790 and ten of 25 fragments. Source identities in inspectedPaths derive from the previously inspected endpoint index and corresponding patch headers. Raw-byte reassembly and reported SHA256 digests were not independently recomputed.",
+    "PART 06 ASSESSMENT: Read-only review observation now captures manual-Wake task attribution before browser observation and rechecks the exact paired target, complete persisted delivery and task attribution afterward. Changed delivery or assignment evidence causes refusal rather than publication of an ambiguously attributed response. Installed browser login and login-preflight reuse the existing registered-project browser action and guard. Actual CLI dispatch separates lane transitions, next manual-Wake delivery, exact manual-Wake startup recovery, expired retirement, review-route preflight and assignment preflight. Startup retry forwards the exact request, call, event and delivery digest to its existing dedicated recovery implementation. The delegated authority and mutation boundaries remain explicit dependencies.",
+    "PART 07 ASSESSMENT: The browser-login parser regression refuses arbitrary conversation URLs, profiles, durations, runtimes, workspaces, input files, duplicate project selectors and unexpected execute flags. The manual-Wake response regression creates an inert exact assignment and synthetic SENT receipt, requires correct request/task/source-event/source-turn and assignment/scope attribution, and explicitly requires executionVerified=false. It then changes the persisted receipt timestamp and assignment scope digest during observation, requiring distinct delivery-scope and task-binding refusals. This provides substantive regression coverage of post-observation identity checks without claiming genuine browser execution or completed project work.",
+    "PART 08 ASSESSMENT: Review-text regressions establish the new 96-KiB UTF-8 byte boundary, including multibyte characters, and refuse content exceeding it by one byte or one additional multibyte character. Assignment preflight accepts only an exact project and absolute draft path, rejecting execution, manual-Wake authorization, alternate input and workspace flags. Manual-Wake retry requires a lowercase 64-character delivery digest, while next-delivery accepts only the registered-project selector. The new producer module begins with bounded relative-path admission, rejects traversal, empty components, backslashes, colon and control characters, and preserves legacy same-workspace candidate selection subject to the original mandatory producer attestation.",
+    "PART 09 ASSESSMENT: The complete production ProducerBinding implementation was inspected. Nested producer selection requires the fixed target/reviewed-builds/<32-lowercase-hex-attempt>/catdesk.exe suffix, explicit local-only promotion, at most eight bounded ASCII parent components and refusal of reserved directory names. It retains the installation-to-producer directory chain, opens only an existing review store, verifies its stability before and after attestation, and binds the fixed suffix attempt ID to the returned attestation and saved authorization. No grant, review record or attestation is copied between roots. The candidate-path API additionally refuses absolute or alternate spellings for nested requests. Its exact pathname semantics must be reconciled with the earlier convenience promotion route and canonical path helper; complete attestation validation remains delegated to reviewed_build.",
+    "PART 10 ASSESSMENT: The remaining producer tests cover legacy and nested selection, traversal, reserved directories, excessive descent, malformed suffixes and attempt IDs, missing producer/review roots without creation, absolute nested-path refusal and retained Windows directory identity preventing rename until release. This closes substantive body coverage of the complete new producer module, though its external authority dependencies remain. The retirement delta introduces strict rollback-escrow binding for the selected and displaced slots, requires valid digests, distinct slot identities and an older selected generation, and distinguishes legacy failed retirement, ordinary completed retirement and schema-version-three completed rollback retirement. Its canonical-artifact selection changes to the prior digest when rollback escrow is present. Journal decoding begins enforcing the exact valid mode and prior/candidate digest shapes. Complete rollback proof, escrow settlement and retirement authority remain unread in subsequent parts.",
+    "FINDINGS AND PRESERVATION: No concrete applicable defect was established within this batch. In particular, producer-path composition and rollback-escrow authority require further exact-source reconciliation rather than an assumed PASS. Earlier findings, all Group 1 patch-body coverage and unresolved dependencies, prior Group 4 fragments and genuine bounded source judgments remain preserved. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false. Regression bodies were inspected as source; none was executed.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to this explicit public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are five full fragment inspections, exact fragment-blob verification, indexed coverage and complete new producer-module body assessment. Remaining blockers are Group 4 parts 11\u201325, applicable cross-module dependencies and the remaining cumulative groups. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

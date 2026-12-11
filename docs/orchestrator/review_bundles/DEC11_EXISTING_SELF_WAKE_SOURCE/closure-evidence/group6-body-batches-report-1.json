@@ -1,0 +1,158 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-05.patch through part-14.patch",
+      "reason": "Complete the remaining Group 6 substantive patch bodies beginning at original patch line 721, including the remaining scheduler regressions, scoped native submission, snapshot, Store and response-reconciliation changes."
+    },
+    {
+      "path": "wake/src/runtime_install_selection.rs",
+      "reason": "Complete the surrounding propose_install_selection_with_working_current, release verifier and selection serialization contracts. The new qualification-digest substitution is explicitly dependent on proving that the original and upgraded qualification describe the same immutable selected release."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "reason": "Inspect the production caller supplying working_current qualification identities. Establish exact same-release identity, monotonic addition of working evidence, retained predecessor authority and protection against arbitrary qualification substitution."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Inspect restore_missing_sent_response_timer, sent_response_scope, record_exact_receipt_timer and response-reobservation admission. Confirm exact durable SENT receipt identity, original submission-start witness, absent-timer distinction, timer chronology and no-replay behavior."
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "reason": "Inspect the source-review-specific adapter response-budget selection and strict receipt-bound snapshot validation. Confirm that the expanded 128-KiB native frame budget is limited to the explicitly authorized private review path and preserves ordinary response bounds."
+    },
+    {
+      "path": "wake/src/runtime_review_reconcile.rs",
+      "reason": "Complete surrounding exact receipt observation, native reconciliation authority, adapter teardown and commit admission. The changed refusal-code projection must remain diagnostic-only and must not permit receipt publication or submission replay."
+    },
+    {
+      "path": "wake/src/runtime_scheduler.rs",
+      "reason": "Complete the remaining scheduler regression bodies and reconcile every applicable scheduler dispatch, stale-retirement and response-observation route with the new reserved task-owned manual-Wake exclusion."
+    },
+    {
+      "path": "wake/src/protocol.rs",
+      "reason": "Reconcile requires_scoped_manual_wake with the complete existing wake_metadata decoder, deterministic event identity and exact task-owned manual-Wake semantic checks. The reserved source prefix is a restrictive routing predicate, not standalone task authorization."
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "reason": "Reuse previously qualified exact scoped submission guards, interrupted-profile-login fencing and response-error settlement regions. Complete applicable surrounding adapter stage validation, Host-install lease handling, browser cleanup callers and native maintenance composition outside those original scopes."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Complete remaining cumulative review-specific Host-lease transfer, manual-end-turn guard construction and exact native submission admission. Verify that only the existing task-authorized scoped sender can provide the manual_end_turn guard."
+    },
+    {
+      "path": "wake/src/process_job.rs",
+      "reason": "Changed-body coverage is already complete from Group 5. Reconcile the stronger retained-process-handle drain with the newly inspected finish_browser_processes caller and existing unresolved browser-lock retention contract."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20135 and supplemental source dependencies",
+      "reason": "Preserve all outstanding fresh-read and changed-contract reconciliation requirements. Completed Groups 1\u20135 changed-body coverage, six supplemental source-input inspections, requested daemon core ranges and original-scope carryforward decisions remain complete."
+    },
+    {
+      "path": "Cumulative review groups 7\u20138",
+      "reason": "Complete the two other remaining native changed-body groups, particularly changed install-broker ownership, selected-package authority and same-state installation contracts."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "wake/src/protocol.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "d8186a625a2eb17ad2b72a481c168ee0e9b8e1c0"
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "22a693fa6ba3f836018343f9eb0e05a826837477"
+    },
+    {
+      "path": "wake/src/runtime_install_selection.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "f8bc048963147d87d6377981a386131e9af20d60"
+    },
+    {
+      "path": "wake/src/runtime_reobserve.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "64963eea4f1f6ef929568f9532e8a13b0891e200"
+    },
+    {
+      "path": "wake/src/runtime_review_reconcile.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "61611b2cf23ec412c47503db575273595cbc5d44"
+    },
+    {
+      "path": "wake/src/runtime_scheduler.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "31bb28c42536f5031eb83c1f4eba9f1fd7410b34"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "7cf76ac08535c7722d34699c332bb8c6b9f87ffd"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-01.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "09827e37eb99486017f2b54586f3b7fa72c4af3b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-02.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "e83d6280d58f86c2336807c07c22e63f42fda800"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-03.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "0694e9a0ec27f70c6e2f49f1d3c11c314c45767f"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-04.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "28588d5306f37901690c3d998c680c1676a30b90"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-01.patch",
+      "firstPatchLine": 1,
+      "lastPatchLine": 180,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-02.patch",
+      "firstPatchLine": 181,
+      "lastPatchLine": 360,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-03.patch",
+      "firstPatchLine": 361,
+      "lastPatchLine": 540,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-04.patch",
+      "firstPatchLine": 541,
+      "lastPatchLine": 720,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned fragment Git blob matches its pinned directory index entry. This batch covers Group 6 original patch lines 1\u2013720, totaling 29692 reported artifact bytes and four of 14 fragments. All six implementation source blob identities were independently obtained at the exact candidate ref using bounded identity reads and match their patch-header prefixes. Both path arrays therefore contain full returned 40-hex Git blob identities. The substantive implementation coverage comes from the complete patch fragments, not the identity-only reads. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 01 ASSESSMENT: The protocol introduces a restrictive routing predicate identifying ManualEndTurn events originating from the reserved web-work source namespace. Runtime changes distinguish genuine install-lock contention from access denial and other lock-open failures using fixed categories. The shared browser-session lock now checks unresolved installed-profile login markers before lock creation, during acquisition and after successful locking; this matches the previously qualified interrupted-owner repair. Browser cleanup requires the stronger retained-Job drain and an independently terminal exact child observation, retaining the unresolved browser lock on failure rather than claiming quiescence. Native adapter parsing adds a separate 128-KiB source-review snapshot budget while preserving the ordinary 8192-byte and generic snapshot 64-KiB budgets.",
+    "PART 02 ASSESSMENT: The completed response-budget regression verifies that enlarged source-review frames do not enlarge generic snapshot or ordinary adapter responses and that non-snapshot frames remain subject to ordinary bounds. Native submission admission now refuses reserved task-owned manual Wakes unless the existing scoped guard explicitly identifies manual_end_turn authority. Terminal adapter handling permits RESPONSE_LOAD_ERROR only with SENT_PENDING_RESPONSE, preserves the exact USER receipt and sets the response timer and browser status to Attention instead of claiming successful response completion. This agrees with the previously inspected Python adapter changes and exact scoped submission review. The install-lock regressions distinguish fixed access-denied, busy and unavailable categories, including actual Windows fixture sharing contention and preservation of the selected-release pointer. The fragment begins introducing working-current qualification support in release selection.",
+    "PART 03 ASSESSMENT: The existing install-selection entry delegates to the new implementation without enabling working-current substitution by default. The new optional pair of qualification digests may advance only the current entry whose existing qualification exactly matches the original digest, after which the existing release verifier must admit the resulting predecessor as working. Proving that both digests describe the same immutable release remains a critical caller dependency. Response reobservation now distinguishes an absent response timer from other scope errors, checks source-snapshot availability and permits exact receipt-derived timer restoration before beginning the bounded observer. The regression requires an original submission-start witness, refuses missing evidence before browser or commit activity, restores chronology from the receipt and preserves original delivery/witness bytes without recreating a queue event. Receipt reconciliation begins introducing bounded safe refusal categories instead of exporting arbitrary adapter errors.",
+    "PART 04 ASSESSMENT: The completed reconciliation refusal mapper requires an exact two-field ATTENTION object, preserves only recognized receipt or snapshot diagnostic categories, normalizes target drift and otherwise returns a generic unproven result. Its regression rejects private error text, malformed reasons and attention frames containing extra receipt fields. Negative observations must preserve original unknown delivery/control state, finish the adapter and never reach receipt commit or submit requests. The fair scheduler now excludes fresh task-owned manual-Wake submission while allowing applicable post-submit reconciliation and response observation for SUBMITTING or SENT evidence. This complements the native manual-end-turn guard and previously qualified exact scoped sender. The associated regression begins verifying that queued and CLAIMED task-owned manual Wakes cannot displace ordinary scheduler work; its remaining body continues into part 05.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new defect was established within these four fragments. The exact previously reviewed interrupted-login marker protection, scoped manual-Wake guard and response-error settlement regions remain reusable within their original scopes. The newly inspected working-current qualification substitution, timer reconstruction, enlarged review-frame budget and scheduler routing require the listed production caller and Store dependency reconciliation. All prior findings, genuine bounded judgments, complete Groups 1\u20135 changed-body coverage, six supplemental source-input inspections, completed daemon core ranges and original-scope applicability decisions remain preserved. No regression or native operation was independently executed.",
+    "CUMULATIVE REVIEW STATUS: Groups 1\u20135 are substantively complete at the changed-body level. Group 6 has four of 14 fragments inspected, through original patch line 720. Groups 7\u20138 and applicable outstanding dependencies remain. The cumulative verdict remains INCONCLUSIVE and reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false. Source blob identity verification does not expand substantive inspection ranges or establish installed runtime qualification.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, six full candidate source-identity measurements and substantive protocol, runtime, install-selection, response-reobservation, reconciliation and scheduler assessment. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

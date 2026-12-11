@@ -1,0 +1,128 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "Inspect the complete production execution-lane implementation, including initial enablement, exact owner selection, queue ordering, fresh-call admission, pause/yield/resume, revoked-waiter exclusion and unresolved continuation fencing. Group 2 regression coverage is now complete but does not replace Group 3 implementation inspection."
+    },
+    {
+      "path": "src/web_work.rs",
+      "reason": "Complete authorized_assignment_for_tool, transition_execution_lane, execution_permission, resolution admission and exact project/task/grant authority. Reconcile the actual implementations with the completed lane and continuation regressions."
+    },
+    {
+      "path": "src/web_work_state.rs",
+      "reason": "Complete cumulative ledger serialization, execution-grant, assignment, active-request and lane ownership changes. Verify durable state transitions and preservation of original work records."
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "reason": "Complete surrounding assignment inspection, immutable grant/revocation admission, task-directory safety and durable tool-call ordering. Verify that lane ownership is rechecked at the actual mutation boundary."
+    },
+    {
+      "path": "src/web_task_dispatch.rs",
+      "reason": "All cumulative changed patch bodies are now covered. Complete any outstanding surrounding production authentication, cached transport, task admission and durable call dependencies not already qualified by the accepted baseline or exact prior reviews."
+    },
+    {
+      "path": "src/project_task_manual_wake.rs",
+      "reason": "Reuse previously inspected exact journal and event-selection bodies. Reconcile new lane, pause, retirement and continuation-closure callers with original assignment authority and complete journal quiescence requirements."
+    },
+    {
+      "path": "src/project_task_git.rs",
+      "reason": "Reuse previously inspected checkpoint receipt, verification and current-state proof bodies. Complete any remaining composition checks involving post-checkpoint changes, execution-lane ownership and manual-Wake submission admission."
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "reason": "Reuse the exact previously qualified guarded manual-Wake implementation. Reconcile cumulative expiry retirement, paused-intent preservation, startup retry, lane ownership and original checkpoint revalidation."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Inspect exact unclaimed-intent admission, submission-start witness handling, expired manual-Wake retirement, archive verification and interruption recovery. Preserve previously outstanding receipt-timer settlement, Host-idleness and unresolved-submission dependencies."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Reuse previously qualified guarded manual-Wake and checkpoint-admission bodies. Complete cumulative review-specific Host-lease transfer and remaining native admission changes outside their original scope."
+    },
+    {
+      "path": "Previously recorded Group 1 and Group 4 dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract requirements from the prior-review applicability assessment, particularly evolved promotion scripts, producer-root authority, retirement, process ownership, interpreter invocation and transport authentication. Completed changed bodies and daemon core ranges remain complete."
+    },
+    {
+      "path": "Cumulative review groups 3 and 5\u20138",
+      "reason": "Complete the five remaining cumulative changed-body groups and applicable dependency closure. Groups 1, 2 and 4 now have complete changed-body coverage."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/web_task_dispatch.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "3d7b8fbcecb82e467ba091165a18f977a02a89b3"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "1bd979c7991f95bf8cdfe9826f8149d053f7b296"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-15.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "8b72205287b03f092d6a04142ac9ed0b88fc7956"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-16.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "f7f753333fe11a4d52824340c5614281c1803c1b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-17.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "0b5108b63dd20eb880f87705158e76475ecb7070"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-18.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "09090c0e1a8a54032afcf9eb15b2761a51a4f9b8"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-15.patch",
+      "firstPatchLine": 2461,
+      "lastPatchLine": 2640,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-16.patch",
+      "firstPatchLine": 2641,
+      "lastPatchLine": 2820,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-17.patch",
+      "firstPatchLine": 2821,
+      "lastPatchLine": 3000,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-18.patch",
+      "firstPatchLine": 3001,
+      "lastPatchLine": 3003,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and inspected in full without header-only filtering or fetching the larger original patch. Their returned Git blob identities match the applicable pinned directory index entries. This batch adds 543 original patch lines and 21943 reported artifact bytes. Together with preserved parts 01\u201314, all 3003 original Group 2 patch lines and all 18 fragments have been inspected. Groups 1, 2 and 4 now have complete changed-body coverage. Source identity in inspectedPaths derives from the previously inspected exact endpoint index and corroborating patch header. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 15 ASSESSMENT: The completed serial-lane regression requires wrong-task admission to leave lane bytes unchanged, valid waiting work to enter the queue once and repeated waiting calls to remain idempotent without creating the queued project's task journal. Read-only calls remain available while queued, but manual-Wake requests require active ownership. Alpha cannot yield while its continuation is pending or when only the exact synthetic USER receipt exists; the matching completed response timer is also required. After safe yield, replay of an already recorded tool call cannot reacquire or modify the lane. Fresh alpha work waits behind beta, beta obtains ownership and edits only its assigned worktree, and resolution of beta permits alpha's next fresh call to acquire the released lane. Original work records and delivery evidence remain bound to their existing identities.",
+    "PART 16 ASSESSMENT: The pause/revocation regression refuses pausing a claimed continuation until the synthetic exact receipt and response timer are settled. A paused project cannot preview mutations but retains read access. Its sibling may progress, and resumption does not displace the current owner. Revocation removes the waiting project's usable authority without modifying its original grant bytes or work record and without affecting the active sibling. The untouched-intent parking regression distinguishes safe pause from unsafe yield: an incomplete submission-start witness prevents pause, while an unclaimed intent without that witness can be parked. Paused delivery is refused and the exact original queue envelope is preserved without delivery or timer creation. The independent sibling can then edit its own assigned worktree.",
+    "PART 17 ASSESSMENT: The completed parking regression resumes the original event and task call rather than creating replacement submission authority. Once the controlled fixture reaches SUBMITTING without a receipt, pause is refused and both delivery and envelope evidence remain unchanged. The expiry-retirement regression requires an exact expired original event, task journal identity and absence of unresolved submission-start evidence. Generic stale retirement, wrong-call retirement and retirement with an incomplete submission witness are refused. Exact retirement records TASK_WAKE_EXPIRED_UNSUBMITTED, archives the original bytes and creates neither a receipt nor timer. An interrupted archive-publication fixture is repaired idempotently without rewriting the original delivery evidence. A completed old call cannot be replayed, but a genuinely fresh call may establish a distinct continuation; premature retirement of that fresh event is refused. Original work records and historical expired-delivery evidence remain preserved.",
+    "PART 18 ASSESSMENT: The final 164-byte fragment contains three unchanged context lines opening the existing central_http_route_fixture function. The complete fragment was read. It adds no further production behavior, new regression assertion or authority transition. Its inspection closes the indexed end of Group 2.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new production-source defect was established within this regression-only batch. The inspected tests articulate important ownership, fairness, pause, expiry, revocation, no-replay and continuation-settlement invariants, but their production implementations and applicable dependencies still require the listed reconciliation. All previous findings, original-scope carryforward judgments, Group 1 and Group 4 changed-body coverage and completed daemon core ranges remain preserved. Group 2 changed-body coverage is now complete; dependency closure is not. No regression was independently executed.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed coverage and complete Group 2 changed-body assessment. Remaining blockers are Groups 3 and 5\u20138 and applicable outstanding dependency closure. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

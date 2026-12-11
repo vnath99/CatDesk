@@ -1,0 +1,113 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "src/promotion_producer.rs",
+      "reason": "Inspect producer::for_relative, workspace selection and validate_attestation. The changed preparation path now delegates producer-root and candidate authority to this module. Establish that the selected producer workspace cannot substitute unrelated source, candidate or review authority."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "Inspect the subsequent Group 1 slices containing LocalPromotionSourcePair, confirmation, worker execution, interpreter pinning, result settlement and release-pair freshness checks. Part 01 ends at the opening declaration of LocalPromotionSourcePair."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "Reconcile same_reviewed_promotion_evidence, generation selection and the surrounding promotion mutation-lease acquisition with the newly inspected expired-preflight renewal implementation."
+    },
+    {
+      "path": "src/windows_protected_fs.rs",
+      "reason": "Reuse previously qualified protected-directory and atomic-replacement contracts where exact identities match. Otherwise inspect the applicable bounded regular-file reads, create-exclusive archive publication and retained-directory atomic replacement dependencies."
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group-1.patch",
+      "regions": [
+        "181\u20133082"
+      ],
+      "reason": "Remaining Group 1 substantive patch bodies are outside this first-slice assignment and remain unread."
+    },
+    {
+      "path": "Cumulative review groups 2\u20138",
+      "reason": "Remaining cumulative groups are pending."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/main.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "18d0de5fbb1cd58cd0288fc89f1710371fa34834"
+    },
+    {
+      "path": "src/operator_facade.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "83317d2106a0c0bc738064b3235ed98b70b58aad"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-01.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "1a5033d6cecd55804b3aba92d34cae3366f82245",
+      "reportedBytes": 7780,
+      "coverage": "FULL_SUBSTANTIVE_BODY_READ"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-01.patch",
+      "firstPatchLine": 1,
+      "lastPatchLine": 180,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "PART 01 RESULT: Complete substantive body inspection succeeded. The cumulative verdict remains INCONCLUSIVE because this assignment covers only the first 180 lines of the Group 1 patch. No concrete applicable defect was established in this slice.",
+    "TOOL READ SUCCESS: The complete requested small patch was retrieved and its actual source contents were exposed without truncation or header-only filtering. The larger Group 1 patch was not fetched during this turn.",
+    "PRIOR REPORTS PRESERVED: Both preceding cumulative Group 1 INCONCLUSIVE reports remain unchanged. This supplement adds actual source-body coverage rather than repeating their inventories.",
+    "EXACT ARTIFACT IDENTITY: The directly returned Git blob for part-01.patch is 1a5033d6cecd55804b3aba92d34cae3366f82245 at evidence commit 7de458436b112041a6f998e3ed5725cbf5c6eb80.",
+    "SOURCE ENDPOINT BINDING: The patch identifies src/daemon_reload.rs changing from abbreviated installed blob 80f45d0 to candidate blob 23f2e0f. These match the previously inspected index's full endpoint identities 80f45d00044d8dec9f4d7dfd7bd3fcb4c7ffa817 and 23f2e0fe4a26fe913be6887b5d9c5802f39bf78e.",
+    "DIRECT SOURCE IDENTITY LIMIT: The daemon_reload.rs changes were substantively inspected through the pinned patch artifact. The original candidate source file was not independently retrieved in this slice. Its index-reported full blob identity is therefore distinguished from independently retrieved source identities in inspectedPaths.",
+    "INHERITED SOURCE PATH COVERAGE: The main.rs and operator_facade.rs entries retain previously established partial direct-source coverage. Neither file was newly inspected in part 01.",
+    "PRODUCER MODULE EXTRACTION VERIFIED: The first changed hunk removes the direct validate_producer_attestation import and introduces the promotion_producer.rs module as daemon_reload::producer.",
+    "PRODUCER WORKSPACE SELECTION CHANGE VERIFIED: prepare_reviewed_promotion_with_profile now invokes producer::for_relative with the original workspace, candidate-relative pathname and local_backend_only flag before validating the committed source snapshot.",
+    "SNAPSHOT VALIDATION ROOT CHANGE VERIFIED: validate_committed_snapshot now receives producer.workspace() rather than the original promotion workspace. This is a substantive authority-boundary change requiring inspection of the new producer selector, not an automatically equivalent refactor.",
+    "ATTESTATION DELEGATION VERIFIED: The new producer.validate_attestation receives the review session ID, review record ID, expected review-record SHA256, snapshot expectation and candidate SHA256. Candidate-relative path and producer-root selection are now encapsulated in the producer object.",
+    "EXISTING SNAPSHOT BINDING CHECKS RETAINED AT HUNK BOUNDARY: The inspected context retains comparisons of the returned attestation's snapshot ID, snapshot authority digest and snapshot manifest digest against the validated committed snapshot.",
+    "PRODUCER AUTHORITY DEPENDENCY OPEN: The new producer module must establish that its selected workspace, candidate path and attestation correspond to the same reviewed source and original approval. The currently inspected callsite alone cannot qualify that changed authority boundary.",
+    "EXPIRED PREFLIGHT RENEWAL CHANGE VERIFIED: For an existing preflight bound to the same review record, the Windows path now invokes renew_unclaimed_reviewed_preflight rather than unconditionally refusing the immutable binding. Non-Windows behavior retains the existing refusal.",
+    "RENEWAL PURPOSE: The newly inspected function permits a freshly validated replacement only for an expired, never-confirmed equivalent preflight. It preserves historical bytes instead of treating expiry as permission to overwrite previously claimed promotion authority.",
+    "RENEWAL SCHEMA CHECKS VERIFIED: Both existing and fresh preflights and their authorization objects must use schema version one.",
+    "RENEWAL EXPIRY CHECKS VERIFIED: The existing preflight must be expired, the fresh preflight must not already be expired, and each preflight expiry must equal its associated authorization expiry.",
+    "RENEWAL GENERATION CHECKS VERIFIED: Existing authorization generation must be nonzero. The fresh authorization generation must strictly exceed the existing generation.",
+    "RENEWAL EVIDENCE EQUIVALENCE CHECK VERIFIED AT CALLSITE: The function requires same_reviewed_promotion_evidence between the old and fresh authorizations. The complete predicate and its coverage of security-relevant fields remain a required dependency.",
+    "FRESH ONE-SHOT IDENTIFIERS VERIFIED: Both old and fresh confirmation tokens, authorization IDs, transaction IDs and claim IDs must contain exactly 32 lowercase hexadecimal characters. Every corresponding fresh identifier must differ from its predecessor.",
+    "RENEWAL REFUSAL VERIFIED: Failure of the required schema, expiry, generation, evidence-equivalence or identifier predicates returns the existing immutable-binding refusal before archive or replacement operations.",
+    "PROTECTED CONTROL DIRECTORY COMPOSITION VERIFIED: Renewal acquires the existing ProtectedDirectoryGuard, descends through the existing .catdesk directory and retains a guard for the promotion-control directory.",
+    "UNCLAIMED AUTHORITY INVENTORY VERIFIED: The renewal refuses if authorization.json, claim.json, worker-owner, result.json or reviewed-build-attestation.json exists through the applicable bounded regular-file observation.",
+    "RECOVERY STATE FENCE VERIFIED: Renewal also checks the optional promotion-recovery directory and refuses if promotion-transaction.json or .promotion-transaction.tmp exists.",
+    "ABSENCE-IS-AUTHORITY LIMIT: The inspected code relies on the protected-filesystem helpers to distinguish genuine absence from unreadable, malformed or inadmissible paths. Their established exact-source contracts must remain applicable; absence must not be inferred from arbitrary read failures.",
+    "BOUNDED EXISTING PREFLIGHT READ VERIFIED: The current preflight is read with an 8192-byte limit, deserialized into ReviewedPromotionPreflightV1 and compared against the exact existing object supplied to renewal.",
+    "HISTORICAL ARCHIVE IDENTITY VERIFIED: The archive filename incorporates the SHA256 digest of the original preflight bytes. Existing archive content must exactly equal those original bytes.",
+    "CREATE-ONCE ARCHIVE VERIFIED AT CALLSITE: If the corresponding archive does not exist, renewal invokes write_new_regular_in with the original preflight bytes. Existing differing archive content causes reconciliation-required refusal.",
+    "SECOND UNCLAIMED CHECK VERIFIED: After archive publication, the implementation repeats the complete confirmation/recovery-marker absence checks before replacing the active preflight.",
+    "EXACT BYTE RECHECK VERIFIED: Both the current preflight and its archive are reread and must remain byte-identical to the original captured preflight before replacement proceeds.",
+    "ATOMIC REPLACEMENT COMPOSITION VERIFIED: The fresh preflight is serialized and passed to write_unique_regular_for_atomic_replace, followed by commit_replace for preflight.json. The implementation does not intentionally truncate and rewrite the original file in place.",
+    "INTERRUPTED ARCHIVE PUBLICATION BEHAVIOR VERIFIED: The function explicitly permits reuse of an existing archive only when its bytes exactly match the original expired preflight. This preserves recoverability of an interruption between archive creation and active-preflight replacement.",
+    "MUTATION LEASE DEPENDENCY: The renewal function documents that the existing promotion mutation lease is held by its caller. The applicable enclosing acquisition and lifetime must be reconciled with the exact candidate source before claiming complete concurrency safety.",
+    "PRIOR RENEWAL REVIEW AVAILABLE: The previously completed bounded promotion-controller renewal review established similar expiry, unchanged-evidence, generation, unique-ID, archive and no-replay protections. That genuine earlier judgment remains preserved, but exact current composition must be reconciled rather than assuming the broader candidate inherits all of its qualification.",
+    "SLICE TERMINATION VERIFIED: Part 01 ends at the opening declaration of LocalPromotionSourcePair, following the LOCAL_PROMOTION_PAIR_UNPROVEN constant. Its fields, methods, construction and later authority checks are not included in this slice.",
+    "EVOLVED INSTALLED-SIDE PROMOTION FIX NOT YET CLOSED: The reviewed preparation and renewal changes do not establish preservation of the complete interpreter-pinning and owned-failure protections associated with installed-side commit 6875ee6ffaa2b61700bc475f775d7df7d3b42302. Later Group 1 slices and applicable producer dependencies remain necessary.",
+    "NO CONCRETE DEFECT ESTABLISHED: The actual inspected renewal predicates and archive sequence do not reveal a demonstrated applicable defect within this slice. The producer-root change and unchanged helper assumptions remain explicit dependencies rather than speculative findings.",
+    "CUMULATIVE COMPLETENESS: reviewReportComplete=false, substantiveCoverageComplete=false and independentReviewPassed=false. Successful substantive inspection of part 01 does not qualify the remaining Group 1 slices or the seven other groups.",
+    "ARTIFACT VERIFICATION LIMIT: The exact Git blob was returned by the repository source. The reported 7780-byte artifact length and correspondence to original patch lines 1\u2013180 were supplied by the assignment; no independent raw-byte reconstruction or SHA256 calculation was performed.",
+    "PROJECT STATE: Earlier public evidence establishes the frozen candidate, accepted installed baseline and pending cumulative review. No fresh live project-state observation was independently obtained during this slice.",
+    "PROJECT OWNERSHIP: Work was confined to the explicit first-slice report-only assignment in this conversation. Live existing task ownership was not independently queried. Existing Codex sessions were preserved and no duplicate execution was initiated.",
+    "COMPLETED ARTIFACTS: Full part-01 substantive source-body inspection, exact artifact blob identification, changed producer-workspace authority assessment, complete expired-preflight renewal predicate assessment, durable archive and replacement assessment, and precise outstanding dependency inventory.",
+    "REMAINING BLOCKERS: Continue with subsequent bounded Group 1 source-body slices, reconcile the new producer authority and promotion mutation-lease dependencies, and complete the remaining cumulative groups before issuing any cumulative independent PASS.",
+    "No execution, builds, tests, edits, task mutations, native contract creation, credentials, grants, signing, producer operations, installation, production operations or browser sends were performed. No native authorization, producer authority, release authority or verified project-task completion is established. Browser response completion alone does not establish project-task completion."
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-09.patch through part-22.patch",
+      "reason": "Complete the remaining Group 7 substantive patch bodies beginning at original patch line 1441, including the remaining local update attempt regressions, ledger, legacy ownership, offline pins, protected policy, same-state approval, service runtime and installation changes."
+    },
+    {
+      "path": "wake/src/install_broker_client.rs",
+      "reason": "The changed local attempt preparation, publication, refusal recording, fresh broker startup and connection bodies are now substantively inspected. Complete remaining regression bodies and reconcile original peer-attestation, request decoding and complete-reply verification helpers with the new local-user route."
+    },
+    {
+      "path": "wake/src/install_broker_service_runtime.rs",
+      "reason": "Establish that REFUSED_BEFORE_INTENT responses require fresh protected transaction admission and are emitted only before durable INTENT or installation effects. The client-side refusal decoder and successor-attempt gate depend on this server-side invariant."
+    },
+    {
+      "path": "wake/src/install_broker_ledger.rs",
+      "reason": "Inspect with_fixed_fresh_same_state_readback and inspect_fixed_same_state_result. Establish exact protected generation admission, retained transaction identity, complete-record validation, request-digest binding and refusal to reinterpret incomplete or historical evidence as fresh execution authority."
+    },
+    {
+      "path": "wake/src/install_broker_policy.rs",
+      "reason": "Complete protected local-updater and signed-operator admission, policy readback, reviewer identity, same-state resource identity and policy revalidation. Verify actual authorization scope rather than inferring authority from successful client preflight."
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "reason": "Inspect retained directory and regular-file identity, exact bounded-byte reads, pathname revalidation and write/replacement exclusion. These primitives support the newly inspected local attempt history, protected review intake and earlier initial-login journal pin."
+    },
+    {
+      "path": "wake/src/install_broker_approval/same_state.rs",
+      "reason": "Reconcile the local-user and signed request decoders with complete protected same-state request validation, exact observed-state binding, original review evidence and immutable selection authorization."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "reason": "Complete SameStateReadPinsV3 observation, observed-state construction, protected review-intake admission and payload revalidation. Establish exact selected release, reviewer, policy, qualification and predecessor binding."
+    },
+    {
+      "path": "wake/src/install_broker_lifecycle.rs",
+      "reason": "Inspect the applicable start_fixed_broker_for_local_update contract. Verify that it starts only the fixed authorized service and returns fresh SCM process evidence without adopting an unrelated existing owner."
+    },
+    {
+      "path": "wake/src/install_broker_legacy_owner.rs",
+      "reason": "Complete changed legacy-owner recognition, retained process identity and bounded drain. The candidate differs from the dependency witness of the earlier SELECT-only maintenance review."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Reuse the previously inspected atomic_create_bytes implementation. Reconcile its filesystem-enforced no-replacement publication and synchronized write-through behavior with local attempt and refusal-record creation. Local records are conservative client fences, not protected broker authorization."
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_files.rs",
+      "reason": "Preserve remaining trusted ACL, dangerous access-mask interpretation and protected review-intake object admission dependencies from the preceding batch."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20136 and supplemental source dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract reconciliation requirements. Completed Groups 1\u20136 changed-body coverage, six supplemental source-input inspections, daemon core ranges and original-scope carryforward decisions remain complete."
+    },
+    {
+      "path": "Cumulative review group 8",
+      "reason": "Complete the final remaining native changed-body group and all applicable dependency closure before issuing cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "wake/src/install_broker_client.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "c172de9e421a2920ee7eacba64c478e3b130b651"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-05.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "8646e04d1dafd391d1aba169ddd52ce43befa73d"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-06.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "6abf55025b3fa342cc9f020f2a82a3b7a7777d75"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-07.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "1c8d138ec16ddb42debb0eecb1165884d201df1d"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-08.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "bf7f9207e4bde9dbff63f608376406672c3fce31"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-05.patch",
+      "firstPatchLine": 721,
+      "lastPatchLine": 900,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-06.patch",
+      "firstPatchLine": 901,
+      "lastPatchLine": 1080,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-07.patch",
+      "firstPatchLine": 1081,
+      "lastPatchLine": 1260,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-08.patch",
+      "firstPatchLine": 1261,
+      "lastPatchLine": 1440,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned fragment Git blob matches its pinned directory index entry. This batch adds 720 original patch lines and 30053 reported artifact bytes. Together with preserved parts 01\u201304, Group 7 substantive coverage reaches line 1440 and eight of 22 fragments. Both path arrays contain full 40-hex Git blob identities. The install_broker_client.rs identity is preserved from the immediately preceding direct candidate source-identity measurement and corroborated by the continuous patch coverage. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 05 ASSESSMENT: The intake refusal decoder uses a typed schema rejecting unknown fields and requires exact schema version, signed or local-user authority category, REFUSED_BEFORE_INTENT phase, original request digest and a closed error-code set. New local review-intake and fresh-update preflights decode the original request, load protected policy read-only and distinguish receipt inspection from prospective protected generation admission. Signed preflight requires the fixed operation, bounded request, valid approval identity, nonzero generation and correctly formed signature field before delegating complete signed verification. Fresh local preflight checks enrolled updater identity, exact policy and reviewer identity, observes pinned protected state, verifies the request against that state and revalidates the protected review intake. Final policy readback must remain unchanged. These preflights explicitly deny service startup, ledger admission and installation authority; complete verification remains dependent on the underlying protected policy, ledger and observed-state implementations.",
+    "PART 06 ASSESSMENT: The new local attempt mechanism separates conservative client-side replay fencing from protected broker installation authority. It retains exact same-state root and ancestor identities, supports a bounded history of 32 attempts per generation and preserves the original ordinal-zero path for compatibility with earlier attempt records. Every prior occupied attempt must have a strictly decoded matching-generation marker and corresponding refusal evidence before a successor path can be selected. A request digest already present in the history cannot be replayed. Missing, malformed, mismatched or unproven refusal evidence keeps the generation fenced. Prior refusal validation binds the exact attempt-byte digest, observed exited-and-stopped broker disposition and exact original request-bound REFUSED_BEFORE_INTENT frame. Both historical objects remain pinned. The local history is not cryptographic proof of protected transaction authority; its safety depends on the broker independently enforcing admission and the service emitting before-INTENT refusals only when that disposition is true.",
+    "PART 07 ASSESSMENT: Attempt publication revalidates retained root and history paths, requires the selected marker and refusal paths to be genuinely unused and uses the previously inspected atomic_create_bytes no-replacement primitive. It then retains and reads back the exact newly published marker before permitting the request path to continue. Refusal evidence can be published only after exact process exit, SCM stopped observation, recognized original-request refusal, namespace revalidation and retained marker identity revalidation. The evidence has a fixed bounded schema and is also create-only. Fresh local broker startup derives exact PID and bounded process-creation time from the fixed SCM startup result, following prospective protected-state verification. A later invocation encountering an existing attempt fence may inspect only a matching protected COMPLETE result, explicitly returning recorded-only evidence without claiming current selection, original owner exit or replay permission. The alternative running-broker route checks the local attempt history before consuming the broker connection. Remaining lifecycle and protected-result verification dependencies are retained.",
+    "PART 08 ASSESSMENT: The revised fixed-pipe connection path allows bounded polling only for a genuinely missing local-update pipe, checking the expected SCM owner before each attempt and after connection. Other connection failures remain immediate refusals. The actual connected object supplies the pipe security and server PID observations; expected SCM PID, exact retained process creation time for freshly started service instances, process image and token checks must agree before submission. Existing signed approval connection behavior remains distinct from the local startup readiness wait. The new attempt regressions require retained marker bytes to survive handle closure, prevent another request for the same unresolved generation, reject malformed existing markers without replacement and refuse a mismatched same-state root identity. The concurrent publication regression begins testing at-most-once attempt creation using two prepared contenders; its remaining assertions continue into part 09.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new source defect was established within these four fragments. The inspected client-side attempt fence, create-only publication, exact refusal decoding, fresh broker identity and recorded-only result recovery provide substantive protections against accidental replay. The server-side before-INTENT refusal invariant, protected ledger admission, exact review-intake authority, retained filesystem pins and same-state verification remain essential unresolved dependencies. The earlier exact SELECT-only maintenance review remains preserved within its original scope; it does not automatically qualify the new local-user update composition. All previous findings, completed Groups 1\u20136 changed-body coverage, six supplemental source-input inspections, requested daemon core ranges and original-scope applicability decisions remain unchanged. No regression or native operation was independently executed.",
+    "CUMULATIVE REVIEW STATUS: Groups 1\u20136 remain complete at the changed-body level. Group 7 has eight of 22 fragments inspected, through original patch line 1440. Remaining blockers are Group 7 parts 09\u201322, Group 8 and applicable outstanding dependency closure. The cumulative verdict remains INCONCLUSIVE, and reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false. Exact source identities do not expand inspected ranges, confer release authority or establish installed runtime qualification.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were not accessed or modified, and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed line coverage and substantive protected preflight, local attempt fencing, refusal-history, fresh broker identity and connection assessment. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, service changes, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

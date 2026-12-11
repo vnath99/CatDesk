@@ -1,0 +1,143 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "wake/src/profile_login_owner.rs",
+      "reason": "The complete shared-owner module has now been substantively inspected. Reconcile its external caller authority and retained process-cleanup contracts, particularly normal accounting-only Job settlement versus the stronger handle-based termination path. No redundant complete module reread is required."
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "reason": "Preserve the previously qualified exact interrupted-login marker repair and scoped sender regions. Complete cumulative shared browser-lock, selected runtime authority, installed marker recovery and process ownership dependencies outside the original inspected scopes."
+    },
+    {
+      "path": "wake/src/runtime_readiness.rs",
+      "reason": "The cumulative changed bodies are now covered. Reuse the exact previously qualified installed-login and interrupted-owner repair ranges. Complete surrounding require_selection, installed_browser_directory, require_delivery and require_receipt_selection dependencies wherever their changed composition has not already been qualified."
+    },
+    {
+      "path": "wake/src/readiness_probe.rs",
+      "reason": "Complete applicable embedded-program loading, output sanitization, strict surface decoding, pre-START containment and owned-process exit verification. The newly inspected marker sanitizer does not independently establish the complete native probe execution contract."
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "reason": "Complete surrounding selected authority, production-root isolation, owner-profile preflight and initial-home readiness execution dependencies. Reconcile the retained project-intent proof with the actual shared-owner invocation."
+    },
+    {
+      "path": "wake/src/development_login_recovery.rs",
+      "reason": "Complete exact recovery marker, original journal identity, current-profile quiescence, archive publication and recovery-journal settlement dependencies."
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "reason": "Inspect retained filesystem-object identity, bounded raw-byte measurement and pathname revalidation used by InitialLogin::pin. Establish the actual write/replacement exclusion and exact object retention properties."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "Complete the prepared initial-login authority and exact project/intent/destination revalidation contract. Verify that callers cannot substitute arbitrary journal, profile or browser navigation authority."
+    },
+    {
+      "path": "src/operator_web_cli.rs",
+      "reason": "Reuse previously inspected exact installed-profile login parser and dispatch regions. Reconcile actual caller-held registered-project and target authority with the inspected native shared-owner admission."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Complete Delivery::exact_task_manual_wake and associated exact receipt-selection, submission evidence and deterministic event identity contracts. Preserve outstanding existing-writer Host leases, unresolved-submission detection, receipt-timer settlement, startup retry and expired-intent retirement dependencies."
+    },
+    {
+      "path": "wake/src/process_job.rs",
+      "reason": "Changed-body inspection is complete. Reconcile applicable caller behavior on assignment failure, natural child exit, accounting-only wait_empty, handle-based terminate_and_wait_empty and retained uncertainty markers. Source inspection does not independently establish actual Windows process settlement."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20134 and supplemental source dependencies",
+      "reason": "Preserve all outstanding fresh-read and changed-contract requirements from earlier reports and the prior-review applicability assessment. Completed Groups 1\u20134 changed bodies, six supplemental source inputs and requested daemon core ranges remain complete."
+    },
+    {
+      "path": "Cumulative review groups 6\u20138",
+      "reason": "Complete the three remaining cumulative native changed-body groups and all applicable dependency closure. Groups 1\u20135 now have complete changed-body coverage."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "wake/src/profile_login_owner.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "27cc6dbeb08dea18023b4a2c1b6742486e8cc34d"
+    },
+    {
+      "path": "wake/src/readiness_probe.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobShaPrefix": "3cba02e"
+    },
+    {
+      "path": "wake/src/runtime_readiness.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "cb23d33ad6f094644601252e253f62f9760559fa"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "9ba89dc879c10a534d92424127f28b53e56ae401"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-09.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "8875c1d6c4e1b88ce79def04bac15b36f025cc69"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-10.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "606ff706b58aef5a8cb8a9f990b40a9c6aea6cb2"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-11.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "5864a75556c9b9c62f7109c68a485d86827f0e02"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-12.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "e71de1befa8512c057c539e3a3e8edcdfa23e752"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-09.patch",
+      "firstPatchLine": 1432,
+      "lastPatchLine": 1611,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-10.patch",
+      "firstPatchLine": 1612,
+      "lastPatchLine": 1791,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-11.patch",
+      "firstPatchLine": 1792,
+      "lastPatchLine": 1971,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-12.patch",
+      "firstPatchLine": 1972,
+      "lastPatchLine": 2099,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned Git blob matches its pinned directory index entry. This batch adds 668 original patch lines and 26267 reported artifact bytes. Together with preserved parts 01\u201308, all 2099 original Group 5 patch lines and all 12 fragments have been inspected. Full source identities for profile_login_owner.rs and runtime_readiness.rs are preserved from earlier exact source witnesses and corroborated by the patch headers. The readiness_probe.rs identity is reported only as the observed candidate prefix because its full hash was not independently retrieved in this batch. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 09 ASSESSMENT: The new shared Windows profile-login module retains the caller's selected root, Python interpreter, profile, owner-marker path and existing Host/browser leases. It preserves bounded login-token decoding, restricted terminal acknowledgement and the previous fixed interactive deadline mechanism. Cleanup observes the exact child, limits normal exit and termination waits, requires Job accounting to reach zero or successful retained-Job drain, and removes the owner marker only after cleanup proof and regular-path validation. The shared run function requires an interactive terminal, validates interpreter/profile process paths, publishes the owner marker through create-exclusive storage and invokes only the embedded fixed login helper. The helper remains idle until START; unsuccessful Job assignment terminates and waits for that exact idle child before marker removal. This substantively reconciles the previously removed inline development-login bodies with their shared replacement.",
+    "PART 10 ASSESSMENT: The shared owner completes the START/open/Enter/close interaction under a single 120-second deadline, then requires owned-child and Job cleanup before reporting success. Its successful result remains LOGIN_WINDOW_CLOSED_UNVERIFIED with authenticationVerified=false. Regression source exercises actual contained fixture-child cleanup and marker-removal refusal while an exclusive file handle prevents deletion. The refusal preserves original marker bytes, and the shared browser lock rejects unresolved profile-login ownership without creating a replacement lock. This agrees with the previously qualified interrupted-owner repair scope. The readiness-probe sanitizer additionally admits only three fixed initial-home app-marker classifications, rejecting arbitrary or decorated text. These classifications provide bounded observation evidence rather than connector or execution authority.",
+    "PART 11 ASSESSMENT: The registered installed-profile login implementation validates exact project identity and paired target, checks the caller's current-authority guard, acquires Host and browser ownership, then repeats selection and guard checks. It requires the existing installed browser, runtime and logs paths and resolves the fixed installed Python/profile paths. An existing or unavailable owner marker blocks admission. Preflight reports readiness for interactive login only without creating a marker or starting a browser. Execution delegates to the same shared bounded owner using a project/generation/digest-bound marker with sendAllowed=false, then rechecks registered selection and authority before returning. Authentication and sending remain explicitly unverified or absent. Receipt-only observation now admits exact task manual-Wake deliveries through the dedicated semantic predicate without expanding advisory readiness admission. The interrupted-owner regression requires refusal across ordinary browser ownership, readiness and login while preserving independent project metadata operations.",
+    "PART 12 ASSESSMENT: The installed-login admission regression exercises running Host control, target drift, first and second authority-guard refusal, occupied Host ownership and occupied browser ownership. Every refusal must preserve original configuration/control bytes, create no login marker or runtime directory, release only the fixture's owned leases and permit independent sibling metadata work. The exact manual-Wake receipt-probe regression distinguishes CLAIMED from the eligible SUBMITTING state, requires the original project/target binding, rejects sibling-project and advisory-mode admission and preserves the selected delivery unchanged. This is receipt-observation eligibility, not authorization to submit, replay or declare a completed response. The fragment closes the final Group 5 patch hunk.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new source defect was established within these four fragments. The complete shared-owner extraction preserves the visible interactive-login, pre-START Job admission, retained lease, bounded token and sticky cleanup-marker mechanisms. Previously qualified installed-login and interrupted-owner repair judgments remain reusable within their original exact source scope. The stronger Job-drain mechanism inspected in the preceding batch still requires caller-composition reconciliation; normal accounting-only cleanup is not automatically treated as identical to explicit retained-process-handle settlement. All previous findings, genuine bounded judgments, Groups 1\u20134 coverage, six supplemental source inspections, daemon core ranges and original-scope applicability decisions remain preserved. No regression or runtime operation was independently executed.",
+    "CUMULATIVE REVIEW STATUS: Five of eight native changed-body groups are complete: Groups 1\u20135. All six supplemental non-native changed-input bodies and the requested daemon core ranges remain complete. This is a coverage milestone, not a claim that 62.5 percent of total review effort or dependency closure is complete. Groups 6\u20138 and the recorded applicable dependencies remain outstanding. The cumulative verdict remains INCONCLUSIVE; reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed line coverage and complete Group 5 changed-body assessment. Remaining blockers are Groups 6\u20138 and applicable outstanding dependency closure. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

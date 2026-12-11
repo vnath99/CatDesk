@@ -1,0 +1,150 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-21.patch through part-25.patch",
+      "reason": "Complete the remaining Group 4 substantive patch bodies beginning at original patch line 3498, including the unfinished reviewed-build regression and remaining review-authorization changes."
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "reason": "Complete surrounding SourceBridge::start, lifecycle_lease, qualified-config validation, authenticated readiness and owned-child termination. The changed source-listener admission verifies process identity through existing helpers but does not independently establish authenticated MCP readiness."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "Reconcile windows_listener_owner_pids, windows_process_is_exact_and_alive, retained promotion-interpreter identity, worker ownership and owned-failure recording. Establish exact listener scope and settlement across the changed source-bridge composition."
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "reason": "Inspect the complete existing validate_producer_attestation, existing_control_root and outcome_from_existing_state implementations. Verify the active candidate's exact attempt, immutable snapshot, independent-review authority, binary identity and fixed toolchain provenance."
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "reason": "Inspect the surrounding diagnostic audit admission and actual diagnostic reproduction execution. Confirm that the newly admitted timeout classifications remain diagnostic-only, require genuine natural Cargo exit 101 and cannot establish a passing build or bypass required descendant cleanup."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "The changed retirement bodies and added regressions are now substantively covered. Complete the existing terminal-binding, archive settlement, completed-handoff validation and ownership-inspection dependencies identified in the preceding batch."
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "reason": "Verify the existing trusted canonical-pair, LKG pointer and rollback slot contracts used by the retirement escrow and source-bridge admission."
+    },
+    {
+      "path": "src/windows_protected_fs.rs",
+      "reason": "Reconcile the retained protected-directory and regular-artifact handles used for producer-root identity, configuration pinning, rollback escrow, original source-pair protection and archive publication."
+    },
+    {
+      "path": "src/promotion_producer.rs",
+      "reason": "Preserve the outstanding external dependency checks for canonical candidate path resolution, retained producer identity and exact attestation validation."
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "reason": "Reconcile the one-hash promotion route with active candidate selection, nested producer restrictions, predecessor archival, source-readiness preflight and existing confirmation authority."
+    },
+    {
+      "path": "Previously recorded Group 1 and Group 4 dependencies",
+      "reason": "Preserve all unresolved installed backend/project ownership, transport authentication, timer settlement, execution-lane, assignment preflight, initial-login and manual-Wake reconciliation dependencies."
+    },
+    {
+      "path": "Cumulative review groups 2, 3 and 5\u20138",
+      "reason": "Complete the remaining cumulative source groups and applicable dependencies before issuing cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/promotion_retirement.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "fe95c2388f9c263a01631148117de1c92580c19c"
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "3cca47f794e9de1d71a3b43f12d5c90c1bc5cf66"
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "d40c9595eae1cc3749d5026464a849ae9a5c7e8f"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "456e149096f4d9f66a1435cd092da2cbc602321b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-16.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "4f00adb5e1171ea93688ed5f5125d2776835c377"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-17.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "fa2712979d29f6ea84ee507e345fc6304185a131"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-18.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "165931972a9d0a574f06e5fd94035e02e2f60a5f"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-19.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "e06a2e0ce2035d604e03628cfa682a6022675351"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-20.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "ebf830a92b7c5ae0f003fccae30ef2c88e0e1575"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-16.patch",
+      "firstPatchLine": 2626,
+      "lastPatchLine": 2785,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-17.patch",
+      "firstPatchLine": 2786,
+      "lastPatchLine": 2957,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-18.patch",
+      "firstPatchLine": 2958,
+      "lastPatchLine": 3137,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-19.patch",
+      "firstPatchLine": 3138,
+      "lastPatchLine": 3317,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-20.patch",
+      "firstPatchLine": 3318,
+      "lastPatchLine": 3497,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All five requested patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Their returned Git blob identities match the applicable pinned index entries. This batch adds 872 original patch lines and 39453 reported artifact bytes. Combined with preserved parts 01\u201315, Group 4 coverage reaches line 3497 and 20 of 25 fragments. Source identities in inspectedPaths derive from the previously inspected endpoint index and corroborating patch headers. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 16 ASSESSMENT: The completed explicit-handoff regression refuses wrong or missing receipt digests without changing original control records or retirement journal bytes. The local confirmation regression checks missing and incorrect canonical sidecars, retains the exact binary and fingerprint against concurrent writes, reaches the separate interpreter and producer authority gates, and requires no authorization, claim or worker-owner publication on refusal. The archived-result regression begins exercising active terminal readback, interrupted archival, pending NO_RETRY disposition, completed historical readback and refusal to use a retired artifact as fresh promotion authority.",
+    "PART 17 ASSESSMENT: The archived-result regression verifies that retained completion history remains readable after a successor journal appears, while malformed historical filenames, changed archive bytes and mismatched receipt identity fail closed. Readback does not create the promotion-operation lock or recreate retired control state. The stopped-source regression binds a completed predecessor to the exact next artifact, prior canonical digest and distinct transaction, refusing unresolved handoff evidence and altered archived records. The rollback regression constructs exact older selected and newer displaced LKG slot fixtures with bound binaries, fingerprints, manifests and selector bytes; its remaining proof and mutation assertions continue into part 18.",
+    "PART 18 ASSESSMENT: The completed rollback regression refuses rollback proof without an eligible predecessor, rejects invalid generation ordering, requires the historical handoff digest and binds schema-version-three retirement to the restored prior canonical artifact. Seven retained artifacts cover the selector and both slot triples. The regression checks write exclusion, archival, successor admission and refusal after selector or displaced-slot drift. Automatic predecessor tests admit only eligible completed stopped history or an already bound interrupted combined retirement; ambiguous results, unverified serving state and same-artifact successor selection cannot establish a new automatic retirement. The source-bridge delta begins replacing unbounded direct configuration reads with protected regular-file reads capped at 65536 bytes and separates lifecycle-lease retention from the optional bridge object.",
+    "PART 19 ASSESSMENT: prepare_local_source now obtains the existing promotion mutation lease and public lifecycle lease before deciding whether a bridge is needed, returning the lifecycle lease even when the canonical listener already exists. Before-claim source admission requires either an observed exact canonical listener or an eligible stopped qualification, with exact prior digest and retirement history rechecks when preflight authority exists. Listener inspection rejects multiple owners, requires the sole owner to match the canonical executable and remain alive, and repeats the owner inventory before accepting presence. Added regressions exercise lifecycle-lease contention, no duplicate bridge for a live source, missing stopped qualification before claim and exact process-image admission. The inspected listener helper alone does not establish authenticated MCP readiness; the underlying owner enumeration, authentication and subsequent promotion admission remain explicit dependencies.",
+    "PART 20 ASSESSMENT: The listener regression completes with refusal of the wrong executable and positive absence after the fixture listener closes. Reviewed-build result admission now reuses validate_active_candidate. The new active promotion selector requires a valid exact artifact SHA256, existing active attempt, BUILD_ATTESTED state, matching attestation candidate digest and the original producer-attestation validator. It does not expose arbitrary historical audit or workspace selection. The Cargo diagnostic gate now admits narrowly classified timeout outcomes involving descendants or pending stderr, while retaining the required CARGO_BUILD phase, natural exit code 101, bounded diagnostic digest and BUILD_FAILED_OR_AMBIGUOUS state with no attestation. This is a diagnostic admission change, not a passing-build predicate. Its complete cleanup and reproduction implementation remains outstanding. The new nested retirement-helper regression begins constructing an original producer snapshot without copying review authority into the installation root and continues into part 21.",
+    "FINDINGS AND PRESERVATION: No concrete applicable defect was established within these five fragments. The changed source-listener admission, original interpreter and owned-failure protections, rollback escrow, active producer selection and diagnostic timeout admission still require the listed dependency reconciliation. All previous findings, completed Group 1 patch-body coverage, prior Group 4 coverage and genuine bounded source judgments remain preserved. The cumulative verdict remains INCONCLUSIVE, with all three review-completeness/PASS fields false. No regression, compiler or native process inspection was independently executed.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are five full fragment inspections, exact fragment-blob verification, indexed coverage and substantive retirement, source-bridge and reviewed-build assessment. Remaining blockers are Group 4 parts 21\u201325, unresolved dependencies and remaining cumulative groups. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

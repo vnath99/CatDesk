@@ -1,0 +1,154 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-05.patch through part-12.patch",
+      "reason": "Complete the remaining Group 5 substantive patch bodies beginning at original patch line 721, including the remaining development runtime, shared profile-login owner, process Job, readiness probe and installed readiness changes."
+    },
+    {
+      "path": "wake/src/process_job.rs",
+      "reason": "Inspect the changed terminate_and_wait_empty implementation and its exact retained process-handle, Job membership and exit-proof contracts. The foreground runner now relies on this mechanism without separately invoking child.kill and child.wait."
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "reason": "Inspect OfflineObjectPinV2::open, read_bounded, full filesystem identity and revalidate_path. Establish the exact retained-object and pathname-stability properties relied upon by InitialLogin::pin, including whether the retained handle excludes writes and replacement."
+    },
+    {
+      "path": "wake/src/development_login_recovery.rs",
+      "reason": "Complete surrounding marker admission, observe_profile, archive publication, recovery journal settlement and exact marker-removal contracts. Verify that initial-login recovery proves current profile quiescence without claiming historical Job exit or submission settlement."
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "reason": "Complete the remaining shared login-owner extraction and surrounding validated_authority, validated_authority_for_login_recovery, selected-root identity, production-root isolation and owner-profile preflight dependencies. Confirm authority and journal checks remain current through initial-home readiness and manual login."
+    },
+    {
+      "path": "wake/src/profile_login_owner.rs",
+      "reason": "Reuse the previously qualified exact shared-owner and interrupted-marker repair ranges. Inspect remaining cumulative changes, including the fixed initial-home destination, exact owner marker, retained process Job, START/terminal interaction and bounded cleanup."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "Complete the prepared initial-login caller contract. Establish that InitialLogin::pin and its revalidation callback derive from the exact registered project's existing immutable initial-conversation intent, not arbitrary caller-provided journal, destination or profile authority."
+    },
+    {
+      "path": "src/web_rollover_admission.rs",
+      "reason": "Reconcile the previously inspected initial-login eligibility predicate with the prepared-login caller's retained project lease and exact creation-journal identity."
+    },
+    {
+      "path": "wake/src/readiness_probe.rs",
+      "reason": "Inspect the bounded embedded-program loader, run_bounded_observed_program and surface_observation decoder. Verify exact selected primitives, output bounds, phase admission, browser ownership and actual descendant-exit proof underlying ownedTreeExited=true."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Inspect open_existing_writer, read-only root admission and Host-lease behavior. Establish that the changed readiness and recovery preflight paths cannot create replacement runtime authority or acquire ownership against a different selected Store."
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "reason": "Preserve previously qualified exact browser-lock and interrupted-login marker repair bodies. Reconcile the shared browser-session lock with initial-login recovery and readiness paths, including the controlled exception for observing the exact unresolved marker."
+    },
+    {
+      "path": "wake/src/runtime_readiness.rs",
+      "reason": "Complete cumulative installed-profile readiness changes outside the earlier exact qualified ranges. Preserve the distinction between selected installed package bytes and project-root source copies."
+    },
+    {
+      "path": "scripts/wake_development_login.py",
+      "reason": "Changed-body inspection is already complete. Reconcile its closed --initial-home mode with the native retained-owner and prepared-intent contracts rather than repeating the inspected Python delta."
+    },
+    {
+      "path": "scripts/wake_readiness_visual_probe.py",
+      "reason": "Changed-body inspection is already complete. Reconcile the exact Python initial-home surface and marker classifications with the newly inspected native frame parser, owner cleanup and pinned primitive admission."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20134 and supplemental source dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract reconciliation requirements. Groups 1\u20134 changed-body coverage, all six supplemental changed-input bodies, requested daemon core ranges and original-scope carryforward assessments remain complete."
+    },
+    {
+      "path": "Cumulative review groups 6\u20138",
+      "reason": "Complete the three other remaining cumulative native changed-body groups and applicable dependency closure before issuing cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "wake/src/development_foreground.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobShaPrefix": "69ead3f"
+    },
+    {
+      "path": "wake/src/development_login_recovery.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobShaPrefix": "fd3177e"
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobShaPrefix": "297313a"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "9ba89dc879c10a534d92424127f28b53e56ae401"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-01.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "21498af64d1dd1860b59355dc2cc00b45deaf8e8"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-02.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "5673d93af2d046991ddb278e564c44042efab98f"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-03.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "17085736dac34a8ffe361d9462bd3b8d1158a25d"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-04.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "6ef1b99cf475646f0a5afe46a9f04ebc9c63d4c4"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-01.patch",
+      "firstPatchLine": 1,
+      "lastPatchLine": 180,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-02.patch",
+      "firstPatchLine": 181,
+      "lastPatchLine": 360,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-03.patch",
+      "firstPatchLine": 361,
+      "lastPatchLine": 540,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group5-parts/part-04.patch",
+      "firstPatchLine": 541,
+      "lastPatchLine": 720,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned fragment Git blob matches its pinned directory index entry. This batch covers Group 5 original patch lines 1\u2013720, totaling 28195 reported artifact bytes and four of 12 fragments. Exact fragment identities are retained. The implementation source identities in inspectedPaths are abbreviated candidate blob identities from the inspected patch headers; full endpoint hashes were not independently retrieved in this batch and have not been invented. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 01 ASSESSMENT: Development foreground cleanup replaces separate direct child termination/wait calls with the retained Job's terminate_and_wait_empty result. This is consistent with the intended exact owned-tree cleanup contract, subject to inspection of the changed Job implementation. Initial-login recovery gains a distinct typed InitialLogin proof containing project, intent, exact journal SHA256 and full filesystem identity. Its constructor retains an existing offline object pin, reads at most 24 KiB and returns a pathname-revalidation callback. The marker schema distinguishes paired-conversation login from initial-home login, rejects unknown fields and validates exact marker digest, supported schema, bounded identifiers, timestamp and full nonzero filesystem identity. Paired evidence continues to require exact target digest and production isolation; initial evidence requires exact matching proof and validated production roots.",
+    "PART 02 ASSESSMENT: Recovery now shares one evidence-driven implementation for paired and initial-home modes. It acquires the development backend lock, opens the selected Store read-only, obtains an existing-writer Host lease and the shared browser-session lock, and requires stopped control. Original evidence is checked against the exact marker and selected authority. Following profile observation, authority and evidence are checked again, stopped state and marker identity are revalidated, and the output explicitly preserves historical submission uncertainty rather than inferring past Job exit. Preflight does not publish the recovery intent; execute mode uses an exact evidence-bound archive/journal transaction. Development runtime exports the new initial-login recovery types and separates validation of production roots from conversation collision checking, allowing fixed Home observation without pretending that an initial conversation already has a registered target generation.",
+    "PART 03 ASSESSMENT: Owner-profile preflight now accommodates either an exact conversation identity or the initial-home route, while retaining selected development authority, production-root validation, stopped Host control, target-authority callback, existing-writer Host ownership and shared browser-session ownership. It revalidates selected-root filesystem identity, production isolation, stopped control and target authority after lock acquisition. The previous inline terminal-token handling, bounded Enter interaction and owned-child cleanup bodies are removed as part of shared-owner extraction; their replacement must be assessed in the remaining fragments rather than treating removal alone as loss of protection. The readiness command uses the embedded fixed probe and introduces a closed destination enum selecting either the validated conversation URL or --initial-home, with the prepared profile and pinned primitive arguments retained.",
+    "PART 04 ASSESSMENT: Initial-home readiness uses the same owner-profile preflight with the prepared intent's authority callback, opens the selected Store read-only, retains the exact selected authority and rechecks it through the observation callback. It refuses frozen conversation-observation requests in initial-home mode and publishes a create-once owner marker corresponding to the exact initial proof rather than a fabricated paired target. The new result parser requires the ordered import/start/navigation/observation/browser-closed/final phases, a bounded recognized marker classification, no trailing frames and consistent route/surface evidence. A positive or negative observed app marker additionally requires exact Home, complete document, absent history and assistant, ready editor, empty composer and idle generation. The returned result explicitly states appToolAvailability=UNVERIFIED, authenticationVerified=false, browserReadOnly=true, sendAttempted=false and no Host or scheduler startup. Its ownedTreeExited assertion relies on the bounded runner and retained Job cleanup implementation.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new defect was established within these four fragments. The typed initial-login identity, exact marker recovery, retained owner-profile admission and strict read-only Home observation composition provide substantive protections, but the pin primitive, prepared-intent caller, shared owner extraction, process-handle cleanup and native frame admission dependencies remain open. All prior findings, genuine bounded judgments, Groups 1\u20134 changed-body coverage, six supplemental input inspections, daemon core ranges and original-scope applicability decisions remain preserved. No regression or runtime probe was independently executed.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed line coverage and substantive initial-login, recovery and development-readiness assessment. Remaining blockers are Group 5 parts 05\u201312, Groups 6\u20138 and applicable outstanding dependency closure. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

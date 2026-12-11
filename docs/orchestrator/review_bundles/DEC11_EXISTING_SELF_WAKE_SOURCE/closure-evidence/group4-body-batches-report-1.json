@@ -1,0 +1,163 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-06.patch through part-25.patch",
+      "reason": "Complete the remaining Group 4 substantive patch bodies beginning at original patch line 891."
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "reason": "Complete the surrounding reviewed_build_promotion authority implementation and reconcile promote_active_backend with exact active-build selection, predecessor retirement, mutation serialization and confirmation authority."
+    },
+    {
+      "path": "src/promotion_producer.rs",
+      "reason": "Inspect for_relative, for_candidate, for_authorization, pin_existing_review_store and validate_attestation. Establish exact producer-root, candidate, build-attempt and independent-review binding across preparation, confirmation and release-pair revalidation."
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "reason": "Inspect active_reviewed_promotion_candidate and the unchanged cumulative PASS requirements, including exact immutable source snapshot, review authority and artifact provenance."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Inspect archive_completed_predecessor and its exact completed-receipt and unresolved-transaction admission. Verify that the convenience promotion route cannot retire ambiguous prior evidence."
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "reason": "Inspect check_local_source_before_claim and prepare_local_source, including their exact installed source identity, authenticated fixed-loopback admission and retained ownership requirements."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "Preserve outstanding Group 1 dependencies: promotion mutation-lease lifetime, interpreter retention, owned-failure recording, confirmation observation, exact result binding and existing evidence-equivalence predicate."
+    },
+    {
+      "path": "src/operator_web_cli.rs",
+      "reason": "Complete the subsequent changed dispatch bodies and surrounding inspect_review_response implementation. Verify exact manual-Wake reconciliation, registration CAS, journal authority, browser-owner release and the new response-size bound."
+    },
+    {
+      "path": "src/project_task_manual_wake.rs",
+      "reason": "Reconcile require_journaled_manual_wake with exact original assignment, completed call, event/message hash and current target authority. Previously reviewed source may be reused where exact blob identities match."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Establish that the applicable exact-delivery reconciliation method durably records the required receipt timer before or during SENT settlement. The changed CLI removes its separate record_exact_receipt_timer invocation, so the underlying ordering must be verified."
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "Inspect the actual select, yield, pause and resume transitions, including exact task ownership, outstanding execution refusal and preservation of unresolved submission state."
+    },
+    {
+      "path": "src/delegated/autonomy_projects.rs",
+      "reason": "Reconcile the changed workspace/Git diagnostic mapping with the underlying bounded Git metadata and origin identity checks. Confirm that more precise diagnostics do not expand project admission."
+    },
+    {
+      "path": "Previously recorded Group 1 dependencies",
+      "reason": "Retain all unresolved protected-filesystem, installed backend/project ownership, interpreter invocation, transport monitoring, authenticated readiness, MCP timer-status, initial-login and Wake-broker dependencies from the completed Group 1 patch-body review."
+    },
+    {
+      "path": "Cumulative review groups 2, 3 and 5\u20138",
+      "reason": "Complete all remaining cumulative source groups and applicable dependencies before issuing cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/delegated/autonomous_controller.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "8932a238f2425bca2f59a1d21f8ac9fbd7a7d72f"
+    },
+    {
+      "path": "src/delegated/autonomy_projects.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "10ec35075965faafa8d36b33b45a879d4c6b8302"
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "c11b7dee8d2189ed18c82befff7bc5f458f5a371"
+    },
+    {
+      "path": "src/operator_web_cli.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "bc6a19b86f72933f8fbc92bfacbdffda87910b05"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "456e149096f4d9f66a1435cd092da2cbc602321b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-01.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "e6df3ce96d64b3acb63a82ad229d7fa7e7c5ee9f"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-02.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "1e055cf39782bdb1c6d40454c4f77bdb4e883465"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-03.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "6292b89802fc1cc73128cfbea25f92eb466f6e0b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-04.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "a1bf1e793b9d4e76ddca575786310cbaceb9c2f7"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-05.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "2cdbe883ecbcf799abbdc8698d2a1f2407b2e3d1"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-01.patch",
+      "firstPatchLine": 1,
+      "lastPatchLine": 180,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-02.patch",
+      "firstPatchLine": 181,
+      "lastPatchLine": 360,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-03.patch",
+      "firstPatchLine": 361,
+      "lastPatchLine": 530,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-04.patch",
+      "firstPatchLine": 531,
+      "lastPatchLine": 710,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-05.patch",
+      "firstPatchLine": 711,
+      "lastPatchLine": 890,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All five requested individual patch bodies were retrieved and substantively inspected without header-only filtering or fetching the larger original patch. All five returned Git blob identities match their directory index entries. This batch covers original Group 4 patch lines 1\u2013890, totaling 37836 reported bytes and five of 25 fragments. The index metadata and applicable five entries were inspected. Reported SHA256 values and raw-byte reassembly were not independently recomputed. Source identities in inspectedPaths derive from the previously inspected exact endpoint index, corroborated by the patch headers and applicable earlier direct-source reads.",
+    "PART 01 ASSESSMENT: The new direct-completion guard validates the typed independent source-review report before constructing or writing an immutable passed-verification checkpoint. Refusal returns the original task to Ready and the session to WaitingForChatgpt. The added regression exercises missing fields, wrong contract identity and duplicate verdict fields, requiring no checkpoint, no completion artifacts, no review inbox record, the original approved hash, one provider turn and preservation of the existing durable claim. A corrected PASS report can subsequently complete under that same claim. This matches the exact controller blob previously qualified in the completion-format development review.",
+    "PART 02 ASSESSMENT: The completed controller regression requires corrected PASS to reach producer PREPARE without another provider turn or creation of a release executable. Valid FAIL and INCONCLUSIVE reports complete but must receive INDEPENDENT_SOURCE_REVIEW_NOT_PASSING from PREPARE, with no producer attempt record. Project scope diagnostics distinguish missing workspaces, invalid Git pointers and mismatched origins while retaining the existing rejection boundary. The new promote_active_backend convenience route first checks retained terminal evidence, resolves the active attested artifact, requires the invoking executable to be the exact candidate controller, resolves independent review authority, checks installed source admission, archives an eligible completed predecessor and invokes existing preflight and confirmation interfaces. These delegated mutation and authority implementations remain necessary dependencies.",
+    "PART 03 ASSESSMENT: The convenience promotion route binds its observation loop to the confirmed transaction ID, authorization generation and candidate SHA256, with a 660-second observation deadline and no rescheduling upon timeout. Release-pair review-authority revalidation now selects and retains the producer's existing review store rather than assuming the installation workspace owns the review. Promotion PREFLIGHT and CONFIRM use the same producer-selection model and open_existing supervisor path. This is a substantive authority-root change requiring inspection of the extracted producer implementation. Workspace and Git probe changes classify only actual NotFound as missing and distinguish a failed Git command with an existing regular Git pointer from a missing Git root. The typed report-reader extraction begins in this fragment.",
+    "PART 04 ASSESSMENT: The typed completion predicate requires the exact CatDesk independent-review profile, matching approved project and contract hash, exactly one approved output artifact, the cumulative verdict scope and recognized PASS, FAIL or INCONCLUSIVE disposition. Producer admission remains separately restricted to PASS and the existing coverage predicates. Earlier complete reader and controller reviews are reusable because the exact candidate blobs match. The CLI additions introduce explicit lane transitions, exact manual-Wake next-selection, retirement and startup-retry actions, installed browser login/preflight and assignment/review-route preflight actions. Startup retry requires an exact lowercase delivery SHA256; unrelated options are refused. Actual transition and recovery dispatch remain pending.",
+    "PART 05 ASSESSMENT: Assignment preflight requires a bounded absolute file path without control characters, and review-route preflight requires an exact validated request ID. The complete-review text limit increases from 32768 to 98304 bytes while retaining the visible assistant-role, completeness and nonempty-text predicates. Manual-Wake submission reconciliation replaces the ordinary direct-target equality requirement with the existing source-task lease and require_journaled_manual_wake checks, repeated before receipt reconciliation. This appears designed to retain legitimate original-task authority through a changed serving target, but requires inspection of the exact lease/journal dependencies. The removed separate receipt-timer write must be reconciled with the underlying store settlement implementation. The new manual-Wake response attribution requires the exact registered message reconstructed from the original assignment and source turn and explicitly reports executionVerified=false. It is attribution evidence, not execution authorization or task-completion proof.",
+    "FINDINGS AND PRESERVATION: No concrete applicable defect was established in these five fragments. The changed producer-root selection, convenience promotion mutation boundaries, receipt-timer settlement and manual-Wake reconciliation dependencies remain explicit rather than presumed safe. All earlier findings, Group 1 completed patch coverage and unresolved dependencies, and genuine prior bounded PASS judgments remain preserved. The cumulative verdict remains INCONCLUSIVE; all three review-completeness/PASS fields remain false. No tests were independently executed.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work was confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are five full fragment inspections, exact fragment-blob verification, indexed line-range coverage and updated dependency inventory. Remaining blockers are Group 4 parts 06\u201325, outstanding Group 1 dependencies and the remaining cumulative groups. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

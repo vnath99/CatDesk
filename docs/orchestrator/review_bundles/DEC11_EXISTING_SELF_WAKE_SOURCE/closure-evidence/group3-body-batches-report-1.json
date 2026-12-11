@@ -1,0 +1,160 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-06.patch through part-13.patch",
+      "reason": "Complete the remaining Group 3 substantive patch bodies beginning at original patch line 892, including the remainder of execution-lane admission, ownership transitions and cumulative work-delivery/state changes."
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "Complete require_owner, explicit selection, yield, pause and resume implementations. Reconcile admit_owner with the exact surrounding effect authorization and registration-lock lifetime. Its existing-owner fast path relies on prior caller authorization, and its replacement of a closed owner relies on work closure preserving unresolved-call and continuation fences."
+    },
+    {
+      "path": "src/web_work.rs",
+      "reason": "Inspect authorized_assignment_for_tool, transition_execution_lane, initial lane enablement, manual-Wake admission and work resolution. Verify that every lane-governed mutation has exact project/request/task/grant authority and the required serialization."
+    },
+    {
+      "path": "src/web_work_state.rs",
+      "reason": "Inspect exact active-record admission, durable ledger identity, plain-path validation and write_work_state. Establish that execution-lane publication respects the applicable byte limit, atomic replacement and retained authority contracts."
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "reason": "Reconcile web_task_lane_revoked, require_fresh_lane_call and actual task mutation admission with the new lane owner's identity, prior authorization, durable call journal and immutable revocation evidence."
+    },
+    {
+      "path": "src/project_task_manual_wake.rs",
+      "reason": "Reuse previously inspected exact manual-Wake journal bodies. Reconcile continuation completion and pause-safe unclaimed-intent predicates with the remaining execution-lane transition implementation."
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "reason": "Reuse the genuine automatic self-Wake review's exact guarded sender coverage. Complete any preceding cumulative changes and composition with execution-lane ownership, checkpoint revalidation, original task identity and explicit expiry/startup recovery."
+    },
+    {
+      "path": "src/web_review_work.rs",
+      "reason": "Preserve outstanding Host-lease acquisition, reservation/publication ordering, read-only preflight and native lease-transfer dependencies. The new contention regression establishes expected behavior but does not independently qualify the production implementation."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Complete applicable Host-idleness observation, unresolved-submission detection, exact receipt-timer settlement, unclaimed intent observation and expired manual-Wake archival contracts."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Reuse previously qualified exact scoped manual-Wake sender and checkpoint native-admission bodies. Complete review-specific Host-lease transfer and earlier cumulative changes outside the original reviewed ranges."
+    },
+    {
+      "path": "Previously recorded Group 1, Group 2 and Group 4 dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract requirements from preceding reports and the original-scope applicability assessment. Completed patch bodies and daemon core ranges remain complete."
+    },
+    {
+      "path": "Cumulative review groups 5\u20138",
+      "reason": "Complete the four other remaining cumulative changed-body groups and applicable dependency closure before issuing cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/operator_web_auto.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "893f71233250a70416b5bb4dbf7276572fd87c2e"
+    },
+    {
+      "path": "src/operator_web_rollover.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "5e2ba0fc414042ce2fe6b88ffa67b49358b9a4d3"
+    },
+    {
+      "path": "src/web_context_control.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "4c71ef5b265c5992850f113b96340a4759673830"
+    },
+    {
+      "path": "src/web_conversation_context.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "04da753f7355605b243b69708ddd68c6929ea01b"
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "c61e028052a31edbdf505cba1e3203e2095afc25"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "0cbc785639a386f4a31b3f242e1e8829eb74774a"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-01.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "cce3283fadf8639fbd5d6917d5ef758165f30e6e"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-02.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "eb6fa526e54c2c2c32694d0fdd33ce2aa6e1f5a4"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-03.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "fd97af96f6595d02770f5c4103836ef52d5d5b05"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-04.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "20d3a204028eb39ca6a67d277e0407e6d160be40"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-05.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "cd9e9596d59b62181517cb706a6057462297111b"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-01.patch",
+      "firstPatchLine": 1,
+      "lastPatchLine": 180,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-02.patch",
+      "firstPatchLine": 181,
+      "lastPatchLine": 360,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-03.patch",
+      "firstPatchLine": 361,
+      "lastPatchLine": 540,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-04.patch",
+      "firstPatchLine": 541,
+      "lastPatchLine": 711,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-05.patch",
+      "firstPatchLine": 712,
+      "lastPatchLine": 891,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All five requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned Git blob identity matches its pinned directory index entry. This batch covers Group 3 original patch lines 1\u2013891, totaling 35939 reported artifact bytes and five of 13 fragments. Source identities in inspectedPaths derive from the previously inspected exact endpoint index, corroborating patch headers and applicable earlier direct-source witnesses. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 01 ASSESSMENT: The automatic manual-Wake implementation matches the previously qualified exact development delta. It requires explicit automatic_manual_wake_enabled consent and the same active project/conversation/target generation from a single pressure observation. It skips unobserved or idle work, refuses malformed status, and delegates actual assignment, journal, lane, checkpoint and expiry authority to the existing guarded sender. The background tick admits this route only during the Observe stage and separates manual-Wake consent from browser observation consent. It classifies delivery as MANUAL_WAKE_SENT only when the returned result reports SENT with EXACT_USER_MESSAGE_APPENDED evidence; other returned frames remain attention rather than task completion. The prior cooperative guard and exact downstream sender dependencies remain applicable.",
+    "PART 02 ASSESSMENT: The regression bodies distinguish scheduler routing from real browser delivery, including operation while the global Host desired state remains STOPPED, preservation of timeout attention, disabled legacy policy despite observation consent, single delegation under explicit opt-in, no creation of Wake state by the isolated routing fixture, idle-work refusal and corrupted work-state rejection. They also begin checking exact project, conversation URL and target generation binding. These tests agree with the original bounded automatic self-Wake review; synthetic SENT output is not genuine browser or execution evidence.",
+    "PART 03 ASSESSMENT: The completed automatic-Wake regressions require refusal after target drift, consent revocation or scheduler cancellation at the sender boundary. Unknown, held and invalid-grant outcomes are not automatically replayed; absence of a pending intent is treated as idle, and an independently opted-in sibling can progress. The added rollover-module regression checks that a busy Host prevents both review preflight and execution admission without consuming grant bytes, publishing events or creating timers; preflight becomes eligible after the fixture owner exits. This regression supports the intended changed Host-lease contract but does not independently qualify its implementation.",
+    "PART 04 ASSESSMENT: The policy input and persisted pressure structures add a separate optional automaticManualWakeEnabled Boolean, defaulting false. False is omitted from the serialized pressure-policy representation, preserving the tested legacy representation, and the new input field is not mandatory in the tool schema. Enabling automatic manual Wake does not enable rollover or observation. The exact previously qualified policy and pressure-source scope remains reusable. The new execution-lane module begins with an immutable owner identity containing project, request, deterministic event and complete task-assignment binding. Owner observation requires the exact existing ledger record and validates its OPEN phase; malformed or conflicting identity cannot silently qualify a waiter.",
+    "PART 05 ASSESSMENT: The execution-lane state contains one owner and bounded waiting/paused collections, with strict schema decoding, deterministic event validation and rejection of duplicate event identities across all collections. Loading distinguishes absent state from invalid state and applies the existing byte bound and plain-path checks. Saving requires durable write followed by exact readback. Status observation distinguishes paused, revoked, active, queued and next-in-queue dispositions without establishing execution authority. Admission retains the existing owner, refuses paused work and checks fresh call identity before newly queuing or acquiring the lane. Closed or revoked waiters are excluded, while missing or conflicting records fail closed. Queue selection favors the first eligible waiter, and repeated unchanged queued calls do not rewrite state. This function explicitly depends on prior exact effect authorization and retained project/registration locking. Those callsite contracts, active-owner closure safety and the remaining lane transitions must be substantively reconciled before qualification.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new defect was established within these five fragments. Preserve the genuine automatic self-Wake development PASS within its original exact source scope, including its policy, scheduler and guarded sender limitations. The new cumulative execution-lane implementation and review Host-lease composition remain open dependencies. All previous findings, complete Groups 1, 2 and 4 changed-body coverage, completed daemon core ranges and prior-review applicability decisions remain unchanged. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false. No regression was independently executed.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are five full fragment inspections, exact fragment-blob verification, indexed coverage, automatic self-Wake scope reconciliation and partial substantive execution-lane implementation assessment. Remaining blockers are Group 3 parts 06\u201313, Groups 5\u20138 and applicable outstanding dependency closure. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "src/web_work_state.rs",
+      "reason": "Reconcile the shared write_work_state implementation with the existing plain-path validator, Windows atomic replacement primitive and ledger validation. Confirm that execution-lane publication preserves the applicable storage bound, exact readback and registration-lock requirements."
+    },
+    {
+      "path": "src/web_work.rs",
+      "reason": "Complete any outstanding surrounding assigned_action, manual_wake_once_with_preparation, transition_execution_lane and resolve dependency checks. All cumulative changed bodies have now been inspected, but the original grant, project-lease and registration-lock contracts remain necessary to establish complete lane authority."
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "reason": "Complete surrounding assignment inspection, durable journal ordering, actual writer admission and immutable grant/revocation handling. Confirm that initial lane enablement cannot race with previously unstarted task activity."
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "The complete new implementation has been inspected. Close external dependencies for exact authorized effect admission, shared state publication and safe relinquishment or replacement of an owner. No redundant full-module reread is necessary."
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "reason": "All cumulative changed bodies are now covered, and the exact previously reviewed guarded sender remains reusable. Complete external Store startup-retry, expired-retirement and receipt-settlement dependencies rather than repeating the qualified sender bodies."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Inspect retry_task_manual_wake_startup_expected, retire_expired_task_manual_wake, expired_task_manual_wake_archived, unclaimed_task_manual_wake and reconcile_task_continuation_sent_expected. Establish exact evidence preservation, absence of submission-start witnesses, receipt/timer ordering, idempotent recovery and no-replay behavior. Preserve the previously outstanding Host-idleness and unresolved-submission dependencies."
+    },
+    {
+      "path": "src/project_task_manual_wake.rs",
+      "reason": "Reuse the previously inspected exact journal-selection and continuation predicates. Reconcile their remaining original helper dependencies with the completed sender, lane, retirement and work-resolution composition."
+    },
+    {
+      "path": "src/project_task_git.rs",
+      "reason": "Reuse previously qualified exact checkpoint and verification proof bodies. Complete any remaining composition checks for current tree/index/HEAD verification immediately before manual-Wake submission."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Preserve the existing scoped manual-Wake and checkpoint native-admission review coverage. Complete remaining cumulative review-specific Host-lease transfer, guarded native settlement and unresolved-submission handling outside the original scope."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "Complete the prepared initial-login authority and exact project/intent/destination revalidation dependency introduced by the Group 3 creation-queue eligibility predicate."
+    },
+    {
+      "path": "Previously recorded Group 1, Group 2 and Group 4 dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract requirements from earlier reports and the prior-review applicability assessment, including promotion scripts, producer-root authority, interpreter invocation, process ownership, retirement, transport authentication and review authorization."
+    },
+    {
+      "path": "Cumulative review groups 5\u20138",
+      "reason": "Complete the four remaining cumulative changed-body groups and all applicable dependency closure. Groups 1\u20134 now have complete changed-body coverage, but the overall cumulative review remains incomplete."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "82126fe67108b35a06160c643b61102bdfd61386"
+    },
+    {
+      "path": "src/web_work_state.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "9b5d09add9129121d5390ac00f761d3e404da21b"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "0cbc785639a386f4a31b3f242e1e8829eb74774a"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-11.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "e827b111570ecf9425f1ae6862b2006d1e4c4df6"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-12.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "b75a5799f19b84fd71703df5dcd52c753c6e612e"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-13.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "5d45d3bcd6eb0f052fe30feedc3736084a0d8ae4"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-11.patch",
+      "firstPatchLine": 1792,
+      "lastPatchLine": 1971,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-12.patch",
+      "firstPatchLine": 1972,
+      "lastPatchLine": 2151,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group3-parts/part-13.patch",
+      "firstPatchLine": 2152,
+      "lastPatchLine": 2321,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All three requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Their returned Git blob identities match the applicable pinned directory index entries. This batch adds 530 original patch lines and 21843 reported artifact bytes. Together with preserved parts 01\u201310, all 2321 original Group 3 patch lines and all 13 fragments are now inspected. Groups 1, 2, 3 and 4 have complete changed-body coverage. Source identities in inspectedPaths derive from the previously inspected exact endpoint index, corroborating patch headers and applicable earlier direct-source witnesses. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 11 ASSESSMENT: The shared manual-Wake guard now requires exact execution-lane ownership in addition to the existing registered assignment and journal authority. Current checkpoint verification runs before sender delegation and again at the exact event/target before-submit boundary. The regression-only submission-fence helper uses the same guarded admission, claims the original event and records SUBMITTING without starting a browser or submitting a USER message. Early scheduler cancellation is tested before any scope-state creation. The expanded regression establishes multiple pending intents, refuses automatic next selection when they are ambiguous, then refuses a held SUBMITTING event without modifying its evidence or starting another sender. Completion and retirement both remain blocked while assigned continuations are unresolved.",
+    "PART 12 ASSESSMENT: After synthetic exact settlement of the older continuation, the regression verifies that an equivalent call alias refers to the same semantic event. Altering either alias's result hash causes exact selection refusal. An unrelated corrupt queue object is not used as authority for the selected event. Explicit startup retry requires Host availability, exact original journal call, prior delivery SHA256 and absence of a submission-start witness. Generic retry is refused. Successful scoped recovery returns CLAIMED while preserving the original queue and prior delivery evidence in a digest-addressed audit record, with no browser start, send attempt, receipt or timer creation. Repeating the old recovery is refused. The subsequent controlled sender preserves task/request identity and verifies that neither startup retry nor work resolution may bypass an unresolved SUBMITTING state or uncertain task call. These assertions are consistent with the earlier exact guarded manual-Wake source review; the underlying Store recovery implementation remains an outstanding cumulative dependency.",
+    "PART 13 ASSESSMENT: The remaining regression settles the fixture's uncertain read call without claiming an effect, then revalidates exact journaled manual-Wake identity. A changed alias result hash or modified event message is refused, preserving the original delivery. Exact synthetic receipt reconciliation does not independently permit work closure: the matching continuation response timer must also complete. Final retirement remains idempotent and explicitly reports taskCompletionVerified=false. The work-state changes register the execution-lane module, extract existing work-ledger publication into write_work_state and add exact active OPEN record observation. Shared publication retains plain-path checks, unique create-exclusive temporary files, synchronized writes, atomic replacement and error-path temporary cleanup; callers perform exact state readback. The existing WorkLedger save path preserves its 256-KiB byte-limit check. Lane publication additionally depends on its own state bounds, loader and shared registration-lock contract. The underlying path and atomic-replacement primitives remain applicable dependencies.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new defect was established within these three fragments. The inspected sender changes preserve the previously qualified cancellation, exact assignment, journal, lane and checkpoint admission mechanisms. The newly inspected regression bodies substantiate intended startup recovery, alias consistency, continuation closure and no-replay invariants, but are not independently executed evidence. All prior findings, original-scope carryforward decisions, completed Groups 1, 2 and 4 changed-body coverage and completed daemon core ranges remain unchanged. Group 3 changed-body coverage is now complete; its external dependency closure is not.",
+    "CUMULATIVE REVIEW STATUS: Four of eight changed-body groups are complete: Groups 1, 2, 3 and 4. This is a group-count coverage milestone, not a claim that 50 percent of total security-review effort is complete. Groups 5\u20138 and the recorded unresolved dependencies remain. The cumulative verdict remains INCONCLUSIVE, and reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are three full fragment inspections, exact fragment-blob verification, indexed coverage and complete Group 3 changed-body assessment. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

@@ -1,0 +1,121 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-05.patch through part-13.patch",
+      "reason": "Complete the remaining Group 8 substantive patch bodies beginning at original patch line 721, including the unfinished supplied-Store publication implementation, development integration tests, native Host entrypoints and same-state installation regressions."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "The complete new prepared_login body and associated changed regression source are now inspected. Complete applicable surrounding ProjectStore::open_existing, retained project lease, load, recovery_hash, registered-project resolution and original unbound-state predicates."
+    },
+    {
+      "path": "src/wake_protocol_client.rs",
+      "reason": "Complete the remaining supplied-Store scoped review publication body and original registered_publication_context and publication_target contracts. Establish that publication, retained Host ownership and native claim all use the exact same selected Store and original target authority."
+    },
+    {
+      "path": "src/operator_wake_broker.rs",
+      "reason": "The complete 508-line controller maintenance module has been substantively inspected. Preserve its earlier exact SELECT-only qualification. Complete outstanding changed native client, protected policy and broker transaction dependencies without repeating this module's already covered implementation."
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "reason": "Complete retained filesystem-object identity, bounded byte measurement, pathname revalidation and write/replacement exclusion contracts. The prepared-login caller now visibly retains the exact journal pin and project lease, but these underlying primitives remain applicable dependencies."
+    },
+    {
+      "path": "src/web_rollover_admission.rs",
+      "reason": "Reconcile the previously inspected initial-login eligibility predicate with the complete prepared_login caller, exact original intent identity and read-only configuration lock. Verify that uncertain creation or previous target history cannot be adopted as a fresh initial-login authority."
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "reason": "Reconcile the now-inspected prepared initial-login caller with the previously inspected fixed Home login, readiness and recovery entrypoints. Preserve exact journal pin, registered project, selected Store, stopped Host and browser ownership throughout the applicable operation."
+    },
+    {
+      "path": "src/web_review_work.rs",
+      "reason": "Complete the composition of advisory preflight, retained HostLease, review grant reservation, supplied-Store publication and guarded native submission. Reconcile with the completed Group 6 claim-scoped and unresolved-submission contracts."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install_tests.rs",
+      "reason": "Inspect remaining Group 8 regressions concerning retained signed-review evidence, protected intake, working-current qualification advancement, exclusive executable ownership and same-state transaction recovery."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20137 and supplemental source dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract requirements, including promotion and recovery scripts, interpreter identity, producer-root authority, protected ledger and storage contracts, receipt settlement, installed package identity and same-state resource acquisition. Completed changed-body groups, six supplemental input inspections and requested daemon core ranges remain complete."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/operator_wake_broker.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "f29886292726c0548634b74a7c10a9864f3e8465"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "9dd72fab838fdc15a284560fce01d38107eb929b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-01.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "d8c34c8ff1068be5a635e7757ac7511eea8276e4"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-02.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "0777d029872617e6eee1300658e634dd9bbaee37"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-03.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "f7b583c28cc084eb8a00d656843fdf96047b3b48"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-04.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "31d904f043644070924769b121e658c44c63d322"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-01.patch",
+      "firstPatchLine": 1,
+      "lastPatchLine": 180,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-02.patch",
+      "firstPatchLine": 181,
+      "lastPatchLine": 360,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-03.patch",
+      "firstPatchLine": 361,
+      "lastPatchLine": 540,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-04.patch",
+      "firstPatchLine": 541,
+      "lastPatchLine": 720,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE WITH SOURCE-IDENTITY REPORTING LIMITATION: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned fragment Git blob matches its pinned directory index entry. This batch covers Group 8 original patch lines 1\u2013720, totaling 28401 reported artifact bytes and four of 13 fragments. The operator_wake_broker.rs full identity is preserved from the earlier exact SELECT-only review witness and corroborated by the patch header. The additional implementation paths src/operator_web_onboarding.rs and src/wake_protocol_client.rs were substantively inspected within the requested fragments, but their full candidate blob identities were not independently retrieved in this batch. Their observed candidate prefixes are b0e7b8c and 4371af7 respectively. They are deliberately omitted from inspectedPaths rather than supplying incomplete or invented hashes. Full path-array accounting therefore remains incomplete despite complete requested fragment-body coverage. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 01 ASSESSMENT: The new controller maintenance module matches the earlier exact SELECT-only maintenance review scope. Its parser admits only the closed preflight operation or the exact seven-argument signed-selection submission form. It requires a bounded local absolute approval path and exact lowercase expected SHA256. Controller executable basename checking is a routing restriction, not independent authorization. The frozen-request implementation retains the actual consumed regular-file handle, excludes reparse leaves, bounds input to 16 KiB, verifies exact bytes against the supplied digest and admits only V3 SELECT_SAME_STATE_RELEASE framing with a correctly formed signature field. The original complete bytes are passed once to the native submission callback; framing checks do not confer signature or transaction authority.",
+    "PART 02 ASSESSMENT: The controller preflight uses fixed read-only broker and policy observations and explicitly reports no state-store opening, service startup, approval submission or installation attempt. The submission route delegates the retained exact request bytes to the existing native fixed-broker client and protected policy path without starting the service itself. The regressions exercise closed arguments, local path restrictions, controller-role separation, fixed error-category projection and rejection of rollback, unsupported schema, malformed signature and mismatched request digest before transport. These preserve the earlier bounded controller-side review; changed native broker dependencies remain separately applicable.",
+    "PART 03 ASSESSMENT: The completed frozen-request regressions require rejection of malformed, empty, oversized and local-user-authorized frames on the signed-only route. The exact consumed input remains protected against writes during the single submission callback, including when the result is unknown and retry is unauthorized. Test-only inert process fixtures exercise the real native inventory distinction between a Host-named process and the controller basename, with cleanup limited to the fixture's exact retained child and image. A busy fixture image must remain intact until its conflicting handle is released. No production process exemption or renamed installer path is introduced. This completes substantive inspection of all 508 lines of the new controller maintenance module. The onboarding changes begin extracting unbound-state validation against an explicitly supplied configuration snapshot.",
+    "PART 04 ASSESSMENT: The new prepared_login implementation opens the existing project Store, retains its project ownership and pins the exact existing initial-conversation journal. Admission requires the exact intent, PREPARED phase, web_only_v1 profile and absence of active or handoff requests. Its retained callback revalidates journal pathname identity, original recovery digest and registered-project equality, then uses a read-only configuration snapshot to reject existing target binding, retired target identity, historical target records and incompatible initial-login admission. The final pin revalidation preserves the exact original filesystem-object contract. Regressions exercise actual closed-stdin admission without browser startup or marker creation, exact project-lease retention, configuration-lock contention, changed target binding and refusal of uncertain first submission without journal mutation. This substantively addresses the earlier prepared initial-login authority dependency, subject to the original lease, journal and pin primitives. The scoped review publication change begins requiring the caller-supplied Store to match the selected runtime root and exact publication target; its remaining body continues into part 05.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new source defect was established within these four fragments. The complete controller maintenance module remains consistent with its original exact SELECT-only review. The newly inspected prepared-login implementation provides substantive support for retained project ownership, immutable original intent, read-only configuration admission and fixed initial-home authority. Full source-identity accounting for two additionally inspected implementation paths and the remaining supplied-Store publication composition remain outstanding. All previous findings, genuine bounded judgments, complete Groups 1\u20137 changed-body coverage, six supplemental source-input inspections, requested daemon core ranges and original-scope applicability decisions remain preserved. No regression or native operation was independently executed.",
+    "CUMULATIVE REVIEW STATUS: Groups 1\u20137 remain complete at the changed-body level. Group 8 has four of 13 fragments inspected, through original patch line 720. Remaining blockers are Group 8 parts 05\u201313, exact identity completion for the two noted implementation paths and applicable outstanding dependency closure. The cumulative verdict remains INCONCLUSIVE, and reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false. Exact artifact identities do not establish installed runtime qualification.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were not accessed or modified, and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed line coverage and substantive controller maintenance, prepared initial-login and initial supplied-Store publication assessment. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, service changes, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

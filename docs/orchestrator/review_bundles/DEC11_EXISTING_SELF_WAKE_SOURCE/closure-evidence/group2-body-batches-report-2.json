@@ -1,0 +1,164 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-11.patch through part-18.patch",
+      "reason": "Complete remaining Group 2 substantive patch bodies beginning at original patch line 1768, including the remainder of the frozen-backend regression harness."
+    },
+    {
+      "path": "src/project_task_git.rs",
+      "reason": "Reuse previously inspected exact checkpoint receipt and verification bodies. Reconcile the surrounding require_end_turn_checkpoint, accepted_head, intent-chain and current worktree/index validation contracts with the cumulative execution-lane and manual-Wake changes."
+    },
+    {
+      "path": "src/project_task_manual_wake.rs",
+      "reason": "Complete surrounding read_task_calls and validate_selection body reconciliation where the patch exposes only partial unchanged context. Establish exact archived assignment, grant, task journal, call hash, event and target binding for the newly introduced lane, pause, retirement and reconciliation callers."
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "reason": "Complete existing assignment inspection, task-directory admission, immutable grant/revocation handling and durable call ordering around the new execution-lane requirements."
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "Inspect the complete lane state machine, exact ownership selection, fresh-call admission, pause/yield/resume and unresolved task fencing. The inspected Group 2 helpers establish prerequisites, not the complete lane transition contract."
+    },
+    {
+      "path": "src/web_task_dispatch.rs",
+      "reason": "Reconcile authorized_assignment_for_tool and subsequent task opening/execution with exact task identity, fresh-call ordering, lane admission and existing native-dispatch separation."
+    },
+    {
+      "path": "src/web_work.rs",
+      "reason": "Inspect the actual authorized_assignment_for_tool implementation and its interaction with task journal freshness, grant revalidation, lane acquisition and ordinary read-only observation."
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "reason": "Reuse the exact previously inspected guarded manual-Wake implementation. Reconcile cumulative callsites with require_manual_wake_checkpoint, next_manual_wake, retirement, explicit startup retry and retained submission identity."
+    },
+    {
+      "path": "src/web_work_state.rs",
+      "reason": "Complete cumulative ledger, exact execution-grant, active assignment and lane state changes."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Inspect unclaimed_task_manual_wake and expired_task_manual_wake_archived, including exact queue/archive identity, absence of submission evidence and no-replay disposition. Preserve outstanding receipt-timer, Host-idleness and unresolved-submission dependencies."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Reuse previously qualified checkpoint native-admission and guarded manual-Wake bodies within their exact original scope. Complete remaining cumulative native admission and Host-lease composition outside that coverage."
+    },
+    {
+      "path": "Previously recorded Group 1 and Group 4 dependencies",
+      "reason": "Preserve all outstanding fresh-read and changed-contract requirements from the prior-review applicability assessment. Completed Group 1 and Group 4 changed-body coverage and daemon core ranges remain complete."
+    },
+    {
+      "path": "Cumulative review groups 3 and 5\u20138",
+      "reason": "Complete the other five remaining cumulative changed-body groups and applicable dependencies before issuing any cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/project_task_context_checkpoint.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "a409d7baf6006e19601e3310c0b6ea44b06d0228"
+    },
+    {
+      "path": "src/project_task_context_identity.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "3a38f18cd802795becbedf1ada4e65cc4b3617a2"
+    },
+    {
+      "path": "src/project_task_git.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "c5e37ecb308b0991ad529ea7e55a5f9def85011f"
+    },
+    {
+      "path": "src/project_task_manual_wake.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "2150b1dbd96f6acd86ed9af588b851f228188747"
+    },
+    {
+      "path": "src/web_task_dispatch.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "3d7b8fbcecb82e467ba091165a18f977a02a89b3"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "1bd979c7991f95bf8cdfe9826f8149d053f7b296"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-06.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "23ad2424a61cd8914333ae3084e4b0e84a562191"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-07.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "51ead5c02ce4d5c97a4f9bc109dc94fed58a17f1"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-08.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "2113522f79e4bbd6a396a639b8e3a7160b9a8451"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-09.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "4f819f5bd780e3971cb4e90365b37df494e4494b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-10.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "7fbcd306897a73837b69db3fa999c2a3babc8dfb"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-06.patch",
+      "firstPatchLine": 899,
+      "lastPatchLine": 1078,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-07.patch",
+      "firstPatchLine": 1079,
+      "lastPatchLine": 1258,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-08.patch",
+      "firstPatchLine": 1259,
+      "lastPatchLine": 1438,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-09.patch",
+      "firstPatchLine": 1439,
+      "lastPatchLine": 1587,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-10.patch",
+      "firstPatchLine": 1588,
+      "lastPatchLine": 1767,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All five requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. All returned Git blob identities match their pinned directory index entries. This batch adds 869 original patch lines and 38203 reported artifact bytes. Together with preserved parts 01\u201305, Group 2 substantive patch coverage reaches line 1767 and ten of 18 fragments. Source identities in inspectedPaths derive from the previously inspected exact endpoint index, corroborating patch headers and applicable earlier direct-source witnesses. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 06 ASSESSMENT: The completed checkpoint-recovery regressions verify preservation of original authority bytes and refusal after changed verification evidence, modified worktree bytes, corrupted execution grant, unresolved journal calls, changed target or an already recorded manual Wake. The repaired native-admission regression invokes the actual scoped continuation entry and deliberately refuses at the third guard check before browser connection, submission or handoff. It requires Attention without a receipt or timer. The context-identity changes route ordinary direct-task serving recovery to the exact checkpoint proof while preserving the separate nativeQueue serving-proof path. These bodies agree with the previously qualified exact checkpoint and native-admission repair scopes. The Git regression begins exercising checkpoint revalidation after an intervening edit.",
+    "PART 07 ASSESSMENT: The completed end-turn regression requires refusal after an unverified post-checkpoint edit. verified_checkpoint_receipt requires the exact archived assignment, checkpoint capability, quiescent original task journal and absence of any recorded manual Wake. It revalidates the end-turn checkpoint, accepted HEAD and matching checkpoint intent, requires a completed checkpoint call and exact receipt bytes/hash, and checks every referenced verification receipt for success, exit zero, no timeout, cleanup proof and exact checkpoint snapshot. All assigned command profiles must be represented. The returned proof binds both receipt and journal hashes without repeating execution. The manual-Wake changes extract journal admission and add a checkpoint recheck immediately before sending under the project lease. The complete original journal and Git helper contracts remain applicable dependencies.",
+    "PART 08 ASSESSMENT: The extracted journal reader rechecks exact assignment-byte digest and registered scope digest. Fresh lane-call admission validates the call ID, refuses uncertain journal access and rejects any already recorded call before admitting new lane activity. Closing or retiring work requires quiescent original task calls and settled continuations. Pause may preserve an exact untouched unclaimed intent, while an explicitly archived expired intent can satisfy the retirement predicate. Other continuation evidence requires a SENT delivery and matching completed project/target timer. Missing journals are accepted for continuation closure only when no execution-grant file exists. Local retirement deliberately reads original journal authority without requiring an active send grant; this grants no task mutation or send authority. Exact journal-based manual-Wake reconciliation begins checking every matching call alias independently.",
+    "PART 09 ASSESSMENT: Manual-Wake reconciliation requires at least one completed journal call matching the original event and validates every matching alias. The outcome summary serves only as a bounded event locator; exact event/call hash validation remains mandatory. next_manual_wake reads the original authorized quiescent journal, validates every selected event, skips already SENT or exactly archived expired deliveries, accepts only current-target CLAIMED or unclaimed eligible work, refuses other held phases and refuses multiple distinct pending intents. Equivalent aliases receive a stable selector without creating another send. The central task dispatch now passes an exact task/call identity to authorized_assignment_for_tool for lane-governed tools and retains the resulting task-ID check. The frozen-backend regression harness begins by requiring an absolute bounded executable and exact expected artifact digest.",
+    "PART 10 ASSESSMENT: The frozen-backend regression harness configures isolated loopback serving, an ephemeral nonproduction port, supervisor-only mode, disabled tunnel and automatic scheduler, bounded lifetime, environment-held authentication and bounded readiness parsing. It verifies exact workspace, route and loopback endpoint without accepting URL credentials, query or fragment. The manual-Wake fixture uses an intentionally inert interpreter to demonstrate real startup refusal without opening a browser. It checks wrong-call refusal, incomplete-source-timer refusal, exact Attention after adapter startup failure, absence of submission-start evidence, no receipt or timer, repeated replay refusal and unchanged original queue/source-delivery evidence. The following fixture begins creating synthetic checkpoint authority and retained fixture credentials for subsequent integration assertions. Its remaining body continues into part 11. None of these fixtures was executed during this review.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new defect was established within these five fragments. The exact checkpoint-recovery, native-admission repair and previously qualified manual-Wake bodies retain their original judgments. The new execution-lane admission, continuation closure, expiry retirement and dispatch composition require the listed surrounding-source reconciliation. All prior findings, complete Group 1 and Group 4 changed-body coverage, completed daemon core ranges and original-scope reuse decisions remain preserved. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are five full fragment inspections, exact fragment-blob verification, indexed line coverage and substantive checkpoint, journal, lane-admission and frozen-backend regression assessment. Remaining blockers are Group 2 parts 11\u201318, Groups 3 and 5\u20138, and applicable outstanding dependency closure. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

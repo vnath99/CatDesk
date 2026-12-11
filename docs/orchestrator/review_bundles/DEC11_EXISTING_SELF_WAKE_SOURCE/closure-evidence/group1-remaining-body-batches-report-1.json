@@ -1,0 +1,128 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "src/promotion_producer.rs",
+      "reason": "Inspect for_relative, for_authorization, producer-root retention and validate_attestation. Preparation, confirmation, worker execution and release-pair freshness now depend on this extracted authority mechanism. The nested-producer regression does not independently establish all its security properties."
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "reason": "Inspect prepare_local_source and its returned lifecycle lease and optional bridge. Establish exact persistent process ownership, fixed-loopback serving, authenticated source admission, bounded termination and failure settlement."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Inspect observe_retired_promotion and its exact archived-result validation. The new read-only observation and one-hash idempotence paths depend on this authority boundary."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "Reconcile the complete retain_reviewed_promotion_interpreter implementation, record_promotion_worker_failure, worker-owner acquisition, existing confirmation observation, same_reviewed_promotion_evidence and promotion mutation-lease lifetime. These unchanged or partially exposed dependencies are necessary to reconcile the evolved installed-side promotion protections."
+    },
+    {
+      "path": "src/windows_protected_fs.rs",
+      "reason": "Reconcile the exact retained artifact, protected-directory, optional regular-file observation, exclusive archive publication and atomic-replacement contracts with the candidate. Reuse prior qualification only where applicable source identities match."
+    },
+    {
+      "path": "src/operator_facade.rs",
+      "reason": "Inspect the production dispatch for promote, promote-result and promote-resolve, including transaction-bound waiting, mutation admission, retirement handling and the callsite of require_new_local_promotion. Their regression invocations are covered in this batch, but the changed production dispatch remains in subsequent slices."
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-07.patch through part-18.patch",
+      "reason": "Remaining Group 1 substantive patch lines 1066\u20133081, including the unfinished renewal regression and remaining daemon, MCP, transport, operator and installed-owner changes."
+    },
+    {
+      "path": "Cumulative review groups 2\u20138",
+      "reason": "Remaining cumulative groups and their applicable dependencies are pending."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/daemon_reload.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "23f2e0fe4a26fe913be6887b5d9c5802f39bf78e"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/INDEX.json",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "c45ec93f0ef758116eef9d43cfd123806111dd1f"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-02.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "0b4bdcf7336c6cbc6fdcd71d3a7213af3c5214ce"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-03.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "3a68a814f8447013bd46360287b207cde9bc08f8"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-04.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "159fb0a365988582f2215a8b1050d738ddb7279c"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-05.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "7d820c80434766e791d57a7ae8eb416f8051a5e4"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-06.patch",
+      "ref": "7de458436b112041a6f998e3ed5725cbf5c6eb80",
+      "blobSha": "5bfbecfa0c641430b368db12172408c83ff83737"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-02.patch",
+      "firstPatchLine": 181,
+      "lastPatchLine": 360,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-03.patch",
+      "firstPatchLine": 361,
+      "lastPatchLine": 540,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-04.patch",
+      "firstPatchLine": 541,
+      "lastPatchLine": 720,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-05.patch",
+      "firstPatchLine": 721,
+      "lastPatchLine": 885,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group1-parts/part-06.patch",
+      "firstPatchLine": 886,
+      "lastPatchLine": 1065,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All five requested patch files and their directory INDEX.json were retrieved and substantively inspected in full, without header-only filtering or fetching the larger original patch. All five returned Git blob identities match the index. This batch adds 885 original patch lines and 39208 reported artifact bytes. Combined with the preserved part 01 review, Group 1 substantive coverage now reaches line 1065 of 3081, approximately 34.6 percent by patch lines. This is not a measure of overall security-review completeness.",
+    "PART 02 ASSESSMENT: The new local promotion source-pair guard retains the release directory, exact sidecar bytes and binary matching the prior canonical SHA256, with bounded artifact sizes. Confirmation retains these pins through claim publication, preserves the interpreter-retention callsite and then releases the source-pair pins so the guarded worker can replace the old pair. Producer attestation is now delegated through for_authorization. The new require_new_local_promotion refuses an existing claim or a candidate already at the canonical path. Complete producer selection, mutation-lease and interpreter-retention dependencies remain open.",
+    "PART 03 ASSESSMENT: The worker preserves the existing exact claim identity predicate through extraction into promotion_claim_matches. It revalidates producer attestation through the selected producer object. Local promotion now delegates source preparation to prepare_local_source and retains the returned lifecycle lease and bridge. Source-preparation failure is routed through the existing owned-failure recorder. Result validation now explicitly checks candidate hash characters, transaction identity shape and allowed serving-state combinations. The new read-only local observation binds persisted claim, authorization and result by exact candidate hash, transaction ID and generation, refusing malformed or inconsistent records. The complete source-bridge and owned-failure implementations remain necessary.",
+    "PART 04 ASSESSMENT: The read-only observer distinguishes matching pending and terminal results from missing or unrelated records, with explicit NO_RETRY dispositions. Existing-result admission refuses unfinished claims and unbound results. Retired records do not silently authorize reinstalling an earlier candidate. Transaction-specific result filtering checks transaction ID, generation and candidate digest. Release-pair freshness now uses the extracted producer authority, preserving the visible attestation comparison context. The added regression checks that routine promotion preserves an unresolved claim and refuses an already-selected canonical binary. Retirement validation and actual operator dispatch remain open.",
+    "PART 05 ASSESSMENT: The complete transaction-binding and offline-result regression bodies were inspected. They cover incorrect transaction, generation and hash; missing state without metadata creation; unbound terminal receipts; unfinished claims; exact terminal success and ambiguity reuse; read-only result observation without a canonical executable; refusal of mismatched records and malformed result paths; and preservation of original authorization, claim and result bytes. These are substantive regression assertions, not independently executed evidence. The actual promote-result, promote-resolve and promote dispatch paths still require production-source assessment.",
+    "PART 06 ASSESSMENT: The nested-producer regression binds the attempt ID to review/target/reviewed-builds/<attempt>/catdesk.exe, requires the nested producer root, preserves the existing serialized authorization shape and refuses a changed attempt or non-local promotion profile. Renewal regressions exercise exact expired-preflight archive preservation, interrupted archive publication, old-token refusal, repeated-renewal refusal and every listed confirmation/recovery marker, including substituted directories. The final negative renewal regression begins checking changed candidate/review/snapshot evidence, changed scope, active expiry, malformed identity, reused token, unchanged generation and archive collision. That last regression continues into part 07; its remaining assertions are not yet covered.",
+    "SOURCE IDENTITY LIMIT: The daemon_reload.rs candidate identity is the exact full blob recorded in the previously inspected pinned endpoint index and corroborated by the original patch header. Its changed source bodies were substantively inspected through the pinned patch fragments rather than a fresh direct retrieval of the entire original file. All inputArtifact blob identities in this batch were directly returned by GitHub. Raw-byte reassembly and the index-reported SHA256 values were not independently recomputed.",
+    "INSTALLED-SIDE PROMOTION RECONCILIATION REMAINS OPEN: The visible candidate callsites retain interpreter pinning and owned-failure recording and add stronger source-pair, receipt-binding and no-retry protections. However, the full evolved implementations and their ownership boundaries have not yet been inspected. The non-patch-equivalent installed-side promotion fix must be reconciled against actual source, not presumed missing or preserved from ancestry alone.",
+    "FINDINGS AND PRIOR JUDGMENTS: No concrete applicable defect was established in these five slices. All earlier findings, INCONCLUSIVE coverage reports and genuine bounded PASS judgments remain unchanged. The empty findings array is not an assertion that unresolved dependencies or remaining cumulative groups are defect-free.",
+    "PROJECT STATE AND OWNERSHIP: Work remained confined to the explicit report-only batch assigned to this conversation. The frozen candidate and installed baseline remain the exact previously identified source endpoints. No fresh live project-state or ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated.",
+    "REMAINING BLOCKERS: Complete Group 1 parts 07\u201318, reconcile the identified producer, source-bridge, retirement, protected-filesystem and promotion-worker dependencies, and complete Groups 2\u20138. The cumulative report, substantive coverage and independent PASS fields remain false.",
+    "No project code execution, builds, tests, edits, task mutations, native contract creation, credentials, grants, signing, producer operations, installation, production operations or browser sends were performed. This batch establishes substantive patch coverage only. It creates no producer authority, release authority or verified project-task completion. Browser response completion alone does not establish project-task completion."
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-16.patch through part-25.patch",
+      "reason": "Complete remaining Group 4 substantive patch bodies beginning at original patch line 2626, including the retirement regressions, source-bridge changes, reviewed-build changes and review-authorization changes."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Reconcile the complete surrounding validate_terminal_binding_for_kind, validate_completed_canonical_handoff, validate_completed_receipt, inspect_locked, archive_locked and journal-publication implementations. Establish exact archive binding, terminal receipt admission and preservation of interrupted retirement evidence."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Inspect the complete PowerShell ownership-inspection script and its Rust invocation, including retained worker/parent identity, live canonical listener admission, historical process checks and bounded process settlement. Verify that newly admitted steady serving owners cannot conceal another active promotion or unauthorized listener."
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "reason": "Verify the applicable canonical-pair, last-known-good pointer and slot validation contracts used by the new rollback-escrow proof. Reconcile the selected older generation and displaced newer artifact with the exact existing rollback semantics."
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "reason": "Inspect lifecycle_lease, check_local_source_before_claim and prepare_local_source. Establish mutation serialization, exact persistent owner authority, fixed-loopback authenticated serving and bounded bridge termination."
+    },
+    {
+      "path": "src/windows_protected_fs.rs",
+      "reason": "Reconcile protected-directory guards, retained regular artifacts, bounded history observation, exclusive completion receipt publication and atomic journal updates. Confirm that rollback-escrow and archive pins exclude incompatible replacement throughout the applicable mutation boundary."
+    },
+    {
+      "path": "src/promotion_producer.rs",
+      "reason": "Complete external dependency reconciliation for the previously inspected producer module, including canonical candidate path handling, retained producer-root identity and the underlying attestation validator."
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "reason": "Inspect exact active reviewed-build selection and producer attestation, including immutable snapshot, independent cumulative PASS, build-attempt and artifact provenance."
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "reason": "Reconcile promote_active_backend with automatic predecessor archival, exact nested-producer path admission, confirmation serialization and transaction-specific result observation."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "Preserve outstanding Group 1 interpreter-retention, owned-failure recording, worker-owner acquisition, evidence equivalence and promotion mutation-lease dependencies."
+    },
+    {
+      "path": "Previously recorded Group 1 and Group 4 dependencies",
+      "reason": "Retain all unresolved installed backend/project ownership, transport authentication, MCP timer and receipt settlement, execution-lane, assignment preflight, initial-login, manual-Wake reconciliation and protected-filesystem dependencies from the preceding batches."
+    },
+    {
+      "path": "Cumulative review groups 2, 3 and 5\u20138",
+      "reason": "Complete all remaining cumulative source groups and applicable dependencies before issuing cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/promotion_retirement.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "fe95c2388f9c263a01631148117de1c92580c19c"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "456e149096f4d9f66a1435cd092da2cbc602321b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-11.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "39769d0dfa8dc96f1d975f03b0798f1f9cbc8500"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-12.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "8296d06794ef8acf2e0f393407489bf2f17e125a"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-13.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "338f3a6429587ef869a82e67b3ef54bd565da15c"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-14.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "6f3baadb6c6019117a2e9bd8ee1795d279960a25"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-15.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "6679f694ceb34d3913d879903f39c67aa2ad1ec5"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-11.patch",
+      "firstPatchLine": 1791,
+      "lastPatchLine": 1959,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-12.patch",
+      "firstPatchLine": 1960,
+      "lastPatchLine": 2085,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-13.patch",
+      "firstPatchLine": 2086,
+      "lastPatchLine": 2265,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-14.patch",
+      "firstPatchLine": 2266,
+      "lastPatchLine": 2445,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-15.patch",
+      "firstPatchLine": 2446,
+      "lastPatchLine": 2625,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All five requested patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Their returned Git blob identities match the applicable pinned index entries. This batch adds 835 original patch lines and 37211 reported artifact bytes. Combined with preserved parts 01\u201310, Group 4 substantive coverage reaches line 2625 and 15 of 25 fragments. The promotion_retirement.rs candidate blob is derived from the previously inspected exact endpoint index and corroborating patch header; its changed bodies were inspected through the pinned fragments. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 11 ASSESSMENT: Retired-promotion observation now reads the current journal or retained completion receipts without claiming current installed-image authority. It distinguishes pending retirement from terminal archived results, bounds directory enumeration to 2048 entries, validates receipt filenames and transaction binding, refuses duplicate matching authorization generations and selects the latest matching generation. Archived result admission revalidates archive evidence, exact result bytes, terminal authorization/preflight/claim/worker binding and artifact identity. The ownership-inspection script introduces narrowly selected promotion-worker and same-image earlier-created parent admission tied to the exact transaction and promote command. It also begins establishing rollback escrow through the trusted canonical pair, selected LKG pointer and displaced candidate slot. The complete archive and underlying Windows process-identity contracts remain necessary dependencies.",
+    "PART 12 ASSESSMENT: Completed-handoff retirement can now observe an existing steady canonical listener rather than universally requiring port 3200 to be unused. The script requires a single listener owner, loopback addresses only, a retained process handle, exact canonical executable pathname, recognized daemon command line and a process start after the completed handoff. It rechecks listener ownership and liveness before returning its proof. Unrelated canonical/candidate processes and unrecognized promotion workers remain refused. The new rollback proof binds the selected and displaced slots, their metadata/fingerprint hashes and pointer digest. The Rust caller admits a different canonical hash only through an explicitly eligible rollback predecessor and a structurally valid rollback escrow. This does not independently prove listener authentication, executable byte identity or full historical process exclusion; those surrounding dependencies remain open.",
+    "PART 13 ASSESSMENT: Recovery-helper authority now derives from the original producer's committed snapshot rather than assuming the installed workspace owns the review. Stopped-source history requires a completed retirement, matching current canonical digest, compatible predecessor/candidate semantics, verified archive, applicable rollback escrow pins and absence of an unresolved new handoff. Completed predecessors require distinct successor artifact and transaction identities; retired failures admit only another attempt at the same artifact. Completed retirement inspection can bind an exact historical handoff from latest.json or its previously retained digest-addressed archive, refusing changed bytes. It constructs schema version three only for an observed rollback escrow. Complete historical handoff validation and producer/source ownership composition remain dependencies.",
+    "PART 14 ASSESSMENT: Failed-retirement helper verification now reuses the selected producer snapshot. Completed-promotion inspection and retirement accept the optional expected handoff receipt SHA256 and require exact agreement with the plan's historical handoff identity. Existing terminal records remain subject to archive verification. Mutation continues through the existing promotion-operation lock and lifecycle lease. Retirement recomputes its material evidence digest before publication, preserving explicit evidence-bound admission. The helper distinguishes ordinary completed retirement from a combined completed-handoff retirement and does not treat an optional receipt as permission to weaken terminal, rollback or owner checks. Automatic predecessor archival begins at the end of this fragment.",
+    "PART 15 ASSESSMENT: Automatic predecessor archival acquires the promotion-operation lock and existing lifecycle lease, identifies a completed predecessor distinct from the requested artifact, reconstructs its exact combined retirement proof and publishes through the existing retirement machinery. An unfinished retirement may be resumed automatically only when it is already the applicable combined completed retirement for a different successor; other unresolved retirement modes require explicit resume. Automatic selection of a new predecessor requires PROMOTION_COMPLETED and STOPPED_AFTER_BOUNDED_OWNER. Rollback escrow retention pins the exact current pointer, both selected/displaced binaries, manifests and fingerprints with bounded reads. Publication retains the canonical pair and rollback artifacts, verifies the previous completion archive, preserves an exact create-once historical completion receipt and updates the retirement journal before archive settlement. The next regression begins checking explicit completed-receipt drift; its remaining assertions continue into part 16. The full archive settlement and existing terminal proof dependencies are not yet closed.",
+    "FINDINGS AND PRESERVATION: No concrete applicable defect was established within these five fragments. In particular, the newly broadened live canonical owner admission, automatic predecessor retirement and rollback escrow must be reconciled with the exact surrounding process, archive, producer and lifecycle authority implementations before a PASS. All prior findings, Group 1 completed patch-body coverage, outstanding dependencies and genuine bounded source judgments remain preserved. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false. No regression or native process inspection was independently executed.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are five complete fragment inspections, exact fragment-blob verification, indexed line coverage and substantive retirement/rollback authority assessment. Remaining blockers are Group 4 parts 16\u201325, listed dependency closure and remaining cumulative groups. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-21.patch through part-22.patch",
+      "reason": "Complete the remaining Group 7 substantive patch bodies beginning at original patch line 3601, including the unfinished protected review-intake validation, retained package admission and same-state installation resource changes."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "reason": "Complete SameStateReviewIntakeV3 receipt and ancestor revalidation, protected ACL admission, inspect_fixed_local_review_intake, SameStateInstallResources::acquire and retained installed-package handoff. Establish that the fresh before-INTENT refusal path cannot follow selection or installation mutation."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install_tests.rs",
+      "reason": "Inspect the associated Group 8 regression changes covering retained signed predecessor evidence, rollback review reuse, working-current qualification promotion, protected intake and exclusive executable launch exclusion."
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "reason": "All cumulative changed bodies are now inspected. Reconcile surrounding package publication, complete manifest and artifact verification, retained directory identities and executable-handle admission. Confirm that the retained predecessor's exclusive launch handles remain held through the applicable stopped-state transaction boundary."
+    },
+    {
+      "path": "wake/src/install_broker_source.rs",
+      "reason": "The changed relative-object access refactor is now substantively covered. Complete applicable original NT-relative open, component validation, reparse-point exclusion, sharing and metadata-only access contracts used by the exclusive executable-handle transition."
+    },
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "reason": "Reconcile previously inspected previous_completed_signed_select admission and history_v3 validation with the now-inspected retained signed-selection consumer. Confirm original envelope escrow bytes, protected binding digests, authority mode and immediately preceding completed generation."
+    },
+    {
+      "path": "wake/src/runtime_install_selection.rs",
+      "reason": "The production caller now visibly derives the earlier qualification by removing only working_evidence from the proposed predecessor release. Complete the surrounding verifier closure, exact package identity and working-evidence semantics to establish the full monotonic qualification-upgrade contract."
+    },
+    {
+      "path": "wake/src/install_broker_same_state_approval.rs",
+      "reason": "Complete applicable qualification hashing, release equality, rollback authority, working-evidence validation and same-state approval verification dependencies. Confirm that retained signed evidence cannot be extended to an unrelated candidate or reconstructed rollback authority."
+    },
+    {
+      "path": "wake/src/install_broker_policy.rs",
+      "reason": "Reconcile the previously inspected production local-user grant revalidation with the new retained signed-review exceptions. Establish that fresh candidate receipts and any newly required working evidence remain protected and independently validated."
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "reason": "Complete original retained-object identity, bounded byte reads, sharing exclusion and pathname revalidation contracts supporting protected receipt intake and previously inspected client-attempt and initial-login journal pins."
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_files.rs",
+      "reason": "Complete applicable trusted-owner and dangerous-access-mask semantics for review-intake ancestors, receipt directory and individual receipt files. Reconcile them with the production local-user policy's mandatory protected intake checks."
+    },
+    {
+      "path": "wake/src/install_broker_service_runtime.rs",
+      "reason": "Complete the enclosing resource acquisition and durable INTENT transaction composition. Preserve the previously inspected closed fresh-before-INTENT refusal classification without treating it as zero-effects or replay authority."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20136 and supplemental source dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract requirements. Completed Groups 1\u20136 changed-body coverage, six supplemental source-input inspections, daemon core ranges and original-scope carryforward decisions remain complete."
+    },
+    {
+      "path": "Cumulative review group 8",
+      "reason": "Complete the final remaining native changed-body group and applicable dependency closure before issuing cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "wake/src/install_broker_source.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "e1e7ddc9e4b0bcdf3abbe7b0c5471faac91ed048"
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "deca15885cb16b81a79197b3b28a2b922ddb4358"
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "c172de9e421a2920ee7eacba64c478e3b130b651"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-17.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "b375cceacc834d03c50c103be338b2a1b4506dfe"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-18.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "31a7f3d47cee27767cd24bf838e4419b482ac4c3"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-19.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "7eb7cb649b971bc1047d5662607fc3216a1fc0ea"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-20.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "e4ca101c514b72a8c442724af5923fe6c00526ec"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-17.patch",
+      "firstPatchLine": 2881,
+      "lastPatchLine": 3060,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-18.patch",
+      "firstPatchLine": 3061,
+      "lastPatchLine": 3240,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-19.patch",
+      "firstPatchLine": 3241,
+      "lastPatchLine": 3420,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-20.patch",
+      "firstPatchLine": 3421,
+      "lastPatchLine": 3600,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned fragment Git blob matches its pinned directory index entry. This batch adds 720 original patch lines and 29719 reported artifact bytes. Together with preserved parts 01\u201316, Group 7 substantive coverage reaches line 3600 and 20 of 22 fragments. Both path arrays contain full 40-hex Git blob identities. The source-runtime and same-state-install identities were independently retrieved at the exact candidate ref using bounded identity reads; the source-object identity retains its immediately preceding direct candidate witness. All identities agree with their patch-header prefixes. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 17 ASSESSMENT: The completed relative-object opening refactor preserves the existing access calculation and component admission while permitting an internal explicitly scoped access mask for metadata-only opens. Runtime package publication now accepts an optional retained installed predecessor and revalidates its exact package manifest, runtime-manifest digest, versions-directory identity and exclusive executable launch exclusion before reuse. The new installed_for_handoff path opens the two executable artifacts without sharing. Conversion of an already verified installed package to exclusive executable handles requires the expected retained root identity and exact versions/package chain. It holds directory and metadata identity witnesses across reacquisition, compares full filesystem identity before and after the data-handle transition and repeats package revalidation afterward. These are substantive launch-exclusion protections, subject to the original Windows object-opening behavior and the actual caller's stopped-state and retained ownership contracts.",
+    "PART 18 ASSESSMENT: Exclusive executable package revalidation uses attribute-only relative reopening to confirm live pathname identity without conflicting with the retained exclusive data handles. Original byte integrity, stable file information and exact object identity checks remain in the visible revalidation path. Same-state installation introduces explicit retained signed-selection matching against the immediately preceding completed protected generation, exact policy and verification-key digests, same state-root identity, original current-selection digest and retained original selection bytes. The escrowed signed payload must match the protected binding's operation, approval ID, generation, policy, planned-selection digest and rollback-authority digest. Reconstruction authority is excluded from this reuse path. Local rollback review reuse requires the exact previously approved rollback release and a candidate equal to that release. Local predecessor review reuse requires that removing newly supplied working evidence yields the exact previously signed candidate release. The new review-intake object separates receipt retention from the broader resource pins and records the narrowly applicable retained-review authority.",
+    "PART 19 ASSESSMENT: Local-user SELECT admission may name only an existing current or recorded previous package from the exact escrowed original selection; it cannot supply an arbitrary package source path. The candidate remains derived from fixed intake, with a closed unavailable-intake refusal category. Local-user rollback retains its distinct operation scope. Before receipt validation, the implementation derives any permitted retained signed rollback or predecessor review identity from the protected admission and currently enrolled verification-key digest. The working-current qualification substitution previously identified in Group 6 now has a substantive production caller: it clones the exact proposed predecessor release, removes only working_evidence, computes that original qualification digest and supplies the original/upgraded pair to the selection implementation. This supports monotonic addition of working evidence rather than arbitrary release replacement. Complete qualification-verifier and working-evidence semantics remain applicable dependencies.",
+    "PART 20 ASSESSMENT: The previous inline receipt implementation is replaced by a dedicated SameStateReviewIntakeV3. Full retained rollback review reuse requires an exact matching rollback-authority digest; drift is refused. Retained predecessor review reuse likewise remains bound to the exact rollback-authority digest and omits only the previously signed predecessor's local and independent review receipts. Fresh candidate local/review receipts and the predecessor working receipt remain required for the new selection. Ordinary rollback retains the previous-release receipt roles, and reconstruction retains its separate reconstruction receipt requirement. Non-reused evidence is pinned from the fixed review-intake directory, bounded to 1 MiB per receipt, measured against the exact expected digest and passed through receipt-semantic validation. The retained rollback exception to fresh protected intake checks is explicitly limited to the already matched protected signed-history authority. The fragment ends during retained receipt-set equality validation; the remaining ancestor pins, ACL checks, exact pathname revalidation and resource-acquisition bodies continue into part 21.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new source defect was established within these four fragments. The inspected changes provide substantive support for retained exclusive executable ownership, exact immediately preceding signed-review reuse and monotonic working-current qualification promotion. The actual retained-history consumer is now visible, materially advancing the previously outstanding ledger dependency. Complete surrounding protected history validation, working-evidence semantics, package publication, review-intake ACL enforcement and resource-acquisition transaction boundaries remain necessary before cumulative qualification. All prior findings, genuine bounded judgments, complete Groups 1\u20136 changed-body coverage, six supplemental source-input inspections, requested daemon core ranges and original-scope applicability decisions remain preserved. No regression or native operation was independently executed.",
+    "CUMULATIVE REVIEW STATUS: Groups 1\u20136 remain complete at the changed-body level. Group 7 has 20 of 22 fragments inspected, through original patch line 3600. Remaining blockers are Group 7 parts 21\u201322, Group 8 and applicable outstanding dependency closure. The cumulative verdict remains INCONCLUSIVE, and reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false. Exact source identity verification does not expand substantive coverage, confer release authority or establish installed runtime qualification.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were not accessed or modified, and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed coverage, two fresh full candidate source-identity measurements and substantive relative-object, executable-handle, retained signed-review and same-state qualification assessment. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, service changes, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

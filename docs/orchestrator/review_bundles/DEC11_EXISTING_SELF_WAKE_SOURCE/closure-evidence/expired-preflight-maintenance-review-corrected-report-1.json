@@ -1,0 +1,158 @@
+{
+  "sourceCommit": "925aa8d0b8e2fe67ed4f707ef5075361b2e3dcc9",
+  "verdict": "PASS",
+  "verdictScope": "DELTA_SOURCE_REVIEW",
+  "findings": [
+    {
+      "id": "EPR-01",
+      "status": "RESOLVED_IN_REVIEWED_SOURCE",
+      "originalSeverity": "MEDIUM",
+      "priorSourceCommit": "e197ed95ac1dc92fd5a0de9d5c6872cf7b938496",
+      "priorVerdict": "FAIL",
+      "resolvedBySourceCommit": "925aa8d0b8e2fe67ed4f707ef5075361b2e3dcc9",
+      "title": "Retirement now uses the expiration relation guaranteed by native renewal",
+      "resolution": "The corrected validator requires historical expiry to be strictly less than current authorization expiry, replacing the incorrect comparison with the earlier generation timestamp. Native renewal checks both expirations against the same sampled now: historical expiry < now <= fresh expiry. Therefore every accepted renewal satisfies historical expiry < fresh expiry, including the clock-boundary and delayed-sampling cases identified in EPR-01. The original FAIL remains valid for the prior commit.",
+      "evidence": [
+        {
+          "location": "src/promotion_retirement.rs:301-308",
+          "observation": "Line 307 now rejects old.expires_at_unix >= current_auth.expires_at_unix. The separate positive and strictly increasing generation checks remain intact."
+        },
+        {
+          "location": "src/daemon_reload.rs:616-627",
+          "observation": "Renewal samples now once, requires old expiry < now and fresh expiry >= now, and requires each outer expiry to equal its authorization expiry. These predicates directly imply the corrected retirement relation."
+        },
+        {
+          "location": "src/daemon_reload.rs:514-579",
+          "observation": "Generation is still sampled before the later expiry decision. Retirement no longer relies on that earlier timestamp as proof of when renewal occurred."
+        },
+        {
+          "location": "src/promotion_retirement.rs:2552-2582",
+          "observation": "The fixture establishes current generation 200, current expiry 300 and an older generation with matching reviewed evidence and distinct renewed identifiers."
+        },
+        {
+          "location": "src/promotion_retirement.rs:2608-2643",
+          "observation": "The new positive regression covers historical expiry 200, equal to current generation, and 250, greater than current generation. Each case rebuilds the inventory and journal evidence, invokes archive_locked and verify_archive, and asserts exact equality between archived and original bytes."
+        },
+        {
+          "location": "src/promotion_retirement.rs:2653-2661",
+          "observation": "The refusal mutation now uses historical expiry 300, equal to current expiry. This retains the strict boundary: no sampled now can satisfy 300 < now <= 300."
+        }
+      ],
+      "multipleRenewalAssessment": "Each accepted renewal strictly increases expiry. By transitivity, every retained older preflight remains older in expiry than the eventual current preflight. The corrected predicate therefore also accommodates multiple retained native renewal records.",
+      "preservedControls": [
+        "The 64-history bound, bounded directory enumeration, mandatory core records and permitted-name checks are unchanged.",
+        "Filename-to-raw-byte hashing, typed representation checks, schema validation, matching expiry fields, renewed identifiers and reviewed-evidence equality are unchanged.",
+        "Current authorization/preflight consistency and protected bounded regular-file reads remain required.",
+        "Historical records remain audit inventory entries; they do not replace current authorization.",
+        "Native renewal, terminal-state, ownership and archive-write implementations are unchanged by the correction."
+      ],
+      "currentDisposition": "No remaining concrete defect or necessary missing source read was identified for the cumulative expired-preflight maintenance correction."
+    }
+  ],
+  "remainingCriticalReads": [],
+  "inspectedPaths": [
+    {
+      "path": "src/promotion_retirement.rs",
+      "ref": "925aa8d0b8e2fe67ed4f707ef5075361b2e3dcc9",
+      "blobSha": "d43c763c0b770c510760523089522ebf833548a2",
+      "role": "corrected maintenance source",
+      "fetchSlices": [
+        {
+          "startLine": 275,
+          "endLine": 395
+        },
+        {
+          "startLine": 2552,
+          "endLine": 2711
+        },
+        {
+          "startLine": 2712,
+          "endLine": 2744
+        }
+      ]
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "ref": "925aa8d0b8e2fe67ed4f707ef5075361b2e3dcc9",
+      "blobSha": "23f2e0fe4a26fe913be6887b5d9c5802f39bf78e",
+      "role": "unchanged native producer",
+      "fetchSlices": [
+        {
+          "startLine": 514,
+          "endLine": 579
+        },
+        {
+          "startLine": 599,
+          "endLine": 698
+        }
+      ],
+      "reusedPriorReads": [
+        {
+          "startLine": 3644,
+          "endLine": 3669,
+          "purpose": "Unchanged reviewed-evidence comparison"
+        },
+        {
+          "startLine": 881,
+          "endLine": 884,
+          "purpose": "Unchanged confirmation persistence of preflight authorization"
+        }
+      ]
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "ref": "e197ed95ac1dc92fd5a0de9d5c6872cf7b938496",
+      "blobSha": "c6904e4cf832997534a253f98761de33444f9274",
+      "role": "previously inspected comparison base; historical EPR-01 FAIL preserved",
+      "reusedPriorReads": [
+        {
+          "startLine": 1,
+          "endLine": 274
+        },
+        {
+          "startLine": 275,
+          "endLine": 395
+        },
+        {
+          "startLine": 2552,
+          "endLine": 2707
+        }
+      ]
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "src/promotion_retirement.rs",
+      "startLine": 275,
+      "endLine": 395,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "startLine": 2552,
+      "endLine": 2744,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "startLine": 514,
+      "endLine": 579,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "startLine": 599,
+      "endLine": 698,
+      "substantiveBodyRead": true
+    }
+  ],
+  "limitations": [
+    "PASS applies only to the cumulative expired-preflight maintenance source delta, incorporating the prior review and this correction. It is not global backend approval, installed acceptance or execution, installation or release authority.",
+    "The exact comparison confirms that 925aa8d0b8e2fe67ed4f707ef5075361b2e3dcc9 directly follows e197ed95ac1dc92fd5a0de9d5c6872cf7b938496. Only src/promotion_retirement.rs changes: 40 additions and 3 deletions comprising the corrected predicate, positive archive regression and adjusted refusal boundary. The daemon_reload.rs blob remains identical.",
+    "All four supplied full ranges, totaling 480 lines, were substantively read through five fetch_file slices of at most 160 lines. Unchanged exact prior reads were reused; no unrelated source rereads were required.",
+    "The 31 passing affected Windows tests are user-reported execution evidence. This review independently inspected the test source and exact delta, but did not execute tests or inspect a test-run artifact.",
+    "Existing protected-filesystem and archive helper implementations were not independently re-audited. Their unchanged use, the raw-byte inventory path and the archive byte-equality assertions were assessed within the maintenance delta. No live retirement of the two reported retained files was observed.",
+    "A fresh v5 registry read omitted catdesk-backend-review-dec11 and reported SOURCE_STATUS_ONLY, workspaceIdentityVerified=false and executionAuthorized=false. Live project pairing and task ownership remain unverified; the explicit public-source review was completed without changing runtime state.",
+    "No repository code, commands, edits, checkpoints, wakes, installation or release actions were executed. Existing sessions and the earlier uncertain submission were not replayed, resolved, retired or replaced. This JSON is the completed review artifact; it does not establish durable CatDesk task closure or project completion."
+  ]
+}

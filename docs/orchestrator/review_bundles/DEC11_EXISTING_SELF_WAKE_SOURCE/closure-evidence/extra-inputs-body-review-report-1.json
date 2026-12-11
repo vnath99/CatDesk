@@ -1,0 +1,161 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "reason": "All changed bodies are now inspected. Complete the surrounding Select-CatDeskLkgSlot selection rules, canonical-pair measurement, slot/manifest validation, Restore-CatDeskCanonicalRelease implementation and lifecycle-lease acquisition. Establish that AllowMissing distinguishes eligible absence from ambiguous or corrupt recovery evidence wherever its new callers rely on that distinction."
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "reason": "All changed bodies are now inspected. Complete applicable surrounding Get-ProtectedPromotionAuthorization, transaction parsing, interpreter invocation, backup verification, interrupted rollback settlement and normal finalization contracts. Reconcile the new escrow-selection recovery sequence with interruption after pointer replacement but before transaction clearing."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Reconcile the previously inspected rollback escrow and completed-predecessor retirement mechanisms with the now-inspected recovery script's selected/displaced slot, exact predecessor and pointer-confirmation behavior. Complete remaining mutation-lease, owner and terminal-binding dependencies."
+    },
+    {
+      "path": "src/operator_installed_backend.rs",
+      "reason": "Reconcile production recovery-helper identity, retained canonical executable and actual interpreter invocation with the changed recovery script. Complete applicable original installed ownership and authorization dependencies."
+    },
+    {
+      "path": "src/operator_installed_project.rs",
+      "reason": "Reconcile production installed-project recovery invocation and retained binary/interpreter identity with exact independent release authority and registered-project scope."
+    },
+    {
+      "path": "scripts/start-catdesk-stack.ps1",
+      "reason": "Inspect actual callers of Get-CatDeskReleaseStartupGate, including lifecycle-busy handling and unresolved-promotion startup refusal. This changed caller was identified by the prior applicability assessment but is not one of the six supplied literal-input patch files."
+    },
+    {
+      "path": "catdesk.ps1",
+      "reason": "Complete applicable production startup, recovery and lifecycle-lease composition for the exact candidate. The earlier monitor-owner development qualification does not automatically qualify this source."
+    },
+    {
+      "path": "scripts/test-promote-reviewed-catdesk-build.ps1",
+      "reason": "Inspect applicable changed regression bodies, particularly interrupted escrow pointer selection, ambiguous slot admission and recovery transaction interruption. Do not substitute regression source for actual execution evidence."
+    },
+    {
+      "path": "wake/src/profile_login_owner.rs",
+      "reason": "Reconcile the new --initial-home helper argument with exact prepared initial-login authority, fixed profile, native process ownership, pre-START Job admission, bounded user interaction and cleanup. Preserve previously qualified shared-login and interrupted-marker repair regions."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "Complete the prepared initial-login intent, registered project and fixed Home destination authority. Confirm that initial-home mode is not a general caller-selectable URL or unguarded profile launch."
+    },
+    {
+      "path": "wake/src/readiness_probe.rs",
+      "reason": "Inspect the exact production invocation, trusted primitive hashes, profile selection, initial-home argument construction, output parsing and bounded read-only probe contract."
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "reason": "Reconcile production development package input identity, exact bridge/adapter/probe installation and prepared initial-home readiness admission. Project-root source files do not establish the installed runtime package contents."
+    },
+    {
+      "path": "wake/src/runtime_readiness.rs",
+      "reason": "Preserve previously reviewed exact login and readiness ownership regions. Complete the changed initial-home observation, exact manual-Wake receipt admission, fixed output schema and surrounding installed-versus-development source identity dependencies."
+    },
+    {
+      "path": "wake/src/install_authority.rs",
+      "reason": "Verify actual selected-package source identities and the retained production include contracts for wake/adapter.py and scripts/wake_bridge.py. Do not infer that matching repository sources establish current installed adapter bytes."
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "reason": "Reuse the previously inspected exact scoped submission and receipt-settlement ranges. Reconcile the newly inspected adapter's SUBMISSION_ACCEPTED, USER_MESSAGE_APPENDED, SENT_PENDING_RESPONSE and SENT frames with exact native schema admission, timer ordering and response-error preservation."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Reuse the prior exact guarded manual-Wake coverage. Complete the expanded receipt-bound review snapshot budget and native adapter frame validation, including the increased review-only 128-KiB response allowance and unchanged ordinary snapshot limits."
+    },
+    {
+      "path": "src/operator_web_cli.rs",
+      "reason": "Reconcile the previously inspected 96-KiB review-answer admission with the Python 98304-byte per-message review limit, exact USER witness, review-pair truncation rules and bounded escaped wire-frame size."
+    },
+    {
+      "path": "scripts/wake_bridge.py",
+      "reason": "All changed bodies are now inspected. Complete any previously unqualified surrounding exact new-USER acceptance, durable receipt round trip, response observation and private snapshot extraction contracts. Verify that load-error classification cannot bypass exact USER persistence, clean composer, route identity or settled-generation requirements."
+    },
+    {
+      "path": "scripts/wake_readiness_visual_probe.py",
+      "reason": "All changed bodies are now inspected. Reconcile the original event loader, receipt-only observation and surface-state implementation with new manual-end-turn identity derivation and initial-home observation. The new DOM marker is bounded readiness evidence, not proof of connector access or execution authority."
+    },
+    {
+      "path": "Supplemental literal include callsites",
+      "reason": "Complete direct callsite classification where not already established: src/operator_development_backend.rs, src/operator_web_rollover.rs, src/project_mcp.rs, src/stable_wake_owner_mode.rs, src/web_development_tests.rs, src/web_work.rs and applicable Wake native modules. Distinguish fixture-only includes from runtime package construction, accepted helper hashing and actual production execution."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20134 dependencies",
+      "reason": "Preserve remaining fresh-read and changed-contract requirements from earlier reports and the prior-review applicability assessment. Completed Groups 1\u20134 changed bodies and requested daemon core ranges remain complete."
+    },
+    {
+      "path": "Cumulative review groups 5\u20138",
+      "reason": "Complete the four remaining native changed-body groups and all applicable dependency closure before issuing cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "c90380bae47329663211f42cbe889a866250b5ca"
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91"
+    },
+    {
+      "path": "scripts/wake_bridge.py",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "61f918be9717506b8781ec12e45fc3d0b344469c"
+    },
+    {
+      "path": "scripts/wake_development_login.py",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "96eb6410763bd2f690f5c198ba9ed1f51fe2069d"
+    },
+    {
+      "path": "scripts/wake_readiness_visual_probe.py",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "c513b1a2285087b66264b832f35cf49638894f82"
+    },
+    {
+      "path": "wake/adapter.py",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "ab8c14f73e9e24ccae06acfd198fe5dbd74b7ffa"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/EXTRA_RELEASE_INPUTS.json",
+      "ref": "7251fd1bac72890bae33a60e7e93395f681be783",
+      "blobSha": "b19bbb75609859016652abbafd2cb874450f8b13"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/extra-inputs.patch",
+      "ref": "7251fd1bac72890bae33a60e7e93395f681be783",
+      "blobSha": "b5cbfd8ad1be7bbccf271e81da19485180736bbc"
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/extra-inputs.patch",
+      "startLine": 1,
+      "endLine": 788,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "REQUESTED COVERAGE COMPLETE: EXTRA_RELEASE_INPUTS.json was retrieved and fully inspected. All 788 lines of extra-inputs.patch were directly retrieved in five contiguous slices: 1\u2013160, 161\u2013320, 321\u2013480, 481\u2013640 and 641\u2013788. No request exceeded 160 lines, no changed bodies were omitted, and every patch response returned the exact indexed Git blob b5cbfd8ad1be7bbccf271e81da19485180736bbc. All six changed non-native source bodies are now inspected. Source identities in inspectedPaths are the exact candidate endpoints from the supplied inventory, corroborated by the patch headers. The reported 45734-byte patch size, SHA256, scanner measurements and inventory completeness were not independently recomputed.",
+    "RECOVERY SCRIPT ASSESSMENT: scripts/catdesk-release-recovery.ps1 adds explicit startup refusal while an unresolved promotion transaction exists, rejects unsafe directory types/reparse points and distinguishes a Windows sharing-violation lifecycle conflict from other recovery-authority failures. Slot selection is extracted for reuse; snapshot capture no longer silently treats ambiguous current selection as authorization to overwrite an inactive slot. Explicit predecessor recovery requires a measured canonical-pair mismatch, exact current pointer/slot/generation binding and an older retained alternate slot matching the requested prior digest. Pointer replacement is followed by exact readback. Confirm-CatDeskRecoveredPredecessor requires the held lifecycle lease, startup gate and repeated predecessor/canonical evidence before confirming the restored slot. These changes support the previously inspected Rust retirement and rollback-escrow contract, but complete surrounding slot selection, absent-versus-invalid evidence, canonical restoration and caller-held lease semantics remain dependencies.",
+    "PROMOTION SCRIPT ASSESSMENT: scripts/promote-reviewed-catdesk-build.ps1 binds interrupted escrow recovery to the original transaction and authorization receipt, requires the selected candidate slot and exact older predecessor, restores the original canonical pair and conditionally proves the canonical listener handoff. It repeats escrow selection before confirming rollback and updates the LKG pointer before clearing the promotion transaction. Interrupted transaction admission additionally checks schema version, exact authorization/transaction identifiers, remeasured candidate digest and corresponding relative path. Fresh promotion refuses ambiguous recovery snapshot authority before proceeding. The native interpreter-retention and owned-failure mechanisms established by the earlier daemon-core review remain preserved. The complete evolved promotion contract still requires surrounding script authority checks and interruption-settlement composition, particularly the cut between confirmed rollback pointer selection and transaction clearing.",
+    "BRIDGE AND ADAPTER ASSESSMENT: scripts/wake_bridge.py permits explicitly selected provisional acceptance of an exact assistant response-load error only after the existing new-USER anchor and clean composer checks. Persisted-response observation requires two stable matching terminal classifications within the fixed window, distinguishes RESPONSE_COMPLETE from RESPONSE_LOAD_ERROR and continues to refuse other unknown outcomes. wake/adapter.py uses that explicit mode, retains the mandatory durable receipt round trip and confirms exact USER persistence before emitting USER_MESSAGE_APPENDED. A persisted response-load failure produces SENT_PENDING_RESPONSE with the fixed responseError rather than SENT. Ordinary source snapshots retain the 64-KiB wire bound; receipt-bound review snapshots use a separate 128-KiB cap and 98304-byte message budget. Oversized escaped review frames retain the USER witness and mark incomplete answer content rather than inventing a complete result. The bridge comment mentioning a 48-KiB answer and 64-KiB frame is stale relative to the implemented expanded review profile; this is a documentation discrepancy, not an independently established authority defect. Native frame validation, exact timer settlement, snapshot completeness and private-read admission remain applicable dependencies.",
+    "LOGIN HELPER ASSESSMENT: scripts/wake_development_login.py adds a closed --initial-home selector resolving only to https://chatgpt.com/, while other inputs still pass through the existing conversation-URL validator. The shown change does not itself grant browser ownership, task execution, submission or arbitrary navigation authority. Actual production admission remains dependent on wake/src/profile_login_owner.rs and the prepared initial-login callers, including exact profile identity, pre-START Job assignment, retained owner marker, bounded interaction and cleanup. Earlier exact shared-profile login and interrupted-owner repair judgments remain reusable only within their original ranges.",
+    "VISUAL PROBE ASSESSMENT: scripts/wake_readiness_visual_probe.py admits the initial-home destination only through the explicitly read-only, await-START, pinned-profile and pinned-primitives mode, rejecting incompatible delivery, receipt, response and diagnostic options. The new observer requires exact top-level Home route agreement, rejects conversation history and ambiguous or disabled editors, checks empty composer and absence of active generation/attachments/transient controls, and recognizes only a bounded exact app-chip marker. It rechecks the browser surface and final route before returning bounded classifications. The manual-end-turn receipt-only extension validates the fixed metadata shape and reconstructs the deterministic original event identity from project/source event/source turn/purpose; it does not authorize a send. The probe's marker and surface observations remain readiness evidence rather than connector or execution verification. Complete original receipt loader and native output/owner admission remain dependencies.",
+    "CALLSITE AND FINDINGS DISPOSITION: The supplied inventory conservatively enumerates literal source dependencies, not proven production reachability. Production-relevant paths include the fixed promotion/recovery helper authority and invocation routes, native login-owner helper, selected Wake runtime/package admission, scoped adapter execution and readiness probing. src/web_development_tests.rs is test infrastructure; previously inspected regression-only includes in mixed modules remain test evidence rather than runtime authority. The inventory alone does not establish which individual occurrences in mixed src/operator_development_backend.rs, src/operator_web_rollover.rs, src/project_mcp.rs, src/stable_wake_owner_mode.rs, src/web_work.rs or Wake modules are production versus test-only, so unresolved exact occurrence classification is retained. No concrete applicable source defect was established from the six complete changed bodies. All prior findings, genuine bounded judgments, Groups 1\u20134 coverage and completed daemon-core ranges remain unchanged. Project-root bridge, adapter and probe copies do not establish actual installed Wake package contents.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source supplemental slice. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are the complete supplemental inventory inspection, five bounded patch reads, exact patch-blob verification and substantive review of all six changed non-native inputs. Remaining blockers are Groups 5\u20138, changed production caller composition, original-helper dependencies and exact installed-versus-development package identity reconciliation. The cumulative verdict remains INCONCLUSIVE, with all three review-completeness/PASS fields false. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

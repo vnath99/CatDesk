@@ -1,0 +1,143 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-13.patch through part-14.patch",
+      "reason": "Complete the remaining Group 6 substantive patch bodies beginning at original patch line 2156, including the unfinished Host-idleness observation and remaining Store response-reobservation changes."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Complete the surrounding claim_inner, read_delivery, Delivery::validate, has_submission_witness_locked and retained HostLease contracts. The inspected claim_scoped implementation establishes exact lease-root and same-project unresolved-submission admission, but unchanged helper behavior remains necessary for full dependency closure."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Reconcile the complete record_exact_receipt_timer_locked and reconcile_submitting_sent_inner bodies with exact receipt identity, existing timer validation, durable atomic publication, submission-witness requirements and queue settlement. The changed expected-record reconciliation now establishes the timer before publishing SENT."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Complete surrounding retry_pre_submit_inner and retire_stale_locked implementations. Verify exact prior-delivery CAS, receiptless startup classification, retained prior evidence, exact archive interruption recovery and the distinction between genuinely untouched events and unresolved submissions."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Reconcile unclaimed_task_manual_wake, expired_task_manual_wake_archived and exact_task_manual_wake with the existing event parser, deterministic identity derivation, regular-file admission and original task-journal authorization. The reserved-source predicate alone does not establish task authority."
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "reason": "Inspect surrounding delivered_review and needs_sent_event admission, including exact original receipt, selected USER/assistant pair and private review authorization. The expanded frame budget is conditionally selected in the inspected delta, but the complete predicate's authority remains an external dependency."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Preserve previously qualified exact scoped submission, manual-Wake and checkpoint native-admission regions. Reconcile completed timeout regressions and retained HostLease transfer with the now-inspected Store claim-scoped and exact unresolved-submission contracts."
+    },
+    {
+      "path": "src/web_review_work.rs",
+      "reason": "Reconcile previously inspected review preflight, grant reservation, event publication and retained HostLease transfer with the underlying Store read-only idleness observation and claim-scoped admission. Preserve exact grant and project authority through the native submission boundary."
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "reason": "Reuse the previously qualified complete guarded sender and inspected cumulative recovery deltas. Reconcile their explicit startup-retry and expired-intent retirement callsites with the newly inspected Store implementation, including exact journal authority and project/Host/browser lease retention."
+    },
+    {
+      "path": "src/project_task_manual_wake.rs",
+      "reason": "Reuse previously inspected exact original-task journal and continuation predicates. Complete applicable composition checks involving untouched-intent parking, archived expiry evidence, alias validation and exact receipt-only reconciliation."
+    },
+    {
+      "path": "wake/src/runtime_install_selection.rs",
+      "reason": "Preserve the outstanding working-current qualification substitution dependency. Establish exact same-release identity and monotonic qualification addition through its Group 7 production caller and verifier."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20135 and supplemental source dependencies",
+      "reason": "Preserve all outstanding fresh-read and changed-contract reconciliation requirements. Completed Groups 1\u20135 changed-body coverage, six supplemental source-input inspections, requested daemon core ranges and original-scope carryforward decisions remain complete."
+    },
+    {
+      "path": "Cumulative review groups 7\u20138",
+      "reason": "Complete the two other remaining native changed-body groups and applicable dependency closure, including broker ownership, installed package authority, retained filesystem pins and same-state installation contracts."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "69135cec3f12a138ddd2f35b5f90294bc7ef0dd6"
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "8e7a146d81503af1944436cfd2546e6bb133a8d3"
+    },
+    {
+      "path": "wake/src/store.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "68216ff6215b27a09dcc655dfc47976829cadd34"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "7cf76ac08535c7722d34699c332bb8c6b9f87ffd"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-09.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "84aabbe66c5389bffa3dda72cacc28819a305880"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-10.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "0a4a66f7d4607e115741e7d9e4383f8a369aa391"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-11.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "341365491968cc4ea149a078f3758a231e5c0af4"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-12.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "0eced49c9db1610ca48d53d39d03e8420b860b3d"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-09.patch",
+      "firstPatchLine": 1436,
+      "lastPatchLine": 1615,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-10.patch",
+      "firstPatchLine": 1616,
+      "lastPatchLine": 1795,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-11.patch",
+      "firstPatchLine": 1796,
+      "lastPatchLine": 1975,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group6-parts/part-12.patch",
+      "firstPatchLine": 1976,
+      "lastPatchLine": 2155,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned fragment Git blob matches its pinned directory index entry. This batch adds 720 original patch lines and 29770 reported artifact bytes. Together with preserved parts 01\u201308, Group 6 substantive coverage reaches line 2155 and 12 of 14 fragments. Both path arrays contain full 40-hex Git blob identities. The runtime_snapshot.rs identity was independently retrieved at the exact candidate ref through a bounded identity read; runtime_scoped_review.rs and store.rs retain previously established exact candidate source witnesses corroborated by the inspected patch headers. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 09 ASSESSMENT: The completed scoped generation-timeout regression requires an exact operation-specific diagnostic frame, original event and message identity, SUBMITTING phase, absent receipt, UNKNOWN submission outcome, retryAuthorized=false, exactly one authorization consumption and one acknowledgement. It preserves the observing timer and original delivery bytes, refuses replay and allows independent sibling work. The snapshot change selects the enlarged private review response budget only when a delivered review is present and the route does not require an ordinary sent event; other observations retain the generic snapshot bound. Store changes introduce an explicit persisted response-load-error projection restricted to SENT deliveries with exact USER-appended evidence. The new exact_task_manual_wake predicate requires engineering_attention type, five metadata references, ManualEndTurn purpose, a bounded source-turn identifier, exact lowercase source-event digest and matching deterministic event identity. Its semantic predicate is not standalone task-journal authorization.",
+    "PART 10 ASSESSMENT: The new untouched-intent reader requires the current exact project/target binding and genuine absence of delivery, archive, submission-start, timer and pre-edit-refusal evidence. It validates the queued event and rejects project, generation or selected-event mismatch. The unresolved scoped submission reader checks the current target and scans durable delivery records rather than unrelated queue payloads. Relevant records require exact target and filename binding; another same-project/current-generation non-SENT delivery in SUBMITTING or carrying a submission witness blocks admission. The claim_scoped path checks the HostLease belongs to the same Store root and repeats the unresolved-submission predicate under the claim's existing lock before publishing a new claim. A malformed delivery encountered during the scan may fail closed before project filtering, so the inspected sibling-progress guarantee concerns valid independently attributed delivery records, not arbitrary corruption across the entire Store. The remaining original claim and storage helper contracts remain applicable dependencies.",
+    "PART 11 ASSESSMENT: Exact task-continuation receipt reconciliation now also admits the dedicated semantic manual-Wake predicate while preserving the original NewTask identity requirements. Expected-record reconciliation prepares the bound receipt timer inside the existing locked transaction before committing SENT; failure at timer preparation leaves the original SUBMITTING delivery and queue evidence intact. Newly reconstructed timers use Attention when the durable delivery retains the fixed response-load error. Explicit manual-Wake startup recovery is separated from ordinary retry, requires STOPPED control, the reserved scoped manual-Wake type, exact BROWSER_ADAPTER_START_FAILED reason, an unexpired event and unchanged queue envelope. Recovery requires genuine absence of submission-start, timer, archive and pre-edit-refusal evidence, exact current target and no other unresolved same-project submission. Generic retry refuses the reserved task-owned route. Prior-delivery evidence uses a dedicated recovery purpose. The remaining original CAS, evidence publication and caller-held lease contracts still require reconciliation.",
+    "PART 12 ASSESSMENT: Expired task-owned manual-Wake retirement receives a dedicated typed reason rather than permitting generic stale retirement. It requires the exact event, current target, expired intent and either genuine untouched-queue evidence or an already established matching partial retirement. The archived-settlement predicate requires an exact STALE operator-retire delivery, no receipt, the dedicated expiry reason, expiry at the recorded update time and absence of submission-start, timer and pre-edit-refusal evidence. Complete retirement additionally requires exact persisted delivery equality, absent queue envelope and a matching archived event. The modified retirement transaction retains existing expiry-delivery evidence on interrupted archive recovery instead of regenerating it. Generic stale retirement refuses reserved task-owned manual Wakes. These changes substantiate the previously inspected pause, expiry and no-replay regressions, subject to the original retirement transaction and exact journal caller contracts. The fragment ends partway through the new advisory Host-idleness observer; its remaining lock acquisition behavior continues in part 13.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new source defect was established within these four fragments. The newly inspected Store bodies provide substantive support for same-project unresolved-submission fencing, exact HostLease-root admission, receipt-before-SENT timer settlement, scoped startup recovery and expired-intent archival. Their complete surrounding helpers and production caller composition remain necessary before cumulative qualification. All prior findings, genuine bounded judgments, completed Groups 1\u20135 changed-body coverage, six supplemental input inspections, requested daemon core ranges and original-scope applicability decisions remain preserved. No regression or native operation was independently executed.",
+    "CUMULATIVE REVIEW STATUS: Groups 1\u20135 remain complete at the changed-body level. Group 6 has 12 of 14 fragments inspected, through original patch line 2155. Remaining blockers are Group 6 parts 13\u201314, Groups 7\u20138 and applicable outstanding dependency closure. The cumulative verdict remains INCONCLUSIVE and reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false. Exact source identities do not expand substantive inspection coverage or establish installed runtime qualification.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were not accessed or modified, and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed coverage, one fresh full candidate source-identity measurement and substantive timeout, snapshot, scoped claim, receipt-timer, retry and retirement assessment. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

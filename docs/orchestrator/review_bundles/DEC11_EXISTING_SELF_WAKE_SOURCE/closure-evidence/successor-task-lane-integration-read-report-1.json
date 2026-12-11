@@ -1,0 +1,177 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "resolvedDependencies": [
+    {
+      "id": "I1-D1",
+      "dependency": "Assignment validation and association remain separate from active execution grants.",
+      "assessment": "inspect_assignment validates bounded assignment content, project/task identity, contract limits, command profiles and request/event binding. Association archives the assignment and returns ASSOCIATED_ONLY with launchAuthorized=false. Subsequent actions require the associated assignment digest to match. The authorization branch calls authorized_web_assignment before returning the archive; capability grants and revocation use explicit permission branches. Assignment existence alone is not treated as an execution grant by these callers.",
+      "evidence": [
+        "src/project_mcp_task.rs:221-268",
+        "src/project_mcp_task.rs:314-327",
+        "src/web_work.rs:798-849",
+        "src/web_work.rs:860-901"
+      ]
+    },
+    {
+      "id": "I1-D2",
+      "dependency": "The registered checkout remains an identity anchor; the assignment determines the task worktree and expected source HEAD.",
+      "assessment": "The inspected assignment requires a separate linked worktree outside the control-workspace overlap, invokes the unregistered-root check, and compares worktree witnesses. The task worktree must match the assignment's expected HEAD and feature branch. The expected HEAD comes from assignment.base_commit or the permitted accepted-checkpoint path. These checks do not substitute the registered checkout's HEAD for the task's candidate HEAD. Worktree-witness and checkpoint-helper semantics remain subject to their previously accepted unchanged contracts.",
+      "evidence": [
+        "src/project_mcp_task.rs:269-313"
+      ]
+    },
+    {
+      "id": "I1-D3",
+      "dependency": "Manual self-Wake joins exact assignment identity, active authorization, lane admission and journaled publication.",
+      "assessment": "The caller verifies the paired target generation/digest, revalidates registration under its lock, and requires an OPEN record with the exact source event, task ID and assignment digest. It checks source-task scope, calls authorized_manual_wake_assignment, preflights the invitation, and unconditionally invokes lane admission with require_fresh_lane_call. Publication occurs inside journal_manual_wake using the validated target and the record's request/event identity. The supporting outer caller retries only the specific admission-busy result; it does not broadly retry publisher errors. Unknown-outcome persistence and replay refusal are carried only from accepted unchanged journal contracts.",
+      "evidence": [
+        "src/web_work.rs:603-634",
+        "src/web_work.rs:658-745"
+      ]
+    },
+    {
+      "id": "I1-D4",
+      "dependency": "Lane transitions connect ownership changes to continuation guards and current assignment identity.",
+      "assessment": "Transitions require an ordinary OPEN assigned request. Yield requires active ownership. Active Yield invokes the completed-continuation guard; active Pause invokes the distinct pause-safe guard. Before transition, the caller revalidates registration, the exact ledger record, current target and source-task scope. Initial Select while serialization is disabled checks other registered OPEN assignments for unstarted task state. The project lease remains in scope through transition. This establishes caller-side ordering; atomic lane ownership and exclusion against task writers depend on accepted unchanged lane/lease contracts.",
+      "evidence": [
+        "src/web_work.rs:935-1023"
+      ]
+    },
+    {
+      "id": "I1-D5",
+      "dependency": "Terminal closure checks task continuations before accepting browser completion.",
+      "assessment": "For an OPEN assigned request, both completed and retired outcomes invoke require_completed_task_continuations before closure. Under the registration lock, resolve then requires the same ledger record and assignment-scope digest. The project lease remains held through these checks and ledger resolution. Thus browser-response completion alone cannot bypass the task-continuation guard. Rejection of unresolved calls and incomplete self-Wake continuations, including exclusion of an unjournaled call crossing closure, remains dependent on accepted unchanged continuation and task-writer contracts; no race is demonstrated by these caller bodies.",
+      "evidence": [
+        "src/web_work.rs:1246-1279",
+        "src/web_work.rs:1280-1339",
+        "src/web_work.rs:1387-1394"
+      ]
+    },
+    {
+      "id": "I1-D6",
+      "dependency": "Reporting, retirement, completed delivery and durable closure replay follow separate evidence paths.",
+      "assessment": "blocked/in_progress return through ledger.report without terminal closure. Already CLOSED requests use the ledger replay path without publishing. Retirement passes the exact event, project, original target and message digest to retire_stale_expected; source-review SUBMITTING or recorded pre-edit-refusal cases additionally require review reconciliation. The caller does not itself treat SUBMITTING as proof of no send. The delivered-event path requires SENT, a receipt, matching target/project/message, an allowed event type and a matching completed response timer with a completion timestamp; source-review events also require recorded dispatch provenance. Store-level rejection of ambiguous retirement remains an accepted-contract dependency. The final outcome remains a coordinator report rather than independently verified task artifacts.",
+      "evidence": [
+        "src/web_work.rs:1292-1329",
+        "src/web_work.rs:1340-1394"
+      ]
+    }
+  ],
+  "remainingCriticalReads": [
+    {
+      "id": "I1-R1",
+      "subject": "Production callers of authorized_assignment_for_tool and the immediate authorization-to-execution handoff.",
+      "callerEvidence": [
+        "src/web_work.rs:569-601",
+        "src/web_work.rs:899-925"
+      ],
+      "requiredGuarantee": "Every side-effecting task-dispatch path must supply the exact task_id/call_id tuple and perform lane admission, or enforce an equivalent accepted admission contract before effects. A successful lane_call=None authorization must not become an execution path that bypasses lane ownership or fresh-call checks. The subsequent task startup must also preserve the accepted writer/continuation exclusion contract through its journaled admission.",
+      "reasonMaterial": "authorized_web_assignment runs unconditionally, but the supplied task-ID comparison, execution_lane::admit_owner and require_fresh_lane_call are conditional on lane_call being Some. The function returns an assignment archive when that option is None. The supporting read establishes that the convenience wrapper explicitly passing None is test-only; however, the production authorized_assignment_for_tool wrapper still forwards a caller-supplied Option. The production consumers were not established by these reads.",
+      "minimumFurtherRead": "Read the production call sites of web_work::authorized_assignment_for_tool and their immediate use of the returned archive. An attributable, already accepted unchanged contract establishing these same guarantees can discharge this dependency without rereading unrelated helpers.",
+      "classification": "UNPROVEN_CALLER_INTEGRATION_GUARANTEE_NOT_CONFIRMED_DEFECT"
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/web_work.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "c19c5e6991ff94f111c4ca4af60d8e4eb8d650ed",
+      "requestedRanges": [
+        {
+          "startLine": 658,
+          "endLine": 756
+        },
+        {
+          "startLine": 793,
+          "endLine": 934
+        },
+        {
+          "startLine": 935,
+          "endLine": 1023
+        },
+        {
+          "startLine": 1222,
+          "endLine": 1396
+        }
+      ],
+      "supportingRanges": [
+        {
+          "startLine": 500,
+          "endLine": 657,
+          "purpose": "Narrow follow-up on optional lane-call authorization and the manual-Wake retry boundary."
+        }
+      ]
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "8791a7e975b863394563f18240e6e93f6ed8a748",
+      "requestedRanges": [
+        {
+          "startLine": 221,
+          "endLine": 341
+        }
+      ]
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "src/web_work.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "c19c5e6991ff94f111c4ca4af60d8e4eb8d650ed",
+      "repository": "vnath99/CatDesk",
+      "retrieval": "mcp__codex_apps__github_fetch_file"
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "8791a7e975b863394563f18240e6e93f6ed8a748",
+      "repository": "vnath99/CatDesk",
+      "retrieval": "mcp__codex_apps__github_fetch_file"
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "src/web_work.rs",
+      "startLine": 658,
+      "endLine": 756,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/web_work.rs",
+      "startLine": 793,
+      "endLine": 934,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/web_work.rs",
+      "startLine": 935,
+      "endLine": 1023,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/web_work.rs",
+      "startLine": 1222,
+      "endLine": 1396,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "startLine": 221,
+      "endLine": 341,
+      "substantiveBodyRead": true
+    }
+  ],
+  "limitations": [
+    "No confirmed defect was established. The cumulative verdict remains INCONCLUSIVE because the production dispatch guarantee in I1-R1 is unresolved; this slice cannot support a global backend PASS.",
+    "All five requested ranges, totaling 626 lines, were substantively read in six fetch_file calls. One additional 158-line supporting slice was read. Every fetch_file slice contained at most 160 lines, and all returned file hashes were consistent.",
+    "Prior native-body groups 1-8 and six literal changes remain prior coverage context. Only previously accepted unchanged contracts may be carried forward; this assessment does not invent their contents, acceptance records or artifact hashes.",
+    "Before source review, the existing v5 registry response omitted catdesk-backend-review-dec11 and reported SOURCE_STATUS_ONLY with workspaceIdentityVerified=false. autonomy_queue_status returned INVALID_ARGUMENT: sessionId is required. Current live task ownership could not be corroborated.",
+    "This is an independent successor I1 assessment. The original uncertain SUBMITTING review was not replayed, resolved, retired or replaced, and no exact receipt for it was obtained.",
+    "No project code execution, tests, file edits, checkpoints, wakes, signing, installation, binding changes or native-session actions were performed. Source findings do not establish installed-runtime acceptance or release authority.",
+    "The completed artifact is this review JSON. Its completion does not establish durable CatDesk task closure, independently verified project completion or settlement of the earlier review submission."
+  ]
+}

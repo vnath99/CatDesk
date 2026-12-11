@@ -1,0 +1,200 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "resolvedDependencies": [
+    {
+      "id": "I1-R1",
+      "status": "RESOLVED_FOR_REVIEWED_CALLER_CHAIN",
+      "dependency": "Production authorization supplies lane identity for ordinary Web effects and revalidates authority after task startup.",
+      "assessment": "The production authorize function derives lane_call from tool_enters_web_execution_lane and passes the exact task_id/call_id tuple when the classifier returns true. It independently checks the returned taskId for both Some and None results. The ordinary handler binds the returned assignment archive, rechecks the current grant after startup, and dispatches only after that recheck succeeds. The execution body then checks the linked assignment using the held project lease and the same lane classifier before effects. These connections discharge I1-R1 under the previously accepted unchanged binding, assignment, lane and writer contracts.",
+      "evidence": [
+        "src/web_task_dispatch.rs:216-231",
+        "src/web_task_dispatch.rs:392-423",
+        "src/project_mcp_task.rs:1476-1482",
+        "src/project_mcp_task.rs:1855-1896"
+      ]
+    },
+    {
+      "id": "I2-D1",
+      "status": "RESOLVED",
+      "dependency": "Some/None classification distinguishes ordinary lane admission from dedicated admission paths.",
+      "classification": [
+        {
+          "tools": [
+            "patch.preview",
+            "patch.apply",
+            "verify.command",
+            "git.checkpoint",
+            "git.sync"
+          ],
+          "laneCall": "Some((task_id, call_id))",
+          "assessment": "These five tools enter the I1 authorization branch that checks task identity, admits the lane owner and requires a fresh call. Execution applies the same classifier during linked-assignment revalidation."
+        },
+        {
+          "tools": [
+            "Other assigned ordinary metadata/read-only tools"
+          ],
+          "laneCall": "None",
+          "assessment": "They still require the matching task, active grant, bound assignment context, allowed_tools membership, linked-assignment validation and execution-state/journal gates. Their metadata/read-only classification comes from the accepted unchanged tool inventory; returning false from the lane classifier does not itself authorize a tool."
+        },
+        {
+          "tools": [
+            "wake.manual_end_turn"
+          ],
+          "laneCall": "None during preliminary authorize",
+          "assessment": "The dedicated branch then calls manual_wake with the exact task/call identity. The unchanged I1-read caller performs its own manual-Wake capability check, unconditional lane admission, freshness check and journaled publication."
+        },
+        {
+          "tools": [
+            "native.codex.dispatch"
+          ],
+          "laneCall": "None during preliminary authorize",
+          "assessment": "The branch requires prepare_native_dispatch before dispatching the admitted native selection and calls admission.finish afterward. It uses the separately granted native admission contract rather than ordinary Web effect execution."
+        },
+        {
+          "tools": [
+            "native.codex.status"
+          ],
+          "laneCall": "Ordinary authorize path is not used",
+          "assessment": "An early branch requires empty arguments, obtains native_status admission and returns its snapshot. It does not invoke native queue dispatch or ordinary task execution."
+        }
+      ],
+      "evidence": [
+        "src/web_task_dispatch.rs:216-231",
+        "src/web_task_dispatch.rs:255-389",
+        "src/project_mcp_task.rs:1476-1482",
+        "src/project_mcp_task.rs:1864-1896",
+        "I1: src/web_work.rs:658-745"
+      ]
+    },
+    {
+      "id": "I2-D2",
+      "status": "RESOLVED",
+      "dependency": "The archive-to-execution handoff rechecks permission after writer startup.",
+      "assessment": "The handler passes the authorized archive directly to ProjectContext::bind_with_task. After binding, it reloads the registered scope and request record and calls authorized_web_assignment again. Permission failure produces an error instead of dispatch. Both permission refusal and normal dispatch proceed to context.close_task. Together with the accepted binding/lease contract and execution-time linked-assignment check, the earlier archive result cannot serve as permanent authority across startup.",
+      "evidence": [
+        "src/web_task_dispatch.rs:398-423",
+        "src/project_mcp_task.rs:1875-1896"
+      ]
+    },
+    {
+      "id": "I2-D3",
+      "status": "RESOLVED",
+      "dependency": "Execution checks task identity, current scope and call history before effects.",
+      "assessment": "execute rejects a mismatched task or unassigned tool, validates paths and the call ID, acquires the per-task state mutex, and refuses closed or uncertain state. For a linked assignment, it requires the stored project lease and calls check_linked_assignment with the same lane classification used during authorization. It then rechecks the task root, connection budget and expected worktree witness. Journal lookup rejects an existing call ID: changed tool/arguments produce conflict, completed calls return already-completed, and other recorded states return no-replay. The call-count budget is also checked before effect dispatch.",
+      "evidence": [
+        "src/project_mcp_task.rs:1855-1936"
+      ]
+    },
+    {
+      "id": "I2-D4",
+      "status": "RESOLVED",
+      "dependency": "Unknown outcomes retain journal and recovery restrictions.",
+      "assessment": "Git and command paths set state.uncertain before invoking their effect helpers. They retain uncertainty for unproven cleanup, nonterminal journal records or journal-read failure. General service execution revalidates paths while holding the task mutex; an error derives uncertainty from the durable journal and returns an explicit no-blind-retry error. A failed blocking worker returns recovery-required. The outer dispatcher reports task-join failures as outcome-unknown/no-replay; native admission finishing failures similarly require recovery. These callers do not convert a lost response into automatic replay authority.",
+      "evidence": [
+        "src/project_mcp_task.rs:1943-2030",
+        "src/web_task_dispatch.rs:304-338",
+        "src/web_task_dispatch.rs:379-388",
+        "src/web_task_dispatch.rs:434-437"
+      ]
+    },
+    {
+      "id": "I2-D5",
+      "status": "RESOLVED_AT_CALLER_INTEGRATION_BOUNDARY",
+      "dependency": "Writer lifetime and execution checks connect to I1 continuation closure.",
+      "assessment": "The ordinary handler runs in an owned spawned task that dispatches and then closes its context. Synchronous execution retains an Arc and the per-task state mutex while work is active. The linked-assignment check uses the held project lease before effects. With the accepted unchanged writer, continuation and journal contracts, these checks connect to I1's completed-continuation guards before lane release and terminal resolution. The current slices establish the placement and propagation of those gates and show no new unjournaled-effect or premature-release bypass.",
+      "evidence": [
+        "src/web_task_dispatch.rs:392-395",
+        "src/web_task_dispatch.rs:408-438",
+        "src/project_mcp_task.rs:1873-1896",
+        "src/project_mcp_task.rs:1914-2030",
+        "I1: src/web_work.rs:935-1023",
+        "I1: src/web_work.rs:1263-1273",
+        "I1: src/web_work.rs:1330-1339"
+      ]
+    }
+  ],
+  "remainingCriticalReads": [],
+  "inspectedPaths": [
+    {
+      "path": "src/web_task_dispatch.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "3d7b8fbcecb82e467ba091165a18f977a02a89b3",
+      "ranges": [
+        {
+          "startLine": 216,
+          "endLine": 440
+        }
+      ]
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "8791a7e975b863394563f18240e6e93f6ed8a748",
+      "ranges": [
+        {
+          "startLine": 1476,
+          "endLine": 1482
+        },
+        {
+          "startLine": 1855,
+          "endLine": 2030
+        }
+      ]
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "src/web_task_dispatch.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "3d7b8fbcecb82e467ba091165a18f977a02a89b3",
+      "repository": "vnath99/CatDesk",
+      "use": "I2 source fetched with mcp__codex_apps__github_fetch_file"
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "8791a7e975b863394563f18240e6e93f6ed8a748",
+      "repository": "vnath99/CatDesk",
+      "use": "I2 source fetched with mcp__codex_apps__github_fetch_file; blob identity matches I1"
+    },
+    {
+      "path": "src/web_work.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "c19c5e6991ff94f111c4ca4af60d8e4eb8d650ed",
+      "repository": "vnath99/CatDesk",
+      "use": "Unchanged caller bodies already inspected in I1; reused without additional retrieval or new I2 coverage"
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "src/web_task_dispatch.rs",
+      "startLine": 216,
+      "endLine": 440,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "startLine": 1476,
+      "endLine": 1482,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "startLine": 1855,
+      "endLine": 2030,
+      "substantiveBodyRead": true
+    }
+  ],
+  "limitations": [
+    "I2 resolves I1-R1 for the reviewed caller chain and establishes no confirmed defect. The cumulative verdict remains INCONCLUSIVE because this slice does not establish a global backend PASS or close unrelated review scopes.",
+    "All three supplied ranges, totaling 408 lines, were substantively read through five fetch_file slices of at most 160 lines. No additional source ranges were fetched.",
+    "Only previously accepted unchanged tool-inventory/service, binding/writer, linked-assignment/continuation, lane/lease, native-admission and journal contracts are carried forward. This assessment establishes their caller integration and does not confer new acceptance on unseen helper implementations.",
+    "The user-supplied sole-production-caller premise was used. These reads substantiate that caller's behavior; they are not a repository-wide call-site uniqueness search.",
+    "A fresh v5 registry read omitted catdesk-backend-review-dec11 and reported SOURCE_STATUS_ONLY, workspaceIdentityVerified=false and executionAuthorized=false. Live project pairing and task ownership remain unverified.",
+    "No repository code, commands, tests, edits, wakes, installation or release actions were executed. Existing sessions and the original uncertain SUBMITTING review were not replayed, resolved, retired or replaced.",
+    "The completed artifact is this I2 review JSON. Resolving the source dependency does not establish durable CatDesk task closure, installed-runtime acceptance, project completion or settlement of the earlier uncertain submission."
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-06.patch through part-18.patch",
+      "reason": "Complete the remaining Group 2 changed bodies beginning at original patch line 899, including the remaining checkpoint-recovery regressions and cumulative identity, Git, manual-Wake and task-dispatch changes."
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "reason": "Inspect the surrounding inspect_assignment, task_directory_for, read_assignment_bytes and ProjectTask::execute admission implementations. Verify exact worktree authority, bounded assignment reads, immutable revocation handling, durable call ordering and new execution-lane enforcement."
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "Complete the new execution-lane state machine and require_owner implementation. Establish that task writers cannot bypass active ownership and that queued, paused, revoked or unresolved work cannot establish unauthorized mutation authority."
+    },
+    {
+      "path": "src/project_task_context.rs",
+      "reason": "Preserve previously qualified context-delivery bodies within exact matching source coverage. Reconcile the changed ordinary-task initial message against stored message identity, historical context compatibility, continuation authorization and nativeQueue separation."
+    },
+    {
+      "path": "src/project_task_context_checkpoint.rs",
+      "reason": "The production checkpoint-recovery implementation is already substantively covered and agrees with the earlier exact checkpoint and native-admission repair reviews. Complete the remaining regression bodies and reconcile any applicable cumulative dependencies rather than reopening the already inspected production bodies."
+    },
+    {
+      "path": "src/project_task_git.rs",
+      "reason": "Reuse the previously inspected exact verified_checkpoint_receipt and applicable Git authority regions. Inspect remaining cumulative changes, including exact current tree/index/HEAD proof, verification receipts, cleanup, call journal and checkpoint synchronization boundaries."
+    },
+    {
+      "path": "src/project_task_manual_wake.rs",
+      "reason": "Reuse previously inspected exact manual-Wake journal regions. Complete the new lane-call, checkpoint, pause-safe continuation and retirement predicates now exported by project_mcp_task.rs."
+    },
+    {
+      "path": "src/web_task_dispatch.rs",
+      "reason": "Inspect cumulative dispatch and schema changes. Confirm that the new diff.actual usage hint is consistent with actual argument admission and that lane enforcement applies through every relevant task dispatch route."
+    },
+    {
+      "path": "src/web_work_state.rs",
+      "reason": "Inspect cumulative work-ledger, execution-grant, assignment and lane identity changes. Reconcile the newly linked task checks with exact active work authority and durable revocation."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Reuse previously qualified exact checkpoint event/receipt/timer regions. Complete cumulative store changes affecting deterministic publication, unresolved submission detection, receipt-timer settlement and Host ownership."
+    },
+    {
+      "path": "Previously recorded Group 1 and Group 4 dependencies",
+      "reason": "Preserve the outstanding fresh-read and changed-contract reconciliation requirements identified by the prior-review applicability assessment. Completed Group 1 and Group 4 patch bodies and requested daemon core ranges do not require redundant rereading."
+    },
+    {
+      "path": "Cumulative review groups 3 and 5\u20138",
+      "reason": "Complete the other five remaining changed-body groups and applicable dependency closure before issuing any cumulative approval."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/project_mcp.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "7bcb851be8d7521537e2c7748824181e805e0c6f"
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "8791a7e975b863394563f18240e6e93f6ed8a748"
+    },
+    {
+      "path": "src/project_task_context.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "f508ee793223ea77da23a7dbe7eaad33781a34a4"
+    },
+    {
+      "path": "src/project_task_context_checkpoint.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "a409d7baf6006e19601e3310c0b6ea44b06d0228"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "1bd979c7991f95bf8cdfe9826f8149d053f7b296"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-01.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "9c619c1897b3a88e78c6bbc9517128a0cfea697b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-02.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "0c4ec7115e5458679f544cf4bd7bda816a910495"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-03.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "2643259701c0288a75f434cca197ca07849473df"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-04.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "2c1660cb17f9e704eab537195676515f725239e3"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-05.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "9c492a6eb0b172484825abb0645e9043c1cb1380"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-01.patch",
+      "firstPatchLine": 1,
+      "lastPatchLine": 180,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-02.patch",
+      "firstPatchLine": 181,
+      "lastPatchLine": 359,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-03.patch",
+      "firstPatchLine": 360,
+      "lastPatchLine": 538,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-04.patch",
+      "firstPatchLine": 539,
+      "lastPatchLine": 718,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group2-parts/part-05.patch",
+      "firstPatchLine": 719,
+      "lastPatchLine": 898,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All five requested patch fragments were retrieved and substantively inspected in full, without header-only filtering or fetching the larger original patch. Every returned fragment Git blob matches its pinned directory index entry. This batch covers Group 2 original patch lines 1\u2013898, totaling 38775 reported artifact bytes and five of 18 fragments. Source identities in inspectedPaths derive from the previously inspected exact endpoint index, corroborating patch headers and applicable earlier direct-source witnesses. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 01 ASSESSMENT: The complete project_mcp.rs formatter delta matches the earlier genuine bounded formatter PASS. Existing boundedText remains unchanged, Git checkpoint/sync receipts receive textual status/commit projections, and other results use a fixed fallback without projecting arbitrary private payload bodies. Both task dispatch response wrappers preserve structuredContent and existing error handling. The REMOTE_OUTCOME_UNKNOWN regression confirms that a valid MCP receipt does not itself imply successful remote synchronization. New task assignment preflight requires an inspected unbound assignment, refuses an existing or unavailable task state, hashes the exact UTF-8 assignment bytes and explicitly reports readOnly=true and executionAuthorized=false. The refactored task-directory helper preserves the visible task-ID validation and directory traversal structure.",
+    "PART 02 ASSESSMENT: The new lane-revocation observation checks an existing task-directory marker without opening the queued project's workspace, credentials or task writer. It validates project identity and admits only genuine marker absence or the exact immutable revoked bytes. Linked assignment checks now optionally enforce execution-lane ownership after existing source/record/assignment checks. Lane admission covers patch.preview, patch.apply, verify.command, git.checkpoint and git.sync; opening an assigned task remains distinct from authorizing a mutating tool call. New unstarted-task admission refuses an existing or unavailable journal. The assignment preflight regression checks exact worktree identity, rejects already-bound assignments and existing task directories, and requires no task-state creation. The explicit-path diff regression begins verifying missing, singular and empty path rejection.",
+    "PART 03 ASSESSMENT: The diff regression requires invalid arguments to leave no durable tool-call journal entry. The new Windows locked-patch regression holds a real read-sharing handle that prevents rename, verifies failure is retained as OutcomeUnknown, requires no leaked patch temporary file or changed target bytes, refuses blind retry after the handle is released and permits an independent sibling task to progress. Both registered source workspaces remain unchanged. Context accounting now preserves the closed native timeout frame without adding fields that would invalidate its CLI attention signal. Ordinary direct-task initial context gains the precise diff.actual argument hint and retains execution-key secrecy, acknowledgement-only and exact continuation instructions. Native-queue initial context retains its previous wording. Historical context identity compatibility and actual dispatch admission remain applicable dependencies.",
+    "PART 04 ASSESSMENT: The new checkpoint-recovery production module matches the exact previously qualified checkpoint and native-admission repair source. It requires the original direct-task private context, SENT context state, exact prior continuation message, matching project/target/source identities, NewTask purpose, original initial-context identity, exact durable USER-appended receipt and completed matching response timer. It delegates current Git/checkpoint proof to verified_checkpoint_receipt. The recovery object binds original context reference, prior receipt and checkpoint proof. Queue publication uses exact proof bytes, a proof-derived initial-context identity accepted by the previously reviewed native route, and the original task/request/target binding. The recovery message does not include the execution key and directs preservation of completed or unknown calls. The output explicitly reports queueOnly=true, no new grant, no native session action and taskCompleted=false. Original production-body qualification is reusable; this fragment also begins the regression fixtures.",
+    "PART 05 ASSESSMENT: The checkpoint regression fixture establishes synthetic exact receipts and timers, retains the original assignment and execution authority, performs a fixture checkpoint through the existing scoped task path and captures original private-context state. The regression refuses recovery before a prior continuation exists, while its response timer is incomplete, and before a verified checkpoint exists. After qualification, recovery produces a distinct deterministic notice, retains original private-context and assignment identity, excludes the execution key from the notice and returns the same queued result on repeated preparation. Once the notice is recorded as SUBMITTING, repeated queue observation retains the exact event and unresolved phase rather than creating another delivery. Remaining assertions continue into part 06. These are inspected regression bodies, not newly executed tests or genuine project-task completion evidence.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new defect was established within these five fragments. Preserve the genuine formatter, checkpoint-recovery and native-admission repair judgments within their original exact source scopes. New execution-lane enforcement, task revocation, assignment preflight and cumulative context/dispatch composition remain subject to the listed dependencies. All earlier findings, complete Group 1 and Group 4 changed-body coverage, completed daemon core ranges and prior-review applicability decisions remain unchanged. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are five full fragment inspections, exact fragment-blob verification, indexed coverage and substantive Group 2 task-authority/checkpoint assessment. Remaining blockers are Group 2 parts 06\u201318, Groups 3 and 5\u20138, and applicable outstanding dependency closure. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

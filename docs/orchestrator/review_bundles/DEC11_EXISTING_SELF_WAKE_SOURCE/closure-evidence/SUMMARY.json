@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "scope": "EXACT_HISTORICAL_SOURCE_REVIEW_EVIDENCE_FOR_INDEPENDENT_CUMULATIVE_ASSESSMENT_NOT_COORDINATOR_APPROVAL",
+  "candidateSourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "originalBodySource": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "baselineSource": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "nativeInputScope": {
+    "inputCount": 265,
+    "unchanged": 264,
+    "changed": [
+      {
+        "path": "src/promotion_retirement.rs",
+        "priorBlob": "fe95c2388f9c263a01631148117de1c92580c19c",
+        "currentBlob": "d43c763c0b770c510760523089522ebf833548a2"
+      }
+    ],
+    "qualification": "Existing exact literal-include inventory; not compiler or independent producer attestation."
+  },
+  "coverage": {
+    "groups": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "parts": 135,
+    "patchLines": 23465,
+    "missingParts": []
+  },
+  "sourceBodyRereadsRequiredByCoordinator": false,
+  "priorJudgments": "All historical INCONCLUSIVE/FAIL judgments remain unchanged. Completed changed-body reads plus exact integration and final maintenance reports are offered for independent scope-based carryforward. No global verdict is supplied.",
+  "reportCounts": {
+    "group1-part01-read": 1,
+    "group1-remaining": 3,
+    "group2": 4,
+    "group3": 3,
+    "group4": 5,
+    "group5": 3,
+    "group6": 4,
+    "group7": 6,
+    "group8": 4,
+    "extra-inputs-body-review": 1,
+    "daemon-core-range-read": 1,
+    "prior-review-reuse-assessment": 1,
+    "successor-task-lane-integration-read": 1,
+    "successor-production-caller-read": 1,
+    "expired-preflight-maintenance-review-corrected": 1
+  },
+  "allReports": {
+    "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/INDEX.json",
+    "sha256": "fe1aa964dc28ecc0c713a8f571a8055dc3f4c52693af8645c72b3df5f38d676d",
+    "count": 39,
+    "preservedRawBytes": true,
+    "nativeReadAndClosureBindingVerified": true,
+    "exactGitCitationsVerified": true
+  },
+  "keyAssessmentAndClosureReports": [
+    {
+      "id": "extra-inputs-body-review-report-1",
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/extra-inputs-body-review-report-1.json",
+      "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "verdict": "INCONCLUSIVE",
+      "reportSha256": "014e33631f1617c3afcb955a686681ccd650ccef85541eef8b6bcaec8149bf51",
+      "readEventId": "web-work-3b2d50cd84bea299806997d584dd48f0a8de19ab64427929fc6bc6fd41b08037",
+      "closedReceiptSha256": "aee99258b08a843036091f553554e393b2fdbed51f32423e075d41cb850db5cc"
+    },
+    {
+      "id": "prior-review-reuse-assessment-report-1",
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/prior-review-reuse-assessment-report-1.json",
+      "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "verdict": "INCONCLUSIVE",
+      "reportSha256": "2993aca3403b79cb057e038ede967e079922dbdcfdd556e8a196edbabd3659db",
+      "readEventId": "web-work-f9410e66fc693d90e84431c883daf7c8e26ff7bed63410591686ee5733053de5",
+      "closedReceiptSha256": "f3080a7c3cc288111671469c9240f8c34bb2e95121a30d8211080f19f99dfe59"
+    },
+    {
+      "id": "successor-task-lane-integration-read-report-1",
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/successor-task-lane-integration-read-report-1.json",
+      "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "verdict": "INCONCLUSIVE",
+      "reportSha256": "1550c44ff3279115d6ee68ae827a9fb9d2cf56f121fe4f67fc96cfdcab09e988",
+      "readEventId": "web-work-edef5635016fc13294803ba428e4ac7094b0789d6a5621cca673cf3f62818fad",
+      "closedReceiptSha256": "4c0d218409587639a32786f518a47374a0c56de3d681cb56ca2660668fec9e2a"
+    },
+    {
+      "id": "successor-production-caller-read-report-1",
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/successor-production-caller-read-report-1.json",
+      "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "verdict": "INCONCLUSIVE",
+      "reportSha256": "577b9b68ac5511e28e9e7a54bbd7f937e91456fc6c5141c184b37bc248c9fdad",
+      "readEventId": "web-work-15ccb9127efce4dce109375910ea2c2f5a89e2c456a765e40fa6ca9a6965c5b0",
+      "closedReceiptSha256": "5b758386cccd97bf9aa606431c90b9fdda2a340a391c4adb2c632afe78969bf5"
+    },
+    {
+      "id": "expired-preflight-maintenance-review-corrected-report-1",
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/expired-preflight-maintenance-review-corrected-report-1.json",
+      "sourceCommit": "925aa8d0b8e2fe67ed4f707ef5075361b2e3dcc9",
+      "verdict": "PASS",
+      "reportSha256": "e60300ff46aa2babfd24050726e303783d13daf34cad18988552376b157c162a",
+      "readEventId": "web-work-d218c92f782624c5d944c61a369f555c9aaeabcc0f0a7e101a1c047e0117c7cb",
+      "closedReceiptSha256": "56879cdba37ee42eb98c7a7fd1e2a5ff3fb0a1c3ebc8d7c56ba48c0743aa87e9"
+    }
+  ],
+  "sixLiteralInputCoverage": "Original six changed recognized non-native inputs have 788 reported lines of substantive body coverage. These include test-only data; production reachability is not inferred merely from literal inclusion.",
+  "sourceDeltaQualification": "Current retirement module matches independently reviewed925aa8d Git blob; its pre-delta blob matches both afe98a1 and the reviewed maintenance baseaedc5a2.31 affected Windows tests and strict Clippy pass; no installed acceptance is inferred.",
+  "originalUnknownSubmission": "Remains fenced, not replayed or resolved. Successor original source reads have their own exact event receipts and CLOSED reports.",
+  "producerOrReleaseAuthorityCreated": false,
+  "coordinatorCumulativeVerdict": "NOT_SUPPLIED",
+  "requestedIndependentDecision": "Decide cumulative source coverage within the recognized native build-input scope and exact unchanged-baseline carryforward. Give any concrete material missing read or defect; do not reinterpret report metadata as code reading or source PASS as installed release authority."
+}

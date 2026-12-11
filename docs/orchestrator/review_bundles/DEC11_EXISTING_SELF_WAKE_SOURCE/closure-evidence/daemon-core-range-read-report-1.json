@@ -1,0 +1,101 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Complete the underlying mutation_lease, ensure_ready, terminal-binding, archive settlement and completed-handoff ownership contracts. The daemon preparation and confirmation functions demonstrably retain the mutation lease, but its underlying implementation remains an external dependency."
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "reason": "Complete the existing lifecycle lease, authenticated fixed-loopback readiness, exact canonical listener admission, stopped-source qualification, bridge startup and owned-child termination implementations."
+    },
+    {
+      "path": "src/operator_facade.rs",
+      "reason": "Inspect the exact trusted_windows_powershell resolver, reviewed promotion invocation construction and run_fixed_powershell_invocation_blocking implementation. Verify that the retained interpreter is the program actually executed and that bounded child settlement remains authoritative."
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "reason": "Complete validate_producer_attestation and associated immutable snapshot, original review authority, build-attempt, artifact and toolchain provenance dependencies."
+    },
+    {
+      "path": "src/windows_protected_fs.rs",
+      "reason": "Reconcile the underlying protected-directory and retained-file contracts used by expired-preflight renewal, producer-root retention and local canonical-pair pinning. Verify exact optional-file absence, exclusive creation and atomic replacement behavior."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "Remaining external-helper reconciliation: canonical_workspace_file, canonical_workspace_script, read_bounded_json, atomic_json_write, bounded_promotion_owner_stopped and applicable Windows listener/process identity helpers. The requested core ranges are fully read; these separate helpers remain relevant to cumulative qualification."
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "reason": "Reconcile the fixed promotion script's authorization, interpreter, transaction, canonical-pair mutation, rollback and terminal result contracts with the inspected native worker. This remains necessary to establish end-to-end preservation of the non-patch-equivalent installed-side promotion fix."
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "reason": "Complete surrounding promotion authority and active-build admission, including exact independent review revalidation, nested-producer argument composition, predecessor archival and transaction-bound result observation."
+    },
+    {
+      "path": "Previously recorded Group 1 and Group 4 dependencies",
+      "reason": "Preserve unresolved installed backend/project ownership, transport authentication, MCP timer attribution, review authorization, execution-lane, initial-login, assignment preflight and manual-Wake receipt-settlement dependencies."
+    },
+    {
+      "path": "Cumulative review groups 2, 3 and 5\u20138",
+      "reason": "Complete the remaining six cumulative patch-body groups and applicable dependency closure. Groups 1 and 4 have complete changed-body coverage but cumulative qualification remains incomplete."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/daemon_reload.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "23f2e0fe4a26fe913be6887b5d9c5802f39bf78e"
+    }
+  ],
+  "inputArtifacts": [],
+  "rangeCoverage": [
+    {
+      "path": "src/daemon_reload.rs",
+      "startLine": 415,
+      "endLine": 598,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "startLine": 599,
+      "endLine": 710,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "startLine": 711,
+      "endLine": 978,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "startLine": 979,
+      "endLine": 1158,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "startLine": 3520,
+      "endLine": 3673,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "REQUESTED CORE COVERAGE COMPLETE: All five requested ranges, totaling 898 source lines, were directly retrieved and substantively inspected at the exact candidate ref. The reads were split into eight contiguous chunks: 415\u2013574, 575\u2013598, 599\u2013710, 711\u2013870, 871\u2013978, 979\u20131138, 1139\u20131158 and 3520\u20133673. No individual read exceeded 160 lines. Every returned Git blob identity matched 23f2e0fe4a26fe913be6887b5d9c5802f39bf78e, independently confirming the candidate identity previously supplied by the bundle index. No requested interval is missing.",
+    "RANGE 415\u2013598 ASSESSMENT: Promotion preparation canonicalizes the installation workspace, acquires the existing promotion mutation lease and invokes retirement readiness before candidate admission. It remeasures the exact candidate, prior canonical executable, fixed promotion script and trusted interpreter. The selected producer workspace supplies the committed source snapshot and original build attestation; snapshot ID, authority digest and manifest digest must agree. The resulting authorization binds candidate identity, original review, snapshot, build attempt, policy, tools, interpreter, local-only scope and fresh transaction/claim identifiers. Equivalent unexpired preflight reuse and expired same-review renewal remain inside the mutation-lease lifetime. An existing claim prevents fresh ordinary preparation. This closes the enclosing lease-lifetime and producer-callsite coverage, subject to the identified underlying helper contracts.",
+    "RANGE 599\u2013710 ASSESSMENT: Expired-preflight renewal requires schema-version-one records, consistent expiries, a strictly increasing generation, exact material evidence equivalence and distinct valid lowercase one-shot identifiers. It retains protected metadata/control directories and refuses any authorization, claim, worker-owner, result, attestation or unresolved promotion-transaction marker. The original preflight is bounded to 8192 bytes and archived using its exact byte digest. Existing archive content must match exactly. The unclaimed predicate and original/archive bytes are rechecked before unique-file atomic replacement. Combined with the complete evidence-equivalence predicate inspected later in this batch, this establishes the intended renewal composition. Protected filesystem primitive behavior remains an external dependency.",
+    "RANGE 711\u2013978 ASSESSMENT: Local source-pair admission retains the exact release directory, bounded fingerprint and prior canonical binary. Interpreter retention requires absolute paths, matching canonical resolved identity, an ordinary file and exact frozen SHA256; Windows sharing permits readers but denies writes and replacement. Confirmation retains the mutation lease, checks expiry/token, exact candidate path and digest, and observes an existing matching claim before any new publication. Fresh confirmation revalidates the source pair, interpreter, producer attestation, snapshot/tool/policy evidence and promotion script digest before publishing authorization and a create-exclusive synchronized CLAIMED_PENDING record. Source-pair handles are released only after claim publication so the guarded worker can replace the prior pair. Worker scheduling uses the fixed native worker flag and exact bound identifiers. A failed spawn leaves the claim rather than automatically consuming another confirmation. Actual worker invocation and protected path helpers remain separate dependencies.",
+    "RANGE 979\u20131158 ASSESSMENT: The worker reopens the exact authorization, requires matching invocation identifiers, unexpired authority, matching durable claim and revalidated original producer attestation before acquiring its create-exclusive worker-owner marker containing the transaction ID. After exclusive ownership, invocation-construction failure, interpreter-retention failure, local source preparation failure, bridge-stop failure and helper execution failure pass through record_promotion_worker_failure, which publishes a transaction/generation/candidate-bound PROMOTION_FAILED_OR_AMBIGUOUS result without deleting claim or owner evidence. The retained interpreter handle spans source-bridge preparation and actual helper execution. The local lifecycle lease remains in scope through terminal receipt publication. Success requires successful helper execution, empty stderr, bounded stdout and the exact PROMOTED_CANONICAL_READY state; otherwise the result is ambiguous. Completed local disk promotion separately reports STOPPED_AFTER_BOUNDED_OWNER or UNVERIFIED rather than claiming persistent serving. This substantively establishes preservation of the native interpreter-retention and owned-failure-recording mechanisms from the evolved installed-side fix. It does not independently prove the external invocation runner, promotion script or filesystem settlement contracts, nor guarantee terminal receipt publication after abrupt termination or failed storage writes.",
+    "RANGE 3520\u20133673 ASSESSMENT: Existing confirmation observation distinguishes genuine missing claims from other metadata failures, refuses orphaned result or worker-owner evidence, requires bounded regular claim/authorization observations, and binds the recorded authorization and claim to the exact original transaction. Terminal readback checks generation, candidate hash, transaction, allowed result state and serving-state compatibility. A matching worker marker produces WORKER_OWNED_PENDING; a claim without established worker ownership produces CLAIMED_PENDING_UNPROVEN. Neither disposition creates another worker. The complete same_reviewed_promotion_evidence predicate compares candidate path/hash, prior canonical hash, script and interpreter identities, review session/record/digest, build attestation and attempt, snapshot identifiers/digests, build policy, Cargo/Rustc hashes, full snapshot expectation and local-only scope. Fresh generation, expiry and one-shot identifiers remain separately governed by renewal admission. This closes the requested evidence-equivalence and existing-confirmation observation bodies.",
+    "FINDINGS AND COVERAGE PRESERVATION: No concrete applicable new defect was established within these requested core ranges. The native interpreter-pinning and owned-failure mechanisms are present in the exact candidate and their inspected composition is consistent with the intended preservation contract. Full reconciliation of the non-patch-equivalent installed-side fix still depends on the actual fixed interpreter resolver, bounded helper execution, promotion script, protected storage and lifecycle-owner contracts. All prior findings, Group 1 and Group 4 complete patch-body coverage, and genuine earlier bounded PASS judgments remain unchanged. This slice does not independently qualify unrelated helper implementations or the cumulative candidate; all three completeness/PASS fields remain false.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source dependency slice. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are all five requested full-range inspections, eight bounded source reads, independently verified source blob identity and substantive core promotion-authority reconciliation. Remaining blockers are the listed external dependencies and remaining cumulative groups. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

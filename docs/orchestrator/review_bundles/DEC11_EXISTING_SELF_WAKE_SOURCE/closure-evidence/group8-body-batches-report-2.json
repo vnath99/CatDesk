@@ -1,0 +1,147 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-09.patch through part-13.patch",
+      "reason": "Complete the remaining Group 8 substantive patch bodies beginning at original patch line 1441, including the unfinished exclusive installed-predecessor regression and subsequent retained signed-review, rollback and same-state transaction regressions."
+    },
+    {
+      "path": "src/wake_protocol_client.rs",
+      "reason": "The changed supplied-Store scoped review publication body is now completely inspected. Reconcile the original registered_publication_context, publication_target and produce_expected_with_audit contracts with the retained caller-owned HostLease and exact selected runtime authority."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "The missing full source identity from Group 8 parts 01\u201304 has now been obtained. Preserve the previously completed prepared_login changed-body inspection. Complete applicable original ProjectStore lease, journal loading, recovery-hash and registered-project resolution dependencies."
+    },
+    {
+      "path": "src/web_review_work.rs",
+      "reason": "Reconcile previously inspected route preflight, retained HostLease, grant reservation and publication with the now-completed supplied-Store publication delta and same-project unresolved-submission regression."
+    },
+    {
+      "path": "wake/src/bin/CatDeskWakeHost.rs",
+      "reason": "The changed native broker parser, frozen-request reader and dispatch bodies are now inspected. Complete applicable enclosing native entrypoint/error-result handling and reconcile each new action with its previously inspected protected client, policy and ledger implementation."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install_tests.rs",
+      "reason": "Complete the remaining changed regression bodies, particularly exclusive predecessor image retention, exact qualification advancement, retained signed-review reuse, rollback authority and interrupted installation settlement."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "reason": "Preserve the complete Group 7 changed-body inspection. Reconcile the newly inspected regression assertions with the original verifier, resource-acquisition, stopped-state, protected receipt and package-publication contracts."
+    },
+    {
+      "path": "wake/src/install_broker_client.rs",
+      "reason": "Preserve completed cumulative client changed-body coverage and prior exact SELECT-only maintenance qualification. Reconcile the new native Host entrypoints with the fixed prospective inspection, enrolled local-update admission, durable attempt fencing and recorded-result recovery contracts."
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "reason": "Complete applicable retained object identity, bounded byte reads, sharing exclusions and pathname revalidation dependencies supporting protected review intake, client attempt history and prepared initial-login journals."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20137 and supplemental source dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract requirements, including promotion and recovery scripts, producer-root authority, interpreter identity, exact project/task ownership, protected ledger and storage contracts, receipt settlement, installed package identity and same-state resource acquisition. Completed changed-body groups, six supplemental input inspections and daemon core ranges remain complete."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/wake_protocol_client.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "4371af7742088d4675bf254b479f3712c72379b4"
+    },
+    {
+      "path": "src/web_development_tests.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "a20ee97f84bca836975f91d7d83fef8f983bced5"
+    },
+    {
+      "path": "wake/src/bin/CatDeskWakeHost.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "1149c49e0f67abd97f67f39abaa13fa5fe5dad0e"
+    },
+    {
+      "path": "wake/src/lib.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "7aad4bcf3f35df2a776b7d80f405a27b091dbc41"
+    },
+    {
+      "path": "wake/src/runtime_same_state_install_tests.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "6ae6188ef3891543dc4a6f849fd8dcdbd8d75aff"
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "b0e7b8c1673283c5c70388dfa11e76612b0fb09a",
+      "coverage": "Identity-only completion in this batch for substantive changed-body coverage already established in Group 8 parts 03\u201304."
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "9dd72fab838fdc15a284560fce01d38107eb929b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-05.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "484cfec9c73c148514c0b8279145a4ea6628456d"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-06.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "ac35b4916f15a2571298bb60f94c69c4f3a5addd"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-07.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "ae57b811a109d1c3a78cfc98f5c256ef7eda3611"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-08.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "9a05eceaf5554aabff2d5b153aab1339c64e16d5"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-05.patch",
+      "firstPatchLine": 721,
+      "lastPatchLine": 900,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-06.patch",
+      "firstPatchLine": 901,
+      "lastPatchLine": 1080,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-07.patch",
+      "firstPatchLine": 1081,
+      "lastPatchLine": 1260,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-08.patch",
+      "firstPatchLine": 1261,
+      "lastPatchLine": 1440,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All four requested individual patch fragments were retrieved and substantively inspected in full without header-only filtering or fetching the larger original patch. Every returned fragment Git blob matches its pinned directory index entry. This batch adds 720 original patch lines and 29319 reported artifact bytes. Together with preserved parts 01\u201304, Group 8 substantive coverage reaches line 1440 and eight of 13 fragments. Six full candidate source identities were independently obtained through bounded identity reads at the exact candidate ref and agree with the corresponding patch-header prefixes. This also closes the two missing full source identities reported for Group 8 parts 01\u201304: operator_web_onboarding.rs and wake_protocol_client.rs. Both path arrays contain full 40-hex Git blob identities. Identity-only reads do not expand substantive coverage. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 05 ASSESSMENT: The completed supplied-Store publication delta refuses changed selected target authority before publishing through produce_expected_with_audit on the supplied Store. This substantively supports the previously inspected caller-held HostLease and exact runtime-root composition. The expanded development integration regression requires route preflight to refuse projects without paired targets and confirms that successful route preflight establishes neither review authorization nor connector verification. A prior exact SUBMITTING event without an acceptance timer must block a new same-project review route and both preflight/run admission, while independent sibling route preflight remains possible. The existing event and unresolved delivery are preserved. Native Host changes begin adding exact historical result lookup and distinct signed-input, signed-selection, local-intake, fresh-local-update and one-shot update action categories.",
+    "PART 06 ASSESSMENT: The completed native parser distinguishes the new closed action names and their specific file-argument roles. The shared request reader requires an existing nonempty regular-file observation, rejects observed reparse attributes, opens with restricted sharing and reparse-point handling, and reads at most 16 KiB plus one byte. The resulting bounded bytes are consumed directly; the pathname is not subsequently passed to the native broker. Unlike the separate controller maintenance route, this helper does not retain its file handle throughout submission or require a caller-supplied expected digest. This does not itself establish a concrete authorization defect because the protected native verification operates on the exact consumed bytes, but it must not be described as the stronger controller-side frozen-file contract. Result lookup delegates to protected historical ledger inspection, while signing-input and prospective update preflights use their distinct read-only verification functions. One-shot local update delegates to the previously inspected protected local-update implementation. Signed submission continues through the fixed authenticated broker client; running-broker local submission now uses the attempt-fenced local route.",
+    "PART 07 ASSESSMENT: Native parser regressions admit only the expected file-argument roles and reject relative request paths, arbitrary state-root flags and additional startup arguments. Historical result lookup requires a positive generation and exact lowercase request digest, rejecting zero generation, invalid digest length and appended actions. The new shared profile-login owner module is registered only on Windows with crate-private visibility, consistent with the previously inspected platform-specific implementation. Same-state regression infrastructure introduces a test-only inert process-name inventory path, avoiding dependence on the installed production Wake process inventory while retaining actual fixture process-census behavior. This does not alter the fixed production legacy-owner selector.",
+    "PART 08 ASSESSMENT: Same-state regression fixtures now permit controlled observation of an explicitly selected existing predecessor package and retain the resulting exact read pins through policy verification. The new missing-review-receipt regression establishes that correct receipt bytes alone cannot qualify an ordinary user-writable review intake; protected ACL admission must independently pass. Removing the required candidate review receipt produces a fixed intake-unavailable refusal before INTENT, preserves original selected-pointer bytes and leaves the protected ledger fixture unchanged apart from its pre-existing files. Existing local-user transaction regressions now use isolated fixture resource acquisition. The new working-current predecessor regression begins constructing a versioned selection whose existing qualification is the proposed working predecessor with working evidence removed. It distinguishes exact original qualification from an altered source commitment, refuses an unrelated installed package, and derives proposed selection evidence from the actual retained pins. The successful branch acquires the corresponding installation resources and begins verifying exclusive predecessor executable handles. Its remaining assertions continue into part 09.",
+    "FINDINGS AND PRESERVATION: No concrete applicable new source defect was established within these four fragments. The completed supplied-Store publication change and associated integration regression provide substantive support for exact runtime-root admission and project-scoped unresolved-submission fencing. The native broker action dispatch is consistent with the previously inspected protected preflight, historical result and local attempt-fencing routes. The missing-review-receipt regression supports the protected intake boundary, but regression source is not an independently executed qualification. All previous findings, genuine bounded judgments, complete Groups 1\u20137 changed-body coverage, six supplemental source-input inspections, requested daemon core ranges and original-scope applicability decisions remain preserved.",
+    "CUMULATIVE REVIEW STATUS: Groups 1\u20137 remain complete at the changed-body level. Group 8 has eight of 13 fragments inspected, through original patch line 1440. The previously outstanding two Group 8 source-identity measurements are now complete. Remaining blockers are Group 8 parts 09\u201313 and applicable outstanding dependency closure. The cumulative verdict remains INCONCLUSIVE, and reviewReportComplete, substantiveCoverageComplete and independentReviewPassed remain false. Exact source identity verification does not establish installed runtime qualification or confer release authority.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were not accessed or modified, and no duplicate execution was initiated. Completed artifacts are four full fragment inspections, exact fragment-blob verification, indexed coverage, six full candidate source-identity measurements and substantive supplied-Store publication, native broker dispatch, development integration and same-state regression assessment. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, service changes, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}

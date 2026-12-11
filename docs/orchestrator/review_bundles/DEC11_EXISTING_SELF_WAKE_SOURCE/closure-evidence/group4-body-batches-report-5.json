@@ -1,0 +1,170 @@
+{
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "src/reviewed_build.rs",
+      "reason": "Complete the existing validate_producer_attestation, active control-root admission, terminal-state interpretation and successful producer succession dependencies. Verify exact source, review, snapshot, build-attempt and artifact provenance."
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "reason": "Complete the diagnostic reproduction execution and process-settlement dependencies. Establish that newly admitted timeout diagnostics require genuine natural Cargo exit 101, preserve cleanup requirements and cannot become passing-build authority."
+    },
+    {
+      "path": "src/promotion_producer.rs",
+      "reason": "Reconcile the complete inspected producer-binding module with its canonical pathname helper and all applicable promotion callsites, including original producer-root retention and the nested installation-relative candidate requirement."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Complete the original terminal-binding, completed-handoff validation, archive settlement, live-owner inspection and rollback-escrow dependencies. All changed patch bodies are now covered, but the full evolved authority composition remains outstanding."
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "reason": "Complete SourceBridge::start, lifecycle lease, authenticated fixed-loopback readiness, exact canonical owner admission and bounded child termination dependencies."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "Preserve the outstanding interpreter-retention, worker-owner acquisition, owned-failure recording, confirmation observation, evidence-equivalence and mutation-lease dependencies."
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "reason": "Reconcile promote_active_backend and reviewed promotion PREFLIGHT/CONFIRM with exact producer-root selection, predecessor archival, active build authority and transaction settlement."
+    },
+    {
+      "path": "src/web_review_authorization.rs",
+      "reason": "Inspect the surrounding complete authorize_review, validate_grants, permit, reservation, dispatch-start and unused-message-transfer implementations. Verify that the increased retained history and live-capacity calculation cannot weaken replay or authorization boundaries, including existing idempotent admission and older-reader compatibility."
+    },
+    {
+      "path": "src/web_review_work.rs",
+      "reason": "Inspect the complete action implementation surrounding the changed Host-lease acquisition, route preflight, reservation/publication ordering, retry preparation and final guard. Confirm that preflight cannot mutate authorization and that no busy or unresolved owner can consume new dispatch authority."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Inspect observe_host_idle and has_unresolved_scoped_submission, including exact project/target/event scope, malformed evidence handling, read-only behavior and preservation of ambiguous submissions. Reconcile the previously outstanding exact receipt-timer settlement dependency."
+    },
+    {
+      "path": "src/wake_protocol_client.rs",
+      "reason": "Inspect publish_registered_scoped_review with its new supplied Store argument. Establish that publication retains the exact registry, target, Host-owner and event identity checks without introducing another owner or conflicting store context."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Reconcile the retained Host lease passed by run_scoped_review with exact event selection and existing native submission admission. Earlier exact-blob scoped sender coverage is reusable where applicable; complete the changed review-specific lease-transfer composition."
+    },
+    {
+      "path": "src/web_work_state.rs",
+      "reason": "Reconcile retained review-history admission with the unchanged ledger byte limit, exact active-request fencing and durable serialization. Complete the applicable ledger and execution-lane changes in Group 3."
+    },
+    {
+      "path": "src/windows_protected_fs.rs",
+      "reason": "Complete applicable retained-directory, regular-file, exclusive publication and atomic-replacement dependency reconciliation for the evolved promotion and retirement mechanisms."
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "reason": "Complete the existing canonical-pair, trusted LKG selector and rollback slot validation contracts relied upon by Group 4 retirement and source-bridge changes."
+    },
+    {
+      "path": "Previously recorded Group 1 and Group 4 dependencies",
+      "reason": "Preserve outstanding installed backend/project ownership, transport authentication, MCP timer attribution, initial-login, assignment preflight, manual-Wake reconciliation and execution-lane dependencies from earlier reports."
+    },
+    {
+      "path": "Cumulative review groups 2, 3 and 5\u20138",
+      "reason": "Complete the six remaining cumulative patch-body groups and all relevant dependency closure. Groups 1 and 4 now have complete changed-body coverage but are not independently closed."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/reviewed_build.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "d40c9595eae1cc3749d5026464a849ae9a5c7e8f"
+    },
+    {
+      "path": "src/web_review_authorization.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "8ec1602ef4a832a9d158d161f664beec6a600c00"
+    },
+    {
+      "path": "src/web_review_work.rs",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "b51304954feef9682c05871cb3937124294480f2"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/INDEX.json",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "456e149096f4d9f66a1435cd092da2cbc602321b"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-21.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "d3666708c7c989796bac5f6f9f785c26b2eff741"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-22.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "88fd881504ebd42664a4889a9d13430114b95bd7"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-23.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "b12f2b8d231649837476a546e435935e96d7d341"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-24.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "114eabdaa5a9c3302a69b3ab91a6270602ff6bf4"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-25.patch",
+      "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+      "blobSha": "a15033725007e1d3d192761f13bb4b24504485b2"
+    }
+  ],
+  "partCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-21.patch",
+      "firstPatchLine": 3498,
+      "lastPatchLine": 3677,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-22.patch",
+      "firstPatchLine": 3678,
+      "lastPatchLine": 3857,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-23.patch",
+      "firstPatchLine": 3858,
+      "lastPatchLine": 4037,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-24.patch",
+      "firstPatchLine": 4038,
+      "lastPatchLine": 4217,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group4-parts/part-25.patch",
+      "firstPatchLine": 4218,
+      "lastPatchLine": 4336,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "BATCH COMPLETE: All five requested individual patch fragments were retrieved and substantively inspected in full, without header filtering or fetching the larger original patch. Their returned Git blob identities match the applicable pinned index entries. This batch adds 839 original patch lines and 33786 reported artifact bytes. Together with preserved parts 01\u201320, all 4336 original Group 4 patch lines and all 25 fragments are now substantively inspected. Groups 1 and 4 have complete changed-body coverage, but dependency closure and the six remaining cumulative groups are outstanding. Source identities in inspectedPaths derive from the previously inspected endpoint index and corroborating patch headers. Raw-byte reassembly and reported SHA256 values were not independently recomputed.",
+    "PART 21 ASSESSMENT: The completed nested retirement-helper regression requires recovery-helper authority from the original producer's immutable snapshot, refusing changed contract identity, attempt identity and non-local promotion scope. The complete nested producer regression exercises original producer attestation, wrong review record, wrong candidate digest, invalid promotion profile and identical candidate bytes placed in a different producer root without corresponding authority. It requires preservation of the original five producer control records and no creation of substitute authority in the other root. The active-candidate regression requires exact current attested artifact selection, rejects a different hash and refuses an earlier successful artifact after the selected producer attempt advances. These tests substantively exercise the intended authority boundaries, but the underlying validator and succession implementations remain dependencies.",
+    "PART 22 ASSESSMENT: The Cargo diagnostic regression admits only the two newly recognized settled-root timeout classifications with the required retained failure evidence. It rejects missing or incorrect exit codes, ROOT_RUNNING, inconsistent failure categories, unproved process quiescence and any supplied attestation digest. It explicitly preserves the original terminal audit object. Review authorization now distinguishes 128 retained historical grants from a maximum of 32 grants retaining usable dispatch capacity. Capacity excludes revoked or expired grants and fully consumed grants, but includes reserved messages whose dispatch has not started. Existing history validation remains bounded, and creation of new grants checks both history and active capacity. The changed predicate requires reconciliation with existing reservation, transfer, expiry and replay semantics. The source explicitly notes that older strict readers fail closed once retained history exceeds 32.",
+    "PART 23 ASSESSMENT: The authorization regressions preserve expired grant history while permitting later independently authorized grants, reject reusing an earlier review key under another grant, retain ordinary-request exclusion for historically reserved review identities and verify new-grant preflight. Reserved-but-unstarted grants consume the live capacity bound, revocation frees capacity and sibling project admission preserves the original project's bytes. Started grants may free capacity, but an unresolved dispatched review remains durably recorded: repeated dispatch is refused and new review preflight remains blocked by the existing active request. The 128-entry historical bound refuses further new grants without pruning, while exact existing grant observation remains idempotent. The final regression begins demonstrating that increased history count does not relax the independent ledger byte limit.",
+    "PART 24 ASSESSMENT: The completed ledger-size regression requires WEB_WORK_LEDGER_FULL without publishing an oversized ledger. The new review route preflight reads the exact paired target, requires a stopped Host and observed idle owner, refuses busy project work or incomplete timers, rejects an already published request identity and checks unresolved scoped submission evidence before repeating target identity. Its output explicitly reports readOnly=true, reviewAuthorized=false and connectorVerified=false. Actual review execution now obtains the same Host lease used by the native sender before reserving authorization or publishing a review event, rechecks stopped state and refuses unresolved scoped submissions. Ordinary preflight retains observation-only Host-idleness checking. Publication receives the existing Store, and the retained Host lease is passed into run_scoped_review. The full lease transfer, existing read-only observation, publication and unresolved-submission contracts remain necessary dependencies.",
+    "PART 25 ASSESSMENT: The new review_run_result function preserves the exact closed native timeout frame rather than wrapping it as a successful review response. Attention/error-bearing frames must satisfy the existing strict timeout schema and exact scoped-review action, project, event, message digest, target generation and target digest. The regression verifies exact timeout preservation and rejects foreign actions, project/event identities, altered message/target hashes, changed generation, retry authorization and an injected private diagnostic field. Ordinary results retain explicit nonclaims of native session action, production action and platform approval. This changes timeout projection, not submission authority or retry behavior. Existing native successful-result construction and receipt guarantees remain the authority for ordinary result frames.",
+    "FINDINGS AND PRESERVATION: No concrete applicable defect was established within these five fragments. The expanded authorization-history model, precise active-capacity semantics, pre-publication Host lease, unresolved-submission detection and timeout projection must be reconciled with the complete existing implementations rather than inferred safe from regression source alone. All previous findings, Group 1 and Group 4 substantive patch coverage, unresolved dependencies and genuine bounded source judgments remain preserved. The cumulative verdict remains INCONCLUSIVE and all three review-completeness/PASS fields remain false. No regression was independently executed.",
+    "PROJECT STATE, OWNERSHIP AND AUTHORITY: Work remained confined to the explicitly assigned public-source batch. No fresh live project-state or existing task-ownership observation was independently obtained. Existing Codex sessions were preserved and no duplicate execution was initiated. Completed artifacts are five full fragment inspections, exact fragment-blob verification, indexed line coverage and complete Group 4 changed-body coverage. Remaining blockers are the recorded Group 1 and Group 4 dependency closures and substantive Groups 2, 3 and 5\u20138 review. No project code execution, builds, tests, edits, native contracts, task mutations, credentials, grants, producer operations, signing, installation or release authority were exercised. Browser response completion alone does not establish project-task completion."
+  ]
+}
