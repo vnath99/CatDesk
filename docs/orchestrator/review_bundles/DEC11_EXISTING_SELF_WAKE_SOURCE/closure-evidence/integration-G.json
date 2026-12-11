@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 1,
+  "contractId": "dec11-cf74869-cumulative-backend-review",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [
+    {
+      "id": "IE-R1",
+      "originalCriticalReadId": 16,
+      "status": "PRESERVED_WITH_NARROWER_MISSING_GUARANTEE",
+      "classification": "UNRESOLVED_REQUIRED_GUARANTEE",
+      "confirmedDefect": false,
+      "title": "Installed-candidate protection after publication pins are released remains unproven",
+      "newlyEstablished": [
+        "Ordinary production SELECT_SAME_STATE_RELEASE retains its candidate through RuntimePackagePinsV3::fixed(Candidate), which pins the submission source. The installed-candidate branch belongs to rollback and does not establish destination retention for ordinary selection.",
+        "SameStateReadPinsV3 and SameStateInstallResources contain no explicit additional field retaining the newly published candidate destination. The previously inspected commit sequence does not transfer the returned publication pins into those fields before dropping them.",
+        "HostRootPin retains one root-directory handle. Its directory open requests access 0, permits read/write sharing and excludes delete sharing. This protects the root object against incompatible deletion or retargeting; it does not recursively pin descendants or establish exclusion of arbitrary child mutation.",
+        "The visible initial admission checks the existing Store, canonical root relationship and configured root identity. These checks do not themselves establish the effective namespace-security rule needed for the installed candidate after publication."
+      ],
+      "evidence": [
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 352,
+          "endLine": 577
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1011,
+          "endLine": 1023
+        },
+        {
+          "path": "wake/src/install_authority.rs",
+          "startLine": 181,
+          "endLine": 220
+        },
+        {
+          "path": "wake/src/install_authority.rs",
+          "startLine": 866,
+          "endLine": 877
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1368,
+          "endLine": 1499,
+          "reusedFromBatch": "D"
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1538,
+          "endLine": 1558,
+          "reusedFromBatch": "D"
+        }
+      ],
+      "assessment": "The initial normal-selection candidate pin and HostRootPin are now ruled out as sufficient witnesses for continuous installed-candidate protection. The remaining question is whether the admitted state-root/versions namespace contract excludes destination modification or substitution after publication_pins is dropped and through pointer mutation and terminal settlement.",
+      "qualification": "The source does not establish that a mutation-capable adversary is admitted by that namespace contract. IE-R1 therefore remains an unresolved required guarantee, not a confirmed vulnerability. Protected publication, installed-predecessor retention and previously qualified journal ordering remain closed within their existing scope."
+    }
+  ],
+  "resolvedDependencies": [
+    {
+      "dependency": "A_TRUSTED_WINDOWS_POWERSHELL_RESOLVER",
+      "status": "RESOLVED_WITHIN_QUALIFIED_CALLER_CONTRACT",
+      "evidence": [
+        {
+          "path": "src/operator_facade.rs",
+          "startLine": 1810,
+          "endLine": 1818
+        },
+        {
+          "path": "src/operator_facade.rs",
+          "startLine": 1859,
+          "endLine": 1873
+        },
+        {
+          "path": "src/operator_facade.rs",
+          "startLine": 2090,
+          "endLine": 2132
+        }
+      ],
+      "assessment": "The Windows entry point obtains SystemRoot from the process environment. The resolver requires an absolute root, canonicalizes and normalizes the root and workspace, excludes workspace-contained roots, checks the canonical directory and constructs exactly System32/WindowsPowerShell/v1.0/powershell.exe beneath it. The executable must be a regular non-reparse file whose canonical path equals the constructed path and remains outside the workspace. There is no PATH search or alternate-candidate fallback. Under the same admitted environment and workspace, repeated resolution selects the same canonical executable or refuses; the already inspected caller supplies the retained interpreter pin and prelaunch revalidation.",
+      "qualifiedLimit": "The resolver does not independently attest that SystemRoot is the operating system's authentic installation directory, and it does not itself compare the second result with the earlier pin. This closure retains the existing caller and admitted-input limits; no permitted intervening environment mutation or failure of the pin contract was established."
+    },
+    {
+      "dependency": "C_VALID_SLOT_INVENTORY_POINTER_AND_ALLOW_MISSING",
+      "status": "RESOLVED_WITHIN_QUALIFIED_SELECTOR_AND_AUTHORITY_CONTRACTS",
+      "evidence": [
+        {
+          "path": "scripts/catdesk-release-recovery.ps1",
+          "startLine": 168,
+          "endLine": 224
+        },
+        {
+          "path": "scripts/catdesk-release-recovery.ps1",
+          "startLine": 261,
+          "endLine": 295
+        }
+      ],
+      "assessment": "An absent slot returns null. A present slot must satisfy directory/file containment and regular-object checks, size bounds, exact binary fingerprint, manifest field/schema/generation/hash checks and the required reviewed-authority rules. operational_verified is rejected as authority. Slot-validation failures exclude damaged slots from the valid inventory while preserving legitimate recovery from an intact alternate. An absent pointer returns null; malformed present pointer evidence throws. AllowMissing changes only the wrapper's empty-valid-inventory refusal and still invokes the already qualified selector, whose pointer matching and ambiguity rules remain operative.",
+      "qualifiedLimit": "Invalid slot evidence is not converted into authority. A null selection under AllowMissing means that the selector found no valid recovery authority; it is not proof that no damaged slot files exist."
+    },
+    {
+      "dependency": "B_NORMAL_PROMOTION_SUCCESS_TO_AUTHENTICATED_TARGET_RECEIPT",
+      "status": "RESOLVED_WITHIN_QUALIFIED_HANDOFF_RECEIPT_CONTRACT",
+      "evidence": [
+        {
+          "path": "scripts/promote-reviewed-catdesk-build.ps1",
+          "startLine": 646,
+          "endLine": 807
+        }
+      ],
+      "assessment": "The outer flow admits the exact candidate and canonical evidence, execution request, protected authorization and recovery inventory before mutation. Phase one requires either the qualified exact resume proof or a successful handoff; unsafe existing evidence refuses. The transaction is durably recorded before the canonical swap. After a candidate disposition, Invoke-PromotionHandoff to the promoted canonical target must succeed, the final exact listener must be observed, and reviewed promotion authority plus persistent LKG evidence must be saved before the transaction is cleared and PROMOTED_CANONICAL_READY is emitted.",
+      "receiptComposition": "The already inspected handoff helper/native chain supplies the authenticated target-receipt guarantee. This caller consumes its successful result before reporting normal promotion readiness; final listener presence alone is not substituted for that proof.",
+      "qualifiedLimit": "Validation, planning and ALREADY_CURRENT branches retain their narrower meanings. Failure to persist recovery evidence reports attention and preserves the recovery transaction instead of reporting full promotion readiness."
+    },
+    {
+      "dependency": "C_INTERRUPTED_RECOVERY_ORIGINAL_AUTHORIZATION_ADMISSION",
+      "status": "RESOLVED_WITHIN_QUALIFIED_RECOVERY_CONTRACT",
+      "evidence": [
+        {
+          "path": "scripts/promote-reviewed-catdesk-build.ps1",
+          "startLine": 646,
+          "endLine": 807
+        }
+      ],
+      "assessment": "The interrupted branch precedes fresh promotion and returns afterward. Recovery requires execution, the protected-authorization route, a contained and hashed transaction candidate, authorization bound to the candidate and interrupted prior hash, schema 2, exact authorization/transaction/candidate-hash agreement and the recorded relative-path match. Binding failure returns REVIEWED_PROMOTION_AUTHORIZATION_REQUIRED without invoking recovery. The admitted recovery helper must complete successfully before RECOVERED_PRIOR_CANONICAL is emitted.",
+      "reentryComposition": "This supplies the missing admission premise for the already inspected exact-predecessor recovery and pointer-already-restored reentry. That reentry remains tied to the original authorization and transaction; it does not treat arbitrary absent, damaged or ambiguous evidence as recovery authority."
+    },
+    {
+      "dependency": "IE_R1_INITIAL_CANDIDATE_AND_HOST_ROOT_PIN_CHARACTERIZATION",
+      "originalCriticalReadId": 16,
+      "status": "CHARACTERIZATION_RESOLVED_IE_R1_REMAINS_OPEN",
+      "evidence": [
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 352,
+          "endLine": 577
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1011,
+          "endLine": 1023
+        },
+        {
+          "path": "wake/src/install_authority.rs",
+          "startLine": 181,
+          "endLine": 220
+        },
+        {
+          "path": "wake/src/install_authority.rs",
+          "startLine": 866,
+          "endLine": 877
+        }
+      ],
+      "assessment": "The normal candidate is retained from fixed submission intake; rollback separately opens the installed previous target. The retained installation-resource fields do not explicitly preserve the publication-returned candidate pins. HostRootPin pins the root directory object without establishing descendant mutation exclusion. These proposed retention witnesses are now understood and need not be reread.",
+      "preservedClosures": [
+        "Protected publication handoff",
+        "Package opening and retained-package revalidation",
+        "Continuous exclusive installed-predecessor retention",
+        "Previously inspected journal, handoff and pointer ordering"
+      ]
+    }
+  ],
+  "remainingCriticalReads": [
+    {
+      "id": "IE-R1",
+      "originalCriticalReadId": 16,
+      "status": "EXACT_ADMITTED_NAMESPACE_SECURITY_WITNESS_REQUIRED",
+      "requiredGuarantee": "Establish the exact state-root/versions namespace rule, if any, that excludes modification or substitution of the ordinary-selection installed candidate after publication_pins is released and through the subsequent pointer and terminal phases.",
+      "alreadyReadCallSite": {
+        "path": "wake/src/runtime_same_state_install.rs",
+        "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+        "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+        "startLine": 433,
+        "endLine": 464,
+        "symbols": [
+          "SameStateReadPinsV3::observe_with_mode",
+          "BrokerProtectedPolicyV1::same_state_resource_v2",
+          "Store::open_read_only"
+        ]
+      },
+      "minimumFollowup": "Prefer an exact previously accepted witness for the configured same-state resource and existing Store namespace admission. Otherwise locate only the implementation that supplies effective root/versions parent-security exclusion for the identified interval. The candidate construction, resource fields, HostRootPin and completed publication/commit bodies do not require another reread.",
+      "helperDefinitionPath": null,
+      "helperDefinitionStartLine": null,
+      "helperDefinitionEndLine": null,
+      "definitionLocationStatus": "NOT_ESTABLISHED_WITHIN_THE_ASSIGNED_READS",
+      "confirmedDefect": false
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/ADDITIONAL_INTEGRATION_HELPERS_IE_R1.json",
+      "ref": "00bc942b73f4600c42519a55296341e3d94a1b08",
+      "blobSha": "eb89e414b2e489302ff67b87235206482082de5d",
+      "role": "SCOPE_MANIFEST_ONLY"
+    },
+    {
+      "path": "src/operator_facade.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "83317d2106a0c0bc738064b3235ed98b70b58aad",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "c90380bae47329663211f42cbe889a866250b5ca",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+      "role": "SUBSTANTIVE_HELPER_SOURCE_AND_REUSED_BATCH_D_CALLER"
+    },
+    {
+      "path": "wake/src/install_authority.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "b17c9ec18f57bc2248b0b5cedf6c66819bf6be99",
+      "role": "SUBSTANTIVE_SOURCE"
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "src/operator_facade.rs",
+      "startLine": 1810,
+      "endLine": 1818,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/operator_facade.rs",
+      "startLine": 1859,
+      "endLine": 1873,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/operator_facade.rs",
+      "startLine": 2090,
+      "endLine": 2132,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "startLine": 168,
+      "endLine": 224,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "startLine": 261,
+      "endLine": 295,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "startLine": 646,
+      "endLine": 807,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "startLine": 352,
+      "endLine": 577,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "startLine": 1011,
+      "endLine": 1023,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_authority.rs",
+      "startLine": 181,
+      "endLine": 220,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_authority.rs",
+      "startLine": 866,
+      "endLine": 877,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "This completes the assigned helper subset assessment: all 612 named source lines were read, and every fetched source blob matched the manifest. A and B/C helper gaps close within their qualified contracts; IE-R1 remains open. Final batch F was not reviewed or preempted.",
+    "Exactly 12 reader calls were used: one project-state read, one manifest read and ten source fetches, each at most 200 lines. The two recovery intervals were fetched separately. The promotion script was read through its actual EOF at line 807; no line 808 was invented.",
+    "The project-state read returned SOURCE_STATUS_ONLY with no matching registry/web-project entry, workspaceIdentityVerified=false and executionAuthorized=false. Live ownership and durable task completion were not corroborated; work remained within the explicitly assigned public-source review.",
+    "Manifest metadata, including nativeClosed and preparation-status fields, was not treated as substantive source evidence, a completion receipt, permission or a review verdict.",
+    "IE-R1 now concerns only the missing admitted namespace-security witness. The initial candidate and HostRootPin alternatives have been examined. Their insufficiency does not establish that an adversary has effective mutation permissions, and no confirmed vulnerability is asserted.",
+    "Prior qualified source bodies and judgments retain their original scope, including I1/I2, the original EPR-01 FAIL and its separately qualified correction. This subset supplies no cumulative backend PASS; all cumulative completion flags remain false.",
+    "No code or tests were executed, no native models were invoked, and no source, credentials, installation, release or live acceptance state was changed.",
+    "The original unresolved SUBMITTING review and ongoing sessions were preserved. No replay, reset, settlement, checkpoint, wake or task-state mutation was performed. This JSON is the completed helper-subset artifact, not a durable CatDesk project-task completion receipt."
+  ]
+}

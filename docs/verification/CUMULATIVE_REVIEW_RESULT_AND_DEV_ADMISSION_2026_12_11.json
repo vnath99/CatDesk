@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T17:49:53.898008+00:00",
+  "scope": "GENUINE_COMPLETED_SOURCE_ASSESSMENT_NOT_PRODUCER_OR_INSTALLED_ACCEPTANCE",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "nativeContract": {
+    "id": "dec11-cf74869-cumulative-backend-review",
+    "hash": "fnv1a64:acd20d7ed67f04d2",
+    "fileSha256": "bbbb409436b53e760c9441c33326c9e442dd3addd266b2e982c309d1b41a4a4c",
+    "state": "COMPLETED_VERIFIED",
+    "stateVersion": 7,
+    "active": false,
+    "providerTurnCount": 1,
+    "meaning": "Attributable report and allowed-output verification completed. The report source verdict is INCONCLUSIVE."
+  },
+  "independentSourceVerdict": "INCONCLUSIVE",
+  "threePassingFlags": [
+    false,
+    false,
+    false
+  ],
+  "reports": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-G.json",
+      "sha256": "d2c9d66ee0450a0816927812e8dc743f50a99e9e28f4ab779760bd0fbb8c9bed",
+      "originalEventId": "web-work-f3a52ae63df32922232f8b68f1b15ac61a984e6df35a0c974afe4af5d4034401",
+      "nativeReadSha256": "4b935f916a469682d9ae8aee6e11ff53fdae0d777e16263869c1d63318592423",
+      "nativeClosedSha256": "233103d9a4beea84066547db8f29431fe907ecff961fb71304eb843d3d0029f0",
+      "rawBytesPreserved": true
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-F.json",
+      "sha256": "fa619f56b4af2742927203352e762f097ad260c5d626f6bbfaf0a1c566a6c350",
+      "originalEventId": "web-work-9cc071ce64c7d5b694c0d10afb52e843c52f01bdfa72cff704a2495e9f83559b",
+      "nativeReadSha256": "cce98d2832209761eaf2c5ae22898d8193b11c543d4a66703ad48f93d864219d",
+      "nativeClosedSha256": "138aa96d61a0f2f77eb5e82cc42fb5c36a9100868c4d21dcd8c64ce6777b5a82",
+      "rawBytesPreserved": true
+    }
+  ],
+  "allSevenNewReviewRequestsClosed": true,
+  "all18OriginalRequestedSourceRangesRead": true,
+  "originalRequestedLines": 3477,
+  "additionalExactHelperLines": 612,
+  "remainingFinding": {
+    "id": "IE-R1",
+    "classification": "UNRESOLVED_REQUIRED_GUARANTEE",
+    "confirmedDefect": false,
+    "scope": "Continuous installed-candidate protection after publication pins are released through pointer and terminal phases",
+    "nextEngineeringAction": "Qualify retaining existing exact package capabilities through selection; preserve root pointer-writer sharing, exclusive predecessor and resume protections."
+  },
+  "producerAdmissionOpen": false,
+  "producerBuildStarted": false,
+  "protectedReleaseActions": 0,
+  "nativeModelDelegationByThisWorkflow": false,
+  "unknownHistoricalTasksReplayed": 0,
+  "productionBinaryChangedByThisWorkflow": false,
+  "installedConsecutiveCycles": 0,
+  "requiredInstalledCycles": 3,
+  "originalDecember3RecoveredEvidencePreserved": true,
+  "existingProducerPreparation": {
+    "developmentProducerControlPresent": false,
+    "eligibleExistingSourceRoot": "development",
+    "externalReviewWorkspaceInsideInstallation": false,
+    "authorityCopyAllowed": false,
+    "newProducerSourceBindingRequiredBeforeBuild": true
+  },
+  "storageCompatibilityRepair": {
+    "oldGate": "Expected shared default reserve_bytes=50GiB despite supplying no reserve override",
+    "newGate": "Requires the current shared zero-default receipt; all budget/identity/expiry/unsafe-output/refusal checks remain",
+    "matrixDistinctScenarios": 93,
+    "testedPowerShellEditions": [
+      "7.7.0",
+      "5.1.26100.9818"
+    ],
+    "nativeChildExitCodes": [
+      0,
+      0
+    ],
+    "compilerAndProductionInvocations": 0,
+    "originalWrapperErrorRetained": true
+  },
+  "remainingPresentationAction": "Existing Binagotchy display-only exit; no daemon/WakeHost force stop or signing"
+}

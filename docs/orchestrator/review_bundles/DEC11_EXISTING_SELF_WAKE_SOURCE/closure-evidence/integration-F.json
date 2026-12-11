@@ -1,0 +1,263 @@
+{
+  "schemaVersion": 1,
+  "contractId": "dec11-cf74869-cumulative-backend-review",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [
+    {
+      "id": "IE-R1",
+      "originalCriticalReadId": 16,
+      "status": "PRESERVED_UNRESOLVED_AFTER_CUMULATIVE_ASSESSMENT",
+      "classification": "UNRESOLVED_REQUIRED_GUARANTEE",
+      "confirmedDefect": false,
+      "title": "Continuous installed-candidate protection after publication pins are released remains unproven",
+      "assessment": "Batch F introduces no confirmed defect and closes its two assigned dependencies. Cumulative PASS nevertheless remains unjustified because the retained D/E and helper evidence does not establish the namespace-security premise needed after publication_pins is released.",
+      "establishedFacts": [
+        "Normal selection retains the candidate from fixed submission intake; this is distinct from the installed versions destination.",
+        "Publication returns destination pins, but the commit caller records Published and drops publication_pins at runtime_same_state_install.rs:1397.",
+        "Subsequent verify_package calls use temporary installed-package readers and return ().",
+        "The inspected retained fields do not explicitly preserve an additional published-candidate pin.",
+        "HostRootPin protects the root directory object against incompatible deletion or retargeting; it does not recursively protect arbitrary descendants."
+      ],
+      "remainingGuarantee": "An exact admitted state-root/versions namespace rule must exclude modification or substitution of the ordinary-selection installed candidate after publication pins are released and through pointer mutation and terminal settlement.",
+      "qualification": "No admitted mutation-capable adversary or complete counterexample has been established. This remains a source-proof gap rather than a confirmed vulnerability. The protected broker journal/root contract must not be substituted for the configured Host state-root/versions contract."
+    }
+  ],
+  "remainingCriticalReads": [
+    {
+      "id": "IE-R1",
+      "originalCriticalReadId": 16,
+      "status": "EXACT_NAMESPACE_ADMISSION_WITNESS_REQUIRED",
+      "requiredGuarantee": "Establish the effective namespace or parent-security exclusion protecting the installed candidate during the interval after publication_pins is dropped and before terminal settlement.",
+      "verifiedCallSite": {
+        "path": "wake/src/runtime_same_state_install.rs",
+        "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+        "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+        "startLine": 433,
+        "endLine": 464,
+        "symbols": [
+          "BrokerProtectedPolicyV1::same_state_resource_v2",
+          "Store::open_read_only"
+        ]
+      },
+      "nextBoundedSourceTarget": {
+        "path": "wake/src/store.rs",
+        "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+        "blobSha": "68216ff6215b27a09dcc655dfc47976829cadd34",
+        "startLine": 201,
+        "endLine": 400,
+        "rangeKind": "UNREAD_CONSTRUCTOR_LOCATOR_REGION",
+        "purpose": "Locate the existing Store constructor/admission implementation preceding the existing-writer tail observed at line 401. This is a bounded locator range, not a claim that the exact open_read_only definition boundaries have been verified."
+      },
+      "followThroughLimit": "Prefer an exact previously accepted namespace-security witness. Otherwise follow only the Store or configured same-state-resource admission that actually supplies the required exclusion. Identity equality, canonical paths, regular-object checks, cooperative transaction locks or an ancestor's no-delete-share handle are not substitutes for that guarantee.",
+      "alreadyClosedAndNotRequestedAgain": [
+        "Normal candidate construction and retained-resource fields",
+        "HostRootPin acquisition and sharing semantics",
+        "Protected publication handoff",
+        "Package opening and retained-package revalidation",
+        "Continuous exclusive installed-predecessor retention",
+        "Completed journal, handoff and pointer ordering"
+      ],
+      "confirmedDefect": false
+    }
+  ],
+  "resolvedDependencies": [
+    {
+      "originalCriticalReadId": 17,
+      "status": "RESOLVED_WITHIN_QUALIFIED_SCOPED_WRAPPER_AND_STORE_CONTRACTS",
+      "components": [
+        {
+          "name": "Interrupted-submission fencing through durable claim publication",
+          "evidence": [
+            {
+              "path": "wake/src/store.rs",
+              "startLine": 1913,
+              "endLine": 1968
+            },
+            {
+              "path": "wake/src/store.rs",
+              "startLine": 2067,
+              "endLine": 2077
+            }
+          ],
+          "assessment": "Under the Store lock, claim_inner requires the exact persisted event, a matching Host lease/root/owner, the current configured target generation and any prior claim's exact event/target binding. A surviving submission-start or timer witness refuses the claim; observation errors also refuse. The scoped route additionally checks unresolved submission state for the same project/target before atomically publishing Claimed. The previously inspected scoped caller therefore reaches the actual serialized writer without downgrading an interrupted submission boundary."
+        },
+        {
+          "name": "Task-owned startup-retry CAS and audit preservation",
+          "evidence": [
+            {
+              "path": "wake/src/store.rs",
+              "startLine": 2539,
+              "endLine": 2692
+            }
+          ],
+          "assessment": "The qualified task-owned wrapper's expected/manual-startup call shape checks both the complete prior delivery and the SHA-256 of its exact stored bytes under the Store lock. It requires STOPPED control state, the exact unexpired scoped event and startup-failure reason, Attention without a receipt, the current exact target and no unresolved scoped submission. Submission-start, timer, archive or pre-edit-refusal evidence blocks retry. The prior-delivery audit is persisted before the retry transition; an existing matching audit is reused and a conflicting audit is refused. The transition changes phase, reason and update time while preserving event, target, message and expiry bindings."
+        },
+        {
+          "name": "Same-event interrupted expired-intent retirement",
+          "evidence": [
+            {
+              "path": "wake/src/store.rs",
+              "startLine": 2972,
+              "endLine": 3135
+            },
+            {
+              "path": "wake/src/store.rs",
+              "startLine": 2896,
+              "endLine": 2971
+            }
+          ],
+          "assessment": "The actual expiry wrapper admits either the exact eligible unclaimed event with no prior delivery or an existing matching Stale retirement record. That record must be receipt-free, owned by operator-retire, have the expired-task retirement reason, bind the scoped event, show that the event was already expired at its retained updated_utc, and have no submission-start, timer or pre-edit-refusal witness. Claimed and Attention deliveries are not admitted by this route. Initial retirement writes the Stale delivery once, archives the original event and removes its queued copy. Reentry preserves the existing eligible retirement delivery and accepts only the exact event/archive/journal relationship. Completed-retirement recognition additionally requires the queued path to be absent and the archive to equal the delivery's event.",
+          "resolvedConcern": "The generic inner function's Stale-only archive reentry is consistent with the actual wrapper. The hypothetical preserved non-Stale reentry scenario is not admitted and is not retained as a finding."
+        }
+      ],
+      "qualifiedLimit": "The restricted production wrappers supply their already inspected scope and ownership premises. This resolution does not assert that every private primitive call shape independently enforces those same restrictions, and it does not reopen accepted checkpoint receipt or timer primitives."
+    },
+    {
+      "originalCriticalReadId": 18,
+      "status": "RESOLVED_WITHIN_QUALIFIED_TERMINAL_DELIVERY_AND_RECEIPT_CONTRACTS",
+      "evidence": [
+        {
+          "path": "wake/src/runtime_snapshot.rs",
+          "startLine": 172,
+          "endLine": 220
+        },
+        {
+          "path": "wake/src/runtime_snapshot.rs",
+          "startLine": 236,
+          "endLine": 346
+        },
+        {
+          "path": "wake/src/runtime_snapshot.rs",
+          "startLine": 348,
+          "endLine": 389
+        }
+      ],
+      "assessment": "Before adapter connection and budget selection, snapshot_request requires an existing SENT delivery and receipt bound to the requested event ID, project, complete source target, generation and actual message digest. It requires EXACT_USER_MESSAGE_APPENDED evidence and agreement among the receipt digest, delivery digest and digest of the event message. Missing, non-SENT or unrelated records therefore refuse before the classifier can select a response budget.",
+      "classification": "Only source_review events produce reviewEvent. Other eligible SENT deliveries produce sentEvent and retain the ordinary snapshot profile. Composed with the inspected delivered_review/needs_sent_event classifier and the qualified terminal-delivery preservation contract, an absent delivery, unrelated review or ordinary SENT event cannot qualify the larger source-review budget.",
+      "replyComposition": "Availability is checked before request construction and again before accepting the reply. The returned payload is validated against the project and source target, with deadline and cancellation guards surrounding connection, send, receive and cleanup.",
+      "qualifiedLimit": "The complete request constructor directly supplies the previously missing receipt binding. No additional availability-helper read is required merely because that helper is called. Source regression code was read as source and was not executed."
+    },
+    {
+      "dependency": "CUMULATIVE_PRIOR_CLOSURES",
+      "status": "CARRIED_FORWARD_WITH_ORIGINAL_LIMITS",
+      "assessment": "The cumulative assessment retains the previously qualified changed native-body and literal-input evidence, I1/I2 caller-chain judgments, corrected retirement maintenance delta, A\u2013E integration reads and exact helper follow-through. A's interpreter relationship, B/C's promotion and recovery compositions, D's admission/refusal and transaction ordering, E's protected history/escrow and working-evidence validation, and the qualified publication/predecessor components remain closed. Batch F now closes original dependencies 17 and 18.",
+      "remainingSourceBlocker": "Original dependency 16 remains partial solely because of IE-R1. The available evidence does not justify changing that status to resolved.",
+      "coverageLimit": "This is cumulative changed-source and integration coverage with qualified unchanged-body reuse. It is not a claim that every backend line was freshly read, that metadata constitutes source reading, or that completed operational transport records establish source correctness."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/INTEGRATION_READS.json",
+      "ref": "5598f82febc019925b07be69a153dc8ffa42695d",
+      "blobSha": "750804e12cd20663a3bddb7918227961b09524ae",
+      "role": "SCOPE_MANIFEST_ONLY"
+    },
+    {
+      "path": "wake/src/store.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "68216ff6215b27a09dcc655dfc47976829cadd34",
+      "role": "SUBSTANTIVE_BATCH_F_AND_SUPPORTING_SOURCE"
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "8e7a146d81503af1944436cfd2546e6bb133a8d3",
+      "role": "SUBSTANTIVE_BATCH_F_AND_SUPPORTING_SOURCE"
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+      "role": "RETAINED_D_E_AND_EXACT_HELPER_SOURCE_NOT_REFETCHED"
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "deca15885cb16b81a79197b3b28a2b922ddb4358",
+      "role": "RETAINED_BATCH_E_PUBLICATION_SOURCE_NOT_REFETCHED"
+    },
+    {
+      "path": "wake/src/install_authority.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "b17c9ec18f57bc2248b0b5cedf6c66819bf6be99",
+      "role": "RETAINED_EXACT_HELPER_SOURCE_NOT_REFETCHED"
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "wake/src/store.rs",
+      "startLine": 1913,
+      "endLine": 1968,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/store.rs",
+      "startLine": 2067,
+      "endLine": 2077,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/store.rs",
+      "startLine": 2539,
+      "endLine": 2692,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/store.rs",
+      "startLine": 2972,
+      "endLine": 3135,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "startLine": 172,
+      "endLine": 220,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "startLine": 236,
+      "endLine": 346,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "startLine": 347,
+      "endLine": 546,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/store.rs",
+      "startLine": 2772,
+      "endLine": 2971,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/store.rs",
+      "startLine": 1,
+      "endLine": 200,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/store.rs",
+      "startLine": 401,
+      "endLine": 600,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "The assigned batch F assessment and cumulative reconciliation are complete as report artifacts. All six required ranges, totaling 545 source lines, were substantively read and their blob hashes matched the manifest. The cumulative protocol flags remain false because IE-R1 is unresolved.",
+    "Exactly 12 reader calls were used: one project-state read, one manifest read and ten source fetches. Every source request was at most 200 lines. Supporting reads closed the snapshot receipt-binding and expiry-retirement reentry questions; the remaining constructor/security-admission definition was not established within the budget.",
+    "The project-state response was SOURCE_STATUS_ONLY with no matching registry/web-project entry, workspaceIdentityVerified=false and executionAuthorized=false. Live task ownership and durable completion were not corroborated. These operational limitations are separate from the source reason for the INCONCLUSIVE verdict.",
+    "Manifest metadata and retained report completion labels were not treated as substantive source evidence or authority. Only qualified unchanged-body proofs and their existing limitations were carried forward.",
+    "IE-R1 remains an unresolved required guarantee, not a confirmed vulnerability. The lack of an established counterexample does not justify cumulative PASS, and the lack of a located namespace-security witness does not by itself prove exploitable mutation permissions.",
+    "The original EPR-01 FAIL remains historical, with its correction separately qualified under the previously accepted maintenance-delta scope. Previously reported Windows test results were not rerun or independently runtime-verified here.",
+    "No code or tests were executed, no source was edited, and no credentials, installation, release or live acceptance action was performed.",
+    "The original unresolved SUBMITTING review and ongoing sessions were preserved. No replay, reset, settlement, checkpoint, wake or task-state mutation was performed. This JSON is not a durable CatDesk task-completion receipt, and source review would not authorize those actions even if a future cumulative PASS were justified."
+  ]
+}
