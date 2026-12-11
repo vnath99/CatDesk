@@ -1,0 +1,505 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T04:27:24.596526+00:00",
+  "state": "INDEPENDENT_SCOPE_LIMITED_CARRYFORWARD_ACCEPTED_NOT_CUMULATIVE_PASS",
+  "candidateSourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "originalIndependentReportSha256": "2993aca3403b79cb057e038ede967e079922dbdcfdd556e8a196edbabd3659db",
+  "independentVerdict": "INCONCLUSIVE",
+  "findings": [],
+  "reuseAssessment": {
+    "assessmentScope": "ORIGINAL_SCOPE_PRESERVING_PRIOR_REVIEW_APPLICABILITY",
+    "baselineSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "candidateSourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+    "baseline": {
+      "originalVerdict": "PASS",
+      "originalVerdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+      "originalReportSha256": "f826b873a5b4543228e98b3f1321333e974054231b65da7745fcfe092a20d862",
+      "disposition": "SUPPORTED_CARRYFORWARD_WITHIN_ORIGINAL_ACCEPTED_SCOPE",
+      "recordedHashesVerifiedBySuppliedEvidence": 47,
+      "unretainedMetadataWitnesses": 1,
+      "freshWholeFileAuditInferred": false,
+      "freshGlobalApprovalInferred": false,
+      "reason": "The genuine historical accepted-baseline judgment remains applicable to previously qualified unchanged source contracts when their changed composition continues to satisfy those contracts. Different candidate blobs require substantive changed-region reconciliation. A historical cumulative PASS is not a blanket PASS for every later caller, dependency or source file."
+    },
+    "supportedCarryforward": [
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "paths": [
+          "src/server.rs",
+          "src/project_task_command.rs",
+          "src/project_task_recovery.rs",
+          "src/delegated/patch_engine.rs",
+          "src/delegated/integrated.rs",
+          "src/workspace_tools.rs",
+          "src/delegated/autonomy_runtime.rs",
+          "src/delegated/autonomy_state.rs",
+          "src/delegated/autonomy_verifier.rs",
+          "wake/src/install_broker_operator.rs"
+        ],
+        "scope": "Previously accepted baseline source contracts only.",
+        "reason": "The supplied index reports exact matching installed and candidate blobs. Existing server/authentication, task command/recovery, patch-engine, workspace and state/verifier contracts may be reused within original inspection coverage. Changed callers, new authority transitions and altered storage composition remain independently reviewable."
+      },
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "path": "src/windows_protected_fs.rs",
+        "blobSha": "8685c3f0f25b73a74a62fd9717a311368ea404f8",
+        "scope": "Previously accepted protected filesystem primitives and their originally qualified properties.",
+        "reason": "The exact candidate blob matches the accepted baseline. Earlier dependencies need not be reopened solely to re-establish unchanged primitive behavior. New producer-directory retention, renewal, rollback-escrow and installed-interpreter compositions must still satisfy the original guard and handle-lifetime contracts."
+      },
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "path": "src/reviewed_candidate_owner.rs",
+        "blobSha": "35f6f277156bfeea8c9fcd3fcc69bdf9496994b2",
+        "scope": "Previously accepted owned-child and bounded process-settlement primitives.",
+        "reason": "Unchanged source identity supports the original process-owner contract. New lifecycle lease placement, live canonical owner exemptions, parent-controller admission and worker-failure handling remain changed compositions requiring reconciliation."
+      },
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "path": "src/reviewed_source_snapshot.rs",
+        "blobSha": "f71419cd4018f6c4e67bbcb44f2ad01146501d2b",
+        "scope": "Previously accepted immutable committed-snapshot validation.",
+        "reason": "The exact snapshot-validator blob remains unchanged. The evolved producer module must nevertheless supply the correct original producer workspace, expected review identity and artifact binding."
+      },
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "paths": [
+          "scripts/restart_catdesk_daemon.ps1",
+          "scripts/restart_catdesk_daemon_worker.ps1"
+        ],
+        "scope": "Previously inspected fixed restart and handoff helper behavior.",
+        "reason": "Matching source identities support the previously established helper contracts, not newly introduced retirement, live-owner or rollback conditions."
+      },
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "paths": [
+          "Cargo.toml",
+          "wake/Cargo.toml"
+        ],
+        "scope": "Previously inspected unchanged build manifest content.",
+        "reason": "The supplied witness identities match. This does not qualify the candidate's entire build closure, dependency graph, compiled artifacts, current toolchain or independent producer authority."
+      },
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "paths": [
+          "docs/verification/NOV28_78D05A9_BUILD_INPUTS/manifest.json",
+          "docs/verification/NOV28_78D05A9_BUILD_INPUTS/release-inputs.tsv",
+          "docs/verification/NOV28_78D05A9_BUILD_INPUTS/other-compile-time-reference-mentions.txt"
+        ],
+        "scope": "Historical accepted-baseline build-input evidence only.",
+        "reason": "Matching retained evidence identities preserve their historical applicability. They do not describe or attest a fresh candidate build-input closure."
+      }
+    ],
+    "automaticSelfWakeDelta": {
+      "originalVerdict": "PASS",
+      "originalReportSha256": "f4f149c5c5a02e5110ecab0bb5a4a0b793d4497af64f723cca6469a076177610",
+      "reviewedBaseCommit": "9b971902f886b133c01511f5ed6c01132e87f658",
+      "reviewedSourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "disposition": "SUPPORTED_CARRYFORWARD",
+      "scope": "Exact automatic scoped self-Wake development delta and original bounded downstream dependencies, not the complete installed78-to-candidate cumulative delta.",
+      "bindings": [
+        {
+          "path": "src/operator_web_auto.rs",
+          "blobSha": "893f71233250a70416b5bb4dbf7276572fd87c2e",
+          "reusableCoverage": "Original feature diff and inspected scheduler, cancellation, scoped ownership, exact receipt and retry-admission regions."
+        },
+        {
+          "path": "src/web_work_manual_delivery.rs",
+          "blobSha": "82126fe67108b35a06160c643b61102bdfd61386",
+          "reusableCoverage": "Previously inspected exact guarded sender, journal binding, lease handoff, cancellation, bounded startup retry, retirement and reconciliation bodies."
+        },
+        {
+          "path": "src/web_context_control.rs",
+          "blobSha": "4c71ef5b265c5992850f113b96340a4759673830",
+          "reusableCoverage": "Original automatic-send opt-in schema, exact target binding and configuration-change admission."
+        },
+        {
+          "path": "src/web_conversation_context.rs",
+          "blobSha": "04da753f7355605b243b69708ddd68c6929ea01b",
+          "reusableCoverage": "Previously inspected optional policy field, exact context-key pressure observation and serialization compatibility."
+        },
+        {
+          "path": "src/web_work.rs",
+          "blobSha": "c19c5e6991ff94f111c4ca4af60d8e4eb8d650ed",
+          "reusableCoverage": "Original guarded manual-delivery export and applicable feature-delta callsite only."
+        },
+        {
+          "path": "src/main.rs",
+          "blobSha": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+          "reusableCoverage": "Previously inspected backend-only startup and normal/scoped automatic scheduler selection ranges."
+        },
+        {
+          "path": "wake/src/runtime_scoped_review.rs",
+          "blobSha": "69135cec3f12a138ddd2f35b5f90294bc7ef0dd6",
+          "reusableCoverage": "Original bounded native manual-Wake admission, exact delivery/target/receipt, cooperative guard, timeout and associated regression regions."
+        },
+        {
+          "path": "wake/src/runtime.rs",
+          "blobSha": "22a693fa6ba3f836018343f9eb0e05a826837477",
+          "reusableCoverage": "Previously inspected scoped submission guard, pre-submit fence, acknowledgement, receipt and bounded post-ack settlement ranges."
+        }
+      ],
+      "residualReviewRequired": "Complete the preceding installed78-to-delta-base changes, unrelated cumulative runtime/store/adapter contracts and any changed external composition. Preserve original cooperative guard and rollback-compatibility limitations."
+    },
+    "maintenance": {
+      "reviewedSourceCommit": "ce829b56f6053b8a785675be08ebd4d47e51c01e",
+      "originalReportSha256": [
+        "c05a467613687617c521721385815b4702646f9d32f836b835a13a53f0e97f0b",
+        "52286a6eb0413a6cb2fbb2b8060c0abeefbe5a1689411c1a256d15e4b0cd689f"
+      ],
+      "disposition": "SUPPORTED_CARRYFORWARD_FOR_MATCHING_ORIGINAL_SCOPE_ONLY",
+      "matchingBindings": [
+        {
+          "path": "src/operator_wake_broker.rs",
+          "blobSha": "f29886292726c0548634b74a7c10a9864f3e8465",
+          "reusableCoverage": "Previously inspected complete SELECT-only operator maintenance module."
+        },
+        {
+          "path": "src/operator_facade.rs",
+          "blobSha": "83317d2106a0c0bc738064b3235ed98b70b58aad",
+          "reusableCoverage": "Previously inspected Wake-broker operator parser and dispatch ranges only."
+        },
+        {
+          "path": "src/main.rs",
+          "blobSha": "18d0de5fbb1cd58cd0288fc89f1710371fa34834",
+          "reusableCoverage": "Previously inspected Wake-broker refusal and operator dispatch ranges only."
+        },
+        {
+          "path": "wake/src/install_broker_client.rs",
+          "blobSha": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+          "reusableCoverage": "Previously inspected exact signed SELECT request, retained request bytes, broker identity checks and bounded response settlement."
+        },
+        {
+          "path": "scripts/continue-reviewed-wake-first-selection.ps1",
+          "blobSha": "0c59329cee53b0364120c4e44bc154b838e5dacc",
+          "reusableCoverage": "Previously inspected complete SELECT-only continuation wrapper."
+        },
+        {
+          "path": "scripts/test-reviewed-wake-first-selection.ps1",
+          "blobSha": "1ce4930fae9f0976b02c10f8c6dbe6da9ef0e0c6",
+          "reusableCoverage": "Previously inspected continuation-wrapper regression source."
+        },
+        {
+          "path": "docs/verification/WAKE_MAINTENANCE_WRAPPER_QUALIFICATION_2026_12_01.json",
+          "blobSha": "f22540e2bd26013ca37c5cc5f5615cd7e42e4dc4",
+          "reusableCoverage": "Original historical wrapper qualification evidence only."
+        }
+      ],
+      "changedDependencies": [
+        {
+          "path": "wake/src/install_broker_legacy_owner.rs",
+          "reviewedBlob": "25efbb22351d676747c8bff14e16037076688edf",
+          "candidateBlob": "124d9efb7ff912765d563c5111212eb69852680d",
+          "classification": "FRESH_READ_REQUIRED"
+        },
+        {
+          "path": "wake/src/runtime.rs",
+          "reviewedBlob": "e2443f9c3a4c9fc1897004da3c97219f35b34624",
+          "candidateBlob": "22a693fa6ba3f836018343f9eb0e05a826837477",
+          "classification": "FRESH_READ_REQUIRED_FOR_MAINTENANCE_COMPOSITION"
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "reviewedBlob": "49ab00527326e9ffc95ba4a6ebe608b73087f9b1",
+          "candidateBlob": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+          "classification": "FRESH_READ_REQUIRED"
+        },
+        {
+          "path": "wake/src/install_broker_service_runtime.rs",
+          "reviewedBlob": "82c50d77c8d03ea5546cc85a2646f985663fc590",
+          "candidateBlob": "68d912cc4dca7356ff0e7edad7a72593a7b9355f",
+          "classification": "FRESH_READ_REQUIRED"
+        }
+      ],
+      "authorityTransfer": false
+    },
+    "additionalConversationEstablishedCarryforward": [
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "path": "src/project_mcp.rs",
+        "blobSha": "7bcb851be8d7521537e2c7748824181e805e0c6f",
+        "scope": "Previously completed exact formatter development delta, including nonempty text projection and retained structured receipts. No cumulative dispatch qualification inferred."
+      },
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "paths": [
+          "src/delegated/autonomous_controller.rs",
+          "src/delegated/autonomy_supervisor.rs"
+        ],
+        "scope": "Previously completed typed independent-review report validation and correctable direct-completion guard. Promotion and other supervisor authority changes remain separately held."
+      },
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "paths": [
+          "src/project_task_context_checkpoint.rs",
+          "src/project_task_context.rs",
+          "src/project_task_context_identity.rs",
+          "src/project_task_git.rs",
+          "src/project_task_manual_wake.rs",
+          "wake/src/store.rs",
+          "wake/src/runtime_scoped_review.rs"
+        ],
+        "scope": "Previously inspected exact checkpoint recovery bodies, reviewed source-task/checkpoint binding and repaired native admission. Reuse only the originally inspected bodies with matching candidate identities; complete all remaining Group 2 and Group 6 changes."
+      },
+      {
+        "classification": "SUPPORTED_CARRYFORWARD",
+        "paths": [
+          "wake/src/profile_login_owner.rs",
+          "wake/src/runtime_readiness.rs",
+          "wake/src/runtime.rs"
+        ],
+        "scope": "Previously qualified exact interrupted-profile-login marker repair and shared owner contracts. Preserve the original installed-login FAIL history and its subsequent bounded repair PASS. Do not infer qualification of unrelated development runtime or broker changes."
+      }
+    ],
+    "unretainedMetadataWitness": {
+      "path": "docs/verification/NOV28_78D05A9_BUILD_INPUTS/literal-includes.tsv",
+      "reviewedRef": "6f7a9627a374606c9eb6cd6f8e858ac8e7b43b9e",
+      "originalReportedBlob": null,
+      "suppliedCurrentMeasuredBlob": "282cfcb446edb2dcfd2f4af98ec38315bc3b0805",
+      "classification": "HISTORICAL_CONTENT_COVERAGE_PRESERVED_IDENTITY_NOT_ORIGINALLY_RETAINED",
+      "originalContentInspectionPreserved": true,
+      "originalExactBlobWitnessClaimed": false,
+      "reason": "The original assessment states complete content inspection but explicitly lacks a retained emitted blob identity. The new applicability index measures the same blob at its declared historical ref and candidate. That measurement may be recorded as newly supplied provenance, but does not repair the original report's evidentiary limitation retroactively."
+    },
+    "coverageDisposition": {
+      "group1ChangedBodyCoverageComplete": true,
+      "group4ChangedBodyCoverageComplete": true,
+      "daemonRequestedCoreRangesComplete": true,
+      "daemonCompletedRanges": [
+        {
+          "startLine": 415,
+          "endLine": 598
+        },
+        {
+          "startLine": 599,
+          "endLine": 710
+        },
+        {
+          "startLine": 711,
+          "endLine": 978
+        },
+        {
+          "startLine": 979,
+          "endLine": 1158
+        },
+        {
+          "startLine": 3520,
+          "endLine": 3673
+        }
+      ],
+      "remainingChangedBodyGroups": [
+        2,
+        3,
+        5,
+        6,
+        7,
+        8
+      ],
+      "dependencyClosureComplete": false,
+      "nativeInterpreterRetentionPreservationSupported": true,
+      "nativeOwnedFailureRecordingPreservationSupported": true,
+      "completeEvolvedPromotionContractQualified": false,
+      "authorityTransferred": false
+    }
+  },
+  "remainingCriticalReads": [
+    {
+      "path": "Cumulative review groups 2, 3 and 5\u20138",
+      "reason": "Complete substantive inspection of the six remaining changed-body groups. Prior exact-source judgments can satisfy overlapping inspected regions, but they cannot automatically qualify the cumulative changes preceding their original review bases."
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "reason": "FRESH_READ_REQUIRED. Candidate blob 7023452f83bce3f98cc5a570db11bf3f48c52c91 differs from installed reviewed blob e37c7925a603acf7b5a913cbcaffd894d60d4e6c. Inspect the exact changed interpreter, authorization, transaction, canonical-pair mutation, rollback and terminal-result contracts. Native daemon interpreter retention and owned-failure recording are already substantively covered."
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "reason": "FRESH_READ_REQUIRED. Candidate blob c90380bae47329663211f42cbe889a866250b5ca differs from baseline b7864706c9da5eaf2799cd4b2e4371c0f9b0285a. Reconcile changed canonical-pair, LKG selector, selected/displaced slot, rollback escrow and recovery-helper authority."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "FRESH_READ_REQUIRED for unresolved original-source dependencies only. Complete mutation_lease, ensure_ready, terminal-binding, completed-handoff validation, archive settlement and owner inspection. All cumulative changed patch bodies are already substantively covered."
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "reason": "FRESH_READ_REQUIRED for surrounding source admission, lifecycle ownership, authenticated readiness and bounded bridge termination. Earlier patch inspection established changed lease and listener predicates but not every underlying helper contract."
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "reason": "FRESH_READ_REQUIRED for producer-attestation composition, active build selection and terminal audit dependencies. The candidate differs from the accepted baseline and introduces new producer-root callers, active-artifact selection and diagnostic timeout admission."
+    },
+    {
+      "path": "src/promotion_producer.rs",
+      "reason": "FRESH_READ_REQUIRED for external callsite reconciliation only. The complete new module has already been read. Verify its installation-relative nested candidate restriction against actual supervisor argument construction and canonical pathname helpers."
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "reason": "FRESH_READ_REQUIRED for promotion authority and predecessor-retirement composition. The exact previously reviewed typed completion-report reader remains reusable, but that bounded review did not qualify the evolved promotion producer-root selection or one-hash promotion route."
+    },
+    {
+      "path": "src/operator_facade.rs",
+      "reason": "FRESH_READ_REQUIRED for trusted PowerShell resolution, fixed reviewed-promotion invocation and bounded helper execution contracts. The matching SELECT-only maintenance review qualifies only its original operator dispatch ranges and does not qualify promotion execution."
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "reason": "FRESH_READ_REQUIRED only for outstanding helpers outside completed ranges: canonical workspace file/script resolution, bounded JSON reads, atomic publication, bounded owner settlement and applicable Windows listener/process identity checks. Do not repeat the completed 415\u20131158 and 3520\u20133673 core reads."
+    },
+    {
+      "path": "src/windows_protected_fs.rs",
+      "reason": "SUPPORTED_CARRYFORWARD for previously accepted protected-filesystem primitive contracts within original coverage. FRESH_READ_REQUIRED only if a particular newly used primitive was not previously covered or the changed caller assumptions require a stronger property. Prior blob identity does not establish whole-file coverage."
+    },
+    {
+      "path": "src/operator_installed_backend.rs",
+      "reason": "FRESH_READ_REQUIRED for complete installed ownership and new completed-promotion interpreter exception composition. Reconcile original installed authority, retained executable identity and actual helper invocation."
+    },
+    {
+      "path": "src/operator_installed_project.rs",
+      "reason": "FRESH_READ_REQUIRED for complete surrounding run_owned admission. Verify that the newly pinned binary and its current digest remain bound to the independently authorized installed release and exact registered-project scope."
+    },
+    {
+      "path": "src/ngrok.rs",
+      "reason": "FRESH_READ_REQUIRED for unresolved surrounding recovery-monitor lifetime, owner identity and authenticated local MCP readiness dependencies. Changed-body coverage is already complete."
+    },
+    {
+      "path": "src/openai_tunnel.rs",
+      "reason": "FRESH_READ_REQUIRED for bounded runtime inventory/status execution, exact alias binding, complete readiness timeout behavior and interpretation of authentication-required or incomplete readiness."
+    },
+    {
+      "path": "src/mcp.rs",
+      "reason": "FRESH_READ_REQUIRED for surrounding timer-status admission, persisted delivery identity and execution-lane projection. The changed timer and registry diagnostic bodies are already inspected."
+    },
+    {
+      "path": "src/project_mcp.rs",
+      "reason": "SUPPORTED_CARRYFORWARD for the previously reviewed exact formatter delta only. FRESH_READ_REQUIRED for preceding cumulative dispatch, task authority and checkpoint interactions outside that delta."
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "reason": "FRESH_READ_REQUIRED for cumulative task admission, assignment preflight, journal authority, execution-lane checks and exact manual-Wake reconciliation."
+    },
+    {
+      "path": "src/web_execution_lane.rs",
+      "reason": "FRESH_READ_REQUIRED for the newly introduced lane authority, mutation serialization, select/yield/pause/resume transitions and unresolved execution fencing."
+    },
+    {
+      "path": "src/web_work_state.rs",
+      "reason": "FRESH_READ_REQUIRED for cumulative ledger serialization, retained review-history capacity, execution-lane state and exact active-request authority."
+    },
+    {
+      "path": "src/web_review_authorization.rs",
+      "reason": "FRESH_READ_REQUIRED for surrounding reservation, dispatch-start, unused-message transfer and replay predicates affected by the larger retained grant history and separate live-capacity limit."
+    },
+    {
+      "path": "src/web_review_work.rs",
+      "reason": "FRESH_READ_REQUIRED for complete retained Host-lease composition, read-only route preflight, reservation/publication ordering, retry preparation and final exact guard."
+    },
+    {
+      "path": "src/wake_protocol_client.rs",
+      "reason": "FRESH_READ_REQUIRED for changed scoped review publication using the supplied Store and applicable exact event/target/owner dependencies."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "SUPPORTED_CARRYFORWARD for the exact previously inspected checkpoint event/receipt/timer regions. FRESH_READ_REQUIRED for newly affected unresolved-submission detection, Host-idleness observation, review-specific receipt settlement and the remaining cumulative store changes."
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "reason": "SUPPORTED_CARRYFORWARD for the exact reviewed scoped submission guard and interrupted-login-marker fence. FRESH_READ_REQUIRED for earlier cumulative runtime changes, especially changed broker/install ownership contracts, scheduler behavior and review-specific dependencies outside the original automatic self-Wake delta."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "SUPPORTED_CARRYFORWARD for the previously inspected exact native scoped manual-Wake and checkpoint-admission regions. FRESH_READ_REQUIRED for cumulative review-specific Host-lease transfer and any earlier changed regions not included in those bounded reviews."
+    },
+    {
+      "path": "wake/src/runtime_readiness.rs",
+      "reason": "SUPPORTED_CARRYFORWARD for the exact previously qualified installed login and interrupted-profile-owner repair ranges. FRESH_READ_REQUIRED for cumulative readiness changes outside those ranges and any newly changed caller contract."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "FRESH_READ_REQUIRED for prepared initial-login authority and exact project/intent/destination revalidation."
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "reason": "FRESH_READ_REQUIRED for evolved initial login, readiness and reconciliation authority. Earlier shared-login extraction coverage does not automatically qualify the later candidate composition."
+    },
+    {
+      "path": "wake/src/install_broker_legacy_owner.rs",
+      "reason": "FRESH_READ_REQUIRED. Candidate blob differs from the native source used by the prior SELECT-only maintenance review. Reconcile exact legacy-owner recognition, retained process identity, bounded drain and disposal before transaction INTENT."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "reason": "FRESH_READ_REQUIRED. Candidate blob differs from the earlier installed dependency witness. Reconcile the cumulative same-state installation, profile preservation, rollback and unresolved transaction contracts."
+    },
+    {
+      "path": "wake/src/install_broker_service_runtime.rs",
+      "reason": "FRESH_READ_REQUIRED. Candidate blob differs from the maintenance-review dependency. Reconcile service-side request authority, ownership, native transaction settlement and no-replay behavior."
+    },
+    {
+      "path": "wake/adapter.py",
+      "reason": "FRESH_READ_REQUIRED. Candidate blob ab8c14f73e9e24ccae06acfd198fe5dbd74b7ffa differs from the accepted baseline. The automatic self-Wake delta review relied on the existing adapter contract; cumulative qualification must establish that its changed submission acknowledgement, receipt and timeout behavior satisfies that contract."
+    },
+    {
+      "path": "scripts/wake_bridge.py",
+      "reason": "FRESH_READ_REQUIRED. Candidate blob 61f918be9717506b8781ec12e45fc3d0b344469c differs from baseline. Inspect applicable changed browser ownership, delivery and recovery behavior."
+    },
+    {
+      "path": "scripts/wake_readiness_visual_probe.py",
+      "reason": "FRESH_READ_REQUIRED. Candidate blob c513b1a2285087b66264b832f35cf49638894f82 differs from baseline. Reconcile readiness observation and fixed-profile isolation with the changed native login/readiness callers."
+    },
+    {
+      "path": "scripts/start-catdesk-stack.ps1",
+      "reason": "FRESH_READ_REQUIRED where included in applicable source or release closure. The baseline witness differs from the candidate; prior startup and persistent-owner qualification cannot establish the evolved stack behavior."
+    },
+    {
+      "path": "catdesk.ps1",
+      "reason": "FRESH_READ_REQUIRED where applicable to this exact candidate's release closure. The candidate differs from the installed baseline, and the separately reviewed later monitor-owner development commit is not automatically transferable to this earlier candidate."
+    },
+    {
+      "path": "scripts/test-promote-reviewed-catdesk-build.ps1",
+      "reason": "FRESH_READ_REQUIRED for applicable changed promotion regressions. Its blob differs from the accepted baseline; prior regression inspection cannot establish the new assertions."
+    },
+    {
+      "path": "docs/verification/NOV28_78D05A9_BUILD_INPUTS/literal-includes.tsv",
+      "reason": "FRESH_IDENTITY_READ_REQUIRED only if an exact independently retained historical metadata identity is needed for a later decision. Original complete content inspection remains valid, but the original emitted report did not retain its blob identity. The newly supplied measurement cannot be retroactively represented as an original independently retained witness."
+    }
+  ],
+  "inspectionIdentityChecks": {
+    "reportedBlobsRecheckedByExistingDriver": true,
+    "verificationRecordSha256": "fa45b794ba520a77b165106802ff54ebe7e2da1509ee13e4391afe198f20e9db"
+  },
+  "originalAttemptRecovery": {
+    "originalRunCode": "SCOPED_REVIEW_TIMEOUT",
+    "lastAdapterStage": "GENERATION_ACTIVE",
+    "originalSubmissionOutcome": "UNKNOWN",
+    "originalTimeoutPreserved": true,
+    "submissionAttempts": 1,
+    "readOnlyReconciliationProvedExactUserAppend": true,
+    "originalResponseAutomaticallyObservedComplete": true,
+    "originalResponseAutomaticallyRead": true,
+    "originalRequestClosed": true,
+    "userMessageResent": false,
+    "operatorInspectionRequired": false,
+    "installedCodingAcceptanceClaimed": false
+  },
+  "currentOwnerScope": {
+    "coreReadyPostflight": "2026-12-11T04:10:51.3161779Z",
+    "autostartEnabled": true,
+    "standardMonitorPid": 70220,
+    "originalBackendPid": 35940,
+    "originalTunnelPid": 28328,
+    "servingBackendCommandMode": "BACKEND_ONLY",
+    "existingHiddenMonitorCommandMode": "NORMAL_DEFAULT",
+    "scope": "Read-only original process identity and command-marker inspection. No command lines or credentials are exported. READY does not prove an active automatic Web sender. Verify actual normal or scoped driver activation through existing lifecycle after a qualified release transition.",
+    "processOrConfigurationActions": 0,
+    "normalRestartLogonAccepted": false
+  },
+  "nextExecutableSourceOperation": "Read the unreviewed Group2 task, assignment, journal and checkpoint changed bodies, carrying forward the exact earlier formatter delta only; then Group3 execution-lane and ledger changes. Resolve only concrete remaining affected dependencies and actual compiled/invoked release-closure scripts.",
+  "preserved": {
+    "oldVerdictsAndUnretainedMetadataLimitation": true,
+    "nativeStartApprovalBoundary": true,
+    "canonicalV5Connection": true,
+    "productionReleaseAndRollback": true,
+    "originalUnknownTasks": true
+  },
+  "newNativeCodexTaskModelCalls": 0,
+  "newInstalledCodingTasks": 0,
+  "newReleaseCandidates": 0,
+  "uninterruptedInstalledCycles": 0,
+  "nativeFormatterStart": "EXACT_DECISION_ALREADY_PENDING_NO_NEW_APPROVAL_REQUEST"
+}
