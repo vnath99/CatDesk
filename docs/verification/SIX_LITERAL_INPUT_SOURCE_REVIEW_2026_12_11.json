@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T05:19:18.840095+00:00",
+  "state": "SIX_CHANGED_LITERAL_INPUT_BODIES_READ_CUMULATIVE_REVIEW_REMAINS_OPEN",
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "inputDataCommit": "7251fd1bac72890bae33a60e7e93395f681be783",
+  "independentReportSha256": "014e33631f1617c3afcb955a686681ccd650ccef85541eef8b6bcaec8149bf51",
+  "independentVerdict": "INCONCLUSIVE",
+  "findings": [],
+  "substantiveRangeCoverage": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/extra-inputs.patch",
+      "startLine": 1,
+      "endLine": 788,
+      "substantiveBodyRead": true
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "c90380bae47329663211f42cbe889a866250b5ca"
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91"
+    },
+    {
+      "path": "scripts/wake_bridge.py",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "61f918be9717506b8781ec12e45fc3d0b344469c"
+    },
+    {
+      "path": "scripts/wake_development_login.py",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "96eb6410763bd2f690f5c198ba9ed1f51fe2069d"
+    },
+    {
+      "path": "scripts/wake_readiness_visual_probe.py",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "c513b1a2285087b66264b832f35cf49638894f82"
+    },
+    {
+      "path": "wake/adapter.py",
+      "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+      "blobSha": "ab8c14f73e9e24ccae06acfd198fe5dbd74b7ffa"
+    }
+  ],
+  "inputArtifacts": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/EXTRA_RELEASE_INPUTS.json",
+      "ref": "7251fd1bac72890bae33a60e7e93395f681be783",
+      "blobSha": "b19bbb75609859016652abbafd2cb874450f8b13"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/extra-inputs.patch",
+      "ref": "7251fd1bac72890bae33a60e7e93395f681be783",
+      "blobSha": "b5cbfd8ad1be7bbccf271e81da19485180736bbc"
+    }
+  ],
+  "remainingCriticalReads": [
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "reason": "All changed bodies are now inspected. Complete the surrounding Select-CatDeskLkgSlot selection rules, canonical-pair measurement, slot/manifest validation, Restore-CatDeskCanonicalRelease implementation and lifecycle-lease acquisition. Establish that AllowMissing distinguishes eligible absence from ambiguous or corrupt recovery evidence wherever its new callers rely on that distinction."
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "reason": "All changed bodies are now inspected. Complete applicable surrounding Get-ProtectedPromotionAuthorization, transaction parsing, interpreter invocation, backup verification, interrupted rollback settlement and normal finalization contracts. Reconcile the new escrow-selection recovery sequence with interruption after pointer replacement but before transaction clearing."
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "reason": "Reconcile the previously inspected rollback escrow and completed-predecessor retirement mechanisms with the now-inspected recovery script's selected/displaced slot, exact predecessor and pointer-confirmation behavior. Complete remaining mutation-lease, owner and terminal-binding dependencies."
+    },
+    {
+      "path": "src/operator_installed_backend.rs",
+      "reason": "Reconcile production recovery-helper identity, retained canonical executable and actual interpreter invocation with the changed recovery script. Complete applicable original installed ownership and authorization dependencies."
+    },
+    {
+      "path": "src/operator_installed_project.rs",
+      "reason": "Reconcile production installed-project recovery invocation and retained binary/interpreter identity with exact independent release authority and registered-project scope."
+    },
+    {
+      "path": "scripts/start-catdesk-stack.ps1",
+      "reason": "Inspect actual callers of Get-CatDeskReleaseStartupGate, including lifecycle-busy handling and unresolved-promotion startup refusal. This changed caller was identified by the prior applicability assessment but is not one of the six supplied literal-input patch files."
+    },
+    {
+      "path": "catdesk.ps1",
+      "reason": "Complete applicable production startup, recovery and lifecycle-lease composition for the exact candidate. The earlier monitor-owner development qualification does not automatically qualify this source."
+    },
+    {
+      "path": "scripts/test-promote-reviewed-catdesk-build.ps1",
+      "reason": "Inspect applicable changed regression bodies, particularly interrupted escrow pointer selection, ambiguous slot admission and recovery transaction interruption. Do not substitute regression source for actual execution evidence."
+    },
+    {
+      "path": "wake/src/profile_login_owner.rs",
+      "reason": "Reconcile the new --initial-home helper argument with exact prepared initial-login authority, fixed profile, native process ownership, pre-START Job admission, bounded user interaction and cleanup. Preserve previously qualified shared-login and interrupted-marker repair regions."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "Complete the prepared initial-login intent, registered project and fixed Home destination authority. Confirm that initial-home mode is not a general caller-selectable URL or unguarded profile launch."
+    },
+    {
+      "path": "wake/src/readiness_probe.rs",
+      "reason": "Inspect the exact production invocation, trusted primitive hashes, profile selection, initial-home argument construction, output parsing and bounded read-only probe contract."
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "reason": "Reconcile production development package input identity, exact bridge/adapter/probe installation and prepared initial-home readiness admission. Project-root source files do not establish the installed runtime package contents."
+    },
+    {
+      "path": "wake/src/runtime_readiness.rs",
+      "reason": "Preserve previously reviewed exact login and readiness ownership regions. Complete the changed initial-home observation, exact manual-Wake receipt admission, fixed output schema and surrounding installed-versus-development source identity dependencies."
+    },
+    {
+      "path": "wake/src/install_authority.rs",
+      "reason": "Verify actual selected-package source identities and the retained production include contracts for wake/adapter.py and scripts/wake_bridge.py. Do not infer that matching repository sources establish current installed adapter bytes."
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "reason": "Reuse the previously inspected exact scoped submission and receipt-settlement ranges. Reconcile the newly inspected adapter's SUBMISSION_ACCEPTED, USER_MESSAGE_APPENDED, SENT_PENDING_RESPONSE and SENT frames with exact native schema admission, timer ordering and response-error preservation."
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "reason": "Reuse the prior exact guarded manual-Wake coverage. Complete the expanded receipt-bound review snapshot budget and native adapter frame validation, including the increased review-only 128-KiB response allowance and unchanged ordinary snapshot limits."
+    },
+    {
+      "path": "src/operator_web_cli.rs",
+      "reason": "Reconcile the previously inspected 96-KiB review-answer admission with the Python 98304-byte per-message review limit, exact USER witness, review-pair truncation rules and bounded escaped wire-frame size."
+    },
+    {
+      "path": "scripts/wake_bridge.py",
+      "reason": "All changed bodies are now inspected. Complete any previously unqualified surrounding exact new-USER acceptance, durable receipt round trip, response observation and private snapshot extraction contracts. Verify that load-error classification cannot bypass exact USER persistence, clean composer, route identity or settled-generation requirements."
+    },
+    {
+      "path": "scripts/wake_readiness_visual_probe.py",
+      "reason": "All changed bodies are now inspected. Reconcile the original event loader, receipt-only observation and surface-state implementation with new manual-end-turn identity derivation and initial-home observation. The new DOM marker is bounded readiness evidence, not proof of connector access or execution authority."
+    },
+    {
+      "path": "Supplemental literal include callsites",
+      "reason": "Complete direct callsite classification where not already established: src/operator_development_backend.rs, src/operator_web_rollover.rs, src/project_mcp.rs, src/stable_wake_owner_mode.rs, src/web_development_tests.rs, src/web_work.rs and applicable Wake native modules. Distinguish fixture-only includes from runtime package construction, accepted helper hashing and actual production execution."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20134 dependencies",
+      "reason": "Preserve remaining fresh-read and changed-contract requirements from earlier reports and the prior-review applicability assessment. Completed Groups 1\u20134 changed bodies and requested daemon core ranges remain complete."
+    },
+    {
+      "path": "Cumulative review groups 5\u20138",
+      "reason": "Complete the four remaining native changed-body groups and all applicable dependency closure before issuing cumulative approval."
+    }
+  ],
+  "originalAttempt": {
+    "runOutcome": "SCOPED_REVIEW_TIMEOUT",
+    "initialDeliveryPhase": "SUBMITTING",
+    "originalRecordPreserved": true,
+    "readOnlyReconciliationProvedExactUserAppend": true,
+    "originalResponseObservedComplete": true,
+    "originalResponseAutomaticallyRead": true,
+    "originalRequestClosed": true,
+    "submissionAttempts": 1,
+    "userMessageResent": false,
+    "operatorRelayRequired": false
+  },
+  "sourceCoverageSummary": {
+    "changedNativeBodyGroupsComplete": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "changedNativeBodyGroupsRemaining": [
+      5,
+      6,
+      7,
+      8
+    ],
+    "sixChangedRecognizedNonNativeInputsRead": true,
+    "wholeProductApprovalInferred": false,
+    "surroundingDependenciesClosed": false
+  },
+  "preserved": {
+    "productionReleaseAndRollback": true,
+    "canonicalConnectionAndCredentials": true,
+    "taskBindingsAndHistoricalUnknowns": true,
+    "nativeProducerAndStartApprovalBoundary": true
+  },
+  "newBuilds": 0,
+  "newInstalledCodingTasks": 0,
+  "newNativeCodexTaskModelCalls": 0,
+  "installedUninterruptedCodingCycles": 0,
+  "nextExecutableOperation": "Use the prepared, not-yet-run Group5 three-message browser login/readiness source batch. Its gate requires this original supplement to be closed without findings; follow with Groups6-8 and exact affected integration reads. No new native report-start approval is supplied by source coverage."
+}
