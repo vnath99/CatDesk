@@ -1,0 +1,282 @@
+{
+  "schemaVersion": 1,
+  "contractId": "dec11-cf74869-cumulative-backend-review",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+      "ranges": [
+        {
+          "startLine": 646,
+          "endLine": 808
+        }
+      ],
+      "appliesToOriginalCriticalReadId": 3,
+      "requiredGuarantee": "Establish that the normal local promotion success path requires a successful Invoke-PromotionHandoff result, including its exact authenticated target receipt, before emitting PROMOTED_CANONICAL_READY. Trace the helper result through the script's terminal-success path.",
+      "reason": "The newly inspected helper definition at 487\u2013520 validates exact old-process arguments and requires a local target receipt with schema 4, LOCAL_BACKEND_ONLY profile, mcpAuthenticated=true, the accepted recovery status, current completion timing and the target build hash. The worker at src/daemon_reload.rs:1101\u20131124 accepts successful bounded script output containing PROMOTED_CANONICAL_READY. These reads establish the helper's checks and the worker's consumption of the success state, but do not establish the intervening script caller's success-to-receipt binding. The earlier normal-finalization qualification limit therefore remains material.",
+      "scopeLimit": "This is not a requirement to authenticate the old listener's MCP endpoint before every canonical write. Existing-listener admission is process ownership and routing; authenticated target readiness is a separate completion property. Do not reopen the entire rollback or retirement implementation for this question."
+    }
+  ],
+  "resolvedDependencies": [
+    {
+      "id": "B-REQUESTED-RANGE-COVERAGE",
+      "status": "RESOLVED",
+      "originalCriticalReadIds": [
+        3,
+        7,
+        8
+      ],
+      "assessment": "All five source ranges supplied by batch B, totaling 475 lines, were substantively inspected. Every returned source blob matched the manifest. None of the supplied ranges remains an unread-body dependency."
+    },
+    {
+      "id": "B3-NEW-BRIDGE-AUTHENTICATED-READINESS",
+      "status": "RESOLVED_COMPONENT",
+      "originalCriticalReadId": 3,
+      "evidence": [
+        "src/promotion_source_bridge.rs:85\u2013156",
+        "src/promotion_source_bridge.rs:163\u2013175"
+      ],
+      "assessment": "A newly started bridge retains the qualified configuration and canonical executable against the authorized prior digest, generates a fresh token, and launches an owned child. Initial port readiness is followed by exact listener verification, authenticated promotion-source MCP verification, repeated listener verification and a child-liveness check. A failed readiness attempt invokes owned-bridge cleanup.",
+      "qualificationLimit": "The explicit qualification result is emitted only by qualify after SourceBridge::start succeeds and the bridge is stopped. The existing-listener branch does not emit that qualification result. The intentional image-pin release before the established handoff is preserved within the previously reviewed worker revalidation and ownership contracts."
+    },
+    {
+      "id": "B3-EXISTING-LISTENER-CLASSIFICATION",
+      "status": "RESOLVED_COMPONENT",
+      "originalCriticalReadId": 3,
+      "evidence": [
+        "src/promotion_source_bridge.rs:177\u2013200",
+        "src/promotion_source_bridge.rs:202\u2013277",
+        "src/daemon_reload.rs:1080\u20131157"
+      ],
+      "assessment": "Existing-listener admission requires a single live owner corresponding to the canonical executable path and an unchanged repeated owner observation. The actual existing-versus-new-bridge decision is made after mutation/lifecycle admission. The returned lifecycle lease remains held through the fixed promotion invocation and terminal handling.",
+      "authorityLimit": "This classifier does not authenticate the old listener's MCP interface, and its early success is not treated as such a proof. It routes an owned running source into the established promotion path. Promotion authority still comes from the separately validated preflight, candidate, review, attestation, interpreter, claim and worker ownership checks."
+    },
+    {
+      "id": "B3-EXACT-HANDOFF-AND-TARGET-RECEIPT",
+      "status": "RESOLVED_HELPER_CONTRACT_WITH_CALLER_BINDING_PENDING",
+      "originalCriticalReadId": 3,
+      "evidence": [
+        "scripts/promote-reviewed-catdesk-build.ps1:487\u2013520",
+        "src/daemon_reload.rs:1003\u20131157"
+      ],
+      "assessment": "Invoke-PromotionHandoff validates the old source's PID, process-start evidence, image path and digest, then passes those exact fields to the existing restart helper together with the target and bounded runtime parameters. It requires the helper's own successful return and nonempty output. For local promotion, the resulting receipt must identify schema 4 and LOCAL_BACKEND_ONLY, assert authenticated MCP, report the accepted recovery state, complete no earlier than this invocation, and match the target build hash. Failure, invalid evidence or timeout returns false.",
+      "pendingRelationship": "This establishes exact old-process handoff inputs and authenticated target-receipt requirements. The remaining read concerns whether the normal script success path necessarily consumes this successful result; it does not concern an invented requirement for authenticated old-listener readiness."
+    },
+    {
+      "id": "B7-PRODUCER-ATTESTATION-COMPOSITION",
+      "status": "RESOLVED_WITHIN_QUALIFIED_PRODUCER_AND_SNAPSHOT_CONTRACTS",
+      "originalCriticalReadId": 7,
+      "evidence": [
+        "src/reviewed_build.rs:5135\u20135172",
+        "src/daemon_reload.rs:447\u2013540",
+        "src/daemon_reload.rs:811\u2013879",
+        "src/daemon_reload.rs:1003\u20131043"
+      ],
+      "assessment": "The attestation validator checks the supplied authority and candidate digests, candidate-relative path and expected review session. It derives the candidate attempt, obtains reachable producer control, requires the exact review-record/authority/snapshot/session binding, validates the historical terminal attempt and successful producer audit, and requires the attested candidate path and digest to equal the requested values.",
+      "integrationDetails": "Native preflight reconstructs the permitted producer from the canonical installation-relative candidate and profile, validates the committed snapshot in producer.workspace(), and validates the attestation through that same producer binding. The attestation's snapshot identifier, authority digest and manifest digest must match the independently validated snapshot. The authorization then records the exact candidate, review, attestation, attempt, snapshot, policy and tool identities.",
+      "remainingProducerReads": []
+    },
+    {
+      "id": "B8-ORIGINAL-PRODUCER-REVIEW-AUTHORITY",
+      "status": "RESOLVED_WITHIN_PREVIOUSLY_QUALIFIED_CONTRACTS",
+      "originalCriticalReadId": 8,
+      "evidence": [
+        "src/delegated/autonomy_supervisor.rs:1775\u20131960",
+        "src/delegated/autonomy_supervisor.rs:2359\u20132403",
+        "src/daemon_reload.rs:484\u2013512"
+      ],
+      "assessment": "PREFLIGHT derives the candidate's permitted producer, retains its existing review store and opens the authority-owning supervisor at producer.workspace(). It resolves review authority there rather than substituting the installation's review store or a reviewer-registration checkout.",
+      "reviewBinding": "Authority resolution requires exactly one matching completed review record, an inactive completed session, the approved contract hash, the expected task-derived completion artifacts and exact baseline observations. Current outputs must be attributable as newly present or changed from their recorded baselines. For the independent-source-review profile, the existing typed passing-report predicate is applied to the single current artifact hash. The authority digest and snapshot expectations retain the exact session, record, contract, task, final-review hash and output observations.",
+      "scopeLimit": "This closes the newly selected producer-root composition. It does not expand the accepted semantics of unrelated verification profiles."
+    },
+    {
+      "id": "B8-CONFIRMATION-AND-WORKER-CONTINUITY",
+      "status": "RESOLVED_WITHIN_PREVIOUSLY_QUALIFIED_CONTRACTS",
+      "originalCriticalReadId": 8,
+      "evidence": [
+        "src/delegated/autonomy_supervisor.rs:2405\u20132437",
+        "src/daemon_reload.rs:799\u2013937",
+        "src/daemon_reload.rs:1003\u20131058"
+      ],
+      "assessment": "CONFIRM reconstructs the producer from stored preflight authorization, retains that producer's review store and resolves the bound review again. Session, record and authority digest must match the stored authorization. Native confirmation requires the unexpired token, exact candidate-relative path, agreement among actual/requested/authorized candidate digests, and matching attestation, attempt, snapshot, policy and tool identities.",
+      "workerContinuity": "The worker reconstructs and revalidates the same producer/attestation relationship before acquiring its create-exclusive owner. Confirmation and execution therefore do not replace the original producer authority with an unrelated installation-local review or candidate.",
+      "remainingProducerReads": []
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "3cca47f794e9de1d71a3b43f12d5c90c1bc5cf66",
+      "kind": "SOURCE",
+      "requestedRanges": [
+        {
+          "startLine": 85,
+          "endLine": 156
+        },
+        {
+          "startLine": 202,
+          "endLine": 260
+        }
+      ],
+      "supportingRanges": [
+        {
+          "startLine": 157,
+          "endLine": 201,
+          "purpose": "Read the qualification, preparation and pre-claim callers."
+        },
+        {
+          "startLine": 261,
+          "endLine": 277,
+          "purpose": "Read the existing-listener decision under mutation/lifecycle admission."
+        }
+      ]
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "d40c9595eae1cc3749d5026464a849ae9a5c7e8f",
+      "kind": "SOURCE",
+      "requestedRanges": [
+        {
+          "startLine": 5135,
+          "endLine": 5172
+        }
+      ]
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "c11b7dee8d2189ed18c82befff7bc5f458f5a371",
+      "kind": "SOURCE",
+      "requestedRanges": [
+        {
+          "startLine": 1775,
+          "endLine": 1960
+        },
+        {
+          "startLine": 2318,
+          "endLine": 2437
+        }
+      ]
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "23f2e0fe4a26fe913be6887b5d9c5802f39bf78e",
+      "kind": "SOURCE",
+      "supportingRanges": [
+        {
+          "startLine": 415,
+          "endLine": 614,
+          "purpose": "Connect actual promotion arguments to producer-scoped snapshot and attestation validation."
+        },
+        {
+          "startLine": 799,
+          "endLine": 1158,
+          "purpose": "Trace confirmation, producer revalidation, exclusive worker ownership, source lifecycle retention and terminal result handling."
+        }
+      ]
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+      "kind": "SOURCE",
+      "supportingRanges": [
+        {
+          "startLine": 487,
+          "endLine": 520,
+          "purpose": "Inspect exact old-process handoff arguments and authenticated target-receipt requirements."
+        }
+      ]
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/INTEGRATION_READS.json",
+      "ref": "5598f82febc019925b07be69a153dc8ffa42695d",
+      "blobSha": "750804e12cd20663a3bddb7918227961b09524ae",
+      "kind": "SCOPE_MANIFEST",
+      "assessmentScope": "Batch B only: original critical-read IDs 3, 7 and 8, including every supplied range and requiredGuarantee. Manifest metadata is not source-body coverage."
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "startLine": 85,
+      "endLine": 156,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "startLine": 202,
+      "endLine": 260,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/reviewed_build.rs",
+      "startLine": 5135,
+      "endLine": 5172,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "startLine": 1775,
+      "endLine": 1960,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/delegated/autonomy_supervisor.rs",
+      "startLine": 2318,
+      "endLine": 2437,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "startLine": 157,
+      "endLine": 201,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "startLine": 261,
+      "endLine": 277,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "startLine": 415,
+      "endLine": 614,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "startLine": 799,
+      "endLine": 1158,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "startLine": 487,
+      "endLine": 520,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "Subset report only. All 475 supplied source lines are read. Directly relevant supporting reads add 656 unique lines, for 1131 unique source lines inspected in this batch. Original critical-read IDs 7 and 8 are resolved for their reviewed integration; ID 3 retains only the identified normal script success-to-authenticated-target-receipt relationship.",
+    "The reader budget was fully observed: ten source fetches, each no larger than 200 lines, one manifest fetch and one initial v5 project-state read, totaling twelve reader calls. Delegated assessment added no reader calls. All inspected source responses matched their expected full Git blob identities.",
+    "The initial v5 registry response omitted catdesk-backend-review-dec11 and reported SOURCE_STATUS_ONLY, workspaceIdentityVerified=false and executionAuthorized=false. Live pairing and current task ownership were therefore not corroborated. Work remained confined to this conversation's explicit public-source assignment.",
+    "Existing-listener ownership is not represented as authenticated old-source MCP readiness. The newly created bridge has explicit authenticated verification. The handoff helper's mcpAuthenticated receipt requirement concerns the resulting target. No new requirement to authenticate the old endpoint before every canonical write is imposed.",
+    "Previously completed ProducerBinding, immutable-snapshot, typed-review, protected-filesystem, owned-process and restart-helper proofs are reused only within their qualified scope. They do not substitute for the still-unqualified normal promotion-script success path. No concrete new source defect was established.",
+    "All other cumulative limits remain preserved, including batch A's trusted-interpreter resolver prerequisite and the unreviewed integration batches. I1/I2's qualified conclusions and the corrected-retirement maintenance PASS remain unchanged; EPR-01's original FAIL and subsequent resolution are preserved. No global backend PASS is supplied.",
+    "No repository execution, tests, source edits, credential access, checkpoints, wakes, installations, signing or release operations were performed. Existing Codex sessions were not altered. The original uncertain SUBMITTING review was not replayed, reset or settled.",
+    "The completed artifact is this batch assessment with exact source identities, coverage and resolved integration relationships. The cumulative completion flags remain false. Returning this report does not create a durable CatDesk closure receipt, establish live acceptance or complete the project task."
+  ]
+}

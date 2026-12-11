@@ -1,0 +1,294 @@
+{
+  "schemaVersion": 1,
+  "contractId": "dec11-cf74869-cumulative-backend-review",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "c90380bae47329663211f42cbe889a866250b5ca",
+      "symbol": "Get-CatDeskLastKnownGoodRelease",
+      "appliesToOriginalCriticalReadIds": [
+        5,
+        6
+      ],
+      "requiredGuarantee": "Establish the AllowMissing and valid-slot inventory contract: distinguish eligible absence from corrupt or ambiguous recovery evidence, and preserve recognition of a valid pointer selecting the already restored predecessor.",
+      "reason": "The inspected Select-CatDeskLkgSlot receives a caller-supplied Valid collection. It proves deterministic selection from that collection, but does not establish how invalid slot evidence is classified or when AllowMissing may return null. Interrupted escrow recovery relies on that distinction when the candidate is no longer selected.",
+      "locatorLimitation": "The exact definition interval was not established within this batch's reader budget. The symbol, candidate ref and file blob are exact; no line interval is invented."
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+      "ranges": [
+        {
+          "startLine": 646,
+          "endLine": 808
+        }
+      ],
+      "appliesToOriginalCriticalReadId": 6,
+      "requiredGuarantee": "Trace admission of the retained authorization and original promotion transaction into Invoke-InterruptedPromotionRecovery. Establish that a stale, unrelated or changed transaction cannot enter the recovery path and then be cleared as the admitted original, including reentry after the pointer already selects the predecessor.",
+      "reason": "The recovery helper's internal restoration and reobservation sequence is now inspected. Its null-selection reentry case is coherent, but its caller must still supply the independently admitted original transaction. The supplied helper bodies do not establish that outer relationship, and an exact accepted witness for it was not established.",
+      "scopeLimit": "This is the main-script envelope already outstanding from batch B, with a distinct transaction-admission question for batch C. It is not a request to reopen every authorization, backup, filesystem or rollback helper."
+    }
+  ],
+  "resolvedDependencies": [
+    {
+      "id": "C-REQUESTED-RANGE-COVERAGE",
+      "status": "RESOLVED",
+      "originalCriticalReadIds": [
+        4,
+        5,
+        6
+      ],
+      "assessment": "All six source ranges supplied by batch C, totaling 346 lines, were substantively inspected. Every returned source blob matched the manifest. None of the supplied ranges remains an unread-body dependency."
+    },
+    {
+      "id": "C4-STEADY-OWNER-ADMISSION",
+      "status": "RESOLVED_WITHIN_QUALIFIED_HELPER_CONTRACTS",
+      "originalCriticalReadId": 4,
+      "evidence": [
+        "src/promotion_retirement.rs:541\u2013678",
+        "src/promotion_retirement.rs:681\u2013824",
+        "src/promotion_retirement.rs:1144\u20131212"
+      ],
+      "assessment": "The steady canonical owner exception is restricted to validated completed-handoff context. It requires one loopback listener owner, the canonical image, the exact permitted daemon command, a retained process identity and creation after the completed handoff. The inspection checks competing canonical/candidate processes, relevant native workers and release helpers, historical owner identities and completed-receipt chronology, then repeats listener and retained-process checks.",
+      "authorityLimit": "For retirement, the caller supplies no bridge or owned-worker exemption. ownersEmpty represents absence of prohibited or unaccounted owners under this inspection contract; it deliberately excludes the separately verified steady canonical owner. It is not a claim that every process on the machine is absent."
+    },
+    {
+      "id": "C4-EXACT-TERMINAL-AND-PLAN-BINDING",
+      "status": "RESOLVED_WITHIN_QUALIFIED_HELPER_CONTRACTS",
+      "originalCriticalReadId": 4,
+      "evidence": [
+        "src/promotion_retirement.rs:964\u20131035",
+        "src/promotion_retirement.rs:1076\u20131299",
+        "src/promotion_retirement.rs:1427\u20131475"
+      ],
+      "assessment": "Terminal validation binds the authorization, complete embedded preflight authorization, claim, result, raw worker-owner bytes, transaction, generation and candidate identity. Completed and failed retirement remain separate domains, and completed retirement additionally requires the exact canonical promotion receipt.",
+      "integrationDetails": "inspect_locked obtains the record inventory and terminal records from the current control directory or exact recovery archive, rejects an unresolved disk promotion transaction, revalidates producer attestation and applies the appropriate ownership inspection. The resulting plan contains the exact record set, handoff digest, trust-evidence digest, terminal kind and applicable rollback escrow. An existing plan for the same transaction must match exactly.",
+      "serializationDetails": "retire_for_kind holds the operation lock, refuses another pending transaction, acquires the lifecycle lease before fresh inspection, requires the requested handoff and caller-expected plan digest, and reaches the previously inspected publish_retirement path under those retained locks. Completed replay requires matching kind/evidence/handoff and archive verification."
+    },
+    {
+      "id": "C4-BYTE-PRESERVING-ARCHIVE",
+      "status": "RESOLVED_WITHIN_QUALIFIED_HELPER_CONTRACTS",
+      "originalCriticalReadId": 4,
+      "evidence": [
+        "src/promotion_retirement.rs:1359\u20131405",
+        "src/promotion_retirement.rs:1427\u20131475"
+      ],
+      "assessment": "Archival rechecks the complete planned record inventory immediately before the protected directory rename. An interrupted rename is accepted only when the source is absent and the exact matching archive exists. Other source/destination combinations refuse as ambiguous. Historical handoff archival likewise requires the planned raw-byte digest and an unambiguous current-versus-retired location.",
+      "completionDetails": "Archive verification precedes the COMPLETED journal transition and is repeated before returning. This closes the required terminal-records-to-owner-inspection-to-plan-to-archive relationship without rewriting the archived evidence.",
+      "remainingRetirementReads": []
+    },
+    {
+      "id": "C5-DETERMINISTIC-SLOT-SELECTION",
+      "status": "RESOLVED_COMPONENT",
+      "originalCriticalReadId": 5,
+      "evidence": [
+        "scripts/catdesk-release-recovery.ps1:297\u2013309"
+      ],
+      "assessment": "An exact pointer match on slot, generation and hash selects one supplied valid entry. Otherwise, fallback requires a unique highest-generation valid slot; tied highest generations are refused. An unreadable pointer does not itself authorize arbitrary selection, and fallback to independently validated slot evidence is not inherently a defect.",
+      "remainingRelationship": "The caller's construction of the valid-slot collection and AllowMissing semantics remain the specific inventory-admission requirement listed above."
+    },
+    {
+      "id": "C5-EXACT-CANONICAL-RESTORATION",
+      "status": "RESOLVED_COMPONENT_WITHIN_ACCEPTED_PREDECESSOR_CONTRACT",
+      "originalCriticalReadId": 5,
+      "evidence": [
+        "scripts/catdesk-release-recovery.ps1:311\u2013327",
+        "scripts/catdesk-release-recovery.ps1:705\u2013751"
+      ],
+      "assessment": "Restore-CatDeskCanonicalRelease restores the caller-supplied trusted release rather than choosing a new authority. It rejects an invalid or reparse-point release directory, replaces the binary only when its digest differs, reconstructs the sidecar for the same trusted digest when necessary, and then remeasures the canonical pair before returning success.",
+      "verificationDetails": "The inspected canonical-pair verifier checks contained paths, regular-file roles, sidecar size and digest syntax, binary size, and equality between the binary's measured digest and sidecar value. The restoration result must equal the trusted predecessor hash. Authority for the trusted predecessor remains supplied by the previously inspected exact predecessor-selection contract."
+    },
+    {
+      "id": "C6-ESCROW-AND-INTERRUPTED-ROLLBACK-SEQUENCE",
+      "status": "RESOLVED_COMPONENT_WITH_ADMISSION_PREREQUISITES_PENDING",
+      "originalCriticalReadId": 6,
+      "evidence": [
+        "scripts/promote-reviewed-catdesk-build.ps1:590\u2013645"
+      ],
+      "assessment": "When the transaction's candidate remains selected, escrow selection requires its retained promotion receipt to match both transaction ID and authorization ID, then obtains the exact prior hash through the retained-predecessor helper and checks current slot/generation/hash agreement. Recovery requires backup and restored canonical evidence matching the transaction's prior hash, performs any required listener handoff, and observes escrow again before changing the pointer.",
+      "interruptionAnalysis": "The pointer is set to the verified predecessor before the AFTER_ROLLBACK_ESCROW_SELECTION checkpoint and transaction clearing. If execution stops in that interval, a valid pointer already selecting the prior release can make both subsequent escrow observations null. The original backup and canonical prior-hash checks still run, allowing the original transaction to finish without requiring the candidate to remain selected.",
+      "limit": "That null-selection reentry is not itself a defect. Its complete qualification depends on valid-slot/AllowMissing semantics and independent admission of the original transaction. Those two narrow prerequisites remain listed; arbitrary unrelated current state is not accepted by this assessment."
+    },
+    {
+      "id": "C-SUPPORTING-AUTHORITY-AND-LIFECYCLE-CHECKS",
+      "status": "INSPECTED_WITHOUT_EXPANDING_SCOPE",
+      "evidence": [
+        "scripts/catdesk-release-recovery.ps1:333\u2013450"
+      ],
+      "assessment": "The supporting read confirms strict qualified-stopped record shapes, shared authorization/transaction/candidate identities, qualification and quiescence evidence digests, and the bounded stopped-lifecycle admission checks used by the inspected retirement path. These checks do not convert stopped qualification into a serving-lifetime or general execution-authority claim."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/promotion_retirement.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "d43c763c0b770c510760523089522ebf833548a2",
+      "kind": "SOURCE",
+      "requestedRanges": [
+        {
+          "startLine": 714,
+          "endLine": 824
+        },
+        {
+          "startLine": 964,
+          "endLine": 1035
+        },
+        {
+          "startLine": 1359,
+          "endLine": 1405
+        }
+      ],
+      "supportingRanges": [
+        {
+          "startLine": 541,
+          "endLine": 713,
+          "purpose": "Inspect the complete owner-exclusion and qualified steady-owner predicates and their wrapper context."
+        },
+        {
+          "startLine": 1076,
+          "endLine": 1275,
+          "purpose": "Trace terminal records, producer evidence and ownership inspection into the retirement plan."
+        },
+        {
+          "startLine": 1276,
+          "endLine": 1358,
+          "purpose": "Complete failed-plan construction and inspect the read-only eligibility caller."
+        },
+        {
+          "startLine": 1406,
+          "endLine": 1475,
+          "purpose": "Trace actual retirement admission, operation/lifecycle serialization and expected-evidence binding."
+        }
+      ]
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "c90380bae47329663211f42cbe889a866250b5ca",
+      "kind": "SOURCE",
+      "requestedRanges": [
+        {
+          "startLine": 297,
+          "endLine": 309
+        },
+        {
+          "startLine": 705,
+          "endLine": 751
+        }
+      ],
+      "supportingRanges": [
+        {
+          "startLine": 310,
+          "endLine": 450,
+          "purpose": "Inspect canonical-pair verification, qualified-stopped authority and lifecycle admission used by the retirement/recovery composition. This range does not contain Get-CatDeskLastKnownGoodRelease."
+        }
+      ]
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+      "kind": "SOURCE",
+      "requestedRanges": [
+        {
+          "startLine": 590,
+          "endLine": 645
+        }
+      ]
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/INTEGRATION_READS.json",
+      "ref": "5598f82febc019925b07be69a153dc8ffa42695d",
+      "blobSha": "750804e12cd20663a3bddb7918227961b09524ae",
+      "kind": "SCOPE_MANIFEST",
+      "assessmentScope": "Batch C only: original critical-read IDs 4, 5 and 6, including every supplied range and requiredGuarantee. Manifest metadata is not source-body coverage."
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "src/promotion_retirement.rs",
+      "startLine": 714,
+      "endLine": 824,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "startLine": 964,
+      "endLine": 1035,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "startLine": 1359,
+      "endLine": 1405,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "startLine": 297,
+      "endLine": 309,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "startLine": 705,
+      "endLine": 751,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "startLine": 590,
+      "endLine": 645,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "startLine": 541,
+      "endLine": 713,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "startLine": 1076,
+      "endLine": 1275,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "startLine": 1276,
+      "endLine": 1358,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/promotion_retirement.rs",
+      "startLine": 1406,
+      "endLine": 1475,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "startLine": 310,
+      "endLine": 450,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "Subset report only. All 346 supplied lines are read. Supporting reads add 667 unique lines, for 1013 unique source lines inspected in this batch. Original critical-read ID 4 is resolved within qualified helper contracts; IDs 5 and 6 retain only the identified inventory/admission prerequisites.",
+    "The reader budget was observed: ten source fetches, each no larger than 200 lines, one manifest fetch and one initial v5 project-state read, totaling twelve reader calls. Redisplaying already retrieved text after output truncation added no reader calls. Delegated assessment added no reader calls.",
+    "The initial v5 registry response omitted catdesk-backend-review-dec11 and reported SOURCE_STATUS_ONLY, workspaceIdentityVerified=false and executionAuthorized=false. Live pairing and current task ownership were not corroborated. Work remained confined to this conversation's explicit public-source assignment.",
+    "No concrete new source defect was established. Pointer-read fallback to a uniquely selected valid slot and null escrow selection after an already completed pointer rollback are not inherently defects. Their remaining applicability questions are stated precisely rather than treated as failures.",
+    "Previously completed changed owner predicates, handoff/escrow and publication bodies, exact predecessor selection, protected-filesystem and owned-process contracts remain preserved within their accepted scope. The corrected expired-preflight maintenance PASS remains intact, along with EPR-01's original FAIL and subsequent resolution.",
+    "Other cumulative dependencies remain outside this subset, including batch A's interpreter-resolution prerequisite, batch B's normal success-to-authenticated-target-receipt binding and the remaining integration batches. This report supplies no global backend PASS or installed-runtime acceptance.",
+    "No repository execution, tests, source edits, credential access, checkpoints, wakes, installations, signing or release operations were performed. Existing Codex sessions were not altered. The original uncertain SUBMITTING review was not replayed, reset or settled.",
+    "The completed artifact is this batch assessment with exact source identities, substantive coverage and resolved retirement integration. Cumulative completion flags remain false. Returning the report does not create a durable CatDesk closure receipt or establish project-task completion."
+  ]
+}

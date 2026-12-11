@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "contractId": "dec11-cf74869-cumulative-backend-review",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "path": "src/operator_facade.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "symbol": "trusted_windows_powershell",
+      "appliesToOriginalCriticalReadIds": [
+        1,
+        2
+      ],
+      "requiredGuarantee": "Establish that resolving trusted_windows_powershell again with the same canonical installation root returns the interpreter identity already admitted and retained by run_owned. An exact previously accepted fixed-identity contract can satisfy this requirement; otherwise inspect this definition and only its directly necessary identity-resolution dependency.",
+      "reason": "Both callers initially resolve and pin a PowerShell executable, while ps_command at src/operator_installed_backend.rs:552\u2013562 independently calls trusted_windows_powershell(root) again to construct the actual command. The completed-promotion exception proof and the newly read caller bodies establish admission and guard lifetime for the earlier interpreter, but do not themselves establish the identity returned by that later resolution. The available qualified evidence does not establish this precise resolver property. This is a missing proof, not a demonstrated interpreter substitution defect.",
+      "locatorLimitation": "The definition's exact line interval and candidate blob identity were not established in this bounded batch. No interval or hash is invented."
+    }
+  ],
+  "resolvedDependencies": [
+    {
+      "id": "A-READ-COVERAGE",
+      "status": "RESOLVED",
+      "originalCriticalReadIds": [
+        1,
+        2
+      ],
+      "assessment": "Both complete source ranges named by batch A were substantively inspected: installed-project run_owned 518\u2013757 and installed-backend run_owned 1074\u20131359. All returned source blob identities match the manifest. Neither caller body remains an unread-source dependency."
+    },
+    {
+      "id": "A1-INSTALLED-RELEASE-COMPARISON",
+      "status": "RESOLVED_CALLER_SEQUENCE",
+      "originalCriticalReadId": 1,
+      "evidence": [
+        "src/operator_installed_project.rs:538\u2013583",
+        "src/operator_installed_project.rs:602\u2013639",
+        "src/operator_installed_project.rs:192\u2013209",
+        "src/operator_installed_project.rs:332\u2013450",
+        "src/operator_installed_backend.rs:571\u2013612"
+      ],
+      "assessment": "The project caller does not use the current executable measurement as its sole authorization. It retains the fixed binary/helper/interpreter inputs, verifies their measurements after pin acquisition, obtains a separate startup trust proof, and compares that proof with the pinned binary digest. After obtaining proof-dependent pins, it remeasures the binary, validates the original proof, obtains a second trust proof, and requires equality of the entire original and repeated proof.",
+      "authorityDetails": "The inspected proof script refuses a pending promotion and checks selected pointer, slot, generation and canonical hash agreement before obtaining the applicable reviewed-promotion, qualified-stopped or reconciliation authority. validate_trust requires the exact measured digest, schema 2, TRUSTED_INSTALLED state, permitted authority-kind/slot/generation combinations and a 32-hex receipt transaction. This resolves the comparison and admission sequence; the shared interpreter-resolution prerequisite remains listed above."
+    },
+    {
+      "id": "A1-REGISTERED-PROJECT-SCOPE",
+      "status": "RESOLVED_WITHIN_ACCEPTED_PROJECT_ADMISSION_CONTRACT",
+      "originalCriticalReadId": 1,
+      "evidence": [
+        "src/operator_installed_project.rs:6\u2013190",
+        "src/operator_installed_project.rs:588\u2013594",
+        "src/operator_installed_project.rs:647\u2013694"
+      ],
+      "assessment": "Expected scope is obtained through the existing ProjectContext binding with no assigned task. The actual child command uses the supplied installed binary, canonical control workspace, configuration and selected project ID/target generation/target hash. It explicitly selects read-only tools, disables ngrok and automatic Web scheduling, and has a bounded lifetime.",
+      "verificationDetails": "Readiness and authenticated MCP responses must match the expected non-null project ID, target generation, target hash and execution workspace. Scope must remain READ_ONLY, without a native writer claim, authenticated conversation-origin claim or assigned task. The endpoint is restricted to the expected loopback route without user information, query or fragment. An unauthenticated tools/list request must receive 401; authenticated initialization, catalog and scope checks must succeed, and the catalog must contain exactly the expected read tools plus catdesk_project_scope."
+    },
+    {
+      "id": "A1-PROOF-DEPENDENT-PINS",
+      "status": "RESOLVED_CALLER_AND_PIN_COMPOSITION",
+      "originalCriticalReadId": 1,
+      "evidence": [
+        "src/operator_installed_project.rs:322\u2013450",
+        "src/operator_installed_project.rs:629\u2013639",
+        "src/operator_installed_project.rs:675\u2013739"
+      ],
+      "assessment": "pin_inputs retains the development configuration and authority, canonical installed image and digest, selected pointer, legacy migration evidence, proof-selected slot files, applicable reviewed-promotion receipt, and relevant development runtime/package inputs. It measures these inputs, opens retained handles, verifies the measurements after acquisition, rechecks development authority and requires a configuration that needs no migration. The caller then repeats the complete trust proof while those pins remain held.",
+      "verificationDetails": "The caller brackets authenticated MCP verification with live-child/live-holder checks and exact child PID/image/digest owner observations, requiring those observations to match. It verifies pinned inputs before releasing the startup holder and again after child settlement. The accepted underlying retained-file and registered-project admission contracts are preserved within their existing scope."
+    },
+    {
+      "id": "A2-INSTALLED-BACKEND-ADMISSION",
+      "status": "RESOLVED_CALLER_SEQUENCE",
+      "originalCriticalReadId": 2,
+      "evidence": [
+        "src/operator_installed_backend.rs:1081\u20131187",
+        "src/operator_installed_backend.rs:1211\u20131287",
+        "src/operator_installed_backend.rs:571\u2013612"
+      ],
+      "assessment": "The backend caller measures the installed executable, retains binary/helper/interpreter handles, remeasures the binary after pin acquisition, applies verify_helper_pins and requires independently obtained trust evidence to match the measured digest before launch. Both ordinary and central launch branches use the retained binary path, with another digest check immediately before spawning.",
+      "scopeDetails": "Ordinary installed serving selects the read-only mode. Central serving requires a separate development-authorized control workspace, rejects overlap with the installation, obtains scoped input pins and selects supervisor-only tools. Its readiness result explicitly retains task-grant requirements and does not claim provider-conversation verification, a native daemon or unattended authority."
+    },
+    {
+      "id": "A2-PROMOTION-EXCEPTION-GUARD-LIFETIME",
+      "status": "RESOLVED",
+      "originalCriticalReadId": 2,
+      "evidence": [
+        "src/operator_installed_backend.rs:1143\u20131168",
+        "src/operator_installed_backend.rs:1173\u20131359",
+        "src/operator_installed_project.rs:561\u2013583",
+        "src/operator_installed_project.rs:616\u2013757"
+      ],
+      "assessment": "The fixed input handles and returned completed-promotion interpreter guards remain in the enclosing caller scope through helper invocation, backend operation and cleanup. They are not temporary guards dropped before invocation. The previously inspected completed-promotion proof at backend 282\u2013339 is reused only for its established exception-admission contract; its body was not reread or expanded into a new resolver qualification."
+    },
+    {
+      "id": "A-READINESS-AND-TERMINAL-SETTLEMENT",
+      "status": "RESOLVED_CALLER_COMPOSITION",
+      "originalCriticalReadIds": [
+        1,
+        2
+      ],
+      "evidence": [
+        "src/operator_installed_project.rs:223\u2013319",
+        "src/operator_installed_project.rs:453\u2013514",
+        "src/operator_installed_project.rs:665\u2013757",
+        "src/operator_installed_backend.rs:624\u2013644",
+        "src/operator_installed_backend.rs:1233\u20131359"
+      ],
+      "assessment": "Readiness is checked against the selected configuration and scope, then tied to the launched process around authenticated MCP verification. Terminal success follows owned-child settlement and the applicable endpoint, pinned-input and unchanged-history checks. Holder cleanup is separately required; an operation or cleanup error produces attention/error behavior. The project route intentionally releases the global startup holder only after readiness and input verification, while retaining its serving inputs. It checks only its own endpoint for emptiness, allowing a peer project to remain active.",
+      "limit": "These conclusions establish the inspected caller composition using accepted unchanged owned-process and filesystem contracts. They are source conclusions, not evidence of an executed Windows run."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "src/operator_installed_project.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "6c81a3746fcc2eb04bd18de026bd09d28fae0e65",
+      "kind": "SOURCE",
+      "requestedRanges": [
+        {
+          "startLine": 518,
+          "endLine": 757
+        }
+      ],
+      "supportingRanges": [
+        {
+          "startLine": 1,
+          "endLine": 517,
+          "purpose": "Complete the directly relevant command, exact-scope validation, authenticated MCP checks, trust-command construction, owner observation, proof-dependent input pins and holder settlement."
+        }
+      ]
+    },
+    {
+      "path": "src/operator_installed_backend.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "00498f25b417e118f2b778c0fdc0dc8c510bb6ca",
+      "kind": "SOURCE",
+      "requestedRanges": [
+        {
+          "startLine": 1074,
+          "endLine": 1359
+        }
+      ],
+      "supportingRanges": [
+        {
+          "startLine": 552,
+          "endLine": 644,
+          "purpose": "Inspect actual PowerShell command construction, selected-release proof generation, strict trust validation and bounded one-shot helper settlement."
+        }
+      ],
+      "reusedQualifiedRanges": [
+        {
+          "startLine": 282,
+          "endLine": 339,
+          "purpose": "Previously completed promotion-interpreter exception proof only; not a fresh body read and not proof of the separately called trusted resolver."
+        }
+      ]
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/INTEGRATION_READS.json",
+      "ref": "5598f82febc019925b07be69a153dc8ffa42695d",
+      "blobSha": "750804e12cd20663a3bddb7918227961b09524ae",
+      "kind": "SCOPE_MANIFEST",
+      "assessmentScope": "Batch A only: original critical-read IDs 1 and 2, including both requiredGuarantee fields. Manifest metadata is not source-body coverage."
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "src/operator_installed_project.rs",
+      "startLine": 518,
+      "endLine": 757,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/operator_installed_backend.rs",
+      "startLine": 1074,
+      "endLine": 1359,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/operator_installed_project.rs",
+      "startLine": 1,
+      "endLine": 517,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "src/operator_installed_backend.rs",
+      "startLine": 552,
+      "endLine": 644,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "Subset report only. Batch A's two supplied ranges, totaling 526 lines, are completely read. Directly relevant supporting reads add 610 lines, for 1136 unique source lines inspected in this batch. No concrete source defect was established; final interpreter-identity closure remains conditional on the narrowly identified trusted-resolver contract.",
+    "All source fetches were split into slices of at most 200 lines. There were nine successful public fetch_file calls: one manifest read and eight source slices. One attempted symbol search was aborted before dispatch and supplied no evidence. Including that attempted search and the initial v5 registry read gives eleven reader attempts, within the twelve-call limit.",
+    "Current project state was checked first through the existing v5 registry. The response omitted catdesk-backend-review-dec11 and reported SOURCE_STATUS_ONLY, workspaceIdentityVerified=false and executionAuthorized=false. Consequently, live pairing and current task ownership were not corroborated. Only this conversation's explicit public-source assignment was pursued.",
+    "The completed artifacts are this batch assessment, exact source/blob verification, full requested-range coverage and the resolved caller-composition findings. The remaining batch A prerequisite is not a claim that either run_owned body is unread, and repeated resolution of an interpreter path is not itself treated as a demonstrated defect.",
+    "Preserve all prior accepted unchanged-body proofs within their original scope, I1/I2's qualified task-caller closure, the completed changed-body coverage and the narrow corrected-retirement PASS. EPR-01's historical FAIL and its resolution remain unchanged. No accepted resolver qualification was inferred merely from a function name or matching caller arguments.",
+    "Other cumulative dependencies from the preceding assessment\u2014including source readiness, retirement/recovery, producer, broker, Store and snapshot integrations\u2014remain outside this batch and are not reassessed or closed here. The three completion flags remain false pending cumulative closure.",
+    "No repository execution, source edits, tests, credentials, checkpoints, wakes, installation, signing, release operations or live acceptance were performed. Existing Codex sessions were preserved. The original uncertain SUBMITTING review was not replayed, reset or settled.",
+    "Returning this JSON does not establish durable CatDesk task completion or create a closure receipt. Browser or response completion is not project completion."
+  ]
+}

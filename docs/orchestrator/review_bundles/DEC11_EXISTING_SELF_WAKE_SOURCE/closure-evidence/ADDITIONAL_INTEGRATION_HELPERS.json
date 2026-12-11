@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T16:57:55.171949+00:00",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "contractId": "dec11-cf74869-cumulative-backend-review",
+  "scope": "ONLY_EXACT_HELPER_PREREQUISITES_NAMED_BY_COMPLETED_A_B_C; NO_SUPPLIED_VERDICT",
+  "originIndex": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/INTEGRATIONS_A_D_INDEX.json",
+  "originIndexSha256": "70a2af67c3ece26db08155d5b3d61df9a4aca91d43bb2b8651e8a27fcc53fcee",
+  "entries": [
+    {
+      "path": "src/operator_facade.rs",
+      "ranges": [
+        {
+          "startLine": 1810,
+          "endLine": 1818
+        },
+        {
+          "startLine": 1859,
+          "endLine": 1873
+        },
+        {
+          "startLine": 2090,
+          "endLine": 2132
+        }
+      ],
+      "requiredGuarantee": "A: inspect exact trusted Windows PowerShell resolver and directly necessary fixed-directory check; establish the relationship between earlier retained interpreter and later command resolution without reopening completed callers or treating the missing proof as a demonstrated substitution defect.",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "83317d2106a0c0bc738064b3235ed98b70b58aad"
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1",
+      "ranges": [
+        {
+          "startLine": 168,
+          "endLine": 224
+        },
+        {
+          "startLine": 261,
+          "endLine": 295
+        }
+      ],
+      "requiredGuarantee": "C: inspect original valid-slot inventory, pointer and AllowMissing semantics. Distinguish absent, damaged and ambiguous evidence in the already inspected exact-predecessor recovery composition. Preserve legitimate fallback to an intact alternate slot.",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "c90380bae47329663211f42cbe889a866250b5ca"
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "ranges": [
+        {
+          "startLine": 646,
+          "endLine": 807
+        }
+      ],
+      "assessorRequestedEndLine": 808,
+      "eofClarification": "Exact Git blob has807 newline-terminated lines; read through actual EOF807. No source line is omitted or invented.",
+      "requiredGuarantee": "B/C: inspect exact normal-success-to-authenticated-target-receipt flow and admission of the original authorization/transaction into interrupted recovery, including pointer-already-restored reentry. Preserve inspected helper proofs and do not reopen unrelated rollback functions.",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91"
+    }
+  ],
+  "lines": 321,
+  "remainingEAndFNotPreempted": true,
+  "newPromptAuthorizedOrSentByThisPreparation": false
+}

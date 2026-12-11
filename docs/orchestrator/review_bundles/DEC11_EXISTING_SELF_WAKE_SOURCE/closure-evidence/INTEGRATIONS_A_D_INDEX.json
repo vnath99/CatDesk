@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T16:55:59.544419+00:00",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "scope": "FOUR_COMPLETED_EXACT_INTEGRATION_SUBSETS_NOT_CUMULATIVE_PASS",
+  "reports": [
+    {
+      "batch": "A",
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-A.json",
+      "reportSha256": "78fc444f55edfef737ca4edfe8e71adab47db7a581bd492cf78c51b004b3f00c",
+      "originalReadEventId": "web-work-fb3bfa5ffa078746871a4696d16084e30a71f18483b543882526db1307ea530d",
+      "nativeReadSha256": "89307f45eef287f153d7c021a09831ecbb2926293e3ceed4b2415a753352f078",
+      "receiptSha256": "51856da5e1c0d869b2adc541d0effe22db03646ba9fa0f9de98aa1a2af5fb215",
+      "closedReceiptSha256": "24b3bc0091e73bc4ec4852560c3af2184a0752c0245c39e937fb04ec712704fc",
+      "verifiedBlobCount": 3,
+      "rangeCoverageVerified": true,
+      "reportBytesUnchanged": true
+    },
+    {
+      "batch": "B",
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-B.json",
+      "reportSha256": "3856d0902913ae4352bc54ca1f20313f49d1b3cf72fbcc8288e48c1f5b1c0382",
+      "originalReadEventId": "web-work-c0b89aec6d590d6882b18c59928514aa2f5444db2b3a8f4d42f6109d2e0886fa",
+      "nativeReadSha256": "977a370e64c15b7bebafe411cd2c264da8dcab47e4cfc4b8bf4b1a4da8cbd876",
+      "receiptSha256": "fd60e05dceb5d473b0bde9d130607f7da2e1279dcbd7141647885dd4b706b016",
+      "closedReceiptSha256": "beb4c21bf31a45da656bdd47a2813bd1b3262633f88820107b955a28d79dcd32",
+      "verifiedBlobCount": 6,
+      "rangeCoverageVerified": true,
+      "reportBytesUnchanged": true
+    },
+    {
+      "batch": "C",
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-C.json",
+      "reportSha256": "f1daaf32a2acbf435ab3be77beefd7c73e47245428f4a11799eda3014f28e404",
+      "originalReadEventId": "web-work-761ab2f93582f8f9eba5ae07073b83573dd6a9d0a91e37c6f00e9bfbaff49011",
+      "nativeReadSha256": "fe491a07678acee296da071e136c396a872bc4f395eb6fd651c86a43526da14b",
+      "receiptSha256": "911d98e5c17f77b5064e53ed11356996040c4009cfa0b52cec57ee3739e60250",
+      "closedReceiptSha256": "1cf3de1c8b4c2710a8f0f2fac3d9e98fcfc355557267d5f450abccac0d47f52a",
+      "verifiedBlobCount": 4,
+      "rangeCoverageVerified": true,
+      "reportBytesUnchanged": true
+    },
+    {
+      "batch": "D",
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-D.json",
+      "reportSha256": "4731359f14a2d543f8a117bf9f886d5978b50b18329bec1a6987820f3ca8ab21",
+      "originalReadEventId": "web-work-18b063259a061ac1249033366a82f2e91f871fffee52cb1382e9f55ff9d06c18",
+      "nativeReadSha256": "eb6b973d7222f63f0816001b8bf16bd1435fbecfae4945c828f56519176953bd",
+      "receiptSha256": "b539c188506ec9a82677b7a1acf14d355591623c066d739305cc4aee7457aea3",
+      "closedReceiptSha256": "bf3d5002bcb1f14a2f88b1dbfb9f70d492a86cf67cd8300b8f10d8edd2d6b90f",
+      "verifiedBlobCount": 6,
+      "rangeCoverageVerified": true,
+      "reportBytesUnchanged": true
+    }
+  ],
+  "allFourRequestsClosed": true,
+  "remainingFrozenSubsets": [
+    "E",
+    "F"
+  ],
+  "specificHelperGapsPreserved": [
+    "trusted_windows_powershell resolution relationship",
+    "Get-CatDeskLastKnownGoodRelease inventory/AllowMissing contract",
+    "promotion script646-808 terminal success and original transaction admission"
+  ],
+  "sourceBodyRereadRequiredByCoordinator": false,
+  "coordinatorVerdictSupplied": false
+}

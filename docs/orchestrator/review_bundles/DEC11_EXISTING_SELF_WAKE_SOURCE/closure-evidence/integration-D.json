@@ -1,0 +1,304 @@
+{
+  "schemaVersion": 1,
+  "contractId": "dec11-cf74869-cumulative-backend-review",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "verdict": "INCONCLUSIVE",
+  "verdictScope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [
+    {
+      "originalCriticalReadId": 13,
+      "status": "PREEXISTING_CUMULATIVE_DEPENDENCY_PRESERVED",
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "37fc8114a09cf8526d9ef7164564dd39e1a99e25",
+      "ranges": [
+        {
+          "startLine": 384,
+          "endLine": 504
+        }
+      ],
+      "requiredGuarantee": "Establish history_v3's protected record-chain and escrow authentication feeding retained signed-selection authority. The additional batch D read establishes how admission consumes history and returns observations; it does not qualify this history implementation."
+    },
+    {
+      "originalCriticalReadId": 14,
+      "status": "PREEXISTING_CUMULATIVE_DEPENDENCY_PRESERVED",
+      "path": "wake/src/install_broker_ledger.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "ed9d422ef857d7e3b676fe0efcc2ff600771796b",
+      "ranges": [
+        {
+          "startLine": 1623,
+          "endLine": 1773
+        }
+      ],
+      "requiredGuarantee": "Establish historical_intent's exact envelope, record-chain and terminal-binding guarantees consumed by admission and retained signed-history authority."
+    },
+    {
+      "originalCriticalReadId": 15,
+      "status": "PREEXISTING_CUMULATIVE_DEPENDENCY_PRESERVED",
+      "path": "wake/src/install_broker_same_state_approval.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "c6f3ab289d756164f1ec368c77ec8af3abc1e3e2",
+      "ranges": [
+        {
+          "startLine": 282,
+          "endLine": 466
+        }
+      ],
+      "requiredGuarantee": "Establish qualification-digest, release-equality and working-evidence admissibility. Batch D establishes the actual verifier's exact pointer, digest and working-role comparisons; working_evidence.is_some() is a presence condition, not independent validation of that evidence."
+    },
+    {
+      "originalCriticalReadId": 16,
+      "status": "PREEXISTING_CUMULATIVE_DEPENDENCY_PRESERVED",
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "deca15885cb16b81a79197b3b28a2b922ddb4358",
+      "ranges": [
+        {
+          "startLine": 262,
+          "endLine": 408
+        },
+        {
+          "startLine": 767,
+          "endLine": 890
+        },
+        {
+          "startLine": 917,
+          "endLine": 1010
+        }
+      ],
+      "requiredGuarantee": "Establish original package opening, publication and revalidation guarantees under retained exclusive predecessor handles. Batch D establishes the enclosing resource lifetime and callers' repeated validation, but does not replace verification of the package primitives' exact byte and identity guarantees."
+    }
+  ],
+  "resolvedDependencies": [
+    {
+      "originalCriticalReadId": 9,
+      "status": "RESOLVED_WITHIN_QUALIFIED_CALLER_CONTRACTS",
+      "evidence": [
+        {
+          "path": "wake/src/install_broker_offline_pins.rs",
+          "startLine": 271,
+          "endLine": 425
+        }
+      ],
+      "assessment": "Object admission rejects failed inspection, reparse points, file/directory role mismatch, non-single-link files and invalid zero identity fields. Identity comparison includes the retained object's legacy identity and full 128-bit file identifier with volume identity. Bounded reads use the retained handle, reject directory-role reads, enforce the requested bound and check identity before and after reading. Path revalidation checks the retained handle, reopens the current pathname in the same role and requires the complete original identity.",
+      "qualifiedLimits": "Ordinary open uses FILE_SHARE_READ, excluding incompatible write/delete opens. The separate namespace-directory mode permits read/write sharing while excluding deletion and retains its already inspected namespace constraints. Exclusive-image conversion drops the diagnostic read pin, reopens with sharing zero and checks original identity; its inspected caller checks approved bytes. This does not establish arbitrary-launcher quarantine."
+    },
+    {
+      "originalCriticalReadId": 10,
+      "status": "RESOLVED_WITHIN_QUALIFIED_CALLER_CONTRACTS",
+      "evidence": [
+        {
+          "path": "wake/src/install_broker_bootstrap_files.rs",
+          "startLine": 256,
+          "endLine": 368
+        }
+      ],
+      "assessment": "Security information is obtained from the retained file handle. Failed retrieval, missing descriptor/DACL and invalid descriptor-text conversion are refused. Authorization uses the native owner and ACEs. The trusted-owner set is restricted to SYSTEM, Administrators and the existing TrustedInstaller identity contract. Unsupported applicable ACE forms are refused; inherit-only and deny entries are not treated as grants. Dangerous allow rights for untrusted principals are refused. The wrapper preserves the already reviewed distinction between permissible outer-ancestor creation rights and the stricter immediate intake/receipt mutation restrictions."
+    },
+    {
+      "originalCriticalReadId": 11,
+      "status": "CALLER_ORDER_RESOLVED",
+      "evidence": [
+        {
+          "path": "wake/src/install_broker_service_runtime.rs",
+          "startLine": 169,
+          "endLine": 324
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1025,
+          "endLine": 1193
+        },
+        {
+          "path": "wake/src/install_broker_ledger_same_state.rs",
+          "startLine": 505,
+          "endLine": 704
+        }
+      ],
+      "assessment": "The service retains the global ledger guard through admission and resource acquisition. The additionally inspected same_state_admission_v3 wrapper delegates to observation: it validates request identity and time, examines existing generations, returns an exact-envelope resume observation or constructs a fresh admission, and introduces no begin, write/create, package-publication or selection mutation. Resource-acquisition failure enters the refusal branch and returns before begin_same_state_v3 and commit_selection. Resume bindings are excluded from fresh-refusal classification; an eligible refusal is bound to the exact received envelope digest. The original error remains an error. The acquisition body obtains existing-store, ownership and package/image resources without directly staging, publishing or changing selection.",
+      "preservedDependencies": [
+        13,
+        14
+      ],
+      "qualifiedLimits": "This closes the enclosing admission/acquisition/refusal ordering. Original history authentication remains separately open. Permitted lock-file creation is not a defect, and REFUSED_BEFORE_INTENT is not a zero-effects or replay-authorization claim."
+    },
+    {
+      "originalCriticalReadId": 12,
+      "status": "CALLER_COMPOSITIONS_RESOLVED",
+      "evidence": [
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 637,
+          "endLine": 659
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1025,
+          "endLine": 1193
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1254,
+          "endLine": 1499
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "startLine": 1501,
+          "endLine": 1558
+        }
+      ],
+      "assessment": "The actual verifier accepts only the retained candidate pointer with its exact payload-derived qualification and working=false, or the retained previous pointer with its exact qualification, working=true and present working evidence. The previously inspected remove-only-working_evidence caller supplies the original-to-working qualification relationship. Acquisition retains the grant, store and ownership leases, package pins and applicable excluded-image evidence. An installed predecessor substituted into the retained grant must match the admitted manifest and raw runtime-manifest bytes. Commit consumes that resource-owning object, requires the same grant-derived ledger binding, checks the exact handoff binding and repeatedly revalidates retained resources through terminal settlement.",
+      "mutationOrdering": "StageStarted precedes materialization. A publication-attempt record precedes publication; an existing attempt is reconciled by destination verification. A pointer-attempt record and selection_write_started handoff update precede the atomic selection write. Only the original or planned current-selection digest is accepted. The old pointer handle is released at its writer boundary, the replacement is reopened, and its bytes must equal the exact planned bytes. Complete-record evidence and final revalidation precede handoff removal.",
+      "preservedDependencies": [
+        15,
+        16
+      ],
+      "qualifiedLimits": "The caller lifetime and mutation ordering are established. Deep release/evidence admissibility and package publication identity remain separately open. Returned selection/rollback results remain stopped and do not establish Host/browser startup or live working acceptance."
+    }
+  ],
+  "inspectedPaths": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/INTEGRATION_READS.json",
+      "ref": "5598f82febc019925b07be69a153dc8ffa42695d",
+      "blobSha": "750804e12cd20663a3bddb7918227961b09524ae",
+      "role": "SCOPE_MANIFEST_ONLY"
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "e48e1096e6a883b4599009845f6773933d46f18b",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_files.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "6032e32c01d9fb7f808f830d015a351038715a00",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "wake/src/install_broker_service_runtime.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "68d912cc4dca7356ff0e7edad7a72593a7b9355f",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+      "role": "SUBSTANTIVE_SOURCE"
+    },
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "ref": "cf7486995e895be4b04c595af440ab3b16471c89",
+      "blobSha": "37fc8114a09cf8526d9ef7164564dd39e1a99e25",
+      "role": "SUPPORTING_SOURCE_FOR_ADMISSION_BOUNDARY"
+    }
+  ],
+  "rangeCoverage": [
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "startLine": 334,
+      "endLine": 336,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "startLine": 347,
+      "endLine": 393,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_files.rs",
+      "startLine": 256,
+      "endLine": 276,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_files.rs",
+      "startLine": 329,
+      "endLine": 368,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_service_runtime.rs",
+      "startLine": 169,
+      "endLine": 324,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "startLine": 637,
+      "endLine": 659,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "startLine": 1025,
+      "endLine": 1193,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "startLine": 1254,
+      "endLine": 1499,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "startLine": 1501,
+      "endLine": 1558,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "startLine": 271,
+      "endLine": 333,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "startLine": 337,
+      "endLine": 346,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "startLine": 394,
+      "endLine": 425,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_files.rs",
+      "startLine": 277,
+      "endLine": 328,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "startLine": 1,
+      "endLine": 200,
+      "substantiveBodyRead": true
+    },
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "startLine": 505,
+      "endLine": 704,
+      "substantiveBodyRead": true
+    }
+  ],
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "limitations": [
+    "This completes the batch D subset assessment, including all nine supplied ranges totaling 763 required source lines. No concrete new defect was established. Cumulative completion flags remain false pending cumulative closure.",
+    "The 12-reader-call ceiling was honored: one project-registry read, one manifest read and ten source-slice reads. Every source request was at most 200 lines. Manifest metadata was not counted as substantive source reading.",
+    "The initial read-only project-registry response was SOURCE_STATUS_ONLY with no matching registry/web-project entry, workspaceIdentityVerified=false and executionAuthorized=false. Live conversation ownership and task completion were not corroborated; work was confined to the explicitly assigned public-source review.",
+    "Only qualified unchanged caller and wrapper proofs were carried forward. Prior I1/I2 judgments and the narrow 925aa8d maintenance-delta judgment retain their original scope; the original EPR-01 FAIL is preserved as historical, with its correction separately qualified.",
+    "remainingCriticalReads preserves the existing cumulative dependencies directly material to batch D. It does not reopen them as newly assigned work or exhaust the cumulative backlog: prior batch A\u2013C gaps and remaining later-batch dependencies also remain open.",
+    "Source coverage records the lines actually inspected. It does not qualify unread or partially read neighboring functions, establish arbitrary-launcher quarantine, or expand the existing namespace and ownership contracts.",
+    "No repository code or tests were executed, no source was edited, and no credentials, installation, release or live acceptance action was performed. Source-level stopped-selection results supply no release or operational approval.",
+    "The original unresolved SUBMITTING review and other sessions were preserved. No replay, reset, settlement, checkpoint or task-state mutation was performed. This JSON is the completed subset artifact; it is not a durable CatDesk completion receipt or project-task completion."
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T16:57:55.171949+00:00",
+  "scope": "AUTOMATIC_EXACT_EVENT_REVIEW_RECOVERY_NOT_INSTALLED_CODING_ACCEPTANCE",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "contractId": "dec11-cf74869-cumulative-backend-review",
+  "nativeContractState": "WAITING_FOR_CHATGPT",
+  "completedSubsets": [
+    "A",
+    "B",
+    "C",
+    "D"
+  ],
+  "originalRequestedLinesRead": 2110,
+  "allFourReportsFindings": [],
+  "allFourRequestsClosed": true,
+  "reportCustodyIndex": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/INTEGRATIONS_A_D_INDEX.json",
+  "reportCustodyIndexSha256": "70a2af67c3ece26db08155d5b3d61df9a4aca91d43bb2b8651e8a27fcc53fcee",
+  "helperManifest": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/ADDITIONAL_INTEGRATION_HELPERS.json",
+  "helperManifestSha256": "7377d461c5fd411f4c27780020639b0912be38967463ae5b7b6d735307a66b77",
+  "helperLines": 321,
+  "automaticRecovery": [
+    {
+      "batch": "C",
+      "originalEventId": "web-work-761ab2f93582f8f9eba5ae07073b83573dd6a9d0a91e37c6f00e9bfbaff49011",
+      "originalError": "SCOPED_REVIEW_TIMEOUT",
+      "originalLastAdapterStage": "GENERATION_ACTIVE",
+      "firstReconciliationError": "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
+      "firstUnderlyingAdapterReason": "NOT_RETAINED; no hydration, authentication or network cause inferred",
+      "newEvidence": "Same stored target/generation/digest; exact expected USER once and final in stable diagnostic observations; empty composer; readers agree",
+      "diagnosticCreatedReceipt": false,
+      "diagnosticSha256": "8179ebb970e76b0a6dccb9e9d3ae52a7bf1c502a27f3c71acb747eac78dd25bc",
+      "evidenceBasedReconciliationSha256": "412e3d0782ce230bfb3317698d43e1b0465883ec69cb86095342f28b25661f86",
+      "originalReceiptProven": true,
+      "userResubmissions": 0,
+      "responseAutomaticallyReadAndRequestClosed": true,
+      "operatorRelayRequired": false
+    },
+    {
+      "batch": "D",
+      "originalEventId": "web-work-18b063259a061ac1249033366a82f2e91f871fffee52cb1382e9f55ff9d06c18",
+      "originalError": "SCOPED_REVIEW_TIMEOUT",
+      "originalLastAdapterStage": "GENERATION_ACTIVE",
+      "firstReconciliationError": "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
+      "firstUnderlyingAdapterReason": "NOT_RETAINED; no hydration, authentication or network cause inferred",
+      "newEvidence": "Same stored target/generation/digest; exact expected USER once and final in stable diagnostic observations; empty composer; readers agree",
+      "diagnosticCreatedReceipt": false,
+      "diagnosticSha256": "da99d7b75439c1e674f024c8f85b09e5373c83ccd81db6866d9649ccf701a322",
+      "evidenceBasedReconciliationSha256": "42955eba6d4246f21fb65f1bb7e7d69043f2f9aa813a034e0cf502c8399095af",
+      "originalReceiptProven": true,
+      "userResubmissions": 0,
+      "responseAutomaticallyReadAndRequestClosed": true,
+      "operatorRelayRequired": false
+    }
+  ],
+  "remainingFrozenSubsets": [
+    "E",
+    "F"
+  ],
+  "finalFReservedUnsent": true,
+  "nativeFinalizationExecuted": false,
+  "productionOrSourceMutation": false,
+  "nativeModelDelegation": false,
+  "installedUninterruptedCycles": 0,
+  "requiredInstalledCycles": 3
+}
