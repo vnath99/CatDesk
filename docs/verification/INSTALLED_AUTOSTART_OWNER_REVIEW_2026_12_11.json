@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T02:18:11.433436+00:00",
+  "sourceCommit": "960a5750d0aecedb686ea39d00724df43b65ce8f",
+  "baseCommit": "f6d639c8863854ed9bf1f58041dde21d6062a489",
+  "verdict": "PASS",
+  "verdictScope": "DEVELOPMENT_DELTA_REVIEW",
+  "findings": [],
+  "remainingCriticalReads": [],
+  "verifiedGitBlobs": [
+    {
+      "path": "catdesk.ps1",
+      "ref": "960a5750d0aecedb686ea39d00724df43b65ce8f",
+      "blobSha": "928c1387a5c23444be036e18747671cf432b77e1",
+      "matches": true
+    },
+    {
+      "path": "scripts/catdesk-autostart-supervisor.ps1",
+      "ref": "960a5750d0aecedb686ea39d00724df43b65ce8f",
+      "blobSha": "59a86b512e3ff228aff363d6b8e1ed9be146c723",
+      "matches": true
+    },
+    {
+      "path": "scripts/test-catdesk-autostart-owner-admission.ps1",
+      "ref": "960a5750d0aecedb686ea39d00724df43b65ce8f",
+      "blobSha": "0231172ddccf8829c229a22c3739367e9d62c29a",
+      "matches": true
+    }
+  ],
+  "earlierInconclusivePreserved": true,
+  "reportSha256": "a3a50bac7f6ff209ce297ba3737dc78159c0eceba25c5ed11f465bf3573f0c84",
+  "originalSecondSend": {
+    "initialErrorCode": "SCOPED_REVIEW_TIMEOUT",
+    "initialOutcome": "UNKNOWN",
+    "adapterLastStage": "RESPONSE_COMPLETED",
+    "existingGuardedReconciliation": "SENT",
+    "receiptEvidence": "EXACT_USER_MESSAGE_APPENDED",
+    "reconciliationSentMessage": false,
+    "automaticReadback": true,
+    "completionReobservedWithoutSend": true,
+    "originalRequestClosed": true,
+    "refusedPrematureClosurePreserved": "WEB_WORK_COMPLETED_RESPONSE_REQUIRED",
+    "originalAttemptPreserved": true
+  },
+  "bothOriginalReviewRequestsClosed": true,
+  "productionChanged": false,
+  "releaseAuthoritySupplied": false,
+  "acceptance": {
+    "hiddenStandardOwnerActivated": true,
+    "normalRestartLogon": false,
+    "newUninterruptedInstalledCodingCycles": 0,
+    "requiredCodingCycles": 3
+  },
+  "nextOperation": {
+    "formatterNativeContract": "dec10-ca74181-producer-format-review",
+    "nativeHash": "fnv1a64:7e78410b5f124063",
+    "state": "EXACT_START_DECISION_ALREADY_PENDING",
+    "scope": "Consume actual pending approval with the retained typed report and existing one-shot claim and producer workflow. This source delta PASS supplies no formatter producer or installation authority."
+  }
+}

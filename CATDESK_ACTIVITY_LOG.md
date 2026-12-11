@@ -1724,3 +1724,19 @@ Evidence: [docs/verification/SECOND_WEB_PROJECT_INITIALIZATION_2026_12_10.json](
 Agent: Codex. Source: afe98a1e068a60d96666d062052bbbaf1ff244b9. Outcome: partial. Implemented the missing default-off automatic consumer of task self Wake intents using the existing driver and guarded sender. Sixty relevant tests and strict Clippy pass; genuine independent delta PASS has eight verified blobs. Five review responses were read automatically and closed without replay. Retired only this task compiler output and preserved production. Next: Use the already pending exact typed formatter-contract start decision for native claim and producer qualification; qualify a compatible frozen release and existing serving owner before the prepared installed coding cycles.
 
 Evidence: [docs/verification/AUTOMATIC_SCOPED_SELF_WAKE_REVIEW_2026_12_10.json](docs/verification/AUTOMATIC_SCOPED_SELF_WAKE_REVIEW_2026_12_10.json); command: affected Windows tests and strict Clippy; receipt-bound source readback and Git blob verification; exact task-owned compiler closeout; read-only canonical v5 status; exit 0; SHA-256 9a93139d21ef88ad06e9febaf862aefd1694a53b9ea2d4ddc976e90f85372ced.
+
+<!-- catdesk-activity:dec11-standard-hidden-monitor-activated sha256:062504a249f7dd8621abb8bcbf9cf0561c6d246c6f7a0bb1e979b2b0f93a789b -->
+
+## 2026-12-11T02:10:56.141830+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 960a5750d0aecedb686ea39d00724df43b65ce8f. Outcome: partial. Verified the existing hidden monitor is standard user and survives its originating terminal. Exact elevated owner correction preserved the original backend and tunnel. Development installed-root recognition and direct launch refusals pass both PowerShell editions and the lifecycle suite; no production replacement or task replay. Next: Retain the running independent delta review and use the already pending exact typed formatter-contract decision for producer qualification before installed coding acceptance.
+
+Evidence: [docs/verification/INSTALLED_AUTOSTART_OWNER_2026_12_11.json](docs/verification/INSTALLED_AUTOSTART_OWNER_2026_12_11.json); command: actual operator correction receipts and read-only token and original owner verification; focused Windows context regressions in two editions and consumer lifecycle suite; exit 0; SHA-256 8270d7859f2b4e2c3efe450ea6d88e04ad3bc9842c96b492f532bb6d664216af.
+
+<!-- catdesk-activity:dec11-monitor-delta-independent-pass-and-reconciliation sha256:ea95d19b83851d918210bc7f0c5ede1c8d9ebfcdfacfe6a768189493a1d4cee6 -->
+
+## 2026-12-11T02:18:11.433436+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 960a5750d0aecedb686ea39d00724df43b65ce8f. Outcome: partial. Genuine monitor source delta PASS has three verified Git blobs and no missing reads. Original second prompt timed out after response completion; existing no send reconciliation recovered exact SENT receipt and completion evidence, then both review requests closed. No original send was retried and no operator response relay was needed. Next: Use the already pending exact typed formatter-contract start decision for native claim and producer qualification; qualify the compatible release before installed coding cycles and normal logon acceptance.
+
+Evidence: [docs/verification/INSTALLED_AUTOSTART_OWNER_REVIEW_2026_12_11.json](docs/verification/INSTALLED_AUTOSTART_OWNER_REVIEW_2026_12_11.json); command: existing review receipt reconciliation and completed response reobservation; automatic exact event readback; three Git blob checks and original request closure; exit 0; SHA-256 ad5cade0b922093c6e23089d07cbd74448ee6639e2a5ef5ec22547e824710e5f.
