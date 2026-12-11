@@ -1740,3 +1740,19 @@ Evidence: [docs/verification/INSTALLED_AUTOSTART_OWNER_2026_12_11.json](docs/ver
 Agent: Codex. Source: 960a5750d0aecedb686ea39d00724df43b65ce8f. Outcome: partial. Genuine monitor source delta PASS has three verified Git blobs and no missing reads. Original second prompt timed out after response completion; existing no send reconciliation recovered exact SENT receipt and completion evidence, then both review requests closed. No original send was retried and no operator response relay was needed. Next: Use the already pending exact typed formatter-contract start decision for native claim and producer qualification; qualify the compatible release before installed coding cycles and normal logon acceptance.
 
 Evidence: [docs/verification/INSTALLED_AUTOSTART_OWNER_REVIEW_2026_12_11.json](docs/verification/INSTALLED_AUTOSTART_OWNER_REVIEW_2026_12_11.json); command: existing review receipt reconciliation and completed response reobservation; automatic exact event readback; three Git blob checks and original request closure; exit 0; SHA-256 ad5cade0b922093c6e23089d07cbd74448ee6639e2a5ef5ec22547e824710e5f.
+
+<!-- catdesk-activity:dec11-native-task-evidence-reader-qualified sha256:3b140134aec805d5ffb91f522e49065304f5a144a6f9a8c809bec96ba9e5d473 -->
+
+## 2026-12-11T02:37:48.118028+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 8fff54a28698510236e6f34202ce1669fa904668. Outcome: partial. Extended the existing read only inventory to correlate native Web task and verification records with scoped Git evidence. Thirty focused and existing tests pass, including real disposable Git. The retained recovered checkpoint matches unchanged records; both fresh tasks remain unstarted. No Wake delivery or full installed cycle is inferred. Next: Use the pending exact formatter native review-start decision with the existing producer route; after compatible release use native task evidence together with exact self Wake delivery, response and closure receipts for installed coding cycles.
+
+Evidence: [docs/verification/NATIVE_WEB_TASK_EVIDENCE_READER_2026_12_11.json](docs/verification/NATIVE_WEB_TASK_EVIDENCE_READER_2026_12_11.json); command: nineteen native task evidence tests and eleven existing inventory tests; read-only retained native checkpoint and fresh absent-task observations; exit 0; SHA-256 1cd056670df6fa5d2686cacdf6682497a5d43143c9281c54354c17e3a0eea3f9.
+
+<!-- catdesk-activity:dec11-native-task-snapshot-link-qualified sha256:557cd2b82a85a81d6b87b589470f6491f1227df4addaeb00876bdd676a00d842 -->
+
+## 2026-12-11T02:42:11.924688+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 976d796bae7c6642e4ec959efe4d45133ac35197. Outcome: partial. Corrected the new evidence reader to require successful verification postimages and policy scope to match the exact native checkpoint intent. Twenty-one focused tests pass; eleven unchanged inventory tests are reused with ten AST witnesses. Six original native files are unchanged and both prepared fresh tasks remain unstarted. No installed cycle is inferred. Next: Continue the existing producer route when its already pending exact formatter native review-start decision arrives; retain separate installed Wake delivery, continuation, closure, two-project and logon requirements.
+
+Evidence: [docs/verification/NATIVE_WEB_TASK_SNAPSHOT_LINK_2026_12_11.json](docs/verification/NATIVE_WEB_TASK_SNAPSHOT_LINK_2026_12_11.json); command: twenty-one focused evidence regressions; read-only real native receipt intent snapshot and Git correlation; unchanged legacy function comparison; exit 0; SHA-256 37b7d0214b000a4ed218457d937ce58662d3d6cda84322bfab67f065cb733a0c.
