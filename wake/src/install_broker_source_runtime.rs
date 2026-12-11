@@ -699,6 +699,46 @@ impl RuntimePackagePinsV3 {
         )
     }
 
+    /// Keep the installed destination name and contents stable until the
+    /// selection transaction settles. Published packages already own a
+    /// stronger DELETE-capable, no-delete-share directory handle; do not open
+    /// an incompatible second handle over that retained capability.
+    pub(crate) fn retain_selection_directory(&mut self, root: &std::path::Path) -> Result<()> {
+        use crate::install_broker_offline_pins::full_identity_of_handle;
+        if self.chain.len() != 2 || self.chain[0] != "versions" {
+            return Err("WAKE_SAME_STATE_PACKAGE_INVALID".into());
+        }
+        // Publication's root no-WRITE-share handle also excludes the atomic
+        // state writer. Retain the exact package capabilities while replacing
+        // only that ancestor with the existing state-writer sharing contract:
+        // READ|WRITE sharing, still no DELETE. Both root handles overlap and
+        // must identify the same full 128-bit file ID before the old is dropped.
+        let state_root = open_path_directory(root.as_os_str())?;
+        if full_identity_of_handle(state_root.as_raw_handle())?
+            != full_identity_of_handle(self.ancestors[0].as_raw_handle())?
+        {
+            return Err("WAKE_SAME_STATE_PACKAGE_CHANGED".into());
+        }
+        self.ancestors[0] = state_root;
+        if self.publication.is_none() {
+            let directory = open_relative_object(
+                &self.ancestors[1],
+                &self.chain[1],
+                true,
+                false,
+                FILE_SHARE_READ,
+            )?;
+            if full_identity_of_handle(directory.as_raw_handle())?
+                != full_identity_of_handle(self.ancestors[2].as_raw_handle())?
+            {
+                return Err("WAKE_SAME_STATE_PACKAGE_CHANGED".into());
+            }
+            // The stronger handle is acquired before the original is released.
+            self.ancestors[2] = directory;
+        }
+        self.revalidate()
+    }
+
     pub(crate) fn holds_exclusive_launch_images(&self) -> bool {
         self.exclusive_launch_images
     }

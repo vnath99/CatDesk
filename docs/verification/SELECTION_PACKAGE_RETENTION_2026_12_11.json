@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T18:25:19.786604+00:00",
+  "scope": "DEVELOPMENT_WINDOWS_SOURCE_QUALIFICATION_NOT_RELEASE_OR_INSTALLED_ACCEPTANCE",
+  "baseSource": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "originalSourceVerdict": "INCONCLUSIVE",
+  "originalFinding": "IE-R1",
+  "originalFindingConfirmedVulnerability": false,
+  "correction": [
+    "Retain exact installed-destination capabilities through pointer mutation, durable COMPLETE receipt and handoff cleanup.",
+    "Reuse the original exclusive predecessor; keep rollback, request identity and sticky no-replay attempts.",
+    "Overlap root handles with identical full128-bit file identity before replacing publication-only sharing with existing state-writer sharing; package capabilities stay held."
+  ],
+  "observedIntermediateFailure": {
+    "error": "STATE_REPLACE_FAILED",
+    "scope": "Disposable atomic state probe with publication root no-WRITE share held",
+    "originalOutputRetained": true,
+    "productionEffects": 0
+  },
+  "tests": {
+    "actualWindowsAffectedTests": 34,
+    "passed": 34,
+    "failed": 0,
+    "totalLibraryTestsNotClaimedPassed": 800,
+    "retentionScenariosWithinOneTest": 8,
+    "scenarios": "signed reconstruction/local-user selection x fresh/after-publication/before-pointer/after-pointer",
+    "positiveControls": [
+      "Actual atomic state writes succeed while package mutation is denied",
+      "Package rename/write succeeds after completed transaction releases capabilities"
+    ],
+    "negativeControls": [
+      "DELETE and rename denied at Published, OldOwnerStopped, PointerSwitched, NewOwnerProven and Complete",
+      "All five existing package files deny a second writer",
+      "Wrong root full file identity refuses without dropping original package protection",
+      "Changed request cannot resume original durable attempt"
+    ],
+    "strictWakeClippyAllTargetsAllFeatures": true,
+    "commands": [
+      "cargo test --manifest-path wake/Cargo.toml --locked --offline --lib --target-dir <existing-external-target> -j1 runtime::same_state_install::tests:: -- --test-threads=1",
+      "cargo clippy --manifest-path wake/Cargo.toml --locked --offline --all-targets --all-features --target-dir <existing-external-target> -j1 -- -D warnings"
+    ]
+  },
+  "independentReviewPending": true,
+  "nativeReviewStartApprovalNotTransferredFromCF": true,
+  "sourceFiles": [
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "gitBlobSha": "aa9ac068f08a4160ffde872ce805fa2cd221dc76"
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "gitBlobSha": "886017af931fc91b9aa9762d656ef94597ac9576"
+    },
+    {
+      "path": "wake/src/runtime_same_state_install_tests.rs",
+      "gitBlobSha": "cee4b57ea752c797b81591b40da129d403df0b3c"
+    },
+    {
+      "path": "scripts/catdesk-dev-lane.ps1",
+      "gitBlobSha": "030fc86342103c77f1a184d9ab7663a1e54b6ef8"
+    },
+    {
+      "path": "scripts/test-catdesk-dev-lane-admission.ps1",
+      "gitBlobSha": "4dad3e3209669fdfbf3c2a381e872da68e9be716"
+    },
+    {
+      "path": "docs/orchestrator/DEVELOPMENT_STORAGE_ADVISORY.md",
+      "gitBlobSha": "3c4176a7016c0b7fc391d0f3f597ebb2a5c506d3"
+    }
+  ],
+  "retainedOutputs": [
+    {
+      "file": "retention-test-first.private.txt",
+      "sha256": "c2370e86269de183e9a3a4c0e0ee25055db37b4d8c4938f0cf443a4998a2b45b",
+      "bytes": 1126
+    },
+    {
+      "file": "retention-test-root-overlap.private.txt",
+      "sha256": "2ef273181a8159e63bf8aaacc4d10b8ea6d4931d09a4fda700063e13b6c8b26b",
+      "bytes": 586
+    },
+    {
+      "file": "affected-suite.private.txt",
+      "sha256": "a29b60ed40e93ca4ba4bfe9ac7fa5f1a05545fde7ceea9e7e211933d4f39f7de",
+      "bytes": 4495
+    },
+    {
+      "file": "strict-clippy.private.txt",
+      "sha256": "6530e81960ae7bee20929ca6e6b0917cb22d1aa044d71a4bc03865bf860da05d",
+      "bytes": 194
+    }
+  ],
+  "storageCloseout": {
+    "startFreeBytes": 41924481024,
+    "estimatedPeakAdditionalBytes": 8589934592,
+    "estimatedRetainedBytes": 3221225472,
+    "rollbackBytes": 53687091,
+    "finalFreeBytes": 41590620160,
+    "measuredPeak": "NOT_MEASURED",
+    "actualAdditionalRetainedBytes": "UNKNOWN_SHARED_TARGET_REUSED_NO_BASELINE_SCAN",
+    "newTargetOrClone": false,
+    "incremental": false,
+    "removedScopes": [],
+    "retentionHolds": [
+      "Existing external Cargo target reused for continuing qualification; no historical pruning.",
+      "Minimal original failed synthetic fixture and its output retained for diagnosis."
+    ],
+    "concurrentActivityCaveat": "Free-space delta includes other system activity; it is not claimed as exclusively attributable allocation or recovery.",
+    "freeSpaceDeltaBytes": -333860864
+  },
+  "nativeModelDelegation": false,
+  "productionBinaryChanged": false,
+  "protectedAclChanges": 0,
+  "signaturesCreated": 0,
+  "messagesReplayed": 0,
+  "installedUninterruptedCycles": 0,
+  "requiredInstalledCycles": 3
+}

@@ -1280,6 +1280,23 @@ impl<'p> SameStateInstallResources<'p> {
             .manifest
             .package_id
             .clone();
+        // These are installed-destination capabilities, separate from the
+        // fixed submission/source pins in the grant. Keep them through pointer
+        // publication, the COMPLETE receipt and handoff cleanup, including
+        // resumption of the original durable request.
+        let mut installed_packages = Vec::new();
+        if !rollback
+            && matches!(
+                ledger.phase(),
+                InstallPhaseV1::Published
+                    | InstallPhaseV1::OldOwnerStopped
+                    | InstallPhaseV1::PointerSwitched
+                    | InstallPhaseV1::NewOwnerProven
+                    | InstallPhaseV1::Complete
+            )
+        {
+            self.retain_selection_packages(&mut installed_packages)?;
+        }
         let envelope_sha = digest(self.grant.envelope_bytes());
         let binding = SameStateHandoffV3 {
             schema_version: 3,
@@ -1368,11 +1385,8 @@ impl<'p> SameStateInstallResources<'p> {
         if ledger.phase() == InstallPhaseV1::Staged {
             // A publication attempt is sticky. After a crash, only two exact
             // complete destinations prove publication; never repeat a rename.
-            let publication_pins = if ledger.publication_attempt_present()? {
-                let mut pins = self.grant.pins_mut()?;
-                verify_package(&self.store, &candidate_id, &pins.candidate)?;
-                verify_previous_package(&self.store, &previous_id, &mut pins.previous)?;
-                Vec::new()
+            if ledger.publication_attempt_present()? {
+                self.retain_selection_packages(&mut installed_packages)?;
             } else {
                 let publication = {
                     let mut pins = self.grant.pins_mut()?;
@@ -1388,28 +1402,32 @@ impl<'p> SameStateInstallResources<'p> {
                 };
                 self.grant.revalidate()?;
                 ledger.record_publication_attempt()?;
-                publication.publish(ledger)?
-            };
+                installed_packages = publication.publish(ledger)?;
+                self.retain_selection_packages(&mut installed_packages)?;
+            }
             if stop_after == Some("after-publication") {
                 return Err("FIXTURE_SAME_STATE_COMMIT_INTERRUPTED".into());
             }
             ledger.record_phase(InstallPhaseV1::Published, None)?;
-            drop(publication_pins);
+            #[cfg(test)]
+            tests::observe_selection_phase(ledger.phase());
         }
         if ledger.phase() == InstallPhaseV1::Published {
-            let mut pins = self.grant.pins_mut()?;
-            verify_package(&self.store, &candidate_id, &pins.candidate)?;
-            verify_previous_package(&self.store, &previous_id, &mut pins.previous)?;
-            drop(pins);
+            self.retain_selection_packages(&mut installed_packages)?;
             self.grant.revalidate()?;
             // Actual stopped singleton/browser leases remain owned by self.
             ledger.record_phase(InstallPhaseV1::OldOwnerStopped, None)?;
+            #[cfg(test)]
+            tests::observe_selection_phase(ledger.phase());
             #[cfg(test)]
             if stop_after == Some("before-pointer") {
                 return Err("FIXTURE_SAME_STATE_COMMIT_INTERRUPTED".into());
             }
         }
         if ledger.phase() == InstallPhaseV1::OldOwnerStopped {
+            if !rollback {
+                self.retain_selection_packages(&mut installed_packages)?;
+            }
             self.grant.revalidate()?;
             self.revalidate_excluded_images()?;
             ledger.record_pointer_attempt()?;
@@ -1457,24 +1475,39 @@ impl<'p> SameStateInstallResources<'p> {
                 InstallPhaseV1::PointerSwitched,
                 Some(&ledger.binding().planned_selection_sha256.clone()),
             )?;
+            #[cfg(test)]
+            tests::observe_selection_phase(ledger.phase());
         }
         if ledger.phase() == InstallPhaseV1::PointerSwitched {
+            if !rollback {
+                self.retain_selection_packages(&mut installed_packages)?;
+            }
             self.grant.revalidate()?;
             self.revalidate_excluded_images()?;
             ledger.record_phase(
                 InstallPhaseV1::NewOwnerProven,
                 Some(&ledger.binding().planned_selection_sha256.clone()),
             )?;
+            #[cfg(test)]
+            tests::observe_selection_phase(ledger.phase());
         }
         if ledger.phase() == InstallPhaseV1::NewOwnerProven {
+            if !rollback {
+                self.retain_selection_packages(&mut installed_packages)?;
+            }
             self.grant.revalidate()?;
             self.revalidate_excluded_images()?;
             ledger.record_phase(
                 InstallPhaseV1::Complete,
                 Some(&ledger.binding().planned_selection_sha256.clone()),
             )?;
+            #[cfg(test)]
+            tests::observe_selection_phase(ledger.phase());
         }
         let complete = ledger.complete_record_sha256()?.to_owned();
+        if !rollback {
+            self.retain_selection_packages(&mut installed_packages)?;
+        }
         self.grant.revalidate()?;
         self.revalidate_excluded_images()?;
         if handoff_path.exists() {
@@ -1496,6 +1529,29 @@ impl<'p> SameStateInstallResources<'p> {
             "selectionSha256":ledger.binding().planned_selection_sha256,"completeRecordSha256":complete,
             "hostStarted":false,"browserStarted":false,"messagesSent":0,"workingAcceptance":false}),
         )
+    }
+
+    fn retain_selection_packages(&self, retained: &mut Vec<RuntimePackagePinsV3>) -> Result<()> {
+        let mut pins = self.grant.pins_mut()?;
+        let SameStateReadPinsV3 {
+            candidate,
+            previous,
+            ..
+        } = &mut *pins;
+        // A current working predecessor already owns exclusive executable
+        // handles. Reuse that exact guard, never reopen its image data.
+        if previous.holds_exclusive_launch_images()
+            && candidate.manifest().package_id == previous.manifest().package_id
+        {
+            if candidate.manifest() != previous.manifest()
+                || candidate.runtime_manifest_bytes() != previous.runtime_manifest_bytes()
+            {
+                return Err("WAKE_SAME_STATE_PUBLISHED_PACKAGE_MISMATCH".into());
+            }
+        } else {
+            retain_selection_package(&self.store, candidate, retained)?;
+        }
+        retain_selection_package(&self.store, previous, retained)
     }
 
     fn require_handoff(&self, expected: &SameStateHandoffV3) -> Result<ReviewedInstallTransaction> {
@@ -1533,6 +1589,37 @@ fn materialize(
     stage.copy_package(source)?;
     verify_package(store, name, source)?;
     stage.revalidate()
+}
+
+fn retain_selection_package(
+    store: &Store,
+    source: &mut RuntimePackagePinsV3,
+    retained: &mut Vec<RuntimePackagePinsV3>,
+) -> Result<()> {
+    if source.holds_exclusive_launch_images() {
+        return source.retain_selection_directory(store.root());
+    }
+    let id = &source.manifest().package_id;
+    if let Some(observed) = retained
+        .iter_mut()
+        .find(|pin| pin.manifest().package_id == *id)
+    {
+        if observed.manifest() != source.manifest()
+            || observed.runtime_manifest_bytes() != source.runtime_manifest_bytes()
+        {
+            return Err("WAKE_SAME_STATE_PUBLISHED_PACKAGE_MISMATCH".into());
+        }
+        return observed.retain_selection_directory(store.root());
+    }
+    let mut observed = RuntimePackagePinsV3::installed(store.root(), id)?;
+    observed.retain_selection_directory(store.root())?;
+    if observed.manifest() != source.manifest()
+        || observed.runtime_manifest_bytes() != source.runtime_manifest_bytes()
+    {
+        return Err("WAKE_SAME_STATE_PUBLISHED_PACKAGE_MISMATCH".into());
+    }
+    retained.push(observed);
+    Ok(())
 }
 
 fn verify_package(store: &Store, id: &str, source: &RuntimePackagePinsV3) -> Result<()> {

@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "sourceCommitBinding": "EXACT_FULL_COMMIT_IN_FROZEN_REVIEW_PROMPT; verify each listed Git blob",
+  "comparisonBase": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "contractId": "dec11-selection-retention-cumulative-review",
+  "scope": "Same cumulative source review, closing IE-R1 through retained object capabilities; no broader effects",
+  "originalVerdict": "INCONCLUSIVE",
+  "originalFindingConfirmedDefect": false,
+  "priorReports": [
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-A.json",
+      "ref": "4539c11e123da83b87865638807dbbf3be13470e"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-B.json",
+      "ref": "4539c11e123da83b87865638807dbbf3be13470e"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-C.json",
+      "ref": "4539c11e123da83b87865638807dbbf3be13470e"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-D.json",
+      "ref": "4539c11e123da83b87865638807dbbf3be13470e"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-E.json",
+      "ref": "4539c11e123da83b87865638807dbbf3be13470e"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-F.json",
+      "ref": "4539c11e123da83b87865638807dbbf3be13470e"
+    },
+    {
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/integration-G.json",
+      "ref": "4539c11e123da83b87865638807dbbf3be13470e"
+    }
+  ],
+  "expectedOnlySourceDeltaPaths": [
+    "docs/orchestrator/DEVELOPMENT_STORAGE_ADVISORY.md",
+    "scripts/catdesk-dev-lane.ps1",
+    "scripts/test-catdesk-dev-lane-admission.ps1",
+    "wake/src/install_broker_source_runtime.rs",
+    "wake/src/runtime_same_state_install.rs",
+    "wake/src/runtime_same_state_install_tests.rs"
+  ],
+  "batches": [
+    {
+      "batch": "D",
+      "purpose": "Inspect exact installed-destination pin lifetime, original-request resume, root writer sharing and native positive/negative controls. Do not infer namespace ACLs from root identity.",
+      "entries": [
+        {
+          "path": "wake/src/install_broker_source_runtime.rs",
+          "gitBlobSha": "aa9ac068f08a4160ffde872ce805fa2cd221dc76",
+          "workingBytesSha256": "435935fd84abbc8a02483d7c68a56849d26202bdcc02950b397b507dcacbd9fe",
+          "ranges": [
+            {
+              "startLine": 699,
+              "endLine": 752
+            }
+          ],
+          "requiredGuarantee": "Overlapping same-full-ID root handle permits state writes while exact package capability stays held; wrong identity refuses before old handle is dropped."
+        },
+        {
+          "path": "wake/src/runtime_same_state_install.rs",
+          "gitBlobSha": "886017af931fc91b9aa9762d656ef94597ac9576",
+          "workingBytesSha256": "ae1889f007f09f9c36bfd2185db343aaa2a21279a90c00a728d3595bfe3b0b46",
+          "ranges": [
+            {
+              "startLine": 1254,
+              "endLine": 1453
+            },
+            {
+              "startLine": 1454,
+              "endLine": 1564
+            },
+            {
+              "startLine": 1594,
+              "endLine": 1624
+            }
+          ],
+          "requiredGuarantee": "Retain destination capabilities through pointer mutation, COMPLETE receipt and cleanup; source pins are separate; preserve exclusive predecessor, rollback, sticky attempts and exact-request resume."
+        },
+        {
+          "path": "wake/src/runtime_same_state_install_tests.rs",
+          "gitBlobSha": "cee4b57ea752c797b81591b40da129d403df0b3c",
+          "workingBytesSha256": "2e61f11be3fe7194908b78e9bc23707bc7fd40e4f51da8373ae497b9c42a8fcc",
+          "ranges": [
+            {
+              "startLine": 1529,
+              "endLine": 1614
+            },
+            {
+              "startLine": 1615,
+              "endLine": 1708
+            },
+            {
+              "startLine": 2111,
+              "endLine": 2158
+            }
+          ],
+          "requiredGuarantee": "Actual Windows mutation refusal during terminal phases, atomic state writer success, post-completion mutation positive control, exact resume and wrong-root rejection."
+        }
+      ]
+    },
+    {
+      "batch": "C",
+      "purpose": "Assess the small default-reserve compatibility delta and cumulative closure using D and genuine prior unchanged-body assessments with their limits. Only independently justified cumulative PASS may set all completion flags.",
+      "entries": [
+        {
+          "path": "scripts/catdesk-dev-lane.ps1",
+          "gitBlobSha": "030fc86342103c77f1a184d9ab7663a1e54b6ef8",
+          "workingBytesSha256": "afc77d385a299b417d07b49c3a82f43aed73f8a3a63d799f981c6a957311874b",
+          "ranges": [
+            {
+              "startLine": 70,
+              "endLine": 137
+            }
+          ],
+          "requiredGuarantee": "Caller supplies no reserve override; shared zero-default receipt must match, with physical budgets/identity/expiry/unsafe-output/refusal guards preserved."
+        },
+        {
+          "path": "scripts/test-catdesk-dev-lane-admission.ps1",
+          "gitBlobSha": "4dad3e3209669fdfbf3c2a381e872da68e9be716",
+          "workingBytesSha256": "cfefaa6c21b96a0e51fbd0a52db3985e3d8aecfd6c226e2d9db0d57cfacc7fd8",
+          "ranges": [
+            {
+              "startLine": 1,
+              "endLine": 73
+            },
+            {
+              "startLine": 111,
+              "endLine": 137
+            }
+          ],
+          "requiredGuarantee": "93 distinct source admission cases passed in both supported editions; correct default and wrong-reserve refusal remain differentiated."
+        },
+        {
+          "path": "docs/orchestrator/DEVELOPMENT_STORAGE_ADVISORY.md",
+          "gitBlobSha": "3c4176a7016c0b7fc391d0f3f597ebb2a5c506d3",
+          "workingBytesSha256": "e1b318f476dacfcee670982ee490fb071e3e58633f8468882ee0fbea8b9a6219",
+          "ranges": [
+            {
+              "startLine": 1,
+              "endLine": 60
+            }
+          ],
+          "requiredGuarantee": "Actual capacity/rollback and existing independent guards remain; no historical removal authority."
+        }
+      ]
+    }
+  ],
+  "limits": [
+    "Public-source read only, no execution, credentials, source writes, signing, install or supplied verdict.",
+    "Original CF INCONCLUSIVE and all unknown submissions remain preserved.",
+    "Runtime and installed acceptance are not established by source review."
+  ]
+}

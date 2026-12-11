@@ -12,6 +12,26 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
+type SelectionPhaseHook = Box<dyn FnMut(InstallPhaseV1)>;
+thread_local! {
+    static SELECTION_PHASE_HOOK: std::cell::RefCell<Option<SelectionPhaseHook>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(super) fn observe_selection_phase(phase: InstallPhaseV1) {
+    SELECTION_PHASE_HOOK.with(|slot| {
+        if let Some(hook) = slot.borrow_mut().as_mut() {
+            hook(phase);
+        }
+    });
+}
+
+struct SelectionPhaseObserver;
+impl Drop for SelectionPhaseObserver {
+    fn drop(&mut self) {
+        SELECTION_PHASE_HOOK.with(|slot| *slot.borrow_mut() = None);
+    }
+}
+
 fn acquire_fixture_resources(
     grant: PolicyVerifiedSameStateSelectionV3<'_>,
 ) -> Result<SameStateInstallResources<'_>> {
@@ -1506,6 +1526,178 @@ fn same_state_real_files_signed_reconstruction_selects_stopped_and_preserves_sta
 }
 
 #[test]
+fn same_state_selection_retains_destinations_through_complete_and_original_resume() {
+    for local in [false, true] {
+        for interruption in [
+            None,
+            Some("after-publication"),
+            Some("before-pointer"),
+            Some("after-pointer"),
+        ] {
+            let mut fixture = if local {
+                Fixture::qualified_selection(true, false)
+            } else {
+                Fixture::new()
+            };
+            let handle = fixture.handle.try_clone().unwrap();
+            let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
+            let request = if local {
+                fixture.local_request(&guard)
+            } else {
+                fixture.signed(&guard)
+            };
+            let admission = guard
+                .same_state_admission_v3(&digest(&request), 1000)
+                .unwrap();
+            let resources =
+                acquire_fixture_resources(fixture.grant(&admission, request.clone())).unwrap();
+            let original = resources.grant().original_selection_bytes().unwrap();
+            let mut ledger = guard
+                .begin_same_state_v3(resources.grant(), &admission, &original)
+                .unwrap();
+            if let Some(stop) = interruption {
+                assert_eq!(
+                    resources
+                        .commit_selection_inner(&mut ledger, Some(stop))
+                        .unwrap_err(),
+                    "FIXTURE_SAME_STATE_COMMIT_INTERRUPTED"
+                );
+                drop(ledger);
+                // Resume only the exact original request. Its durable attempt
+                // is retained; a different request cannot enter this ledger.
+                let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
+                assert!(
+                    guard
+                        .same_state_admission_v3(&"f".repeat(64), 1001)
+                        .is_err()
+                );
+                let admission = guard
+                    .same_state_admission_v3(&digest(&request), 1001)
+                    .unwrap();
+                assert_eq!(admission.accepted_at_utc_seconds, 1000);
+                let resources =
+                    acquire_fixture_resources(fixture.grant(&admission, request)).unwrap();
+                let original = resources.grant().original_selection_bytes().unwrap();
+                let mut ledger = guard
+                    .begin_same_state_v3(resources.grant(), &admission, &original)
+                    .unwrap();
+                verify_retained_selection(&fixture, resources, &mut ledger);
+                assert_eq!(ledger.phase(), InstallPhaseV1::Complete);
+                drop(ledger);
+            } else {
+                verify_retained_selection(&fixture, resources, &mut ledger);
+                assert_eq!(ledger.phase(), InstallPhaseV1::Complete);
+                drop(ledger);
+            }
+            drop(handle);
+            // Positive control: fixture-owned destination mutation becomes
+            // possible only after the complete transaction releases its pins.
+            let candidate = fixture
+                .state
+                .join("versions")
+                .join(&fixture.payload.candidate.manifest.package_id);
+            let moved = fixture
+                .state
+                .join("versions")
+                .join("post-complete-positive-control");
+            std::fs::rename(&candidate, &moved).unwrap();
+            std::fs::rename(&moved, &candidate).unwrap();
+            OpenOptions::new()
+                .write(true)
+                .open(candidate.join("adapter.py"))
+                .unwrap();
+            fixture.preserved();
+            fixture.cleanup();
+        }
+    }
+}
+
+fn verify_retained_selection<'p>(
+    fixture: &Fixture,
+    resources: SameStateInstallResources<'p>,
+    ledger: &mut AdmittedSameStateLedgerLeaseV3<'_, 'p>,
+) {
+    let state = fixture.state.clone();
+    let candidate = fixture.payload.candidate.clone();
+    let previous = fixture.payload.rollback_authority.release().clone();
+    let observed = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let captured = observed.clone();
+    SELECTION_PHASE_HOOK.with(|slot| {
+        assert!(slot.borrow().is_none());
+        *slot.borrow_mut() = Some(Box::new(move |phase| {
+            captured.borrow_mut().push(phase);
+            // Retained package/root handles must permit the real atomic
+            // state writer without permitting another package mutator.
+            let probe = state.join("selection-capability-probe.json");
+            crate::store::atomic_bytes(&probe, b"inert fixture probe").unwrap();
+            std::fs::remove_file(probe).unwrap();
+            for release in [&candidate, &previous] {
+                let package = state.join("versions").join(&release.manifest.package_id);
+                assert!(
+                    OpenOptions::new()
+                        .access_mode(0x00010000)
+                        .share_mode(7)
+                        .custom_flags(0x02200000)
+                        .open(&package)
+                        .is_err(),
+                    "package DELETE admitted at {phase:?}"
+                );
+                assert!(
+                    OpenOptions::new()
+                        .access_mode(0x00000002)
+                        .share_mode(7)
+                        .custom_flags(0x02200000)
+                        .open(&package)
+                        .is_err(),
+                    "package child-writer admitted at {phase:?}"
+                );
+                assert!(
+                    std::fs::rename(&package, state.join("forbidden-selection-rename")).is_err(),
+                    "package rename admitted at {phase:?}"
+                );
+                for name in [
+                    "adapter.py",
+                    "wake_bridge.py",
+                    "CatDeskWakeHost.exe",
+                    "CatDeskBinagotchy.exe",
+                    "manifest.json",
+                ] {
+                    assert!(
+                        package.join(name).is_file(),
+                        "fixture must test an existing package file: {name}"
+                    );
+                    assert!(
+                        OpenOptions::new()
+                            .write(true)
+                            .open(package.join(name))
+                            .is_err(),
+                        "package write admitted at {phase:?}: {name}"
+                    );
+                }
+            }
+        }));
+    });
+    let observer = SelectionPhaseObserver;
+    let result = resources.commit_selection(ledger).unwrap();
+    drop(observer);
+    assert_eq!(result["status"], "SELECTED_STOPPED");
+    let observed = observed.borrow();
+    assert_eq!(observed.last(), Some(&InstallPhaseV1::Complete));
+    if observed.contains(&InstallPhaseV1::Published) {
+        assert_eq!(
+            &*observed,
+            &[
+                InstallPhaseV1::Published,
+                InstallPhaseV1::OldOwnerStopped,
+                InstallPhaseV1::PointerSwitched,
+                InstallPhaseV1::NewOwnerProven,
+                InstallPhaseV1::Complete,
+            ]
+        );
+    }
+}
+
+#[test]
 fn same_state_receipt_misrepresentation_refuses_before_intent() {
     let mut fixture = Fixture::new();
     let handle = fixture.handle.try_clone().unwrap();
@@ -1913,6 +2105,55 @@ fn with_staged_publication(
     drop(ledger);
     drop(resources);
     drop(handle);
+}
+
+#[test]
+fn same_state_selection_root_sharing_handoff_preserves_exact_identity() {
+    let mut fixture = Fixture::new();
+    with_staged_publication(&mut fixture, |fixture, ledger, envelope_sha| {
+        let publication = RuntimePackagePublicationV3::prepare(
+            &fixture.state,
+            &fixture.payload,
+            envelope_sha,
+            ledger,
+            &fixture.policy,
+        )
+        .unwrap();
+        ledger.record_publication_attempt().unwrap();
+        let mut pins = publication.publish(ledger).unwrap();
+        let wrong_root = fixture.path.join("different-root-positive-control");
+        std::fs::create_dir(&wrong_root).unwrap();
+        for pin in &mut pins {
+            assert_eq!(
+                pin.retain_selection_directory(&wrong_root).unwrap_err(),
+                "WAKE_SAME_STATE_PACKAGE_CHANGED"
+            );
+            // A failed identity comparison must leave the original installed
+            // directory capability held, rather than swapping by pathname.
+            let package = fixture
+                .state
+                .join("versions")
+                .join(&pin.manifest().package_id);
+            assert!(
+                OpenOptions::new()
+                    .access_mode(0x00010000)
+                    .share_mode(7)
+                    .custom_flags(0x02200000)
+                    .open(package)
+                    .is_err()
+            );
+            pin.retain_selection_directory(&fixture.state).unwrap();
+        }
+        let probe = fixture.state.join("root-identity-write-probe.json");
+        crate::store::atomic_bytes(&probe, b"inert exact-root probe").unwrap();
+        std::fs::remove_file(probe).unwrap();
+        assert_eq!(
+            std::fs::read(fixture.state.join("current.json")).unwrap(),
+            fixture.before
+        );
+    });
+    fixture.preserved();
+    fixture.cleanup();
 }
 
 #[test]
