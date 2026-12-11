@@ -38,6 +38,16 @@ pub(crate) fn deliver_next(workspace: &Path, project: &str) -> Result<Value, Str
     deliver_selected(workspace, project, Selection::Next)
 }
 
+/// Retain the existing automation owner's cancellation/revocation guard across
+/// the durable handoff. All CLI delivery and no-replay checks remain shared.
+pub(crate) fn deliver_next_guarded(
+    workspace: &Path,
+    project: &str,
+    keep_running: &dyn Fn() -> Result<(), String>,
+) -> Result<Value, String> {
+    deliver_selected_guarded(workspace, project, Selection::Next, keep_running)
+}
+
 pub(crate) fn retire_expired(
     workspace: &Path,
     project: &str,
@@ -159,10 +169,20 @@ fn deliver_selected(
     project: &str,
     selection: Selection<'_>,
 ) -> Result<Value, String> {
-    deliver_with_sender(
+    deliver_selected_guarded(workspace, project, selection, &|| Ok(()))
+}
+
+fn deliver_selected_guarded(
+    workspace: &Path,
+    project: &str,
+    selection: Selection<'_>,
+    keep_running: &dyn Fn() -> Result<(), String>,
+) -> Result<Value, String> {
+    deliver_with_sender_guarded(
         workspace,
         project,
         selection,
+        keep_running,
         |store, event, target, before, keep, handoff| {
             runtime::run_scoped_manual_end_turn_handoff(
                 store, event, target, 180, before, keep, handoff,
@@ -184,6 +204,24 @@ fn deliver_with_sender(
         &mut dyn FnMut(&Event, &Target) -> Result<(), String>,
     ) -> Result<Value, String>,
 ) -> Result<Value, String> {
+    deliver_with_sender_guarded(workspace, project, selection, &|| Ok(()), send)
+}
+
+fn deliver_with_sender_guarded(
+    workspace: &Path,
+    project: &str,
+    selection: Selection<'_>,
+    keep_running: &dyn Fn() -> Result<(), String>,
+    send: impl FnOnce(
+        &Store,
+        &Event,
+        &Target,
+        &mut dyn FnMut(&Event, &Target) -> Result<(), String>,
+        &dyn Fn() -> Result<(), String>,
+        &mut dyn FnMut(&Event, &Target) -> Result<(), String>,
+    ) -> Result<Value, String>,
+) -> Result<Value, String> {
+    keep_running()?;
     if !protocol::valid_id(project)
         || matches!(selection, Selection::Exact { request_id, call_id, event_id }
         if ![request_id, call_id, event_id].into_iter().all(protocol::valid_id))
@@ -234,6 +272,7 @@ fn deliver_with_sender(
     )?;
     let held = std::cell::RefCell::new(Some(lease));
     let guard = || {
+        keep_running()?;
         if let Some(lease) = held.borrow().as_ref() {
             lease.check_source_task(&record.target, &target, &record.event_id)?;
         }
@@ -339,6 +378,19 @@ pub(crate) fn fixture_manual_submission_fence(
 mod tests {
     use super::*;
     use catdesk_wake::store::{Phase, Receipt, WakeIntent};
+
+    #[test]
+    fn automatic_manual_wake_guard_stops_before_scope_state_or_browser() {
+        let root =
+            std::env::temp_dir().join(format!("catdesk-manual-cancel-{}", uuid::Uuid::new_v4()));
+        assert!(!root.exists());
+        assert_eq!(
+            deliver_next_guarded(&root, "alpha", &|| Err("WEB_AUTO_OWNER_STOPPED".into()))
+                .unwrap_err(),
+            "WEB_AUTO_OWNER_STOPPED"
+        );
+        assert!(!root.exists());
+    }
 
     #[test]
     fn manual_wake_delivery_timeout_preserves_exact_refusal_for_exit2() {

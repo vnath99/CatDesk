@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T00:17:26.046112+00:00",
+  "state": "DEVELOPMENT_SCOPED_MANUAL_WAKE_QUALIFIED_NOT_INSTALLED",
+  "baseSourceCommit": "9b971902f886b133c01511f5ed6c01132e87f658",
+  "sourceFilesSha256": {
+    "src\\operator_web_auto.rs": "489086088c296807b8c72b2f1ceb359269575fd6fe7ca2b000f987f7422a3208",
+    "src\\web_context_control.rs": "98de611cfc46ffba85d98c8d9b401c0d4a26fcc769d0edc1ebb03c747835bbc9",
+    "src\\web_conversation_context.rs": "ae55965fdce23edff5f51c1dac1441c07904f208f4e86a20819829e7736654d6",
+    "src\\web_work.rs": "dcd1ec573c9bc29fc5a157fc7023b80da403d25414c0e1208a108e08614f030a",
+    "src\\web_work_manual_delivery.rs": "713e2dc56494e919fa68e696fd20c58549ca4396655d71dbe15253c16e7ca295"
+  },
+  "demonstratedGap": "Task manual_end_turn records a queue-only intent. Generic Wake rounds intentionally skip it. The existing exact sender previously had no automatic caller.",
+  "change": {
+    "consumer": "Existing per-project Web automation driver and project slots",
+    "sender": "Existing bounded scoped manual end-turn sender",
+    "defaultEnabled": false,
+    "policyField": "automaticManualWakeEnabled",
+    "atomicActiveTargetAndPolicyRead": true,
+    "guardRetainedThroughHandoff": true,
+    "workSnapshotIsAuthority": false,
+    "unknownOrHeldOutcomeRetried": false,
+    "timeoutClassifiedAsSent": false,
+    "sentRequires": "SENT plus EXACT_USER_MESSAGE_APPENDED durable receipt",
+    "backendOnlyAutomaticWorkersAdded": false,
+    "newSchedulerOwnerOrConnection": false
+  },
+  "tests": [
+    {
+      "name": "automatic-driver",
+      "passed": 26,
+      "failed": 0,
+      "stdoutSha256": "028da4d40a239e6e64cc5f06b840c675239e4b3bbcedfa7baa35fc5beb8f4e4d",
+      "stderrSha256": "2dd357029813770199a7a67639b07f14d37d595d0cd1ff930979fc25ab4d60ce",
+      "reusedUnchangedModuleEvidence": false
+    },
+    {
+      "name": "guarded-manual-delivery",
+      "passed": 3,
+      "failed": 0,
+      "stdoutSha256": "2cca796c758471eb6bb9d513d4adda9c11f44d5fb76b3f7ec3f9b46427b36258",
+      "stderrSha256": "ef41e3a6257e83b34e8f2f92a5250ee4b23a172957c5c2a25c12ce4fec5a321e",
+      "reusedUnchangedModuleEvidence": true
+    },
+    {
+      "name": "policy-tool-contract",
+      "passed": 6,
+      "failed": 0,
+      "stdoutSha256": "f53c954e79219cc1f2c01f41705c526658585377796158415df21ae3c733388f",
+      "stderrSha256": "c8c98fd487a1a0b72390d8f90cbec2a93e55c45cbe3ca6af7e4f62709a86d587",
+      "reusedUnchangedModuleEvidence": true
+    },
+    {
+      "name": "context-state-and-compatibility",
+      "passed": 25,
+      "failed": 0,
+      "stdoutSha256": "883e47f02693528acd3c5e1e441af1383f6691b3150da8153f0bc6ed915e1596",
+      "stderrSha256": "608f76e99f64596dcec45f3786fea96915dd5544ac924db032bc9509f96ca746",
+      "reusedUnchangedModuleEvidence": true
+    }
+  ],
+  "totalRelevantTestsPassed": 60,
+  "strictClippy": {
+    "exit": 0,
+    "command": "cargo clippy --locked --offline --bin catdesk --tests -- -D warnings",
+    "stderrSha256": "0010175f79a7f44068c5a6de10bc0f1c626c16d309698346019b3eb754eec2a8"
+  },
+  "testLimits": [
+    "Driver result fixtures are inert and do not create browser delivery authority.",
+    "Sender tests reuse the existing native authority guards.",
+    "No installed autonomous delivery or coding cycle is established by source tests."
+  ],
+  "compatibility": {
+    "legacyFalseFlagOmitted": true,
+    "enabledPolicyRequiresNewReader": true,
+    "rollbackProcedure": "Disable the new flag with the upgraded supported writer and settle the exact in-flight owner and receipt before using an older strict policy reader. Preserve unknown submissions."
+  },
+  "preserved": {
+    "installedSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "frozenFormatterCommit": "ca74181eab1ef3f703b3fe4c216687d2c4c7b097",
+    "originalAndTypedReviewContractHashesVerified": true,
+    "genuineTypedReportVerified": true,
+    "newTypedContractApprovalClaimed": false,
+    "producerOrPromotionAttempted": false,
+    "taskGrantsOrBrowserMessagesCreatedByTests": false
+  },
+  "attemptEvidence": {
+    "initialNineTestPassPreserved": true,
+    "fixtureTypeCompileErrorCorrectedBeforeExecution": true,
+    "coldBudgetRefusalBeforeNewCompiler": true,
+    "finalWarmReuseAdmissionPassed": true
+  },
+  "storage": {
+    "initialPeakEstimateBytes": 8589934592,
+    "finalWarmAdditionalPeakEstimateBytes": 1073741824,
+    "finalWarmExpectedAdditionalRetainedBytes": 268435456,
+    "peakMeasuredBytes": null,
+    "taskOwnedCompilerOutput": "Temporary output retained only through independent-review findings and closeout; no historical output adopted or removed",
+    "historicalCachesDeleted": false
+  },
+  "releaseGates": [
+    "Genuine independent development source review is pending for this change.",
+    "Frozen backend formatter producer still awaits its separate exact typed native-contract start authority.",
+    "An existing normal or scoped serving owner must be qualified; backend-only startup remains inert.",
+    "The upgraded reader must be present before enabling the new project policy."
+  ],
+  "installedAcceptance": {
+    "newUninterruptedCodingCycles": 0,
+    "twoProjectAccepted": false,
+    "restartLogonAccepted": false,
+    "guardedRollbackAccepted": false,
+    "oldRecoveredDecember3CyclePreserved": true
+  }
+}

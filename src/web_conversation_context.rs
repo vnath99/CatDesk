@@ -46,6 +46,9 @@ pub struct ContextPressurePolicy {
     /// Explicit consent for periodic browser reads when rollover is disabled.
     #[serde(default)]
     pub automatic_observation_enabled: bool,
+    /// Opt in to the existing exact task self-Wake sender, not a new grant.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub automatic_manual_wake_enabled: bool,
     /// Allow an advisory rollover request after an incomplete browser capture.
     /// This remains opt-in even when automatic rollover is enabled.
     #[serde(default)]
@@ -61,6 +64,7 @@ impl Default for ContextPressurePolicy {
             warning_threshold_tokens: None,
             automatic_rollover_enabled: false,
             automatic_observation_enabled: false,
+            automatic_manual_wake_enabled: false,
             incomplete_history_rollover: false,
         }
     }
@@ -307,6 +311,9 @@ pub struct PressureStatus {
     pub automatic_rollover_enabled: bool,
     #[serde(default)]
     pub automatic_observation_enabled: bool,
+    /// Opt in to the existing exact task self-Wake sender, not a new grant.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub automatic_manual_wake_enabled: bool,
     #[serde(default)]
     pub incomplete_history_rollover: bool,
     pub rollover_intent: Option<RolloverIntent>,
@@ -1255,6 +1262,7 @@ fn pressure_status(project: &ProjectState, ledger: &ConversationLedger) -> Press
         pressure_assessment: pressure_assessment.into(),
         automatic_rollover_enabled: project.policy.automatic_rollover_enabled,
         automatic_observation_enabled: project.policy.automatic_observation_enabled,
+        automatic_manual_wake_enabled: project.policy.automatic_manual_wake_enabled,
         incomplete_history_rollover: project.policy.incomplete_history_rollover,
         rollover_intent: ledger.rollover_intent.clone(),
         estimate_method: if correlation.known == 0 {
@@ -2707,6 +2715,7 @@ mod tests {
             unknown_source_reserve_tokens: 8,
             automatic_rollover_enabled: true,
             automatic_observation_enabled: false,
+            automatic_manual_wake_enabled: false,
             incomplete_history_rollover: false,
             ..Default::default()
         };
@@ -2912,6 +2921,7 @@ mod tests {
             unknown_source_reserve_tokens: 70,
             automatic_rollover_enabled: false,
             automatic_observation_enabled: false,
+            automatic_manual_wake_enabled: false,
             incomplete_history_rollover: false,
             ..Default::default()
         };

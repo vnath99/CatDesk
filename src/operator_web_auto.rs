@@ -247,6 +247,54 @@ fn background_observation_enabled(workspace: &Path, key: &ConversationKey) -> Re
     Ok(pressure.automatic_observation_enabled || pressure.automatic_rollover_enabled)
 }
 
+fn automatic_manual_wake_enabled(workspace: &Path, key: &ConversationKey) -> Result<bool, String> {
+    let root = workspace.join(".catdesk/web-context");
+    if !root.exists() {
+        return Ok(false);
+    }
+    let meter = WebContextStore::open_read_only(root)?;
+    // Consent and active target belong to one sample, not two store locks.
+    Ok(meter
+        .active_pressure(&key.project_id)?
+        .is_some_and(|pressure| pressure.key == *key && pressure.automatic_manual_wake_enabled))
+}
+
+fn run_automatic_manual_wake_with(
+    workspace: &Path,
+    key: &ConversationKey,
+    keep_running: &dyn Fn() -> Result<(), String>,
+    work: &Value,
+    send: impl FnOnce(&dyn Fn() -> Result<(), String>) -> Result<Value, String>,
+) -> Result<Option<Value>, String> {
+    keep_running()?;
+    if !automatic_manual_wake_enabled(workspace, key)? {
+        return Ok(None);
+    }
+    match work["status"].as_str() {
+        Some("UNOBSERVED") => return Ok(None),
+        Some("DURABLE_SNAPSHOT") => {}
+        _ => return Err("WEB_AUTO_WORK_INTENT_UNAVAILABLE".into()),
+    }
+    if work["active"].is_null() || work["active"]["taskAssignment"].is_null() {
+        return Ok(None);
+    }
+    // This snapshot only skips idle work. The shared sender remains authority
+    // for the live assignment/key, journal, lane, checkpoint, target and expiry.
+    let guard = || {
+        keep_running()?;
+        if !automatic_manual_wake_enabled(workspace, key)? {
+            return Err("WEB_AUTO_MANUAL_WAKE_DISABLED".into());
+        }
+        Ok(())
+    };
+    guard()?;
+    match send(&guard) {
+        Ok(value) => Ok(Some(value)),
+        Err(reason) if reason == "WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT" => Ok(None),
+        Err(reason) => Err(reason),
+    }
+}
+
 fn gated_browser_step<F>(
     wake_state: &'static str,
     action: F,
@@ -481,6 +529,30 @@ fn tick_project_mode(
     background: bool,
     keep_running: &dyn Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
+    tick_project_mode_using(
+        workspace,
+        project,
+        background,
+        keep_running,
+        |key, keep, work| {
+            run_automatic_manual_wake_with(workspace, key, keep, work, |guard| {
+                crate::web_work::deliver_next_manual_wake_guarded(workspace, project, guard)
+            })
+        },
+    )
+}
+
+fn tick_project_mode_using(
+    workspace: &Path,
+    project: &str,
+    background: bool,
+    keep_running: &dyn Fn() -> Result<(), String>,
+    manual_send: impl FnOnce(
+        &ConversationKey,
+        &dyn Fn() -> Result<(), String>,
+        &Value,
+    ) -> Result<Option<Value>, String>,
+) -> Result<Value, String> {
     keep_running()?;
     let (key, source) = match paired_key(workspace, project) {
         Ok(key) => {
@@ -522,6 +594,10 @@ fn tick_project_mode(
             }
         })?;
     keep_running()?;
+    let manual_wake_enabled = background
+        && selected_stage == rollover::AutoStage::Observe
+        && automatic_manual_wake_enabled(workspace, &key)?;
+    let mut observation_enabled = true;
     if background && selected_stage == rollover::AutoStage::Observe {
         let enabled = background_observation_enabled(workspace, &key).inspect_err(|reason| {
             if keep_running().is_ok() {
@@ -534,7 +610,8 @@ fn tick_project_mode(
                 );
             }
         })?;
-        if !enabled {
+        observation_enabled = enabled;
+        if !enabled && !manual_wake_enabled {
             rollover::record_auto_status(
                 workspace,
                 project,
@@ -562,6 +639,24 @@ fn tick_project_mode(
             None,
         )?;
         let result = (|| {
+            if manual_wake_enabled {
+                let work = WorkLedger::status(workspace, project);
+                if let Some(value) = manual_send(&key, keep_running, &work)? {
+                    // A timeout/refusal may be an Ok JSON frame. Only the exact
+                    // durable USER receipt proves sending, never response/task completion.
+                    let stage = if value["phase"] == "SENT"
+                        && value["receipt"]["evidence"] == "EXACT_USER_MESSAGE_APPENDED"
+                    {
+                        "MANUAL_WAKE_SENT"
+                    } else {
+                        "MANUAL_WAKE_ATTENTION"
+                    };
+                    return Ok((stage, value));
+                }
+                if !observation_enabled {
+                    return Ok(("MANUAL_WAKE_IDLE", json!({"browserAction":"NONE"})));
+                }
+            }
             let wake = Store::open(&crate::wake_protocol_client::wake_root_for_workspace(
                 workspace,
             )?)?;
@@ -581,12 +676,19 @@ fn tick_project_mode(
         keep_running()?;
         match result {
             Ok((stage, value)) => {
+                let reason = (stage == "MANUAL_WAKE_ATTENTION").then(|| {
+                    crate::operator_web_error_code(
+                        value["errorCode"]
+                            .as_str()
+                            .unwrap_or("WEB_AUTO_MANUAL_WAKE_UNVERIFIED"),
+                    )
+                });
                 rollover::record_auto_status(
                     workspace,
                     project,
-                    stage,
+                    if reason.is_some() { "ATTENTION" } else { stage },
                     Some(source.generation),
-                    None,
+                    reason,
                 )?;
                 Ok(
                     json!({"action":"web_auto_tick","projectId":project,"stage":stage,"result":value}),
@@ -806,6 +908,335 @@ pub(crate) fn start_scheduler_scoped(state: SharedState, projects: Option<BTreeS
 mod tests {
     use super::*;
     use catdesk_wake::{protocol::digest, store::Receipt};
+
+    fn automatic_manual_wake_fixture(enabled: bool) -> (PathBuf, WebContextStore, ConversationKey) {
+        let root =
+            std::env::temp_dir().join(format!("catdesk-auto-manual-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let meter = WebContextStore::open(root.join(".catdesk/web-context")).unwrap();
+        let key = ConversationKey {
+            project_id: "alpha".into(),
+            conversation_url: "https://chatgpt.com/c/alpha".into(),
+            target_generation: 1,
+        };
+        meter.bind_observed_target(key.clone(), None).unwrap();
+        meter
+            .configure_policy(
+                "alpha",
+                crate::web_conversation_context::ContextPressurePolicy {
+                    automatic_manual_wake_enabled: enabled,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        (root, meter, key)
+    }
+
+    #[cfg(windows)]
+    fn automatic_manual_wake_tick_fixture() -> (PathBuf, Store, ConversationKey) {
+        let (root, _, wake, _, _) = crate::web_work::tests::assignment_fixture_for("alpha");
+        let key = paired_key(&root, "alpha").unwrap();
+        let meter = WebContextStore::open(root.join(".catdesk/web-context")).unwrap();
+        meter.bind_observed_target(key.clone(), None).unwrap();
+        meter
+            .configure_policy(
+                "alpha",
+                crate::web_conversation_context::ContextPressurePolicy {
+                    automatic_manual_wake_enabled: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        runtime::control(&wake, "STOPPED").unwrap();
+        (root, wake, key)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn automatic_manual_wake_tick_uses_opted_sender_before_global_host_gate() {
+        let (root, wake, expected) = automatic_manual_wake_tick_fixture();
+        let calls = std::cell::Cell::new(0);
+        let result = tick_project_mode_using(&root, "alpha", true, &|| Ok(()), |key, keep, _| {
+            keep()?;
+            assert_eq!(key, &expected);
+            calls.set(calls.get() + 1);
+            // Inert result: exercises routing/classification, not browser authority.
+            Ok(Some(
+                json!({"phase":"SENT","receipt":{"evidence":"EXACT_USER_MESSAGE_APPENDED"}}),
+            ))
+        })
+        .unwrap();
+        assert_eq!(calls.get(), 1);
+        assert_eq!(result["stage"], "MANUAL_WAKE_SENT");
+        let control: runtime::Control = read(&wake.root().join("control.json")).unwrap();
+        assert_eq!(control.desired, "STOPPED");
+        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn automatic_manual_wake_tick_retains_timeout_instead_of_claiming_delivery() {
+        let (root, _, _) = automatic_manual_wake_tick_fixture();
+        let timeout = json!({"status":"attention","errorCode":"SCOPED_REVIEW_TIMEOUT",
+            "deliveryPhase":"SUBMITTING","retryAuthorized":false});
+        let result = tick_project_mode_using(&root, "alpha", true, &|| Ok(()), |_, _, _| {
+            Ok(Some(timeout.clone()))
+        })
+        .unwrap();
+        assert_eq!(result["stage"], "MANUAL_WAKE_ATTENTION");
+        assert_eq!(result["result"], timeout);
+        let status: Value =
+            read(&root.join(".catdesk/web-rollovers/alpha/auto-status.json")).unwrap();
+        assert_eq!(status["stage"], "ATTENTION");
+        assert_eq!(status["reason"], "SCOPED_REVIEW_TIMEOUT");
+        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+    }
+
+    fn automatic_manual_wake_pending_fixture() -> Value {
+        // Idle-selection metadata only: the production sender still validates
+        // real authorization, journals and fences. This grants no authority.
+        json!({"status":"DURABLE_SNAPSHOT","active":{"taskAssignment":{"synthetic":true}}})
+    }
+
+    #[test]
+    fn automatic_manual_wake_legacy_is_inert_even_with_observation_enabled() {
+        let (root, meter, key) = automatic_manual_wake_fixture(false);
+        meter
+            .configure_policy(
+                "alpha",
+                crate::web_conversation_context::ContextPressurePolicy {
+                    automatic_observation_enabled: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            run_automatic_manual_wake_with(
+                &root,
+                &key,
+                &|| Ok(()),
+                &automatic_manual_wake_pending_fixture(),
+                |_| panic!("legacy policy must not dispatch")
+            )
+            .unwrap(),
+            None
+        );
+        assert!(!meter.pressure(&key).unwrap().automatic_manual_wake_enabled);
+    }
+
+    #[test]
+    fn automatic_manual_wake_opt_in_delegates_once_without_requiring_global_host() {
+        let (root, meter, key) = automatic_manual_wake_fixture(true);
+        let count = std::cell::Cell::new(0);
+        let result = run_automatic_manual_wake_with(
+            &root,
+            &key,
+            &|| Ok(()),
+            &automatic_manual_wake_pending_fixture(),
+            |guard| {
+                guard()?;
+                count.set(count.get() + 1);
+                Ok(json!({"state":"TEST_DELEGATED_NO_BROWSER"}))
+            },
+        )
+        .unwrap();
+        assert_eq!(count.get(), 1);
+        assert!(result.is_some());
+        assert!(!root.join(".catdesk/wake").exists());
+        assert!(!meter.pressure(&key).unwrap().automatic_observation_enabled);
+    }
+
+    #[test]
+    fn automatic_manual_wake_idle_and_corrupt_work_never_invent_tasks() {
+        let (root, _, key) = automatic_manual_wake_fixture(true);
+        for work in [
+            json!({"status":"UNOBSERVED"}),
+            json!({"status":"DURABLE_SNAPSHOT","active":null}),
+            json!({"status":"DURABLE_SNAPSHOT","active":{"taskAssignment":null}}),
+        ] {
+            assert_eq!(
+                run_automatic_manual_wake_with(&root, &key, &|| Ok(()), &work, |_| panic!(
+                    "idle work must not dispatch"
+                ))
+                .unwrap(),
+                None
+            );
+        }
+        assert_eq!(
+            run_automatic_manual_wake_with(
+                &root,
+                &key,
+                &|| Ok(()),
+                &json!({"status":"UNAVAILABLE"}),
+                |_| panic!("invalid work must not dispatch")
+            )
+            .unwrap_err(),
+            "WEB_AUTO_WORK_INTENT_UNAVAILABLE"
+        );
+    }
+
+    #[test]
+    fn automatic_manual_wake_current_target_and_project_are_required() {
+        let (root, meter, key) = automatic_manual_wake_fixture(true);
+        for other in [
+            ConversationKey {
+                target_generation: 2,
+                ..key.clone()
+            },
+            ConversationKey {
+                conversation_url: "https://chatgpt.com/c/other".into(),
+                ..key.clone()
+            },
+            ConversationKey {
+                project_id: "beta".into(),
+                ..key.clone()
+            },
+        ] {
+            assert_eq!(
+                run_automatic_manual_wake_with(
+                    &root,
+                    &other,
+                    &|| Ok(()),
+                    &automatic_manual_wake_pending_fixture(),
+                    |_| panic!("wrong target must not dispatch")
+                )
+                .unwrap(),
+                None
+            );
+        }
+        let outcome = run_automatic_manual_wake_with(
+            &root,
+            &key,
+            &|| Ok(()),
+            &automatic_manual_wake_pending_fixture(),
+            |guard| {
+                meter.bind_observed_target(
+                    ConversationKey {
+                        target_generation: 2,
+                        conversation_url: "https://chatgpt.com/c/next".into(),
+                        ..key.clone()
+                    },
+                    Some(&key),
+                )?;
+                guard()?;
+                panic!("target drift must stop before native input")
+            },
+        );
+        assert_eq!(outcome.unwrap_err(), "WEB_AUTO_MANUAL_WAKE_DISABLED");
+    }
+
+    #[test]
+    fn automatic_manual_wake_revocation_is_checked_at_sender_boundary() {
+        let (root, meter, key) = automatic_manual_wake_fixture(true);
+        let result = run_automatic_manual_wake_with(
+            &root,
+            &key,
+            &|| Ok(()),
+            &automatic_manual_wake_pending_fixture(),
+            |guard| {
+                meter.configure_policy("alpha", Default::default())?;
+                guard()?;
+                panic!("revoked policy must stop before native input")
+            },
+        );
+        assert_eq!(result.unwrap_err(), "WEB_AUTO_MANUAL_WAKE_DISABLED");
+    }
+
+    #[test]
+    fn automatic_manual_wake_stopped_owner_cannot_start_or_continue_sender() {
+        let (root, _, key) = automatic_manual_wake_fixture(true);
+        let cancel = AtomicBool::new(true);
+        let keep = || require_scheduler_running(&cancel);
+        assert_eq!(
+            run_automatic_manual_wake_with(
+                &root,
+                &key,
+                &keep,
+                &automatic_manual_wake_pending_fixture(),
+                |_| panic!("stopped owner must not dispatch")
+            )
+            .unwrap_err(),
+            "WEB_AUTO_OWNER_STOPPED"
+        );
+        cancel.store(false, Ordering::Release);
+        let result = run_automatic_manual_wake_with(
+            &root,
+            &key,
+            &keep,
+            &automatic_manual_wake_pending_fixture(),
+            |guard| {
+                cancel.store(true, Ordering::Release);
+                guard()?;
+                panic!("cancelled owner must stop before native input")
+            },
+        );
+        assert_eq!(result.unwrap_err(), "WEB_AUTO_OWNER_STOPPED");
+    }
+
+    #[test]
+    fn automatic_manual_wake_unknown_is_not_retried_and_sibling_can_progress() {
+        let (root, meter, key) = automatic_manual_wake_fixture(true);
+        let beta = ConversationKey {
+            project_id: "beta".into(),
+            conversation_url: "https://chatgpt.com/c/beta".into(),
+            ..key.clone()
+        };
+        meter.bind_observed_target(beta.clone(), None).unwrap();
+        meter
+            .configure_policy(
+                "beta",
+                crate::web_conversation_context::ContextPressurePolicy {
+                    automatic_manual_wake_enabled: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        for reason in [
+            "WEB_TASK_MANUAL_WAKE_DELIVERY_HELD",
+            "WEB_TASK_OUTCOME_UNKNOWN_NO_REPLAY",
+            "WEB_TASK_GRANT_INVALID",
+        ] {
+            let count = std::cell::Cell::new(0);
+            let result = run_automatic_manual_wake_with(
+                &root,
+                &key,
+                &|| Ok(()),
+                &automatic_manual_wake_pending_fixture(),
+                |guard| {
+                    guard()?;
+                    count.set(count.get() + 1);
+                    Err(reason.into())
+                },
+            );
+            assert_eq!(result.unwrap_err(), reason);
+            assert_eq!(count.get(), 1);
+        }
+        assert_eq!(
+            run_automatic_manual_wake_with(
+                &root,
+                &key,
+                &|| Ok(()),
+                &automatic_manual_wake_pending_fixture(),
+                |_| Err("WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT".into())
+            )
+            .unwrap(),
+            None
+        );
+        assert!(
+            run_automatic_manual_wake_with(
+                &root,
+                &beta,
+                &|| Ok(()),
+                &automatic_manual_wake_pending_fixture(),
+                |guard| {
+                    guard()?;
+                    Ok(json!({"state":"TEST_SIBLING_PROGRESS_NO_BROWSER"}))
+                }
+            )
+            .unwrap()
+            .is_some()
+        );
+    }
 
     fn lifecycle_fixture() -> SharedState {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

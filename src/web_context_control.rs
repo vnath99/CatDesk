@@ -325,6 +325,8 @@ struct PolicyInput {
     warning_threshold_tokens: Option<u64>,
     automatic_rollover_enabled: bool,
     automatic_observation_enabled: bool,
+    #[serde(default)]
+    automatic_manual_wake_enabled: bool,
     incomplete_history_rollover: bool,
 }
 
@@ -337,6 +339,7 @@ impl PolicyInput {
             warning_threshold_tokens: self.warning_threshold_tokens,
             automatic_rollover_enabled: self.automatic_rollover_enabled,
             automatic_observation_enabled: self.automatic_observation_enabled,
+            automatic_manual_wake_enabled: self.automatic_manual_wake_enabled,
             incomplete_history_rollover: self.incomplete_history_rollover,
         }
     }
@@ -494,6 +497,7 @@ pub(crate) fn tool_schemas() -> [(&'static str, &'static str, &'static str, Valu
                 "warningThresholdTokens":{"type":["integer","null"],"minimum":1,"maximum":2000000,"description":"Optional observed-token warning at or below budget minus safety headroom; omitted or null uses 80% of rollover trigger. Does not authorize rollover or imply complete history."},
                 "automaticRolloverEnabled":{"type":"boolean"},
                 "automaticObservationEnabled":{"type":"boolean"},
+                "automaticManualWakeEnabled":{"type":"boolean","description":"Let an already running project automation owner consume completed authorized task self-Wake intents using the exact scoped sender. Default false. Grants no task, host, retry or rollover authority."},
                 "incompleteHistoryRollover":{"type":"boolean"}},
                 "required":["configuredBudgetTokens","safetyHeadroomTokens","unknownSourceReserveTokens","automaticRolloverEnabled","automaticObservationEnabled","incompleteHistoryRollover"]}},
             "required":["projectId","expectedTargetGeneration","expectedTargetSha256","policy"]}),
@@ -658,6 +662,37 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .contains(&json!("warningThresholdTokens"))
+        );
+    }
+
+    #[test]
+    fn automatic_manual_wake_policy_is_optional_explicit_and_legacy_wire_stable() {
+        let legacy = serde_json::to_value(ContextPressurePolicy::default()).unwrap();
+        assert!(legacy.get("automaticManualWakeEnabled").is_none());
+        let parsed: PolicyInput = serde_json::from_value(legacy.clone()).unwrap();
+        assert!(!parsed.into_policy().automatic_manual_wake_enabled);
+        let mut enabled = legacy.clone();
+        enabled["automaticManualWakeEnabled"] = json!(true);
+        let parsed: PolicyInput = serde_json::from_value(enabled).unwrap();
+        let policy = parsed.into_policy();
+        assert!(policy.automatic_manual_wake_enabled);
+        assert!(!policy.automatic_observation_enabled && !policy.automatic_rollover_enabled);
+        let mut revoked = policy;
+        revoked.automatic_manual_wake_enabled = false;
+        assert_eq!(serde_json::to_value(revoked).unwrap(), legacy);
+        let (_, _, _, schema) = tool_schemas()
+            .into_iter()
+            .find(|(name, _, _, _)| *name == "catdesk_web_context_configure")
+            .unwrap();
+        assert_eq!(
+            schema["properties"]["policy"]["properties"]["automaticManualWakeEnabled"]["type"],
+            "boolean"
+        );
+        assert!(
+            !schema["properties"]["policy"]["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("automaticManualWakeEnabled"))
         );
     }
 
