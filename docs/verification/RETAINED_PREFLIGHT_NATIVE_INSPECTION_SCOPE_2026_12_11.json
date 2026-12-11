@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T15:20:10.039414+00:00",
+  "qualificationDocumentSha256": "7a1b3171737eda746c52ddca024f57187cb0b68af32427b84d3981c9e8fef581",
+  "clarification": {
+    "preliminaryInspectionSource": "e197ed95ac1dc92fd5a0de9d5c6872cf7b938496",
+    "finalCorrectedControllerProductionExecution": false,
+    "preliminaryArtifactNotEligibleForReleaseUse": true
+  },
+  "finalReviewedSource": "925aa8d0b8e2fe67ed4f707ef5075361b2e3dcc9",
+  "finalMatchingArtifactSha256": "ebfa411090d3aa7829ea61560938a46cb41cef5ed02afbd9904e46d43d1d8df3",
+  "productionSideQualificationOfFinalArtifact": "HELD_BY_KNOWN_FULL_STACK_LIFECYCLE_GATE",
+  "noReleaseAuthorityOrInstalledAcceptanceInferred": true
+}

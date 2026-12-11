@@ -61,10 +61,7 @@
     "archiveOperations": 0,
     "promotionConfirmCalls": 0,
     "controlAndAuditBytesPreserved": true,
-    "productionBinaryChanged": false,
-    "preliminaryInspectionSource": "e197ed95ac1dc92fd5a0de9d5c6872cf7b938496",
-    "finalCorrectedControllerProductionExecution": false,
-    "preliminaryArtifactNotEligibleForReleaseUse": true
+    "productionBinaryChanged": false
   },
   "bootObservation": {
     "lastBootUtc": "2026-12-11T13:09:58.5000000Z",
