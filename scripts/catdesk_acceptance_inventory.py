@@ -326,6 +326,21 @@ def task_inventory(control, project_id, task_id):
     for name in ('commit', 'parentCommit', 'tree'):
         if not isinstance(checkpoint.get(name), str) or not re.fullmatch(r'[a-f0-9]{40}', checkpoint[name]):
             raise ValueError('TASK_CHECKPOINT_ID_INVALID')
+    intent = record(receipts[0].with_suffix('.json'))
+    if type(intent.get('schemaVersion')) is not int or intent['schemaVersion'] != 1:
+        raise ValueError('TASK_CHECKPOINT_INTENT_INVALID')
+    for left, right in (('taskId','taskId'), ('callId','callId'),
+                        ('assignmentSha256','assignmentSha256'), ('originalBase','originalBaseCommit'),
+                        ('branch','branch'), ('parent','parentCommit'), ('tree','tree'),
+                        ('commit','commit'), ('requestSha256','requestSha256'),
+                        ('verificationCalls','verificationCalls')):
+        if left not in intent or right not in checkpoint or intent[left] != checkpoint[right]:
+            raise ValueError('TASK_CHECKPOINT_INTENT_MISMATCH')
+    snapshot = intent.get('snapshot')
+    if (not isinstance(snapshot, dict) or snapshot.get('head') != checkpoint['parentCommit']
+            or snapshot.get('files') != checkpoint['files']
+            or not isinstance(snapshot.get('scopeSha256'), str) or not snapshot['scopeSha256']):
+        raise ValueError('TASK_VERIFIED_SNAPSHOT_MISMATCH')
     verified = checkpoint.get('verificationCalls')
     if (not isinstance(verified, list) or not 1 <= len(verified) <= 64
             or len(verified) != len(set(verified))
@@ -354,6 +369,7 @@ def task_inventory(control, project_id, task_id):
                 or value.get('timedOut') is not False or value.get('cleanupProved') is not True
                 or type(value.get('modelCalls')) is not int or value['modelCalls'] != 0
                 or value.get('nativeSessionAction') != 'NONE'
+                or value.get('checkpointSnapshot') != snapshot
                 or provenance.get('projectId') != project_id or provenance.get('taskId') != task_id
                 or task_workspace(provenance['executionWorkspace']) != workspace
                 or provenance.get('baseCommit') != assignment['baseCommit']

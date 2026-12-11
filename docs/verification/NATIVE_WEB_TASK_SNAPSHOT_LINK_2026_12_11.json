@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T02:41:11.496437+00:00",
+  "state": "NATIVE_VERIFICATION_SNAPSHOT_CORRELATED_NOT_LIVE_ACCEPTANCE",
+  "sourceBase": "8fff54a28698510236e6f34202ce1669fa904668",
+  "demonstratedReaderGap": "The initial evidence-only projection did not independently compare successful verification postimages with the paired checkpoint intent. Native production checkpoint safeguards were unchanged.",
+  "correction": "Bind checkpoint receipt identity and verification call list to the existing native intent, then require the successful command checkpointSnapshot to equal its exact policy scope, parent and postimage snapshot.",
+  "identityDomainSeparation": {
+    "assignmentHash": "Original UTF-8 bytes, unchanged.",
+    "taskGrantScope": "Resolved project scope; not the checkpoint-policy hash.",
+    "checkpointSnapshotScope": "Existing Git checkpoint policy scope; must match verification and checkpoint intent.",
+    "nativeAdapterResults": "Existing sha256-prefixed ordinary tool records remain distinct from raw native command/checkpoint result hashes."
+  },
+  "modifiedInputs": {
+    "scripts/catdesk_acceptance_inventory.py": "5c0909ced30bdefec97155011bae5a412fa7246e0b7d11455bf3b9282d5a4f74",
+    "tests/test_catdesk_task_evidence.py": "5aae633512fa7fa2de4abedb68098c8ee9690d9f708ff1b999116a400b29991f"
+  },
+  "validation": {
+    "focusedTestsPassed": 21,
+    "disposableRealGitPassed": true,
+    "earlierInventoryTestsReused": 11,
+    "unchangedLegacyFunctionAstWitnesses": 10,
+    "actualHistoricalNativeProjection": {
+      "status": "PASS",
+      "classification": "NATIVE_TASK_EVIDENCE_ONLY",
+      "assignmentSha256": "7eaa2eedce81ff101683685927ac6356e4491dec3f5e4d930961d9f150371e5b",
+      "toolCalls": 8,
+      "verificationCalls": 1,
+      "checkpoint": "8d1d167e7ba046c0a905ac3926368add338cadc7",
+      "changedFiles": 1,
+      "nativeCodexToolCallsRecorded": 0,
+      "verificationModelCallsRecorded": 0,
+      "manualWakeCalls": 1,
+      "selfWakeDelivery": "NOT_INFERRED",
+      "nextTurnContinuation": "NOT_INFERRED",
+      "taskClosure": "NOT_INFERRED",
+      "uninterruptedCycle": "NOT_INFERRED",
+      "liveAcceptance": "NOT_INFERRED",
+      "samplesAtomic": false,
+      "externalActions": 0,
+      "meaning": "LOCAL_RECORD_AND_GIT_CONSISTENCY_NOT_RELEASE_OR_EXECUTION_AUTHORITY"
+    },
+    "originalNativeInputsUnchanged": 6,
+    "preparedTasks": [
+      {
+        "task": "a1",
+        "state": "NOT_STARTED",
+        "nativeTaskDirectoryCreated": false
+      },
+      {
+        "task": "b1",
+        "state": "NOT_STARTED",
+        "nativeTaskDirectoryCreated": false
+      }
+    ]
+  },
+  "newModelCalls": 0,
+  "newBrowserMessages": 0,
+  "productionChanged": false,
+  "installedCycleAccepted": false,
+  "uninterruptedCodingCycles": 0,
+  "releaseAuthoritySupplied": false,
+  "scope": "Read-only local native record and Git consistency. Existing exact-event delivery, timer, next-turn readback and task closure remain independent acceptance requirements."
+}

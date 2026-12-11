@@ -49,7 +49,7 @@ class TaskEvidenceTests(unittest.TestCase):
         self.checkpoint = {"schemaVersion": 1, "status": "CHECKPOINTED", "taskId": "task", "callId": "checkpoint",
                            "assignmentSha256": self.sha, "originalBaseCommit": self.base, "branch": "codex/test",
                            "commit": self.commit, "parentCommit": self.base, "tree": self.tree,
-                           "verificationCalls": ["verify"], "files": {"result.txt": m.digest(self.work / "result.txt")}}
+                           "requestSha256": "1" * 64, "verificationCalls": ["verify"], "files": {"result.txt": m.digest(self.work / "result.txt")}}
         self.receipt = self.root / "git-checkpoints" / ("9" * 64 + ".intent.receipt")
         self.command = {"success": True, "exitCode": 0, "timedOut": False, "cleanupProved": True,
                         "modelCalls": 0, "nativeSessionAction": "NONE", "stdout": "PRIVATE_OUTPUT_MUST_NOT_EXPORT",
@@ -63,6 +63,14 @@ class TaskEvidenceTests(unittest.TestCase):
         path.write_text(json.dumps(value), encoding="utf-8")
 
     def write_results(self):
+        snapshot = {"head": self.checkpoint["parentCommit"], "files": self.checkpoint["files"], "scopeSha256": "f" * 64}
+        self.command["checkpointSnapshot"] = snapshot
+        intent = {"schemaVersion": 1, "taskId": self.checkpoint["taskId"], "callId": self.checkpoint["callId"],
+                  "assignmentSha256": self.checkpoint["assignmentSha256"], "originalBase": self.checkpoint["originalBaseCommit"],
+                  "branch": self.checkpoint["branch"], "parent": self.checkpoint["parentCommit"], "tree": self.checkpoint["tree"],
+                  "commit": self.checkpoint["commit"], "requestSha256": self.checkpoint["requestSha256"],
+                  "verificationCalls": self.checkpoint["verificationCalls"], "snapshot": snapshot}
+        self.save(self.receipt.with_suffix('.json'), intent)
         self.save(self.receipt, self.checkpoint)
         self.save(self.command_path, self.command)
         self.calls["checkpoint"]["resultHash"] = result_hash(self.checkpoint)
@@ -143,6 +151,21 @@ class TaskEvidenceTests(unittest.TestCase):
         self.command["exitCode"] = 0
         self.checkpoint["schemaVersion"] = True
         self.write_results()
+        self.assertEqual("FAIL", self.inspect()["status"])
+
+    def test_stale_verified_snapshot_refused_even_with_matching_result_hash(self):
+        self.command["checkpointSnapshot"]["files"] = {"result.txt": "0" * 64}
+        self.save(self.command_path, self.command)
+        self.calls["verify"]["resultHash"] = result_hash(self.command)
+        self.save(self.call_path, self.calls)
+        self.assertEqual("FAIL", self.inspect()["status"])
+
+    def test_checkpoint_policy_hash_is_not_project_scope_hash(self):
+        intent = json.loads(self.receipt.with_suffix('.json').read_text())
+        self.assertNotEqual(self.grant["assignment"]["scopeSha256"], intent["snapshot"]["scopeSha256"])
+        self.assertEqual("PASS", self.inspect()["status"])
+        intent["snapshot"]["scopeSha256"] = "different-checkpoint-policy"
+        self.save(self.receipt.with_suffix('.json'), intent)
         self.assertEqual("FAIL", self.inspect()["status"])
 
     def test_changed_result_and_postimage_fail(self):
