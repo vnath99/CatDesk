@@ -7,6 +7,7 @@ const LABEL: &str = "stopped promotion retirement";
 const JOURNAL: &str = "promotion-retirement.json";
 const RECEIPT_PREFIX: &str = "promotion-retirement-receipt-";
 const MAX_HISTORY_DIRECTORY_ENTRIES: usize = 2048;
+const MAX_EXPIRED_PREFLIGHT_RECORDS: usize = 64;
 const RECORDS: [&str; 6] = [
     "authorization.json",
     "claim.json",
@@ -275,16 +276,71 @@ fn update_journal(parent: &Guard, value: &Journal) -> Result<(), String> {
 }
 
 #[cfg(windows)]
+fn expired_preflight_digest(name: &str) -> Option<&str> {
+    name.strip_prefix("expired-preflight-")
+        .and_then(|value| value.strip_suffix(".json"))
+        .filter(|value| valid_digest(value))
+}
+
+#[cfg(windows)]
+fn validate_expired_preflight(
+    raw: &[u8],
+    expected_digest: &str,
+    current: &ReviewedPromotionPreflightV1,
+) -> Result<(), String> {
+    let refused = || format!("{LABEL} expired preflight differs");
+    let old: ReviewedPromotionPreflightV1 = serde_json::from_slice(raw).map_err(|_| refused())?;
+    // Renewal writes the complete native serde representation. Reject unknown
+    // fields at every nesting level without changing legacy authority decoding.
+    let encoded: serde_json::Value = serde_json::from_slice(raw).map_err(|_| refused())?;
+    if encoded != serde_json::to_value(&old).map_err(|_| refused())? {
+        return Err(refused());
+    }
+    let old_auth = &old.authorization;
+    let current_auth = &current.authorization;
+    if digest(raw) != expected_digest
+        || old.schema_version != 1
+        || old_auth.schema_version != 1
+        || old.expires_at_unix != old_auth.expires_at_unix
+        || old_auth.generation == 0
+        || old_auth.generation >= current_auth.generation
+        || old.expires_at_unix >= current_auth.generation
+        || !same_reviewed_promotion_evidence(old_auth, current_auth)
+        || [
+            (&old.confirmation_token, &current.confirmation_token),
+            (&old_auth.authorization_id, &current_auth.authorization_id),
+            (&old_auth.transaction_id, &current_auth.transaction_id),
+            (&old_auth.claim_id, &current_auth.claim_id),
+        ]
+        .iter()
+        .any(|(old, new)| !valid_id(old) || !valid_id(new) || old == new)
+    {
+        return Err(refused());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
 fn record_hashes(control: &Guard) -> Result<BTreeMap<String, String>, String> {
     let mut names = fs::read_dir(control.path())
         .map_err(|_| format!("{LABEL} inventory unavailable"))?
+        .take(RECORDS.len() + MAX_EXPIRED_PREFLIGHT_RECORDS + 1)
         .map(|entry| entry.map(|v| v.file_name().to_string_lossy().into_owned()))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| format!("{LABEL} inventory unavailable"))?;
     names.sort();
-    // Older native workers keep five core records. A copied attestation is
-    // optional; producer authority is independently revalidated below.
-    if names.iter().any(|name| !RECORDS.contains(&name.as_str()))
+    // Older workers keep five core records; copied attestation is optional.
+    // Native renewal also preserves content-addressed expired preflights.
+    // These are audit evidence only and never replace the current authority.
+    if names.len() > RECORDS.len() + MAX_EXPIRED_PREFLIGHT_RECORDS
+        || names.iter().any(|name| {
+            !RECORDS.contains(&name.as_str()) && expired_preflight_digest(name).is_none()
+        })
+        || names
+            .iter()
+            .filter(|name| expired_preflight_digest(name).is_some())
+            .count()
+            > MAX_EXPIRED_PREFLIGHT_RECORDS
         || RECORDS
             .iter()
             .filter(|name| **name != "reviewed-build-attestation.json")
@@ -292,13 +348,47 @@ fn record_hashes(control: &Guard) -> Result<BTreeMap<String, String>, String> {
     {
         return Err(format!("{LABEL} unexpected control records"));
     }
+    let current = if names
+        .iter()
+        .any(|name| expired_preflight_digest(name).is_some())
+    {
+        let auth: ReviewedPromotionAuthorizationV1 = serde_json::from_slice(
+            &read_relative_regular(control, "authorization.json", 8192, LABEL)?,
+        )
+        .map_err(|_| format!("{LABEL} authority differs"))?;
+        let preflight: ReviewedPromotionPreflightV1 = serde_json::from_slice(
+            &read_relative_regular(control, "preflight.json", 8192, LABEL)?,
+        )
+        .map_err(|_| format!("{LABEL} preflight differs"))?;
+        if auth.schema_version != 1
+            || preflight.schema_version != 1
+            || preflight.authorization != auth
+            || preflight.expires_at_unix != auth.expires_at_unix
+        {
+            return Err(format!("{LABEL} current preflight differs"));
+        }
+        Some(preflight)
+    } else {
+        None
+    };
     names
         .into_iter()
         .map(|name| {
-            Ok((
-                name.clone(),
-                digest(&read_relative_regular(control, &name, 16384, LABEL)?),
-            ))
+            let history = expired_preflight_digest(&name);
+            let raw = read_relative_regular(
+                control,
+                &name,
+                if history.is_some() { 8192 } else { 16384 },
+                LABEL,
+            )?;
+            if let Some(expected) = history {
+                validate_expired_preflight(
+                    &raw,
+                    expected,
+                    current.as_ref().expect("history requires current"),
+                )?;
+            }
+            Ok((name, digest(&raw)))
         })
         .collect()
 }
@@ -2455,6 +2545,163 @@ mod tests {
         let control = child(&parent, "promotion-control").unwrap();
         assert!(record_hashes(&control).is_err());
         drop(control);
+        drop(parent);
+        cleanup_fixture(root);
+    }
+
+    fn history_fixture() -> (PathBuf, Journal, ReviewedPromotionPreflightV1) {
+        let (root, mut journal) = fixture();
+        let (mut auth, mut current, _, _) = terminal_fixture();
+        auth.generation = 200;
+        auth.expires_at_unix = 300;
+        current.authorization = auth.clone();
+        current.expires_at_unix = 300;
+        let control = root.join(".catdesk/promotion-control");
+        fs::write(control.join("authorization.json"), bytes(&auth).unwrap()).unwrap();
+        fs::write(control.join("preflight.json"), bytes(&current).unwrap()).unwrap();
+        let mut old = current;
+        old.authorization.generation = 100;
+        old.authorization.expires_at_unix = 150;
+        old.expires_at_unix = 150;
+        old.confirmation_token = "3".repeat(32);
+        old.authorization.authorization_id = "4".repeat(32);
+        old.authorization.transaction_id = "5".repeat(32);
+        old.authorization.claim_id = "6".repeat(32);
+        let raw = bytes(&old).unwrap();
+        fs::write(
+            control.join(format!("expired-preflight-{}.json", digest(&raw))),
+            raw,
+        )
+        .unwrap();
+        let parent = metadata(&root).unwrap();
+        let guard = child(&parent, "promotion-control").unwrap();
+        journal.plan.records = record_hashes(&guard).unwrap();
+        journal.evidence_sha256 = digest(&bytes(&journal.plan).unwrap());
+        drop(guard);
+        drop(parent);
+        (root, journal, old)
+    }
+
+    #[test]
+    fn native_expired_preflight_is_archived_without_rewriting_its_bytes() {
+        let (root, mut journal, old) = history_fixture();
+        let raw = bytes(&old).unwrap();
+        let name = format!("expired-preflight-{}.json", digest(&raw));
+        let parent = metadata(&root).unwrap();
+        update_journal(&parent, &journal).unwrap();
+        archive_locked(&parent, &mut journal, |_| Ok(())).unwrap();
+        verify_archive(&parent, &journal).unwrap();
+        assert_eq!(journal.plan.records.len(), 7);
+        assert_eq!(
+            fs::read(
+                root.join(".catdesk")
+                    .join(archive_name(&journal.plan.transaction_id).unwrap())
+                    .join(name)
+            )
+            .unwrap(),
+            raw
+        );
+        drop(parent);
+        cleanup_fixture(root);
+    }
+
+    #[test]
+    fn expired_history_refuses_foreign_authority_invalid_ids_and_nonexpired_records() {
+        let (root, _, old) = history_fixture();
+        let control = root.join(".catdesk/promotion-control");
+        let original = bytes(&old).unwrap();
+        let original_name = format!("expired-preflight-{}.json", digest(&original));
+        fs::remove_file(control.join(&original_name)).unwrap();
+        type Mutation = Box<dyn Fn(&mut ReviewedPromotionPreflightV1)>;
+        let mutations: Vec<Mutation> = vec![
+            Box::new(|v| v.schema_version = 2),
+            Box::new(|v| v.authorization.schema_version = 2),
+            Box::new(|v| v.authorization.generation = 0),
+            Box::new(|v| v.authorization.generation = 200),
+            Box::new(|v| {
+                v.expires_at_unix = 200;
+                v.authorization.expires_at_unix = 200;
+            }),
+            Box::new(|v| v.expires_at_unix = 149),
+            Box::new(|v| v.authorization.candidate_sha256 = "f".repeat(64)),
+            Box::new(|v| v.authorization.review_record_id = "foreign-review".into()),
+            Box::new(|v| v.authorization.snapshot_manifest_digest = "f".repeat(64)),
+            Box::new(|v| v.authorization.local_backend_only = false),
+            Box::new(|v| v.confirmation_token = "a".repeat(32)),
+            Box::new(|v| v.authorization.claim_id = "not-an-id".into()),
+            Box::new(|v| v.authorization.transaction_id = "1".repeat(32)),
+        ];
+        let parent = metadata(&root).unwrap();
+        let guard = child(&parent, "promotion-control").unwrap();
+        for mutate in mutations {
+            let mut changed = old.clone();
+            mutate(&mut changed);
+            let raw = bytes(&changed).unwrap();
+            let path = control.join(format!("expired-preflight-{}.json", digest(&raw)));
+            fs::write(&path, raw).unwrap();
+            assert!(record_hashes(&guard).is_err());
+            fs::remove_file(path).unwrap();
+        }
+        for (name, raw) in [
+            (original_name.clone(), b"changed".to_vec()),
+            (
+                format!("expired-preflight-{}.json", "A".repeat(64)),
+                original.clone(),
+            ),
+            ("unknown.json".into(), original.clone()),
+        ] {
+            fs::write(control.join(&name), raw).unwrap();
+            assert!(record_hashes(&guard).is_err());
+            fs::remove_file(control.join(name)).unwrap();
+        }
+        for nested in [false, true] {
+            let mut unknown: serde_json::Value = serde_json::from_slice(&original).unwrap();
+            if nested {
+                unknown["authorization"]["unexpected"] = serde_json::json!(true);
+            } else {
+                unknown["unexpected"] = serde_json::json!(true);
+            }
+            let raw = bytes(&unknown).unwrap();
+            let path = control.join(format!("expired-preflight-{}.json", digest(&raw)));
+            fs::write(&path, raw).unwrap();
+            assert!(record_hashes(&guard).is_err());
+            fs::remove_file(path).unwrap();
+        }
+        drop(guard);
+        drop(parent);
+        cleanup_fixture(root);
+    }
+
+    #[test]
+    fn expired_history_inventory_is_bounded_and_current_authority_must_match() {
+        let (root, _, mut old) = history_fixture();
+        let control = root.join(".catdesk/promotion-control");
+        let parent = metadata(&root).unwrap();
+        let guard = child(&parent, "promotion-control").unwrap();
+        for generation in 1..=MAX_EXPIRED_PREFLIGHT_RECORDS {
+            old.authorization.generation = generation as u64;
+            let raw = bytes(&old).unwrap();
+            fs::write(
+                control.join(format!("expired-preflight-{}.json", digest(&raw))),
+                raw,
+            )
+            .unwrap();
+        }
+        assert!(record_hashes(&guard).is_err());
+        drop(guard);
+        drop(parent);
+        cleanup_fixture(root);
+
+        let (root, _, _) = history_fixture();
+        let parent = metadata(&root).unwrap();
+        let guard = child(&parent, "promotion-control").unwrap();
+        fs::write(
+            root.join(".catdesk/promotion-control/preflight.json"),
+            b"{}",
+        )
+        .unwrap();
+        assert!(record_hashes(&guard).is_err());
+        drop(guard);
         drop(parent);
         cleanup_fixture(root);
     }
