@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T15:17:03.255132+00:00",
+  "source": {
+    "maintenanceBase": "aedc5a2dd554381664f3ee28c80111ab8eb9c4b2",
+    "firstRepair": "e197ed95ac1dc92fd5a0de9d5c6872cf7b938496",
+    "correctedMaintenanceCommit": "925aa8d0b8e2fe67ed4f707ef5075361b2e3dcc9",
+    "developmentCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+    "sharedSourceBlob": "d43c763c0b770c510760523089522ebf833548a2",
+    "changedApplicationPaths": [
+      "src/promotion_retirement.rs"
+    ]
+  },
+  "qualification": {
+    "affectedWindowsTestsPassed": 31,
+    "strictClippy": "PASS",
+    "nativeProcessAndArchiveControlsReused": true,
+    "independentInitialVerdict": "FAIL",
+    "independentInitialReportSha256": "34f98d11d1fdafab3b008df274d3eaef72e8a7a58887e380fdbd41f50e78e838",
+    "independentFinalVerdict": "PASS",
+    "independentFinalScope": "DELTA_SOURCE_REVIEW",
+    "independentFinalReportSha256": "e60300ff46aa2babfd24050726e303783d13daf34cad18988552376b157c162a",
+    "resolvedFinding": "EPR-01",
+    "remainingCriticalReads": [],
+    "exactCitedGitBlobsVerified": true,
+    "bothReviewRequestsClosed": true,
+    "originalInconclusiveBackendReviewPreserved": true
+  },
+  "repair": {
+    "failure": "Native preflight renewal preserves audit files which terminal retirement rejected as unexpected inventory.",
+    "acceptedHistoryBound": 64,
+    "validation": [
+      "exact native filename and raw-byte digest",
+      "bounded protected regular-file reads",
+      "typed native representation including nested unknown-field refusal",
+      "current preflight matches current authority",
+      "strictly increasing generation and fresh expiry",
+      "distinct valid renewal identifiers",
+      "identical reviewed candidate, source, toolchain and review evidence"
+    ],
+    "clockCorrection": "Native renewal guarantees old expiry < sampled now <= fresh expiry; generation was sampled earlier and is not used as an expiry proof.",
+    "preservation": "All accepted audit records enter the existing byte-hash plan and existing atomic archive; no new authority or replay capability."
+  },
+  "artifact": {
+    "sourceCommit": "925aa8d0b8e2fe67ed4f707ef5075361b2e3dcc9",
+    "sha256": "ebfa411090d3aa7829ea61560938a46cb41cef5ed02afbd9904e46d43d1d8df3",
+    "length": 73118208,
+    "hardlinks": 1,
+    "reviewReportSha256": "e60300ff46aa2babfd24050726e303783d13daf34cad18988552376b157c162a",
+    "purpose": "EXISTING_GUARDED_RETIREMENT_ONLY",
+    "installed": false,
+    "productionExecutionAttempted": false
+  },
+  "installedReadOnly": {
+    "correctedInventoryPassedFirstNativeCheck": true,
+    "nextGuard": "PROMOTION_RETIREMENT_OWNER_OR_TRUST_UNPROVEN",
+    "underlyingReason": "live image",
+    "specificOwner": "Exact canonical Binagotchy CLI child of the current full-stack daemon; no permission to force-stop it inferred.",
+    "handoffPlan": "BACKEND_HANDOFF_FULL_STACK_ROLLBACK_UNQUALIFIED",
+    "handoffExecutes": 0,
+    "archiveOperations": 0,
+    "promotionConfirmCalls": 0,
+    "controlAndAuditBytesPreserved": true,
+    "productionBinaryChanged": false,
+    "preliminaryInspectionSource": "e197ed95ac1dc92fd5a0de9d5c6872cf7b938496",
+    "finalCorrectedControllerProductionExecution": false,
+    "preliminaryArtifactNotEligibleForReleaseUse": true
+  },
+  "bootObservation": {
+    "lastBootUtc": "2026-12-11T13:09:58.5000000Z",
+    "monitorParentName": "explorer.exe",
+    "monitorStartedByExplorer": true,
+    "monitorPid": 33480,
+    "daemonPid": 32556,
+    "binagotchyPid": 35728,
+    "daemonCommandMode": "FULL_STACK",
+    "olderMonitorAndTunnelPidsNoLongerPresent": true,
+    "allNewOwnersPredateRepair": true,
+    "restartInitiatorEstablished": false,
+    "controlledRestartAcceptanceClaimed": false
+  },
+  "health": {
+    "existingDoctor": "HEALTHY",
+    "localMcpProtocol": "READY",
+    "officialRuntime": "READY",
+    "freshCodexV5ProbeCalls": 1,
+    "freshCodexV5Probe": "CLIENT_TRANSPORT_SEND_ERROR",
+    "httpStatusReturned": false,
+    "correlationReturned": false,
+    "toolResponseReturned": false,
+    "webCallerResult": "NOT_INFERRED",
+    "connectorRestartOrRetry": false
+  },
+  "acceptance": {
+    "installedUninterruptedCycles": 0,
+    "requiredCycles": 3,
+    "globalBackendSourceApproval": "INCONCLUSIVE",
+    "goalComplete": false
+  },
+  "nextAction": "Qualify the existing scoped full-stack-to-backend-only lifecycle and rollback before the guarded retirement and formatter promotion. No signature, stale artifact or repeat blocked inspection is requested."
+}

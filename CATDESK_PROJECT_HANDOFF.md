@@ -745,5 +745,5 @@ Without a connector: clone GitHub, check out the canonical development branch, i
 The machine `source_sha` identifies the qualified integration checkpoint, not the self-referential publication SHA of this document. Read actual checkout HEAD and remote refs before work.
 
 ```json
-{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"a6f80f8ba44916efa374fc79f43cebfbc7fe3633","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"EXACT_FORMATTER_REVIEW_START_AND_NEW_REVIEW_DESTINATION_DECISIONS_PENDING","next_action":"Qualify the minimal audit-history retirement correction, then use the existing guarded archive and formatter-promotion workflow. Continue the separate cumulative source review."}
+{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"a6f80f8ba44916efa374fc79f43cebfbc7fe3633","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"EXACT_FORMATTER_REVIEW_START_AND_NEW_REVIEW_DESTINATION_DECISIONS_PENDING","next_action":"Qualify the existing scoped full-stack-to-backend-only lifecycle and rollback before the guarded retirement and formatter promotion. No signature, stale artifact or repeat blocked inspection is requested."}
 ```
