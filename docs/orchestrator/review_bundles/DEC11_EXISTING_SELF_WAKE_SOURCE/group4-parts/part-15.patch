@@ -1,0 +1,180 @@
++    next_sha256: &str,
++) -> Result<(), String> {
++    let parent = metadata(workspace)?;
++    let _lock = create_delete_on_close_regular_lock(&parent, "promotion-operation.lock", LABEL)?;
++    let previous = journal(&parent)?;
++    let result = optional_child(&parent, "promotion-control")?
++        .map(|control| read_optional_relative_regular(&control, "result.json", 4096, LABEL))
++        .transpose()?
++        .flatten()
++        .map(|raw| serde_json::from_slice::<ReviewedPromotionResultV1>(&raw))
++        .transpose()
++        .map_err(|_| "completed predecessor result is unavailable")?;
++    let Some(transaction) = automatic_predecessor(previous.as_ref(), result.as_ref(), next_sha256)?
++    else {
++        return Ok(());
++    };
++    let _lease = super::source_bridge::lifecycle_lease(workspace)?;
++    let plan = inspect_locked(
++        workspace,
++        &parent,
++        transaction,
++        previous.as_ref(),
++        true,
++        true,
++    )?;
++    if plan.candidate_sha256 == next_sha256 {
++        return Err("completed predecessor is the requested artifact".into());
++    }
++    publish_retirement(workspace, &parent, previous, plan)?;
++    Ok(())
++}
++
++fn automatic_predecessor<'a>(
++    previous: Option<&'a Journal>,
++    result: Option<&'a ReviewedPromotionResultV1>,
++    next_sha256: &str,
++) -> Result<Option<&'a str>, String> {
++    if let Some(j) = previous.filter(|j| j.phase != "COMPLETED") {
++        if !combined_completed_retirement(Some(j), &j.plan.transaction_id)
++            || j.plan.candidate_sha256 == next_sha256
++        {
++            return Err("stopped promotion retirement requires explicit resume".into());
++        }
++        return Ok(Some(&j.plan.transaction_id));
++    }
++    Ok(result
++        .filter(|value| {
++            value.state == "PROMOTION_COMPLETED"
++                && value.serving_state.as_deref() == Some("STOPPED_AFTER_BOUNDED_OWNER")
++                && value.candidate_sha256 != next_sha256
++        })
++        .map(|value| value.transaction_id.as_str()))
++}
++
++#[cfg(windows)]
++fn retain_rollback_escrow(
++    parent: &Guard,
++    plan: &Plan,
++) -> Result<Vec<crate::windows_protected_fs::RetainedReviewedArtifact>, String> {
++    use crate::windows_protected_fs::retain_reviewed_regular_artifact as retain;
++    let Some(binding) = &plan.rollback_escrow else {
++        return Ok(Vec::new());
++    };
++    if !plan.valid_mode() {
++        return Err(format!("{LABEL} rollback plan invalid"));
++    }
++    let escrow = child(parent, "release-recovery")?;
++    let mut pins = vec![retain(
++        &escrow,
++        "current.json",
++        &binding.pointer_sha256,
++        2048,
++        LABEL,
++    )?];
++    for (slot, sha256) in [
++        (&binding.selected, &plan.prior_sha256),
++        (&binding.displaced, &plan.candidate_sha256),
++    ] {
++        let directory = child(&escrow, &slot.slot)?;
++        pins.push(retain(
++            &directory,
++            "catdesk.exe",
++            sha256,
++            128 * 1024 * 1024,
++            LABEL,
++        )?);
++        pins.push(retain(
++            &directory,
++            "manifest.json",
++            &slot.metadata_sha256,
++            8192,
++            LABEL,
++        )?);
++        pins.push(retain(
++            &directory,
++            "catdesk.exe.sha256",
++            &slot.fingerprint_sha256,
++            128,
++            LABEL,
++        )?);
++    }
++    Ok(pins)
++}
++
++#[cfg(windows)]
++fn publish_retirement(
++    workspace: &Path,
++    parent: &Guard,
++    previous: Option<Journal>,
++    plan: Plan,
++) -> Result<serde_json::Value, String> {
++    let transaction = plan.transaction_id.clone();
++    let evidence = digest(&bytes(&plan)?);
+     // Retain the actual trusted disk pair through every metadata transition.
+     // These handles forbid writes/deletes and never replace executable bytes.
+     let mut release = Guard::acquire(workspace, LABEL)?;
+@@ -1084,18 +1554,16 @@ fn retire_for_kind(
+         128,
+         LABEL,
+     )?;
++    let _rollback_pins = retain_rollback_escrow(parent, &plan)?;
+     if let Some(old) = &previous {
+         if old.phase == "COMPLETED" {
+-            verify_archive(&parent, old)?;
++            verify_archive(parent, old)?;
+             // Previous completion remains durable before replacing the current journal.
+-            let name = format!(
+-                "promotion-retirement-receipt-{}.json",
+-                old.plan.transaction_id
+-            );
++            let name = format!("{RECEIPT_PREFIX}{}.json", old.plan.transaction_id);
+             let encoded = bytes(old)?;
+-            match read_optional_relative_regular(&parent, &name, 65536, LABEL)? {
++            match read_optional_relative_regular(parent, &name, 65536, LABEL)? {
+                 Some(saved) if saved == encoded => {}
+-                None => write_new_regular_in(&parent, &name, &encoded, LABEL)?,
++                None => write_new_regular_in(parent, &name, &encoded, LABEL)?,
+                 _ => return Err(format!("{LABEL} previous completion differs")),
+             }
+         }
+@@ -1108,8 +1576,8 @@ fn retire_for_kind(
+             evidence_sha256: evidence,
+             plan,
+         });
+-    update_journal(&parent, &value)?;
+-    archive_locked(&parent, &mut value, |_| Ok(()))?;
++    update_journal(parent, &value)?;
++    archive_locked(parent, &mut value, |_| Ok(()))?;
+     Ok(summary(&value))
+ }
+ 
+@@ -1209,13 +1677,12 @@ fn completed_handoff_evidence(
+         transaction,
+         true,
+     )?;
+-    let attestation = validate_producer_attestation(
+-        workspace,
++    let producer = producer::for_authorization(workspace, &auth)?;
++    let attestation = producer.validate_attestation(
+         &auth.review_session_id,
+         &auth.review_record_id,
+         &auth.review_record_sha256,
+         &auth.snapshot_expected,
+-        &auth.candidate_relative_path,
+         &auth.candidate_sha256,
+     )?;
+     if attestation.attestation_digest != auth.build_attestation_sha256
+@@ -1409,6 +1876,93 @@ mod tests {
+         (auth, preflight, claim, result)
+     }
+ 
++    #[test]
++    fn explicit_completed_receipt_refuses_drift_without_touching_original_records() {
++        let (root, mut value) = fixture();
++        let parent = metadata(&root).unwrap();
++        let control = child(&parent, "promotion-control").unwrap();
++        let before = record_hashes(&control).unwrap();
++        let journal_before = fs::read(root.join(".catdesk/promotion-retirement.json")).unwrap();
++        let receipt = value.plan.historical_handoff_sha256.clone().unwrap();
++        assert!(require_requested_completed_handoff(&value.plan, None).is_ok());

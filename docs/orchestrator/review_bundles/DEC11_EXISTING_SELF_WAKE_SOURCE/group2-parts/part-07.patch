@@ -1,0 +1,180 @@
++        let inspected = inspect_assignment(&fixture.scope, &fixture.assignment, 180).unwrap();
++        require_end_turn_checkpoint(&fixture.scope, &inspected).unwrap();
++        fs::write(&path, b"UNVERIFIED_EDIT_AFTER_QUEUE\n").unwrap();
++        let refused = require_end_turn_checkpoint(&fixture.scope, &inspected).unwrap_err();
++        assert_eq!(refused, "PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED");
++        assert_eq!(crate::operator_web_error_code(&refused), refused);
++    }
++
+     #[tokio::test]
+     async fn task_git_checkpoint_precommit_interruption_proves_not_applied_without_replay() {
+         let fixture = Fixture::new();
+@@ -2006,3 +2029,99 @@ pub(super) fn require_recovery_state(
+     }
+     Err("PROJECT_TASK_RECOVERY_WORKTREE_NOT_CLEAN".into())
+ }
++
++/// A receipt-only continuation must prove the current checkpoint and every
++/// verification dependency without executing the original call again.
++pub(super) fn verified_checkpoint_receipt(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++) -> Result<Value, String> {
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
++    let directory = task_directory(project, &link.task_id, false)?;
++    let inspected = inspect_assignment(project, &directory.join("assignment.json"), 180)?;
++    check_record_assignment(project, &inspected, record)?;
++    if !load_policy(&directory, &link.assignment_sha256)?.checkpoint {
++        return Err("PROJECT_TASK_GIT_CAPABILITY_NOT_GRANTED".into());
++    }
++    let calls = manual_delivery::manual_wake_calls(project, record, true)?;
++    if calls
++        .values()
++        .any(|call| call.tool_name == "wake.manual_end_turn")
++    {
++        return Err("WEB_TASK_CHECKPOINT_WAKE_ALREADY_RECORDED".into());
++    }
++    require_end_turn_checkpoint(project, &inspected)?;
++    let head = accepted_head(
++        &inspected.root,
++        &directory,
++        &link.assignment_sha256,
++        &inspected.original_base,
++        &inspected.witness.3,
++    )?;
++    let (_, intent) = intents(&directory)?
++        .into_iter()
++        .find(|(_, intent)| intent.commit == head)
++        .ok_or("PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED")?;
++    let call = calls
++        .get(&intent.call_id)
++        .filter(|call| {
++            call.tool_name == "git.checkpoint" && call.status == ToolCallStatus::Completed
++        })
++        .ok_or("PROJECT_TASK_CHECKPOINT_CHAIN_INVALID")?;
++    let bytes = read_assignment_bytes(&path_for_receipt(&directory, &intent.call_id))?;
++    let receipt: Value =
++        serde_json::from_slice(&bytes).map_err(|_| "PROJECT_TASK_GIT_EVIDENCE_INVALID")?;
++    let expected = json!({"schemaVersion":1,"status":"CHECKPOINTED","taskId":intent.task_id,"callId":intent.call_id,
++        "assignmentSha256":intent.assignment_sha256,"originalBaseCommit":intent.original_base,
++        "parentCommit":intent.parent,"tree":intent.tree,"commit":intent.commit,"branch":intent.branch,
++        "requestSha256":intent.request_sha256,"verificationCalls":intent.verification_calls,"files":intent.snapshot.files});
++    if call.result_hash.as_deref() != Some(hash(&bytes).as_str()) || receipt != expected {
++        return Err("PROJECT_TASK_CHECKPOINT_CHAIN_INVALID".into());
++    }
++    let mut profiles = std::collections::BTreeSet::new();
++    for id in &intent.verification_calls {
++        let verified = calls
++            .get(id)
++            .filter(|call| {
++                call.tool_name == "verify.command" && call.status == ToolCallStatus::Completed
++            })
++            .ok_or("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED")?;
++        let bytes = read_assignment_bytes(
++            &directory
++                .join("command-results")
++                .join(format!("{}.json", hash(id.as_bytes()))),
++        )?;
++        let value: Value =
++            serde_json::from_slice(&bytes).map_err(|_| "PROJECT_TASK_GIT_EVIDENCE_INVALID")?;
++        if verified.result_hash.as_deref() != Some(hash(&bytes).as_str())
++            || value["success"] != true
++            || value["exitCode"] != 0
++            || value["timedOut"] != false
++            || value["cleanupProved"] != true
++            || value["checkpointSnapshot"]
++                != serde_json::to_value(&intent.snapshot)
++                    .map_err(|_| "PROJECT_TASK_GIT_EVIDENCE_INVALID")?
++        {
++            return Err("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED".into());
++        }
++        profiles.insert(
++            value["profileId"]
++                .as_str()
++                .ok_or("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED")?
++                .to_owned(),
++        );
++    }
++    if inspected.command_profiles.is_empty()
++        || inspected
++            .command_profiles
++            .iter()
++            .any(|profile| !profiles.contains(&profile.id))
++    {
++        return Err("PROJECT_TASK_SUCCESSFUL_VERIFICATION_REQUIRED".into());
++    }
++    Ok(json!({"receipt":receipt,"receiptSha256":hash(&bytes),
++        "callsSha256":hash(&encode(&calls)?)}))
++}
+diff --git a/src/project_task_manual_wake.rs b/src/project_task_manual_wake.rs
+index d70e959..2150b1d 100644
+--- a/src/project_task_manual_wake.rs
++++ b/src/project_task_manual_wake.rs
+@@ -2,7 +2,10 @@
+ //! This never creates a grant, task call, event or replacement identity.
+ use super::*;
+ use crate::delegated::journal::{ToolCallRecordV1, ToolMutationKind};
+-use catdesk_wake::protocol::{Event, Target, WakePurpose};
++use catdesk_wake::{
++    protocol::{Event, Target, WakePurpose, valid_id},
++    store::{Phase, ResponseState, Store, read},
++};
+ 
+ pub(crate) fn authorize_manual_wake_delivery(
+     project: &ResolvedProjectScopeV1,
+@@ -11,7 +14,38 @@ pub(crate) fn authorize_manual_wake_delivery(
+     event: &Event,
+     call_id: &str,
+     require_quiescent: bool,
++) -> Result<(), String> {
++    let calls = manual_wake_calls(project, record, require_quiescent)?;
++    let call = calls
++        .get(call_id)
++        .ok_or("WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN")?;
++    validate_selection(project, record, target, event, call_id, call)
++}
++
++/// Recheck the checkpoint from the original assignment just before a send.
++/// The project lease still excludes a concurrent scoped tool call here.
++pub(crate) fn require_manual_wake_checkpoint(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
+ ) -> Result<(), String> {
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
++    let directory = task_directory(project, &link.task_id, false)?;
++    if !git_checkpoint::load_policy(&directory, &link.assignment_sha256)?.checkpoint {
++        return Ok(());
++    }
++    let inspected = inspect_assignment(project, &directory.join("assignment.json"), 180)?;
++    check_record_assignment(project, &inspected, record)?;
++    git_checkpoint::require_end_turn_checkpoint(project, &inspected)
++}
++
++pub(super) fn manual_wake_calls(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    require_quiescent: bool,
++) -> Result<std::collections::BTreeMap<String, ToolCallRecordV1>, String> {
+     let link = record
+         .task_assignment
+         .as_ref()
+@@ -21,8 +55,29 @@ pub(crate) fn authorize_manual_wake_delivery(
+     )?)?)
+     .map_err(|_| "WEB_TASK_GRANT_INVALID")?;
+     let archive = authorized_manual_wake_assignment(project, record, &key)?;
+-    let assignment: Assignment = serde_json::from_slice(&read_assignment_bytes(&archive)?)
+-        .map_err(|_| "PROJECT_TASK_ASSIGNMENT_INVALID")?;
++    read_task_calls(project, record, &archive, require_quiescent)
++}
++
++fn read_task_calls(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    archive: &Path,
++    require_quiescent: bool,

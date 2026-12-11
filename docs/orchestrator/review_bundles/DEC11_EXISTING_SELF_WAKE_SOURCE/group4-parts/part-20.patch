@@ -1,0 +1,180 @@
++        assert_eq!(
++            inspect_source_listener(port, || Ok(image.with_file_name("another-image.exe")))
++                .unwrap_err(),
++            SOURCE_LISTENER_UNPROVEN
++        );
++        drop(listener);
++        assert!(
++            !inspect_source_listener(port, || panic!("no owner requires no image lookup")).unwrap()
++        );
++    }
++
+     #[test]
+     fn bridge_launch_is_fixed_bounded_local_and_keeps_token_off_command_line() {
+         let workspace = Path::new(r"C:\fixture");
+diff --git a/src/reviewed_build.rs b/src/reviewed_build.rs
+index 5aa6b14..d40c959 100644
+--- a/src/reviewed_build.rs
++++ b/src/reviewed_build.rs
+@@ -5528,21 +5528,50 @@ pub fn reviewed_build_result(workspace: &Path) -> Result<ReviewedBuildPublicOutc
+     let attempt: ReviewedBuildAttemptV1 = control_read_json(&control, "attempt.json")?;
+     let outcome = outcome_from_existing_state(&control, &attempt)?;
+     if outcome.state == "BUILD_ATTESTED" {
+-        let attestation: ReviewedBuildAttestationV2 =
+-            control_read_json(&control, "attestation.json")?;
+-        validate_producer_attestation(
+-            workspace,
+-            &attempt.review_session_id,
+-            &attempt.review_record_id,
+-            &attempt.review_authority_sha256,
+-            &attempt.snapshot_expected,
+-            &attestation.candidate_relative_path,
+-            &attestation.candidate_sha256,
+-        )?;
++        validate_active_candidate(workspace, &control, &attempt, None)?;
+     }
+     Ok(outcome)
+ }
+ 
++/// Resolve only the producer's selected, terminal, remeasured build. A caller
++/// cannot select an older audit, alternate workspace path, or raw Git object.
++#[cfg(windows)]
++pub(crate) fn active_reviewed_promotion_candidate(
++    workspace: &Path,
++    expected_sha256: &str,
++) -> Result<ReviewedBuildAttestationV2, String> {
++    if !valid_sha256(expected_sha256) {
++        return Err("REVIEWED_PROMOTION_ARTIFACT_SHA256_REQUIRED".into());
++    }
++    let control = existing_control_root(workspace)?;
++    let attempt: ReviewedBuildAttemptV1 = control_read_json(&control, "attempt.json")?;
++    if outcome_from_existing_state(&control, &attempt)?.state != "BUILD_ATTESTED" {
++        return Err("REVIEWED_PROMOTION_NO_ACTIVE_ATTESTED_BUILD".into());
++    }
++    validate_active_candidate(workspace, &control, &attempt, Some(expected_sha256))
++}
++
++fn validate_active_candidate(
++    workspace: &Path,
++    control: &BuildControlRoot,
++    attempt: &ReviewedBuildAttemptV1,
++    expected_sha256: Option<&str>,
++) -> Result<ReviewedBuildAttestationV2, String> {
++    let attestation: ReviewedBuildAttestationV2 = control_read_json(control, "attestation.json")?;
++    if expected_sha256.is_some_and(|expected| attestation.candidate_sha256 != expected) {
++        return Err("REVIEWED_PROMOTION_ACTIVE_ARTIFACT_MISMATCH".into());
++    }
++    validate_producer_attestation(
++        workspace,
++        &attempt.review_session_id,
++        &attempt.review_record_id,
++        &attempt.review_authority_sha256,
++        &attempt.snapshot_expected,
++        &attestation.candidate_relative_path,
++        &attestation.candidate_sha256,
++    )
++}
++
+ /// The worker is invoked only by the closed supervisor helper.  It rebuilds all
+ /// preconditions and writes a terminal failure record on every post-claim error
+ /// so restart cannot silently mint a second owner.
+@@ -6511,6 +6540,20 @@ fn validate_active_unclassified_cargo_diagnostic_audit(
+ ) -> Result<(), String> {
+     let refused = "REVIEWED_BUILD_CARGO_REPRODUCTION_GATE_REFUSED";
+     let diagnostic = audit.result.failure_diagnostic.as_ref().ok_or(refused)?;
++    // Diagnostic-only: retain a measured natural Cargo failure even when its
++    // descendants or stderr settled only at the deadline. A running root or
++    // unproved cleanup never establishes the required exit code 101 below.
++    let admitted_failure = matches!(
++        (
++            audit.result.failure_code.as_deref(),
++            diagnostic.classification.as_str()
++        ),
++        (Some("REVIEWED_BUILD_FAILED"), "CARGO_EXIT_NONZERO")
++            | (
++                Some("REVIEWED_BUILD_TIMEOUT"),
++                "DESCENDANTS_ACTIVE" | "STDERR_EOF_PENDING"
++            )
++    );
+     if audit.schema_version != 1
+         || audit.attempt != *attempt
+         || digest_attempt(attempt)
+@@ -6528,11 +6571,10 @@ fn validate_active_unclassified_cargo_diagnostic_audit(
+         || attempt.policy != fixed_policy()
+         || audit.result.state != "BUILD_FAILED_OR_AMBIGUOUS"
+         || audit.result.attestation_digest.is_some()
+-        || audit.result.failure_code.as_deref() != Some("REVIEWED_BUILD_FAILED")
++        || !admitted_failure
+         || diagnostic.schema_version != 1
+         || diagnostic.phase != "CARGO_BUILD"
+         || diagnostic.exit_code != Some(101)
+-        || diagnostic.classification != "CARGO_EXIT_NONZERO"
+         || !diagnostic.stderr_truncated
+         || diagnostic.captured_stderr_length != MAX_CARGO_FAILURE_DIAGNOSTIC_BYTES
+         || !valid_sha256(&diagnostic.captured_stderr_sha256)
+@@ -11354,6 +11396,17 @@ mod tests {
+         PathBuf,
+         ReviewedSourceSnapshotExpectedV1,
+         ValidatedReviewedSourceSnapshotV1,
++    ) {
++        snapshot_fixture_with_recovery_helper(false)
++    }
++
++    #[cfg(windows)]
++    fn snapshot_fixture_with_recovery_helper(
++        include_helper: bool,
++    ) -> (
++        PathBuf,
++        ReviewedSourceSnapshotExpectedV1,
++        ValidatedReviewedSourceSnapshotV1,
+     ) {
+         let root = std::env::temp_dir().join(format!("catdesk-r9-attest-{}", Uuid::new_v4()));
+         fs::create_dir(&root).unwrap();
+@@ -11389,6 +11442,19 @@ mod tests {
+                 sha256: None,
+             }],
+         };
++        if include_helper {
++            fs::create_dir(root.join("scripts")).unwrap();
++            fs::write(
++                root.join("scripts/catdesk-release-recovery.ps1"),
++                b"# inert reviewed recovery helper fixture\n",
++            )
++            .unwrap();
++            fs::write(
++                root.join("src/lib.rs"),
++                b"pub const HELPER: &[u8] = include_bytes!(\"../scripts/catdesk-release-recovery.ps1\");\n",
++            )
++            .unwrap();
++        }
+         let snapshot = create_or_validate_reviewed_source_snapshot(&root, &expected).unwrap();
+         (root, expected, snapshot)
+     }
+@@ -11837,6 +11903,212 @@ mod tests {
+         fs::remove_dir_all(root).unwrap();
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn nested_retirement_helper_uses_original_snapshot_without_installation_copy() {
++        let (root, expected, snapshot) = snapshot_fixture_with_recovery_helper(true);
++        // The fresh installation has no committed review or snapshot. Only the
++        // original producer child owns the accepted immutable helper input.
++        let installation = root.parent().unwrap().canonicalize().unwrap();
++        let attempt = "a".repeat(32);
++        let candidate = format!(
++            "{}/target/reviewed-builds/{attempt}/catdesk.exe",
++            root.file_name().unwrap().to_str().unwrap()
++        );
++        let auth: crate::daemon_reload::ReviewedPromotionAuthorizationV1 =
++            serde_json::from_value(serde_json::json!({
++                "schemaVersion":1,"generation":1,"authorizationId":"a".repeat(32),
++                "expiresAtUnix":1,"candidateRelativePath":candidate,
++                "candidateSha256":"b".repeat(64),"priorCanonicalSha256":"c".repeat(64),
++                "promotionScriptSha256":"d".repeat(64),"trustedPowershellPath":"fixture",
++                "trustedPowershellSha256":"e".repeat(64),
++                "reviewSessionId":expected.session_id,"reviewRecordId":"fixture-record",
++                "reviewRecordSha256":"f".repeat(64),"transactionId":"1".repeat(32),
++                "claimId":"2".repeat(32),"buildAttestationSha256":"3".repeat(64),
++                "buildAttemptId":attempt,"snapshotId":snapshot.snapshot_id,
++                "snapshotAuthorityDigest":snapshot.authority_digest,

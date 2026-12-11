@@ -1,0 +1,180 @@
+-        require_observed_target_generation(&Store::open(&root)?, target_url, generation)
+-    })
++    inspect_prepared_readiness(
++        workspace,
++        prepared,
++        ReadinessDestination::Conversation(target_url),
++        frozen_request,
++        &|| require_observed_target_generation(&Store::open(&root)?, target_url, generation),
++    )
++}
++
++/// Observe only the fixed Home in the existing stopped development profile.
++/// Its caller retains the same project and journal pins as initial login.
++pub fn inspect_initial_readiness(
++    workspace: &Path,
++    proof: &InitialLogin,
++    check: impl Fn(&Store) -> Result<()>,
++) -> Result<Value> {
++    let prepared = owner_profile_preflight(workspace, None, &|store| check(store).map(|_| None))?;
++    let store = Store::open_read_only(&prepared.root)?;
++    let selected = validated_authority(workspace)?.ok_or("DEV_RUNTIME_NOT_PREPARED")?;
++    if selected.0 != prepared.root {
++        return Err("DEV_RUNTIME_SELECTED_ROOT_MISMATCH".into());
++    }
++    inspect_prepared_readiness(
++        workspace,
++        prepared,
++        ReadinessDestination::InitialHome(proof),
++        None,
++        &|| {
++            if validated_authority(workspace)?.as_ref() != Some(&selected) {
++                return Err("DEV_RUNTIME_SELECTED_ROOT_MISMATCH".into());
++            }
++            check(&store)
++        },
++    )
+ }
+ 
+ /// Called only by the local operator's existing approved-review workflow.
+@@ -2389,12 +2363,12 @@ pub fn inspect_approved_review_request(
+ ) -> Result<Value> {
+     let prepared = profile_observation_preflight(workspace, target_url, &|_| {
+         keep_approved()?;
+-        Ok(0)
++        Ok(None)
+     })?;
+     let mut result = inspect_prepared_readiness(
+         workspace,
+         prepared,
+-        target_url,
++        ReadinessDestination::Conversation(target_url),
+         Some((request, expected)),
+         keep_approved,
+     )?;
+@@ -2412,15 +2386,18 @@ pub fn inspect_approved_review_request(
+ fn inspect_prepared_readiness(
+     workspace: &Path,
+     prepared: LoginPreflight,
+-    target_url: &str,
++    destination: ReadinessDestination<'_>,
+     frozen_request: Option<(&Path, &str)>,
+     keep_target_current: &dyn Fn() -> Result<()>,
+ ) -> Result<Value> {
+     keep_target_current()?;
+     // Keep the compiled probe off Windows' bounded command line. The existing
+     // contained runner supplies its verified bytes and START only over stdin.
+-    let (mut command, program) = development_readiness_command(&prepared, target_url)?;
++    let (mut command, program) = development_readiness_command(&prepared, destination)?;
+     if let Some((path, expected)) = frozen_request {
++        if matches!(destination, ReadinessDestination::InitialHome(_)) {
++            return Err("DEV_INITIAL_READINESS_ARGUMENTS_INVALID".into());
++        }
+         plain(path, false)?;
+         if hash_file(path, 65536)? != expected {
+             return Err("DEV_OBSERVATION_REQUEST_CHANGED".into());
+@@ -2432,11 +2409,12 @@ fn inspect_prepared_readiness(
+             .arg(expected);
+     }
+     let marker = dev_dir(&canonical_workspace(workspace)?).join("login-active.json");
+-    write_json_new(
+-        &marker,
+-        &json!({"schemaVersion":1,"purpose":"DEV_LOGIN_OWNED_BROWSER_V1",
+-        "targetSha256":protocol::digest(target_url),"startedUtc":now()}),
+-    )?;
++    let owner_record = match destination {
++        ReadinessDestination::Conversation(url) => json!({"schemaVersion":1,
++            "purpose":"DEV_LOGIN_OWNED_BROWSER_V1","targetSha256":protocol::digest(url),"startedUtc":now()}),
++        ReadinessDestination::InitialHome(proof) => proof.marker(),
++    };
++    write_json_new(&marker, &owner_record)?;
+     let mut rows = Vec::new();
+     let result = crate::readiness_probe::run_bounded_observed_program(
+         &mut command,
+@@ -2462,6 +2440,10 @@ fn inspect_prepared_readiness(
+         return Err("DEV_OBSERVATION_REQUEST_CHANGED".into());
+     }
+     keep_target_current()?;
++    let target_url = match destination {
++        ReadinessDestination::InitialHome(_) => return initial_home_readiness_result(&rows),
++        ReadinessDestination::Conversation(url) => url,
++    };
+     let browser_observation = if final_state == "OBSERVATION_UNAVAILABLE" {
+         None
+     } else {
+@@ -2498,126 +2480,119 @@ fn inspect_prepared_readiness(
+     Ok(result)
+ }
+ 
++fn initial_home_readiness_result(rows: &[String]) -> Result<Value> {
++    let invalid = "DEV_INITIAL_READINESS_OBSERVATION_UNPROVEN";
++    let mut frames = rows.iter().map(String::as_str);
++    for expected in [
++        "PROBE:PHASE:IMPORT_BROWSER",
++        "PROBE:PHASE:BROWSER_START",
++        "PROBE:PHASE:CDP_NAVIGATION",
++        "PROBE:PHASE:OBSERVING",
++    ] {
++        if frames.next() != Some(expected) {
++            return Err(invalid.into());
++        }
++    }
++    let first = frames.next().ok_or(invalid)?;
++    let (surface, marker_frame) = if first.starts_with("PROBE:SURFACE:") {
++        (
++            Some(crate::readiness_probe::surface_observation(first).ok_or(invalid)?),
++            frames.next().ok_or(invalid)?,
++        )
++    } else {
++        (None, first)
++    };
++    let marker = marker_frame
++        .strip_prefix("PROBE:HOME_APP:")
++        .ok_or(invalid)?;
++    if !matches!(
++        marker,
++        "MARKER_PRESENT" | "MARKER_NOT_OBSERVED" | "UNPROVEN"
++    ) || frames.next() != Some("PROBE:PHASE:BROWSER_CLOSED")
++    {
++        return Err(invalid.into());
++    }
++    let final_state = frames
++        .next()
++        .and_then(|row| row.strip_prefix("PROBE:FINAL:"))
++        .ok_or(invalid)?;
++    let route = match final_state {
++        "HOME" => "HOME",
++        "LOGIN_VISIBLE" => "AUTH_REQUIRED",
++        "CAPTCHA_VISIBLE" => "SECURITY_CHECK",
++        "CHROME_ERROR" => "NETWORK_ERROR",
++        "TARGET_DRIFT" => "TARGET_DRIFT",
++        "OBSERVATION_UNAVAILABLE" => "UNKNOWN",
++        _ => return Err(invalid.into()),
++    };
++    if frames.next().is_some()
++        || (route == "HOME" && surface.is_none())
++        || surface
++            .as_ref()
++            .is_some_and(|value| value["route"] != route)
++        || (marker != "UNPROVEN"
++            && !surface.as_ref().is_some_and(|value| {
++                route == "HOME"
++                    && value["document"] == "COMPLETE"
++                    && value["history"] == "ABSENT"
++                    && value["assistant"] == "ABSENT"
++                    && value["editor"] == "READY"
++                    && value["composer"] == "EMPTY"
++                    && value["generation"] == "IDLE"
++            }))
++    {
++        return Err(invalid.into());
++    }
++    Ok(
++        json!({"mode":"DEVELOPMENT_UNPROTECTED","status":"INITIAL_HOME_READINESS_OBSERVED",
++        "finalState":final_state,"browserObservation":surface,"v5ComposerMarker":marker,
++        "appToolAvailability":"UNVERIFIED","authenticationVerified":false,"browserReadOnly":true,
++        "sendAttempted":false,"hostStarted":false,"schedulerStarted":false,"ownedTreeExited":true}),
++    )
++}
++
+ /// Open only the prepared development browser profile for manual sign-in.

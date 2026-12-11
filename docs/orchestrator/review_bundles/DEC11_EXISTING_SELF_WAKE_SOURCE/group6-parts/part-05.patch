@@ -1,0 +1,180 @@
++                &event.event_id,
++                lease.owner(),
++                Phase::Attention,
++                None,
++                Some("BROWSER_ADAPTER_START_FAILED".into()),
++            )
++            .unwrap();
++        assert_eq!(
++            store.retry_pre_submit(&event.event_id).unwrap_err(),
++            "TASK_MANUAL_WAKE_SCOPED_RETRY_REQUIRED"
++        );
++        let prior = store.delivery(&event.event_id).unwrap().unwrap();
++        let prior_path = store
++            .root()
++            .join("deliveries")
++            .join(format!("{}.json", event.event_id));
++        super::super::control(&store, "STOPPED").unwrap();
++        let bytes = std::fs::read_to_string(prior_path).unwrap();
++        store
++            .retry_task_manual_wake_startup_expected(&prior, &crate::protocol::digest(&bytes))
++            .unwrap();
++        drop(lease);
++
++        let base = store.root().parent().unwrap();
++        let reopened = Store::open_scoped_for_test(store.root(), base).unwrap();
++        assert_eq!(ids(&reopened, None, &BTreeMap::new()), ordinary);
++        let lease = reopened.host_lock().unwrap();
++        reopened.claim(&event, &lease).unwrap();
++        let submitting = reopened
++            .transition(
++                &event.event_id,
++                lease.owner(),
++                Phase::Submitting,
++                None,
++                None,
++            )
++            .unwrap();
++        let observable = [event.event_id.as_str(), "beta-1", "gamma-1"];
++        assert_eq!(ids(&reopened, None, &BTreeMap::new()), observable);
++        let receipt = Receipt {
++            schema_version: PROTOCOL_VERSION,
++            event_id: event.event_id.clone(),
++            target_generation: target.generation,
++            target_digest: target.digest.clone(),
++            message_digest: submitting.message_digest,
++            sent_utc: now(),
++            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++        };
++        reopened
++            .record_exact_receipt_timer(&event.event_id, &receipt)
++            .unwrap();
++        let submitted = reopened
++            .transition(
++                &event.event_id,
++                lease.owner(),
++                Phase::Sent,
++                Some(receipt),
++                None,
++            )
++            .unwrap();
++        assert_eq!(ids(&reopened, None, &BTreeMap::new()), observable);
++        assert_eq!(reopened.delivery(&event.event_id).unwrap(), Some(submitted));
++        drop(lease);
++        std::fs::remove_dir_all(base).unwrap();
++    }
++
+     #[test]
+     fn wake_metadata_expiry_skips_only_unclaimed_work_and_preserves_claimed_drafts_on_restart() {
+         let (store, lease) = fixture("expiry-claimed");
+diff --git a/wake/src/runtime_scoped_review.rs b/wake/src/runtime_scoped_review.rs
+index 041fea5..69135ce 100644
+--- a/wake/src/runtime_scoped_review.rs
++++ b/wake/src/runtime_scoped_review.rs
+@@ -4,7 +4,7 @@ use crate::protocol::Event;
+ use serde_json::{Value, json};
+ 
+ enum Selection<'a> {
+-    Review,
++    Review(Option<HostLease>),
+     TaskContinuation(&'a Event, &'a Target),
+     RolloverContinuation(&'a Event, &'a Target),
+     RolloverHandoff(&'a Event, &'a Target),
+@@ -71,13 +71,13 @@ fn scoped_work_timeout_frame(
+     target: &Target,
+     delivery: &crate::store::Delivery,
+     status: &Status,
+-    selection: (bool, u64),
++    selection: (&str, u64),
+     elapsed: Duration,
+     timings: (&ScopedCallbackTiming, &ScopedCallbackTiming),
+ ) -> Value {
+-    let (manual, maximum_seconds) = selection;
++    let (action, maximum_seconds) = selection;
+     let (guard, before_submit) = timings;
+-    json!({"action":if manual {"scoped_manual_end_turn_run"} else {"scoped_work_request_run"},
++    json!({"action":action,
+         "status":"attention", "errorCode":"SCOPED_REVIEW_TIMEOUT", "projectId":event.project_id,
+         "eventId":event.event_id, "targetGeneration":target.generation, "targetDigest":target.digest,
+         "messageSha256":delivery.message_digest, "deliveryPhase":delivery.phase, "receiptPresent":delivery.receipt.is_some(),
+@@ -90,7 +90,7 @@ fn scoped_work_timeout_frame(
+             "timingCapped":guard.capped.get() || before_submit.capped.get() || elapsed.as_millis() > u32::MAX as u128}})
+ }
+ 
+-/// Only this closed native timeout envelope retains the CLI's existing exit2.
++/// Only the closed diagnostic frame qualifies for a bounded timeout refusal.
+ pub fn is_scoped_work_timeout(value: &Value) -> bool {
+     const FIELDS: &[&str] = &[
+         "action",
+@@ -135,7 +135,12 @@ pub fn is_scoped_work_timeout(value: &Value) -> bool {
+         && object.keys().all(|k| FIELDS.contains(&k.as_str()))
+         && matches!(
+             value["action"].as_str(),
+-            Some("scoped_work_request_run" | "scoped_manual_end_turn_run")
++            Some(
++                "scoped_work_request_run"
++                    | "scoped_manual_end_turn_run"
++                    | "scoped_review_run"
++                    | "scoped_task_continuation_run"
++            )
+         )
+         && value["status"] == "attention"
+         && value["errorCode"] == "SCOPED_REVIEW_TIMEOUT"
+@@ -408,15 +413,17 @@ pub fn run_scoped_manual_end_turn_handoff(
+ 
+ pub fn run_scoped_review(
+     store: &Store,
++    lease: HostLease,
+     event_id: &str,
+     maximum_seconds: u64,
+     before_submit: &mut dyn FnMut(&Event, &Target) -> Result<()>,
+     keep_running: &dyn Fn() -> Result<()>,
+ ) -> Result<Value> {
+-    run_with_adapter(
++    run_selected_with_adapter(
+         store,
+         event_id,
+         maximum_seconds,
++        Selection::Review(Some(lease)),
+         before_submit,
+         keep_running,
+         |deadline, guard| {
+@@ -431,6 +438,7 @@ pub fn run_scoped_review(
+     )
+ }
+ 
++#[cfg(test)]
+ fn run_with_adapter<A: SubmissionAdapter>(
+     store: &Store,
+     event_id: &str,
+@@ -443,7 +451,7 @@ fn run_with_adapter<A: SubmissionAdapter>(
+         store,
+         event_id,
+         maximum_seconds,
+-        Selection::Review,
++        Selection::Review(None),
+         before_submit,
+         keep_running,
+         connect,
+@@ -454,7 +462,7 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+     store: &Store,
+     event_id: &str,
+     maximum_seconds: u64,
+-    selection: Selection<'_>,
++    mut selection: Selection<'_>,
+     before_submit: &mut dyn FnMut(&Event, &Target) -> Result<()>,
+     keep_running: &dyn Fn() -> Result<()>,
+     connect: impl FnOnce(Instant, &dyn Fn() -> Result<()>) -> Result<A>,
+@@ -482,7 +490,13 @@ fn run_selected_with_adapter<A: SubmissionAdapter>(
+         result
+     };
+     guard()?;
+-    let lease = store.host_lock()?;
++    let lease = match &mut selection {
++        Selection::Review(lease) => match lease.take() {
++            Some(lease) => lease,
++            None => store.host_lock()?,
++        },
++        _ => store.host_lock()?,
++    };
+     guard()?;

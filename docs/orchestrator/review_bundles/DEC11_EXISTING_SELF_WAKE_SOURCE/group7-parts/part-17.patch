@@ -1,0 +1,180 @@
++    let access = FILE_READ_DATA
++        | FILE_READ_ATTRIBUTES
++        | SYNCHRONIZE
++        | if read_security { 0x0002_0000 } else { 0 }
++        | if create && !directory {
++            FILE_WRITE_DATA
++        } else {
++            0
++        };
++    open_relative_with_access(parent, name, directory, create, sharing, descriptor, access)
++}
++
++fn open_relative_with_access(
++    parent: &OwnedHandle,
++    name: &str,
++    directory: bool,
++    create: bool,
++    sharing: u32,
++    descriptor: Option<&crate::install_broker_stage_writer::LocalDescriptor>,
++    access: u32,
+ ) -> Result<OwnedHandle> {
+     if !valid_component(name) {
+         return Err("WAKE_BROKER_SOURCE_COMPONENT_INVALID".into());
+@@ -283,15 +304,7 @@ fn open_relative_object_secured(
+     let result = unsafe {
+         NtCreateFile(
+             &mut raw,
+-            FILE_READ_DATA
+-                | FILE_READ_ATTRIBUTES
+-                | SYNCHRONIZE
+-                | if read_security { 0x0002_0000 } else { 0 }
+-                | if create && !directory {
+-                    FILE_WRITE_DATA
+-                } else {
+-                    0
+-                },
++            access,
+             &mut attributes,
+             &mut iosb,
+             ptr::null_mut(),
+diff --git a/wake/src/install_broker_source_runtime.rs b/wake/src/install_broker_source_runtime.rs
+index 6432cef..deca158 100644
+--- a/wake/src/install_broker_source_runtime.rs
++++ b/wake/src/install_broker_source_runtime.rs
+@@ -50,12 +50,24 @@ pub(crate) struct RuntimePackagePublicationV3 {
+ }
+ 
+ impl RuntimePackagePublicationV3 {
++    #[cfg(test)]
+     pub(crate) fn prepare(
+         root: &std::path::Path,
+         payload: &crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3,
+         envelope_sha256: &str,
+         ledger: &crate::install_broker_ledger::AdmittedSameStateLedgerLeaseV3<'_, '_>,
+         policy: &crate::install_broker_policy::BrokerProtectedPolicyV1,
++    ) -> Result<Self> {
++        Self::prepare_with_retained_previous(root, payload, envelope_sha256, ledger, policy, None)
++    }
++
++    pub(crate) fn prepare_with_retained_previous(
++        root: &std::path::Path,
++        payload: &crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3,
++        envelope_sha256: &str,
++        ledger: &crate::install_broker_ledger::AdmittedSameStateLedgerLeaseV3<'_, '_>,
++        policy: &crate::install_broker_policy::BrokerProtectedPolicyV1,
++        mut retained_previous: Option<&mut RuntimePackagePinsV3>,
+     ) -> Result<Self> {
+         use crate::install_broker_offline_pins::full_identity_of_handle;
+         let security = StageSecurityMode::from_same_state_policy(policy)?;
+@@ -131,6 +143,20 @@ impl RuntimePackagePublicationV3 {
+             ("previous", payload.rollback_authority.release()),
+             ("candidate", &payload.candidate),
+         ] {
++            if role == "previous"
++                && let Some(pins) = retained_previous.take()
++            {
++                pins.revalidate()?;
++                let parent = &pins.ancestors[1];
++                if !pins.exclusive_launch_images
++                    || full_identity_of_handle(parent.as_raw_handle())? != result.versions_identity
++                    || pins.manifest() != &release.manifest
++                    || pins.runtime_manifest_sha256() != release.runtime_manifest_sha256
++                {
++                    return Err("WAKE_SAME_STATE_PUBLISHED_PACKAGE_MISMATCH".into());
++                }
++                continue;
++            }
+             let names = crate::install_broker_reader::directory_inventory(&result.versions, 4096)?;
+             let existing = if names.contains(&release.manifest.package_id) {
+                 let pins = RuntimePackagePinsV3::open(
+@@ -642,6 +668,7 @@ pub(crate) struct RuntimePackagePinsV3 {
+     artifacts: [File; 4],
+     artifact_info: [FileInfo; 4],
+     publication: Option<PublicationDirectoryPinV3>,
++    exclusive_launch_images: bool,
+ }
+ 
+ impl RuntimePackagePinsV3 {
+@@ -661,6 +688,56 @@ impl RuntimePackagePinsV3 {
+         }
+         Self::open(open_path_directory(root.as_os_str())?, &["versions", id])
+     }
++    /// Used while the stopped Host and browser leases are held. The same
++    /// executable handles provide both launch exclusion and package readback.
++    pub(crate) fn installed_for_handoff(root: &std::path::Path, id: &str) -> Result<Self> {
++        Self::open_package(
++            open_path_directory(root.as_os_str())?,
++            &["versions", id],
++            None,
++            true,
++        )
++    }
++
++    pub(crate) fn holds_exclusive_launch_images(&self) -> bool {
++        self.exclusive_launch_images
++    }
++
++    /// Convert the already verified installed package into the launch
++    /// exclusion lease. The state/Host/browser locks must already be held.
++    pub(crate) fn exclude_installed_launch_images(
++        &mut self,
++        root_identity: &crate::install_broker_offline_v2::FullFileIdentityV2,
++    ) -> Result<bool> {
++        use crate::install_broker_offline_pins::full_identity_of_handle;
++        if self.chain.len() != 2
++            || self.chain[0] != "versions"
++            || full_identity_of_handle(self.ancestors[0].as_raw_handle())? != *root_identity
++        {
++            return Ok(false);
++        }
++        self.revalidate()?;
++        let directory = &self.ancestors[2];
++        for (index, name) in ARTIFACT_NAMES.into_iter().take(2).enumerate() {
++            let slot = &mut self.artifacts[index];
++            let identity = full_identity_of_handle(slot.as_raw_handle())?;
++            let metadata = open_artifact_metadata(directory, name)?;
++            if full_identity_of_handle(metadata.as_raw_handle())? != identity {
++                return Err("WAKE_SAME_STATE_PACKAGE_CHANGED".into());
++            }
++            // Drop only the incompatible data open. The relative directory
++            // and metadata witness stay held across exact-identity reacquisition.
++            drop(std::mem::replace(slot, File::from(metadata)));
++            let exclusive = open_relative_object(directory, name, false, false, 0)?;
++            if full_identity_of_handle(exclusive.as_raw_handle())? != identity {
++                return Err("WAKE_SAME_STATE_PACKAGE_CHANGED".into());
++            }
++            *slot = File::from(exclusive);
++        }
++        self.exclusive_launch_images = true;
++        self.revalidate()?;
++        Ok(true)
++    }
+     #[cfg(test)]
+     pub(crate) fn isolated(root: &std::path::Path, role: RuntimeSourceRoleV3) -> Result<Self> {
+         let temp =
+@@ -683,6 +760,15 @@ impl RuntimePackagePinsV3 {
+         root: OwnedHandle,
+         chain: &[&str],
+         publication: Option<PublicationDirectoryPinV3>,
++    ) -> Result<Self> {
++        Self::open_package(root, chain, publication, false)
++    }
++
++    fn open_package(
++        root: OwnedHandle,
++        chain: &[&str],
++        publication: Option<PublicationDirectoryPinV3>,
++        exclusive_launch_images: bool,
+     ) -> Result<Self> {
+         let mut ancestors = vec![root];
+         let mut directory_info = vec![info(ancestors[0].as_raw_handle(), true)?];
+@@ -739,7 +825,11 @@ impl RuntimePackagePinsV3 {
+         let mut descriptions = Vec::new();
+         let mut observed = Vec::new();
+         for (index, name) in ARTIFACT_NAMES.into_iter().enumerate() {
+-            let mut file = File::from(open_relative(directory, name, false)?);
++            let mut file = File::from(if exclusive_launch_images && index < 2 {
++                open_relative_object(directory, name, false, false, 0)?
++            } else {
++                open_relative(directory, name, false)?

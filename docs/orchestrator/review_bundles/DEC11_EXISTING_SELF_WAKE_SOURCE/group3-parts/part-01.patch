@@ -1,0 +1,180 @@
+diff --git a/src/operator_web_auto.rs b/src/operator_web_auto.rs
+index 7721eef..893f712 100644
+--- a/src/operator_web_auto.rs
++++ b/src/operator_web_auto.rs
+@@ -247,6 +247,54 @@ fn background_observation_enabled(workspace: &Path, key: &ConversationKey) -> Re
+     Ok(pressure.automatic_observation_enabled || pressure.automatic_rollover_enabled)
+ }
+ 
++fn automatic_manual_wake_enabled(workspace: &Path, key: &ConversationKey) -> Result<bool, String> {
++    let root = workspace.join(".catdesk/web-context");
++    if !root.exists() {
++        return Ok(false);
++    }
++    let meter = WebContextStore::open_read_only(root)?;
++    // Consent and active target belong to one sample, not two store locks.
++    Ok(meter
++        .active_pressure(&key.project_id)?
++        .is_some_and(|pressure| pressure.key == *key && pressure.automatic_manual_wake_enabled))
++}
++
++fn run_automatic_manual_wake_with(
++    workspace: &Path,
++    key: &ConversationKey,
++    keep_running: &dyn Fn() -> Result<(), String>,
++    work: &Value,
++    send: impl FnOnce(&dyn Fn() -> Result<(), String>) -> Result<Value, String>,
++) -> Result<Option<Value>, String> {
++    keep_running()?;
++    if !automatic_manual_wake_enabled(workspace, key)? {
++        return Ok(None);
++    }
++    match work["status"].as_str() {
++        Some("UNOBSERVED") => return Ok(None),
++        Some("DURABLE_SNAPSHOT") => {}
++        _ => return Err("WEB_AUTO_WORK_INTENT_UNAVAILABLE".into()),
++    }
++    if work["active"].is_null() || work["active"]["taskAssignment"].is_null() {
++        return Ok(None);
++    }
++    // This snapshot only skips idle work. The shared sender remains authority
++    // for the live assignment/key, journal, lane, checkpoint, target and expiry.
++    let guard = || {
++        keep_running()?;
++        if !automatic_manual_wake_enabled(workspace, key)? {
++            return Err("WEB_AUTO_MANUAL_WAKE_DISABLED".into());
++        }
++        Ok(())
++    };
++    guard()?;
++    match send(&guard) {
++        Ok(value) => Ok(Some(value)),
++        Err(reason) if reason == "WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT" => Ok(None),
++        Err(reason) => Err(reason),
++    }
++}
++
+ fn gated_browser_step<F>(
+     wake_state: &'static str,
+     action: F,
+@@ -480,6 +528,30 @@ fn tick_project_mode(
+     project: &str,
+     background: bool,
+     keep_running: &dyn Fn() -> Result<(), String>,
++) -> Result<Value, String> {
++    tick_project_mode_using(
++        workspace,
++        project,
++        background,
++        keep_running,
++        |key, keep, work| {
++            run_automatic_manual_wake_with(workspace, key, keep, work, |guard| {
++                crate::web_work::deliver_next_manual_wake_guarded(workspace, project, guard)
++            })
++        },
++    )
++}
++
++fn tick_project_mode_using(
++    workspace: &Path,
++    project: &str,
++    background: bool,
++    keep_running: &dyn Fn() -> Result<(), String>,
++    manual_send: impl FnOnce(
++        &ConversationKey,
++        &dyn Fn() -> Result<(), String>,
++        &Value,
++    ) -> Result<Option<Value>, String>,
+ ) -> Result<Value, String> {
+     keep_running()?;
+     let (key, source) = match paired_key(workspace, project) {
+@@ -522,6 +594,10 @@ fn tick_project_mode(
+             }
+         })?;
+     keep_running()?;
++    let manual_wake_enabled = background
++        && selected_stage == rollover::AutoStage::Observe
++        && automatic_manual_wake_enabled(workspace, &key)?;
++    let mut observation_enabled = true;
+     if background && selected_stage == rollover::AutoStage::Observe {
+         let enabled = background_observation_enabled(workspace, &key).inspect_err(|reason| {
+             if keep_running().is_ok() {
+@@ -534,7 +610,8 @@ fn tick_project_mode(
+                 );
+             }
+         })?;
+-        if !enabled {
++        observation_enabled = enabled;
++        if !enabled && !manual_wake_enabled {
+             rollover::record_auto_status(
+                 workspace,
+                 project,
+@@ -562,6 +639,24 @@ fn tick_project_mode(
+             None,
+         )?;
+         let result = (|| {
++            if manual_wake_enabled {
++                let work = WorkLedger::status(workspace, project);
++                if let Some(value) = manual_send(&key, keep_running, &work)? {
++                    // A timeout/refusal may be an Ok JSON frame. Only the exact
++                    // durable USER receipt proves sending, never response/task completion.
++                    let stage = if value["phase"] == "SENT"
++                        && value["receipt"]["evidence"] == "EXACT_USER_MESSAGE_APPENDED"
++                    {
++                        "MANUAL_WAKE_SENT"
++                    } else {
++                        "MANUAL_WAKE_ATTENTION"
++                    };
++                    return Ok((stage, value));
++                }
++                if !observation_enabled {
++                    return Ok(("MANUAL_WAKE_IDLE", json!({"browserAction":"NONE"})));
++                }
++            }
+             let wake = Store::open(&crate::wake_protocol_client::wake_root_for_workspace(
+                 workspace,
+             )?)?;
+@@ -581,12 +676,19 @@ fn tick_project_mode(
+         keep_running()?;
+         match result {
+             Ok((stage, value)) => {
++                let reason = (stage == "MANUAL_WAKE_ATTENTION").then(|| {
++                    crate::operator_web_error_code(
++                        value["errorCode"]
++                            .as_str()
++                            .unwrap_or("WEB_AUTO_MANUAL_WAKE_UNVERIFIED"),
++                    )
++                });
+                 rollover::record_auto_status(
+                     workspace,
+                     project,
+-                    stage,
++                    if reason.is_some() { "ATTENTION" } else { stage },
+                     Some(source.generation),
+-                    None,
++                    reason,
+                 )?;
+                 Ok(
+                     json!({"action":"web_auto_tick","projectId":project,"stage":stage,"result":value}),
+@@ -807,6 +909,335 @@ mod tests {
+     use super::*;
+     use catdesk_wake::{protocol::digest, store::Receipt};
+ 
++    fn automatic_manual_wake_fixture(enabled: bool) -> (PathBuf, WebContextStore, ConversationKey) {
++        let root =
++            std::env::temp_dir().join(format!("catdesk-auto-manual-{}", uuid::Uuid::new_v4()));
++        std::fs::create_dir(&root).unwrap();
++        let meter = WebContextStore::open(root.join(".catdesk/web-context")).unwrap();
++        let key = ConversationKey {
++            project_id: "alpha".into(),
++            conversation_url: "https://chatgpt.com/c/alpha".into(),
++            target_generation: 1,
++        };
++        meter.bind_observed_target(key.clone(), None).unwrap();
++        meter
++            .configure_policy(
++                "alpha",
++                crate::web_conversation_context::ContextPressurePolicy {
++                    automatic_manual_wake_enabled: enabled,
++                    ..Default::default()
++                },

@@ -1,0 +1,172 @@
++        let name = format!("{RECEIPT_PREFIX}{}.json", value.plan.transaction_id);
++        let historical = bytes(&value).unwrap();
++        write_new_regular_in(&parent, &name, &historical, LABEL).unwrap();
++        let mut successor = value.clone();
++        successor.phase = "PREPARED".into();
++        successor.plan.transaction_id = "d".repeat(32);
++        successor.plan.candidate_sha256 = "e".repeat(64);
++        successor.evidence_sha256 = digest(&bytes(&successor.plan).unwrap());
++        update_journal(&parent, &successor).unwrap();
++        drop(parent);
++        assert_eq!(observe().unwrap(), retained);
++        assert_eq!(
++            existing_local_promotion_receipt(&root, &auth.candidate_sha256).unwrap_err(),
++            "REVIEWED_PROMOTION_ALREADY_RETIRED_INSPECT_RESULT"
++        );
++        assert_eq!(
++            observe_local_reviewed_promotion(&root, &successor.plan.candidate_sha256).unwrap()["state"],
++            "PROMOTION_RESULT_PENDING_NO_RETRY"
++        );
++        let history_path = root.join(".catdesk").join(name);
++        let different_name = root
++            .join(".catdesk")
++            .join(format!("{RECEIPT_PREFIX}{}.json", "f".repeat(32)));
++        fs::write(&different_name, &historical).unwrap();
++        assert!(observe().is_err());
++        fs::remove_file(different_name).unwrap();
++        assert_eq!(fs::read(&history_path).unwrap(), historical);
++        assert!(!root.join(".catdesk/promotion-operation.lock").exists());
++        let archived = root
++            .join(".catdesk")
++            .join(archive_name(&auth.transaction_id).unwrap());
++        assert_eq!(
++            fs::read(archived.join("result.json")).unwrap(),
++            bytes(&result).unwrap()
++        );
++        fs::write(archived.join("result.json"), b"changed receipt").unwrap();
++        assert!(observe().is_err());
++        assert_eq!(
++            existing_local_promotion_receipt(&root, &auth.candidate_sha256).unwrap_err(),
++            "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED"
++        );
++        assert!(!control.exists());
++        cleanup_fixture(root);
++    }
++
+     #[test]
+     fn five_core_records_are_valid_but_a_missing_authority_is_not() {
+         let (root, mut value) = fixture();
+@@ -1917,12 +2584,13 @@ mod tests {
+         assert!(admit_stopped_source(&root, &auth).is_err());
+         let parent = metadata(&root).unwrap();
+         archive_locked(&parent, &mut value, |_| Ok(())).unwrap();
++        validate_stopped_source_history(&parent, &auth).unwrap();
+         let mut changed = auth.clone();
+         changed.candidate_sha256 = "f".repeat(64);
+-        assert!(admit_stopped_source(&root, &changed).is_err());
++        assert!(validate_stopped_source_history(&parent, &changed).is_err());
+         changed = auth.clone();
+         changed.prior_canonical_sha256 = "f".repeat(64);
+-        assert!(admit_stopped_source(&root, &changed).is_err());
++        assert!(validate_stopped_source_history(&parent, &changed).is_err());
+         fs::write(
+             root.join(".catdesk/restart-handoff/latest.json"),
+             b"unknown new handoff",
+@@ -1937,6 +2605,220 @@ mod tests {
+         cleanup_fixture(root);
+     }
+ 
++    #[test]
++    fn retired_success_binds_the_predecessor_for_a_different_stopped_promotion() {
++        let (root, mut value) = fixture();
++        let handoff_sha256 = value.plan.historical_handoff_sha256.take().unwrap();
++        value.plan.schema_version = 2;
++        value.plan.completed_promotion = true;
++        value.evidence_sha256 = digest(&bytes(&value.plan).unwrap());
++        let (mut next, _, _, _) = terminal_fixture();
++        next.transaction_id = "e".repeat(32);
++        next.prior_canonical_sha256 = value.plan.candidate_sha256.clone();
++        next.candidate_sha256 = "f".repeat(64);
++        let parent = metadata(&root).unwrap();
++        update_journal(&parent, &value).unwrap();
++        assert!(validate_stopped_source_history(&parent, &next).is_err());
++        archive_locked(&parent, &mut value, |_| Ok(())).unwrap();
++        assert_eq!(
++            validate_stopped_source_history(&parent, &next).unwrap_err(),
++            "promotion source has an unresolved new handoff"
++        );
++        {
++            let handoffs = child(&parent, "restart-handoff").unwrap();
++            archive_completed_handoff_exact(&handoffs, &handoff_sha256).unwrap();
++        }
++        validate_stopped_source_history(&parent, &next).unwrap();
++        for (prior, candidate, transaction) in [
++            (
++                &value.plan.prior_sha256,
++                &next.candidate_sha256,
++                &next.transaction_id,
++            ),
++            (
++                &next.prior_canonical_sha256,
++                &value.plan.candidate_sha256,
++                &next.transaction_id,
++            ),
++            (
++                &next.prior_canonical_sha256,
++                &next.candidate_sha256,
++                &value.plan.transaction_id,
++            ),
++        ] {
++            let mut mismatched = next.clone();
++            mismatched.prior_canonical_sha256 = prior.clone();
++            mismatched.candidate_sha256 = candidate.clone();
++            mismatched.transaction_id = transaction.clone();
++            assert!(validate_stopped_source_history(&parent, &mismatched).is_err());
++        }
++        fs::write(
++            root.join(".catdesk")
++                .join(archive_name(&value.plan.transaction_id).unwrap())
++                .join("claim.json"),
++            b"changed archive",
++        )
++        .unwrap();
++        assert!(validate_stopped_source_history(&parent, &next).is_err());
++        drop(parent);
++        cleanup_fixture(root);
++    }
++
++    #[test]
++    fn completed_rollback_binds_the_exact_predecessor_for_the_next_artifact() {
++        let (root, mut value) = fixture();
++        let release = root.join("target/release");
++        fs::create_dir_all(&release).unwrap();
++        let escrow = root.join(".catdesk/release-recovery");
++        let older_image = b"previous immutable executable fixture";
++        let newer_image = b"displaced immutable executable fixture";
++        value.plan.prior_sha256 = digest(older_image);
++        value.plan.candidate_sha256 = digest(newer_image);
++        let slot = |name: &str, generation, image: &[u8]| {
++            let directory = escrow.join(name);
++            fs::create_dir_all(&directory).unwrap();
++            fs::write(directory.join("catdesk.exe"), image).unwrap();
++            let fingerprint = format!("{}\n", digest(image));
++            let manifest = serde_json::json!({"schemaVersion":1,"generation":generation,
++                "sha256":digest(image),"source":"reviewed_promotion","capturedAtUtc":"2026-11-22T00:00:00Z"});
++            let manifest = bytes(&manifest).unwrap();
++            fs::write(directory.join("manifest.json"), &manifest).unwrap();
++            fs::write(directory.join("catdesk.exe.sha256"), &fingerprint).unwrap();
++            serde_json::json!({"slot":name,"generation":generation,
++                "metadataSha256":digest(&manifest),"fingerprintSha256":digest(fingerprint.as_bytes())})
++        };
++        let selected = slot("slot-a", 1, older_image);
++        let displaced = slot("slot-b", 2, newer_image);
++        let pointer = bytes(&serde_json::json!({"schemaVersion":1,"slot":"slot-a",
++            "generation":1,"sha256":value.plan.prior_sha256}))
++        .unwrap();
++        let pointer_path = escrow.join("current.json");
++        fs::write(&pointer_path, &pointer).unwrap();
++        fs::copy(
++            escrow.join("slot-a/catdesk.exe"),
++            release.join("catdesk.exe"),
++        )
++        .unwrap();
++        fs::copy(
++            escrow.join("slot-a/catdesk.exe.sha256"),
++            release.join("catdesk.exe.sha256"),
++        )
++        .unwrap();
++
++        let proof = serde_json::json!({"canonicalSha256":value.plan.prior_sha256,
++            "rollbackEscrow":{"pointerSha256":digest(&pointer),"selected":selected,"displaced":displaced}});
++        let current = &value.plan.candidate_sha256;
++        let previous = &value.plan.prior_sha256;

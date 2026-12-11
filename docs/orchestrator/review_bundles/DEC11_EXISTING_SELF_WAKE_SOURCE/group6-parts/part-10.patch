@@ -1,0 +1,180 @@
+     }
++
++    /// Read one untouched, task-owned manual Wake. Its caller must hold the
++    /// same project lease as the scoped sender while acting on this evidence.
++    pub fn unclaimed_task_manual_wake(
++        &self,
++        id: &str,
++        project: &str,
++        target: &Target,
++    ) -> Result<Option<Event>> {
++        if !valid_id(id) || !valid_id(project) {
++            return Err("QUEUE_EVENT_INVALID".into());
++        }
++        let _lock = self.read_lock()?;
++        self.unclaimed_task_manual_wake_locked(id, project, target)
++    }
++
++    fn unclaimed_task_manual_wake_locked(
++        &self,
++        id: &str,
++        project: &str,
++        target: &Target,
++    ) -> Result<Option<Event>> {
++        if self.read_config()?.targets.get(project) != Some(target) {
++            return Err("TARGET_GENERATION_STALE".into());
++        }
++        for witness in [
++            self.delivery_path(id),
++            self.archive_path(id),
++            self.submission_start_path(id),
++            self.timer_path(id),
++            self.pre_edit_refusal_path(id),
++        ] {
++            match fs::symlink_metadata(witness) {
++                Ok(_) => return Ok(None),
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++                Err(_) => return Err("SUBMISSION_RETRY_EVIDENCE_UNAVAILABLE".into()),
++            }
++        }
++        let queue = self.event_path(id);
++        match fs::symlink_metadata(&queue) {
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
++            Err(_) => return Err("QUEUE_UNAVAILABLE".into()),
++            Ok(_) => {}
++        }
++        let event: Event = read(&queue)?;
++        event.validate()?;
++        if event.event_id != id
++            || event.project_id != project
++            || event.target_generation != target.generation
++            || !event.requires_scoped_manual_wake()?
++        {
++            return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
++        }
++        Ok(Some(event))
++    }
++
+     /// A host holds a separate lifetime lock. Only after that lock is acquired
+     /// can it reclaim pre-submit work. Submitting/Sent/Attention are never replayed.
+     pub fn claim(&self, event: &Event, lease: &HostLease) -> Result<Delivery> {
++        self.claim_inner(event, lease, false)
++    }
++
++    pub(crate) fn claim_scoped(&self, event: &Event, lease: &HostLease) -> Result<Delivery> {
++        self.claim_inner(event, lease, true)
++    }
++
++    /// A review admission check can see an unresolved send even when the
++    /// interruption happened before an acceptance timer was committed.
++    pub fn has_unresolved_scoped_submission(
++        &self,
++        project: &str,
++        target: &Target,
++        selected_event_id: &str,
++    ) -> Result<bool> {
++        if !valid_id(project) || !valid_id(selected_event_id) {
++            return Err("QUEUE_EVENT_INVALID".into());
++        }
++        let _lock = self.read_lock()?;
++        if self.read_config()?.targets.get(project) != Some(target) {
++            return Err("TARGET_GENERATION_STALE".into());
++        }
++        self.unresolved_scoped_submission_locked(project, target, selected_event_id)
++    }
++
++    fn unresolved_scoped_submission_locked(
++        &self,
++        project: &str,
++        target: &Target,
++        selected_event_id: &str,
++    ) -> Result<bool> {
++        // A durable claim precedes writing a submission witness. Read the
++        // delivery journal so unrelated queue payloads stay outside admission.
++        for entry in
++            fs::read_dir(self.root.join("deliveries")).map_err(|_| "RECEIPT_UNAVAILABLE")?
++        {
++            let path = entry.map_err(|_| "RECEIPT_UNAVAILABLE")?.path();
++            if path.extension().and_then(|value| value.to_str()) != Some("json") {
++                continue;
++            }
++            let delivery: Delivery = read(&path)?;
++            if delivery.event.project_id != project
++                || delivery.target.generation != target.generation
++            {
++                continue;
++            }
++            delivery.validate()?;
++            let id = &delivery.event.event_id;
++            if delivery.target != *target
++                || path.file_stem().and_then(|value| value.to_str()) != Some(id)
++            {
++                return Err("RECEIPT_BINDING_MISMATCH".into());
++            }
++            if id != selected_event_id
++                && delivery.phase != Phase::Sent
++                && (delivery.phase == Phase::Submitting
++                    || self.has_submission_witness_locked(id)?)
++            {
++                return Ok(true);
++            }
++        }
++        Ok(false)
++    }
++
++    fn claim_inner(&self, event: &Event, lease: &HostLease, scoped: bool) -> Result<Delivery> {
+         event.validate()?;
+         if lease.root != self.root {
+             return Err("HOST_LEASE_ROOT_MISMATCH".into());
+@@ -1780,6 +1943,15 @@ impl Store {
+         if self.has_submission_witness_locked(&event.event_id)? {
+             return Err("SUBMISSION_RECONCILIATION_REQUIRED".into());
+         }
++        if scoped
++            && self.unresolved_scoped_submission_locked(
++                &event.project_id,
++                target,
++                &event.event_id,
++            )?
++        {
++            return Err("SCOPED_PROJECT_SUBMISSION_UNRESOLVED".into());
++        }
+         let delivery = Delivery {
+             schema_version: PROTOCOL_VERSION,
+             event: event.clone(),
+@@ -1971,7 +2143,8 @@ impl Store {
+         self.reconcile_submitting_sent_inner(id, receipt, Some(expected), false)
+     }
+ 
+-    /// The same receipt CAS for an exact task-context continuation. The caller
++    /// The same receipt CAS for an exact task-context continuation or task
++    /// manual Wake. The caller
+     /// retains the task/project lease and supplies fresh read-only browser proof.
+     /// This creates no task, producer authority, retry permission or USER input.
+     pub fn reconcile_task_continuation_sent_expected(
+@@ -1999,28 +2172,29 @@ impl Store {
+                     .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+         };
+         let selected_kind = if task_continuation {
+-            id.strip_prefix("wake-intent-").is_some_and(exact_hash)
+-                && delivery.event.audit_references.len() == 5
+-                && delivery.event.wake_metadata()?.is_some_and(|metadata| {
+-                    metadata.purpose == crate::protocol::WakePurpose::NewTask
+-                        && metadata
+-                            .source_event_id
+-                            .strip_prefix("web-work-")
+-                            .is_some_and(exact_hash)
+-                        && metadata
+-                            .source_turn_id
+-                            .strip_prefix("initial-context-")
+-                            .is_some_and(exact_hash)
+-                        && crate::store::WakeIntent {
+-                            purpose: metadata.purpose,
+-                            source_event_id: &metadata.source_event_id,
+-                            source_turn_id: &metadata.source_turn_id,
+-                            priority: metadata.priority,
+-                            ttl_seconds: 1,
+-                        }
+-                        .event_id(&delivery.event.project_id)
+-                        .is_ok_and(|expected_id| expected_id == id)
+-                })

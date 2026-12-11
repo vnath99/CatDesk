@@ -1,0 +1,180 @@
+             .targets
+             .values()
+             .find(|target| target.url == target_url)
+-            .map(|target| target.generation)
++            .map(|target| Some(target.generation))
+             .ok_or_else(|| "DEV_LOGIN_TARGET_NOT_REGISTERED".into())
+     })
+ }
+@@ -2197,15 +2199,27 @@ fn login_preflight(workspace: &Path, target_url: &str) -> Result<LoginPreflight>
+ fn profile_observation_preflight(
+     workspace: &Path,
+     target_url: &str,
+-    require_target_authority: &dyn Fn(&Store) -> Result<u64>,
++    require_target_authority: &dyn Fn(&Store) -> Result<Option<u64>>,
+ ) -> Result<LoginPreflight> {
+     protocol::validate_target(target_url)?;
++    owner_profile_preflight(
++        workspace,
++        Some(conversation_id(target_url)?),
++        require_target_authority,
++    )
++}
++
++fn owner_profile_preflight(
++    workspace: &Path,
++    conversation: Option<&str>,
++    require_target_authority: &dyn Fn(&Store) -> Result<Option<u64>>,
++) -> Result<LoginPreflight> {
+     let (root, authority) = validated_authority(workspace)?.ok_or("DEV_RUNTIME_NOT_PREPARED")?;
+-    validate_against_production(&authority, target_url)?;
+-    let store = Store::open(&root)?;
++    validate_production_roots(&authority, conversation)?;
++    let store = Store::open_read_only(&root)?;
+     require_stopped_control(&root)?;
+     let target_generation = require_target_authority(&store)?;
+-    let host = store.host_lock()?;
++    let host = Store::open_existing_writer(&root)?.host_lock()?;
+     let browser = runtime::browser_session_lock(&root, Duration::ZERO)?;
+     // A target or control change while locks were acquired must not open a
+     // browser under a stale binding. The host lease prevents host startup.
+@@ -2214,7 +2228,7 @@ fn profile_observation_preflight(
+     if identity(&checked_root, true)? != identity(&root, true)? {
+         return Err("DEV_RUNTIME_SELECTED_ROOT_MISMATCH".into());
+     }
+-    validate_against_production(&checked_authority, target_url)?;
++    validate_production_roots(&checked_authority, conversation)?;
+     require_stopped_control(&root)?;
+     if require_target_authority(&store)? != target_generation {
+         return Err("DEV_READINESS_TARGET_CHANGED".into());
+@@ -2243,95 +2257,15 @@ fn profile_observation_preflight(
+     })
+ }
+ 
+-fn read_login_token(reader: &mut BufReader<impl Read>) -> Result<String> {
+-    let mut token = Vec::new();
+-    for _ in 0..128 {
+-        let mut byte = [0u8; 1];
+-        reader
+-            .read_exact(&mut byte)
+-            .map_err(|_| "DEV_LOGIN_HELPER_OUTPUT_UNAVAILABLE")?;
+-        if byte[0] == b'\n' {
+-            if token.last() == Some(&b'\r') {
+-                token.pop();
+-            }
+-            return String::from_utf8(token).map_err(|_| "DEV_LOGIN_HELPER_OUTPUT_INVALID".into());
+-        }
+-        token.push(byte[0]);
+-    }
+-    Err("DEV_LOGIN_HELPER_OUTPUT_INVALID".into())
+-}
+-
+-fn login_remaining(deadline: Instant, maximum: Duration) -> Result<Duration> {
+-    let remaining = deadline.saturating_duration_since(Instant::now());
+-    if remaining.is_zero() {
+-        Err("DEV_LOGIN_INTERACTION_TIMEOUT".into())
+-    } else {
+-        Ok(remaining.min(maximum))
+-    }
+-}
+-
+-fn wait_login_enter(reader: impl Read + Send + 'static, wait: Duration) -> Result<()> {
+-    let (tx, rx) = mpsc::sync_channel(1);
+-    thread::spawn(move || {
+-        // Never retain or export arbitrary terminal input. Three bytes are
+-        // sufficient to reject anything other than a single Enter.
+-        let mut line = String::new();
+-        let result = BufReader::new(reader.take(3))
+-            .read_line(&mut line)
+-            .map_err(|_| "DEV_LOGIN_TERMINAL_UNAVAILABLE".to_owned())
+-            .and_then(|_| {
+-                if matches!(line.as_str(), "\n" | "\r\n") {
+-                    Ok(())
+-                } else {
+-                    Err("DEV_LOGIN_ENTER_REQUIRED".into())
+-                }
+-            });
+-        let _ = tx.send(result);
+-    });
+-    rx.recv_timeout(wait)
+-        .map_err(|_| "DEV_LOGIN_INTERACTION_TIMEOUT".to_owned())?
+-}
+-
+-fn cleanup_login_child(
+-    mut child: Child,
+-    job: &crate::process_job::Job,
+-    marker: &Path,
+-) -> Result<std::process::ExitStatus> {
+-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+-    let mut exit = loop {
+-        match child.try_wait() {
+-            Ok(Some(exit)) => break Some(exit),
+-            Ok(None) if std::time::Instant::now() < deadline => {
+-                thread::sleep(Duration::from_millis(50));
+-            }
+-            _ => break None,
+-        }
+-    };
+-    if exit.is_none() {
+-        // The helper has not closed normally. Terminate only its retained Job.
+-        let _ = job.terminate();
+-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+-        while exit.is_none() && std::time::Instant::now() < deadline {
+-            exit = child.try_wait().ok().flatten();
+-            if exit.is_none() {
+-                thread::sleep(Duration::from_millis(50));
+-            }
+-        }
+-    }
+-    let exit = exit.ok_or("DEV_LOGIN_CLEANUP_UNVERIFIED")?;
+-    drop(child);
+-    if job.wait_empty(Duration::from_secs(5)).is_err() {
+-        job.terminate_and_wait_empty(Duration::from_secs(10))
+-            .map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
+-    }
+-    plain(marker, false).map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
+-    fs::remove_file(marker).map_err(|_| "DEV_LOGIN_CLEANUP_UNVERIFIED")?;
+-    Ok(exit)
++#[derive(Clone, Copy)]
++enum ReadinessDestination<'a> {
++    Conversation(&'a str),
++    InitialHome(&'a InitialLogin),
+ }
+ 
+ fn development_readiness_command(
+     prepared: &LoginPreflight,
+-    target_url: &str,
++    destination: ReadinessDestination<'_>,
+ ) -> Result<(Command, &'static [u8])> {
+     let program = include_bytes!("../../scripts/wake_readiness_visual_probe.py");
+     let loader = crate::readiness_probe::embedded_program_loader(program).map_err(str::to_owned)?;
+@@ -2342,9 +2276,16 @@ fn development_readiness_command(
+         .arg(loader)
+         .arg("--await-start")
+         .arg("--profile")
+-        .arg(&prepared.profile)
+-        .arg("--conversation-url")
+-        .arg(target_url)
++        .arg(&prepared.profile);
++    match destination {
++        ReadinessDestination::Conversation(url) => {
++            command.arg("--conversation-url").arg(url);
++        }
++        ReadinessDestination::InitialHome(_) => {
++            command.arg("--initial-home");
++        }
++    }
++    command
+         .arg("--primitives")
+         .arg(&prepared.primitives)
+         .arg("--primitives-sha256")
+@@ -2370,11 +2311,44 @@ pub fn inspect_readiness_with_frozen_request(
+     frozen_request: Option<(&Path, &str)>,
+ ) -> Result<Value> {
+     let prepared = login_preflight(workspace, target_url)?;
+-    let generation = prepared.target_generation;
++    let generation = prepared
++        .target_generation
++        .ok_or("DEV_LOGIN_TARGET_NOT_REGISTERED")?;
+     let root = prepared.root.clone();
+-    inspect_prepared_readiness(workspace, prepared, target_url, frozen_request, &|| {

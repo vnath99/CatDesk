@@ -1,0 +1,171 @@
+         self.grant.revalidate()?;
+-        self.revalidate_failed_images()?;
++        self.revalidate_excluded_images()?;
+         let payload = self.grant.payload().clone();
+         let rollback = payload.operation == "ROLLBACK_SAME_STATE_RELEASE";
+         if rollback
+@@ -990,7 +1308,7 @@ impl<'p> SameStateInstallResources<'p> {
+             // Existing predecessor pins and all STOPPED ownership leases are
+             // retained. No package creation, staging or publication occurs.
+             self.grant.revalidate()?;
+-            self.revalidate_failed_images()?;
++            self.revalidate_excluded_images()?;
+             ledger.record_rollback_stopped(&self.failed_image_observations)?;
+             if stop_after == Some("before-pointer") {
+                 return Err("FIXTURE_SAME_STATE_COMMIT_INTERRUPTED".into());
+@@ -1005,12 +1323,13 @@ impl<'p> SameStateInstallResources<'p> {
+                 &stage_name(&envelope_sha, "candidate"),
+                 self.grant.policy(),
+             )?;
+-            if !self
+-                .store
+-                .root()
+-                .join("versions")
+-                .join(&previous_id)
+-                .exists()
++            if !pins.previous.holds_exclusive_launch_images()
++                && !self
++                    .store
++                    .root()
++                    .join("versions")
++                    .join(&previous_id)
++                    .exists()
+             {
+                 materialize(
+                     &self.store,
+@@ -1021,18 +1340,19 @@ impl<'p> SameStateInstallResources<'p> {
+             }
+         }
+         if ledger.phase() == InstallPhaseV1::StageStarted {
+-            let pins = self.grant.pins_mut()?;
++            let mut pins = self.grant.pins_mut()?;
+             verify_package(
+                 &self.store,
+                 &stage_name(&envelope_sha, "candidate"),
+                 &pins.candidate,
+             )?;
+-            if !self
+-                .store
+-                .root()
+-                .join("versions")
+-                .join(&previous_id)
+-                .exists()
++            if !pins.previous.holds_exclusive_launch_images()
++                && !self
++                    .store
++                    .root()
++                    .join("versions")
++                    .join(&previous_id)
++                    .exists()
+             {
+                 verify_package(
+                     &self.store,
+@@ -1040,7 +1360,7 @@ impl<'p> SameStateInstallResources<'p> {
+                     &pins.previous,
+                 )?;
+             } else {
+-                verify_package(&self.store, &previous_id, &pins.previous)?;
++                verify_previous_package(&self.store, &previous_id, &mut pins.previous)?;
+             }
+             drop(pins);
+             ledger.record_phase(InstallPhaseV1::Staged, None)?;
+@@ -1049,18 +1369,23 @@ impl<'p> SameStateInstallResources<'p> {
+             // A publication attempt is sticky. After a crash, only two exact
+             // complete destinations prove publication; never repeat a rename.
+             let publication_pins = if ledger.publication_attempt_present()? {
+-                let pins = self.grant.pins_mut()?;
++                let mut pins = self.grant.pins_mut()?;
+                 verify_package(&self.store, &candidate_id, &pins.candidate)?;
+-                verify_package(&self.store, &previous_id, &pins.previous)?;
++                verify_previous_package(&self.store, &previous_id, &mut pins.previous)?;
+                 Vec::new()
+             } else {
+-                let publication = RuntimePackagePublicationV3::prepare(
+-                    self.store.root(),
+-                    &payload,
+-                    &envelope_sha,
+-                    ledger,
+-                    self.grant.policy(),
+-                )?;
++                let publication = {
++                    let mut pins = self.grant.pins_mut()?;
++                    let retained = pins.previous.holds_exclusive_launch_images();
++                    RuntimePackagePublicationV3::prepare_with_retained_previous(
++                        self.store.root(),
++                        &payload,
++                        &envelope_sha,
++                        ledger,
++                        self.grant.policy(),
++                        retained.then_some(&mut pins.previous),
++                    )?
++                };
+                 self.grant.revalidate()?;
+                 ledger.record_publication_attempt()?;
+                 publication.publish(ledger)?
+@@ -1072,9 +1397,9 @@ impl<'p> SameStateInstallResources<'p> {
+             drop(publication_pins);
+         }
+         if ledger.phase() == InstallPhaseV1::Published {
+-            let pins = self.grant.pins_mut()?;
++            let mut pins = self.grant.pins_mut()?;
+             verify_package(&self.store, &candidate_id, &pins.candidate)?;
+-            verify_package(&self.store, &previous_id, &pins.previous)?;
++            verify_previous_package(&self.store, &previous_id, &mut pins.previous)?;
+             drop(pins);
+             self.grant.revalidate()?;
+             // Actual stopped singleton/browser leases remain owned by self.
+@@ -1086,7 +1411,7 @@ impl<'p> SameStateInstallResources<'p> {
+         }
+         if ledger.phase() == InstallPhaseV1::OldOwnerStopped {
+             self.grant.revalidate()?;
+-            self.revalidate_failed_images()?;
++            self.revalidate_excluded_images()?;
+             ledger.record_pointer_attempt()?;
+             let mut transaction = self.require_handoff(&binding)?;
+             transaction
+@@ -1135,7 +1460,7 @@ impl<'p> SameStateInstallResources<'p> {
+         }
+         if ledger.phase() == InstallPhaseV1::PointerSwitched {
+             self.grant.revalidate()?;
+-            self.revalidate_failed_images()?;
++            self.revalidate_excluded_images()?;
+             ledger.record_phase(
+                 InstallPhaseV1::NewOwnerProven,
+                 Some(&ledger.binding().planned_selection_sha256.clone()),
+@@ -1143,7 +1468,7 @@ impl<'p> SameStateInstallResources<'p> {
+         }
+         if ledger.phase() == InstallPhaseV1::NewOwnerProven {
+             self.grant.revalidate()?;
+-            self.revalidate_failed_images()?;
++            self.revalidate_excluded_images()?;
+             ledger.record_phase(
+                 InstallPhaseV1::Complete,
+                 Some(&ledger.binding().planned_selection_sha256.clone()),
+@@ -1151,7 +1476,7 @@ impl<'p> SameStateInstallResources<'p> {
+         }
+         let complete = ledger.complete_record_sha256()?.to_owned();
+         self.grant.revalidate()?;
+-        self.revalidate_failed_images()?;
++        self.revalidate_excluded_images()?;
+         if handoff_path.exists() {
+             self.require_handoff(&binding)?;
+             std::fs::remove_file(&handoff_path)
+@@ -1220,6 +1545,18 @@ fn verify_package(store: &Store, id: &str, source: &RuntimePackagePinsV3) -> Res
+     Ok(())
+ }
+ 
++fn verify_previous_package(
++    store: &Store,
++    id: &str,
++    source: &mut RuntimePackagePinsV3,
++) -> Result<()> {
++    if source.holds_exclusive_launch_images() {
++        source.revalidate()
++    } else {
++        verify_package(store, id, source)
++    }
++}
++
+ #[cfg(test)]
+ #[path = "runtime_same_state_install_tests.rs"]
+ mod tests;

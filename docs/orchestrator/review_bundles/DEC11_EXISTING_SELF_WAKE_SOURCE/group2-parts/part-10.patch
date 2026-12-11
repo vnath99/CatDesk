@@ -1,0 +1,180 @@
++                "--mcp-path",
++                route,
++                "--mode",
++                "computer",
++                "--tool-mode",
++                "supervisor-only",
++                "--no-ngrok",
++                "--no-web-auto",
++                "--max-runtime-seconds",
++                "60",
++            ])
++            .env("CATDESK_MCP_AUTH_TOKEN", token)
++            .stdin(Stdio::null())
++            .stdout(Stdio::piped())
++            .stderr(Stdio::null())
++            .kill_on_drop(true);
++        let mut child = command.spawn().unwrap();
++        let mut output = BufReader::new(child.stdout.take().unwrap()).take(8193);
++        let mut ready = Vec::new();
++        let read = tokio::time::timeout(
++            Duration::from_secs(12),
++            output.read_until(b'\n', &mut ready),
++        )
++        .await
++        .unwrap()
++        .unwrap();
++        assert!(
++            (1..=8192).contains(&read),
++            "frozen backend did not publish bounded readiness"
++        );
++        let descriptor: Value = serde_json::from_slice(&ready).unwrap();
++        assert_eq!(descriptor["status"], "ready");
++        assert_eq!(descriptor["web_auto_scheduler_enabled"], false);
++        assert_eq!(
++            Path::new(descriptor["workspace"].as_str().unwrap())
++                .canonicalize()
++                .unwrap(),
++            control.canonicalize().unwrap()
++        );
++        let url = descriptor["mcp_url"].as_str().unwrap().to_owned();
++        let parsed = reqwest::Url::parse(&url).unwrap();
++        assert_eq!(parsed.scheme(), "http");
++        assert_eq!(parsed.host_str(), Some("127.0.0.1"));
++        assert_eq!(parsed.path(), route);
++        assert!(parsed.username().is_empty() && parsed.password().is_none());
++        assert!(parsed.query().is_none() && parsed.fragment().is_none());
++        let port = parsed.port().filter(|port| *port != 3200).unwrap();
++        (([127, 0, 0, 1], port).into(), url, child)
++    }
++
++    async fn qualify_frozen_manual_wake_admission(
++        image: &Path,
++        f: &Fixture,
++        wake: &Store,
++        source: &protocol::Event,
++        event_id: &str,
++    ) {
++        let wake_root = catdesk_wake::development_runtime::root_for_workspace(&f.control)
++            .unwrap()
++            .unwrap();
++        assert_eq!(wake.root(), wake_root);
++        // The final refusal is a real Windows image-load failure. The fixture
++        // interpreter is intentionally inert, so no browser can be started.
++        assert_eq!(
++            fs::read(wake.root().join("runtime/python.exe")).unwrap(),
++            b"inert fixture Python"
++        );
++        let queue_path = wake.root().join("queue").join(format!("{event_id}.json"));
++        let submission_start = wake
++            .root()
++            .join("logs")
++            .join(format!("submission-start-{event_id}.json"));
++        let queued = fs::read(&queue_path).unwrap();
++        let event: protocol::Event = serde_json::from_slice(&queued).unwrap();
++        let target = wake.config().unwrap().targets[&source.project_id].clone();
++        let source_delivery = wake.delivery(&source.event_id).unwrap().unwrap();
++        let invoke = |call_id| async move {
++            let output = tokio::time::timeout(
++                Duration::from_secs(10),
++                tokio::process::Command::new(image)
++                    .current_dir(&f.control)
++                    .args([
++                        "operator",
++                        "web",
++                        "work",
++                        "manual-wake-deliver",
++                        "--project-id",
++                        &source.project_id,
++                        "--request-id",
++                        "request-a",
++                        "--call-id",
++                        call_id,
++                        "--event-id",
++                        event_id,
++                    ])
++                    .kill_on_drop(true)
++                    .output(),
++            )
++            .await
++            .expect("frozen manual Wake operator exceeded its fixture bound")
++            .unwrap();
++            assert_eq!(output.status.code(), Some(2));
++            serde_json::from_slice::<Value>(&output.stdout).unwrap()
++        };
++
++        assert_eq!(
++            invoke("wrong-call").await["errorCode"],
++            "WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN"
++        );
++        assert_eq!(
++            invoke("end-turn").await["errorCode"],
++            "SCOPED_REVIEW_PROJECT_BUSY"
++        );
++        assert!(wake.delivery(event_id).unwrap().is_none());
++        assert!(!submission_start.try_exists().unwrap());
++        assert_eq!(fs::read(&queue_path).unwrap(), queued);
++
++        // The source receipt was synthetic. In live use only an attributed
++        // completed browser response permits this timer transition.
++        wake.complete_timer(&source.event_id).unwrap();
++        assert_eq!(
++            invoke("end-turn").await["errorCode"],
++            "BROWSER_ADAPTER_START_FAILED"
++        );
++        let delivery = wake.delivery(event_id).unwrap().unwrap();
++        assert_eq!(delivery.phase, Phase::Attention);
++        assert_eq!(delivery.event, event);
++        assert_eq!(delivery.target, target);
++        assert_eq!(
++            delivery.reason.as_deref(),
++            Some("BROWSER_ADAPTER_START_FAILED")
++        );
++        assert!(delivery.receipt.is_none());
++        assert_eq!(
++            invoke("end-turn").await["errorCode"],
++            "SCOPED_REVIEW_REPLAY_REFUSED"
++        );
++        assert_eq!(wake.delivery(event_id).unwrap(), Some(delivery));
++        assert!(!submission_start.try_exists().unwrap());
++        assert!(wake.timer(event_id).unwrap().is_none());
++        assert_eq!(fs::read(queue_path).unwrap(), queued);
++        assert_eq!(
++            wake.delivery(&source.event_id).unwrap(),
++            Some(source_delivery)
++        );
++    }
++
++    fn grant_cycle_checkpoint(
++        control: PathBuf,
++        mut pins: Value,
++        assignment: &Path,
++        envelope: Value,
++        event: &protocol::Event,
++        wake: &Store,
++        manual_wake: bool,
++    ) -> Fixture {
++        let project = &event.project_id;
++        let task = PathBuf::from(envelope["contract"]["workspace"].as_str().unwrap());
++        let content = serde_json::to_string_pretty(&envelope).unwrap();
++        fs::write(assignment, &content).unwrap();
++        pins["assignmentSha256"] = json!(protocol::digest(&content));
++        wake.publish(event).unwrap();
++        crate::web_work::associate(&control, pins.clone(), assignment).unwrap();
++        sent(wake, event);
++        let key_path = fresh_fixture_key_path(&control, project);
++        let grant = crate::web_work::execution_permission_with_git_capabilities(
++            &control,
++            pins.clone(),
++            false,
++            manual_wake,
++            None,
++            true,
++            false,
++        )
++        .unwrap();
++        let owned_key = OwnedFixtureKey::retain(key_path, &grant);
++        let native = resolve_registered_project_from_control_root(&control, project)
++            .unwrap()
++            .project
++            .workspace;

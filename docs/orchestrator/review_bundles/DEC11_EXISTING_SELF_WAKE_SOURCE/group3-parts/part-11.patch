@@ -1,0 +1,180 @@
+                     return Err("WEB_WORK_DELIVERY_SELECTION_CHANGED".into());
+                 }
+                 ledger.require_ordinary_request(request_id)?;
++                execution_lane::require_owner(workspace, project, &record)?;
+                 crate::project_mcp_task::authorize_manual_wake_delivery(
+                     prepared.scope(),
+                     &record,
+@@ -106,12 +303,13 @@ fn deliver_with_sender(
+         )
+     };
+     guard()?;
++    crate::project_mcp_task::require_manual_wake_checkpoint(prepared.scope(), &record)?;
+     let mut before = |actual: &Event, actual_target: &Target| {
+         guard()?;
+         if actual != &event || actual_target != &target {
+             return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
+         }
+-        Ok(())
++        crate::project_mcp_task::require_manual_wake_checkpoint(prepared.scope(), &record)
+     };
+     let mut handoff = |actual: &Event, actual_target: &Target| {
+         if actual != &event || actual_target != &target {
+@@ -147,11 +345,53 @@ fn finish_delivery_result(mut result: Value, request_id: &str, call_id: &str) ->
+     result
+ }
+ 
++#[cfg(all(test, windows))]
++pub(crate) fn fixture_manual_submission_fence(
++    workspace: &Path,
++    project: &str,
++) -> Result<Value, String> {
++    deliver_with_sender(
++        workspace,
++        project,
++        Selection::Next,
++        |wake, event, target, before, keep, handoff| {
++            before(event, target)?;
++            let owner = wake.host_lock()?;
++            wake.claim(event, &owner)?;
++            // End the inert sender at the same durable cut as an interrupted
++            // browser adapter. No browser or USER submission runs in this test.
++            let delivery = wake.transition(
++                &event.event_id,
++                owner.owner(),
++                catdesk_wake::store::Phase::Submitting,
++                None,
++                None,
++            )?;
++            handoff(event, target)?;
++            keep()?;
++            Ok(json!({"phase":delivery.phase,"eventId":event.event_id}))
++        },
++    )
++}
++
+ #[cfg(all(test, windows))]
+ mod tests {
+     use super::*;
+     use catdesk_wake::store::{Phase, Receipt, WakeIntent};
+ 
++    #[test]
++    fn automatic_manual_wake_guard_stops_before_scope_state_or_browser() {
++        let root =
++            std::env::temp_dir().join(format!("catdesk-manual-cancel-{}", uuid::Uuid::new_v4()));
++        assert!(!root.exists());
++        assert_eq!(
++            deliver_next_guarded(&root, "alpha", &|| Err("WEB_AUTO_OWNER_STOPPED".into()))
++                .unwrap_err(),
++            "WEB_AUTO_OWNER_STOPPED"
++        );
++        assert!(!root.exists());
++    }
++
+     #[test]
+     fn manual_wake_delivery_timeout_preserves_exact_refusal_for_exit2() {
+         let timeout = json!({"action":"scoped_manual_end_turn_run", "status":"attention", "errorCode":"SCOPED_REVIEW_TIMEOUT",
+@@ -223,46 +463,221 @@ mod tests {
+             .record("request-a")
+             .unwrap()
+             .unwrap();
+-        let request = crate::project_mcp_task::ManualWakeRequest::parse(
+-            json!({"sourceTurnId":"done-turn","priority":1,"ttlSeconds":600}),
++        let queue = |call_id, turn_id| {
++            let request = crate::project_mcp_task::ManualWakeRequest::parse(
++                json!({"sourceTurnId":turn_id,"priority":1,"ttlSeconds":600}),
++            )
++            .unwrap();
++            crate::project_mcp_task::journal_manual_wake(
++                prepared.scope(),
++                &record,
++                &key,
++                call_id,
++                &request,
++                &target,
++                || {
++                    wake.produce_expected_wake(
++                        "alpha",
++                        &wake_protocol_client::registered_manual_wake_message(
++                            "alpha",
++                            "request-a",
++                            "task-fixture",
++                            &source.event_id,
++                            turn_id,
++                        ),
++                        &target,
++                        WakeIntent {
++                            purpose: protocol::WakePurpose::ManualEndTurn,
++                            source_event_id: &source.event_id,
++                            source_turn_id: turn_id,
++                            priority: 1,
++                            ttl_seconds: 600,
++                        },
++                    )
++                },
++            )
++            .unwrap()
++        };
++        let older = queue("wake-older", "earlier-turn");
++        let published = queue("wake-one", "done-turn");
++        let event_id = published["eventId"].as_str().unwrap();
++        let older_id = older["eventId"].as_str().unwrap();
++        let resolution = json!({"projectId":"alpha","requestId":"request-a",
++            "expectedTargetGeneration":target.generation,"expectedTargetSha256":target.digest,
++            "outcome":"completed","summary":"Verified task fixture"});
++        let mut retirement = resolution.clone();
++        retirement["outcome"] = json!("retired");
++        let assert_pending = || {
++            for terminal in [&resolution, &retirement] {
++                assert_eq!(
++                    crate::web_work::resolve(&control, terminal.clone()).unwrap_err(),
++                    "WEB_WORK_CONTINUATION_PENDING"
++                );
++            }
++            assert_eq!(
++                WorkLedger::open_read_only(&control, "alpha")
++                    .unwrap()
++                    .record("request-a")
++                    .unwrap(),
++                Some(record.clone())
++            );
++        };
++        assert_pending();
++        let older_event: Event =
++            read(&wake.root().join("queue").join(format!("{older_id}.json"))).unwrap();
++
++        let forbidden_sender = |_: &Store,
++                                _: &Event,
++                                _: &Target,
++                                _: &mut dyn FnMut(&Event, &Target) -> Result<(), String>,
++                                _: &dyn Fn() -> Result<(), String>,
++                                _: &mut dyn FnMut(&Event, &Target) -> Result<(), String>|
++         -> Result<Value, String> {
++            panic!("a held or ambiguous Wake must not start a sender")
++        };
++        assert_eq!(
++            deliver_with_sender(&control, "alpha", Selection::Next, forbidden_sender).unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_MULTIPLE_PENDING",
++        );
++        assert!(wake.delivery(event_id).unwrap().is_none());
++
++        let host = wake.host_lock().unwrap();
++        let prior = wake.claim(&older_event, &host).unwrap();
++        let prior = wake
++            .transition(older_id, &prior.owner, Phase::Submitting, None, None)
++            .unwrap();
++        drop(host);
++        assert_eq!(
++            deliver_with_sender(&control, "alpha", Selection::Next, forbidden_sender).unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_DELIVERY_HELD",
++        );
++        assert_eq!(wake.delivery(older_id).unwrap(), Some(prior.clone()));
++        assert!(wake.delivery(event_id).unwrap().is_none());
++
++        // A synthetic receipt resolves the older event so the other exact
++        // call becomes the sole candidate. No real browser is used.
++        let receipt = Receipt {
++            schema_version: 1,
++            event_id: older_id.into(),
++            target_generation: prior.target.generation,
++            target_digest: prior.target.digest.clone(),

@@ -1,0 +1,180 @@
+         assert!(parse(&base[..4]).is_err());
+     }
+ 
++    #[test]
++    fn browser_login_requires_exact_registered_project_and_closed_action() {
++        for verb in ["login", "login-preflight"] {
++            let base = args(&["operator", "web", "browser", verb, "--project-id", "alpha"]);
++            assert!(
++                matches!(parse(&base), Ok(WebAction::BrowserLogin { project_id, preflight_only })
++                if project_id == "alpha" && preflight_only == (verb == "login-preflight"))
++            );
++            for option in [
++                "--conversation-url",
++                "--profile",
++                "--seconds",
++                "--runtime",
++                "--workspace",
++                "--input-file",
++            ] {
++                let mut changed = base.clone();
++                changed.extend(args(&[option, "unapproved"]));
++                assert!(parse(&changed).is_err(), "{option}");
++            }
++            let mut duplicate = base.clone();
++            duplicate.extend(args(&["--project-id", "beta"]));
++            assert!(parse(&duplicate).is_err());
++            let mut execute = base.clone();
++            execute.push("--execute".into());
++            assert!(parse(&execute).is_err());
++            assert!(parse(&base[..4]).is_err());
++        }
++    }
++
+     #[test]
+     fn work_inspection_requires_existing_request_without_message_or_route_override() {
+         let base = args(&[
+@@ -2979,6 +3262,150 @@ mod tests {
+         }
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn review_read_attributes_exact_manual_wake_and_refuses_receipt_or_assignment_drift() {
++        use catdesk_wake::{
++            protocol::{WakePurpose, digest},
++            runtime::{SnapshotDiagnostic, SnapshotReadPhase, SnapshotReadReport},
++            store::{Delivery, Phase, Receipt, WakeIntent, now},
++        };
++        let (control, assignment, wake, pins, source) =
++            crate::web_work::tests::assignment_fixture_for("alpha");
++        wake.publish(&source).unwrap();
++        let associated = crate::web_work::associate(&control, pins.clone(), &assignment).unwrap();
++        let target = wake.config().unwrap().targets["alpha"].clone();
++        let message = crate::wake_protocol_client::registered_manual_wake_message(
++            "alpha",
++            "request-a",
++            "task-fixture",
++            &source.event_id,
++            "fixture-turn",
++        );
++        let event = wake
++            .produce_expected_wake(
++                "alpha",
++                &message,
++                &target,
++                WakeIntent {
++                    purpose: WakePurpose::ManualEndTurn,
++                    source_event_id: &source.event_id,
++                    source_turn_id: "fixture-turn",
++                    priority: 1,
++                    ttl_seconds: 600,
++                },
++            )
++            .unwrap();
++        let owner = wake.host_lock().unwrap();
++        wake.claim(&event, &owner).unwrap();
++        wake.transition(
++            &event.event_id,
++            owner.owner(),
++            Phase::Submitting,
++            None,
++            None,
++        )
++        .unwrap();
++        let receipt = Receipt {
++            schema_version: 1,
++            event_id: event.event_id.clone(),
++            target_generation: target.generation,
++            target_digest: target.digest.clone(),
++            message_digest: digest(&message),
++            sent_utc: now(),
++            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++        };
++        wake.transition(
++            &event.event_id,
++            owner.owner(),
++            Phase::Sent,
++            Some(receipt),
++            None,
++        )
++        .unwrap();
++        drop(owner);
++        let report = || SnapshotReadReport {
++            snapshot: Some(json!({"messages":[
++                {"role":"USER","text":message,"textComplete":true},
++                {"role":"ASSISTANT","text":"Fixture next turn.","textComplete":true}
++            ]})),
++            failure: None,
++            diagnostic: SnapshotDiagnostic {
++                phase: SnapshotReadPhase::Complete,
++                elapsed_millis: 10,
++                budget_millis: 90000,
++            },
++        };
++        let observed = read_review_using(
++            &control,
++            "alpha",
++            &event.event_id,
++            None,
++            &|| Ok(()),
++            |_, _, _, _, _| report(),
++        )
++        .unwrap();
++        assert_eq!(observed["eventVerified"], true);
++        let attribution = &observed["taskAttribution"];
++        assert_eq!(attribution["requestId"], "request-a");
++        assert_eq!(attribution["taskId"], "task-fixture");
++        assert_eq!(attribution["sourceEventId"], source.event_id);
++        assert_eq!(attribution["sourceTurnId"], "fixture-turn");
++        assert_eq!(attribution["assignmentSha256"], pins["assignmentSha256"]);
++        assert_eq!(
++            attribution["scopeSha256"],
++            associated["taskAssignment"]["scopeSha256"]
++        );
++        assert_eq!(attribution["executionVerified"], false);
++
++        let delivery_path = wake
++            .root()
++            .join(format!("deliveries/{}.json", event.event_id));
++        let original = std::fs::read(&delivery_path).unwrap();
++        let outcome = read_review_using(
++            &control,
++            "alpha",
++            &event.event_id,
++            None,
++            &|| Ok(()),
++            |_, _, _, _, _| {
++                let mut changed: Delivery = serde_json::from_slice(&original).unwrap();
++                changed.receipt.as_mut().unwrap().sent_utc += 1;
++                std::fs::write(&delivery_path, serde_json::to_vec(&changed).unwrap()).unwrap();
++                report()
++            },
++        );
++        assert_eq!(outcome.unwrap_err(), "WEB_REVIEW_DELIVERY_SCOPE_CHANGED");
++        std::fs::write(&delivery_path, original).unwrap();
++
++        let ledger_path = control.join(".catdesk/web-work/alpha.json");
++        let ledger_bytes = std::fs::read(&ledger_path).unwrap();
++        let outcome = read_review_using(
++            &control,
++            "alpha",
++            &event.event_id,
++            None,
++            &|| Ok(()),
++            |_, _, _, _, _| {
++                let mut ledger: Value = serde_json::from_slice(&ledger_bytes).unwrap();
++                ledger["records"][0]["taskAssignment"]["scopeSha256"] = json!("e".repeat(64));
++                std::fs::write(&ledger_path, serde_json::to_vec(&ledger).unwrap()).unwrap();
++                report()
++            },
++        );
++        assert_eq!(outcome.unwrap_err(), "WEB_REVIEW_TASK_BINDING_CHANGED");
++        std::fs::write(&ledger_path, ledger_bytes).unwrap();
++        let parent = control.parent().unwrap().canonicalize().unwrap();
++        assert_eq!(
++            parent.parent(),
++            Some(std::env::temp_dir().canonicalize().unwrap().as_path())
++        );
++        let name = parent.file_name().unwrap().to_str().unwrap();
++        assert!(uuid::Uuid::parse_str(name.strip_prefix("project-task-").unwrap()).is_ok());

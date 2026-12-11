@@ -1,0 +1,180 @@
++            assert_eq!(std::fs::read(&path).ok(), bytes);
++            assert_eq!(
++                std::fs::read_dir(&root).unwrap().count(),
++                usize::from(bytes.is_some())
++            );
++        };
++        check(true);
++        assert!(require_initial_login_eligible(&root, &key("alpha")).is_err());
++        let mut invalid = identity.clone();
++        invalid.source_generation = 1;
++        assert!(require_initial_login_eligible(&root, &invalid).is_err());
++        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
++
++        let write_entry = |identity: Identity, phase| {
++            save(
++                &root,
++                &Journal {
++                    schema_version: 1,
++                    next_sequence: 2,
++                    entries: vec![Entry {
++                        identity,
++                        phase,
++                        first_sequence: 1,
++                        sequence: 1,
++                        first_enqueued_utc: 1,
++                        updated_utc: 1,
++                    }],
++                },
++            )
++            .unwrap();
++        };
++        for phase in [
++            Phase::Waiting,
++            Phase::Active,
++            Phase::Quarantined,
++            Phase::CreationRecorded,
++        ] {
++            write_entry(identity.clone(), phase);
++            check(phase == Phase::Waiting);
++        }
++        for changed in [
++            Identity {
++                source_digest: "c".repeat(64),
++                ..identity.clone()
++            },
++            Identity {
++                message_digest: "d".repeat(64),
++                ..identity.clone()
++            },
++            key("alpha"),
++        ] {
++            write_entry(changed, Phase::Waiting);
++            check(false);
++        }
++        for unrelated in [
++            Identity {
++                project_id: "sibling".into(),
++                ..identity.clone()
++            },
++            Identity {
++                intent_id: "other".into(),
++                ..identity.clone()
++            },
++        ] {
++            write_entry(unrelated, Phase::Active);
++            check(true);
++        }
++        std::fs::write(journal_path(&root), b"invalid journal").unwrap();
++        check(false);
++        std::fs::remove_file(journal_path(&root)).unwrap();
++        std::fs::remove_dir(root).unwrap();
++    }
++
+     #[test]
+     fn initialization_readback_closes_only_the_original_inactive_owner_entry() {
+         let root = fixture();
+diff --git a/src/web_work.rs b/src/web_work.rs
+index f6e3e92..c19c5e6 100644
+--- a/src/web_work.rs
++++ b/src/web_work.rs
+@@ -7,7 +7,7 @@ use crate::{
+         resolve_registered_project_from_control_root,
+     },
+     mcp, wake_protocol_client,
+-    web_work_state::WorkLedger,
++    web_work_state::{WorkLedger, execution_lane},
+ };
+ use catdesk_wake::{protocol, store::now};
+ use serde::Deserialize;
+@@ -17,6 +17,9 @@ use std::path::Path;
+ #[path = "web_review_work.rs"]
+ mod review;
+ pub(crate) use review::action as review_action;
++#[cfg(all(test, windows))]
++pub(crate) use review::review_fixture;
++pub(crate) use review::route_preflight as review_route_preflight;
+ #[path = "web_work_delivery.rs"]
+ mod delivery;
+ pub(crate) use delivery::deliver;
+@@ -28,6 +31,12 @@ pub(crate) use delivery::retry_pre_submit_with_timeout;
+ #[path = "web_work_manual_delivery.rs"]
+ mod manual_delivery;
+ pub(crate) use manual_delivery::deliver as deliver_manual_wake;
++pub(crate) use manual_delivery::deliver_next as deliver_next_manual_wake;
++pub(crate) use manual_delivery::deliver_next_guarded as deliver_next_manual_wake_guarded;
++#[cfg(all(test, windows))]
++pub(crate) use manual_delivery::fixture_manual_submission_fence;
++pub(crate) use manual_delivery::retire_expired as retire_expired_manual_wake;
++pub(crate) use manual_delivery::retry_startup as retry_manual_wake_startup;
+ 
+ #[derive(Deserialize)]
+ #[serde(rename_all = "camelCase", deny_unknown_fields)]
+@@ -557,14 +566,28 @@ fn authorize_native_status(
+     )
+ }
+ 
++#[cfg(all(test, windows))]
+ pub(crate) fn authorized_assignment(
+     workspace: &Path,
+     args: Value,
+     key: &str,
++) -> Result<Value, String> {
++    authorized_assignment_for_tool(workspace, args, key, None)
++}
++
++pub(crate) fn authorized_assignment_for_tool(
++    workspace: &Path,
++    args: Value,
++    key: &str,
++    lane_call: Option<(&str, &str)>,
+ ) -> Result<Value, String> {
+     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+     loop {
+-        let result = assigned_action(workspace, args.clone(), AssignmentAction::Authorize(key));
++        let result = assigned_action(
++            workspace,
++            args.clone(),
++            AssignmentAction::Authorize { key, lane_call },
++        );
+         if matches!(
+             result.as_ref().map_err(String::as_str),
+             Err("WEB_CONTEXT_REGISTRATION_BUSY" | "WEB_TARGET_WAKE_CONFIG_BUSY")
+@@ -694,6 +717,9 @@ fn manual_wake_once_with_preparation(
+             )?;
+             crate::project_mcp_task::authorized_manual_wake_assignment(scope, &record, key)?;
+             wake_protocol_client::preflight_prepared_invitation(&prepared, &expected)?;
++            execution_lane::admit_owner(workspace, &request.project_id, &record, || {
++                crate::project_mcp_task::require_fresh_lane_call(scope, &record, call_id)
++            })?;
+             crate::project_mcp_task::journal_manual_wake(
+                 scope,
+                 &record,
+@@ -758,7 +784,10 @@ enum AssignmentAction<'a> {
+         allow_git_sync: bool,
+         native_queue_task_id: Option<&'a str>,
+     },
+-    Authorize(&'a str),
++    Authorize {
++        key: &'a str,
++        lane_call: Option<(&'a str, &'a str)>,
++    },
+ }
+ 
+ fn assigned_action(
+@@ -867,9 +896,28 @@ fn assigned_action(
+                         )
+                     }
+                 }
+-                AssignmentAction::Authorize(key) => {
++                AssignmentAction::Authorize { key, lane_call } => {
+                     let archive =
+                         crate::project_mcp_task::authorized_web_assignment(scope, &record, key)?;
++                    if let Some((task_id, call_id)) = lane_call {
++                        if record
++                            .task_assignment
++                            .as_ref()
++                            .is_none_or(|link| link.task_id != task_id)
++                        {
++                            return Err("WEB_TASK_GRANT_SCOPE_MISMATCH".into());
++                        }

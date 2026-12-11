@@ -1,0 +1,180 @@
++                None,
++            )
++            .unwrap();
++        let receipt = Receipt {
++            schema_version: 1,
++            event_id: event.event_id.clone(),
++            target_generation: claimed.target.generation,
++            target_digest: claimed.target.digest,
++            message_digest: digest(&event.message),
++            sent_utc: catdesk_wake::store::now(),
++            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++        };
++        store
++            .record_exact_receipt_timer(&event.event_id, &receipt)
++            .unwrap();
++        store
++            .transition(
++                &event.event_id,
++                owner.owner(),
++                Phase::Sent,
++                Some(receipt),
++                None,
++            )
++            .unwrap();
++        if complete {
++            store.complete_timer(&event.event_id).unwrap();
++        }
++    }
++
++    fn fixture() -> (
++        ResolvedProjectScopeV1,
++        crate::web_work_state::WorkRecord,
++        Store,
++        Value,
++    ) {
++        let (control, assignment, store, mut pins, source) =
++            crate::web_work::tests::assignment_fixture_for("alpha");
++        let mut value: Value = serde_json::from_slice(&fs::read(&assignment).unwrap()).unwrap();
++        value["checkpointPaths"] = json!(["src/lib.rs"]);
++        value["contract"]["allowedCommandProfiles"] = json!(["check"]);
++        value["commandProfiles"] = json!([{"id":"check","argv":[PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/cmd.exe")],"timeoutSeconds":10}]);
++        let bytes = serde_json::to_vec(&value).unwrap();
++        fs::write(&assignment, &bytes).unwrap();
++        pins["assignmentSha256"] = json!(digest(std::str::from_utf8(&bytes).unwrap()));
++        store.publish(&source).unwrap();
++        crate::web_work::associate(&control, pins.clone(), &assignment).unwrap();
++        finish(&store, &source, true);
++        crate::web_work::execution_permission_with_git_capabilities(
++            &control,
++            pins.clone(),
++            false,
++            true,
++            None,
++            true,
++            false,
++        )
++        .unwrap();
++        let scope =
++            crate::delegated::autonomy_projects::resolve_registered_project_from_control_root(
++                &control, "alpha",
++            )
++            .unwrap();
++        let record = crate::web_work_state::WorkLedger::open(&control, "alpha")
++            .unwrap()
++            .record("request-a")
++            .unwrap()
++            .unwrap();
++        super::super::tests::sent(&scope, &record, &store);
++        (scope, record, store, pins)
++    }
++
++    async fn checkpoint(
++        scope: &ResolvedProjectScopeV1,
++        record: &crate::web_work_state::WorkRecord,
++    ) -> PathBuf {
++        let link = record.task_assignment.as_ref().unwrap();
++        let dir = task_directory(scope, &link.task_id, false).unwrap();
++        let task = ProjectTask::open(scope, &dir.join("assignment.json")).unwrap();
++        let args = |id: &str, tool: &str, arguments: Value| json!({"taskId":link.task_id,"callId":id,"tool":tool,"arguments":arguments});
++        task.execute(args("preview","patch.preview",json!({"patchId":"patch","operations":[{"path":"src/lib.rs","old":"{ 1 }","new":"{ 2 }"}]}))).await.unwrap();
++        task.execute(args("apply", "patch.apply", json!({"patchId":"patch"})))
++            .await
++            .unwrap();
++        git_checkpoint::tests::verified(&task, "verified", true);
++        task.execute(args(
++            "checkpoint",
++            "git.checkpoint",
++            json!({"verificationCallIds":["verified"]}),
++        ))
++        .await
++        .unwrap();
++        drop(task);
++        dir
++    }
++
++    fn queued_event(store: &Store, value: &Value) -> catdesk_wake::protocol::Event {
++        catdesk_wake::store::read(
++            &store
++                .root()
++                .join("queue")
++                .join(format!("{}.json", value["eventId"].as_str().unwrap())),
++        )
++        .unwrap()
++    }
++
++    fn cleanup(scope: ResolvedProjectScopeV1, store: Store) {
++        let root = scope.control_workspace.parent().unwrap().to_path_buf();
++        assert_eq!(
++            root.parent(),
++            Some(std::env::temp_dir().canonicalize().unwrap().as_path())
++        );
++        assert!(
++            root.file_name()
++                .unwrap()
++                .to_string_lossy()
++                .starts_with("project-task-")
++        );
++        drop(scope);
++        drop(store);
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[tokio::test]
++    async fn checkpoint_notice_requires_completed_prior_turn_and_preserves_original_authority() {
++        let (scope, record, store, pins) = fixture();
++        assert!(queue(&scope, &record, &record.target, &store).is_err());
++        let prior =
++            super::super::queue_continuation(&scope, &record, &record.target, &store).unwrap();
++        let prior = queued_event(&store, &prior);
++        finish(&store, &prior, false);
++        assert!(queue(&scope, &record, &record.target, &store).is_err());
++        store.complete_timer(&prior.event_id).unwrap();
++        assert!(queue(&scope, &record, &record.target, &store).is_err());
++        let dir = checkpoint(&scope, &record).await;
++        let (reference, _, root) = load(&scope, &record, &record.target).unwrap();
++        let paths = [
++            dir.join("assignment.json"),
++            dir.join("execution-grant.json"),
++            root.join("initial-payload.json"),
++            root.join("initial-delivery.json"),
++        ];
++        let before: Vec<_> = paths.iter().map(|p| fs::read(p).unwrap()).collect();
++        let value = crate::web_work::context_action(
++            &scope.control_workspace,
++            pins.clone(),
++            "context-resume-serving",
++        )
++        .unwrap();
++        assert_eq!(value["status"], "TASK_CHECKPOINT_RECEIPT_QUEUED");
++        assert_eq!(value["newGrantCreated"], false);
++        validate(&scope, &record, &record.target, &store).unwrap();
++        assert_eq!(
++            value,
++            queue(&scope, &record, &record.target, &store).unwrap()
++        );
++        let notice = queued_event(&store, &value);
++        assert_ne!(notice.event_id, prior.event_id);
++        assert!(notice.message.contains("wake.manual_end_turn once"));
++        assert!(notice.message.contains(&reference.message_sha256));
++        let (_, payload, _) = load(&scope, &record, &record.target).unwrap();
++        assert!(
++            !notice
++                .message
++                .contains(payload.context["executionKey"].as_str().unwrap())
++        );
++        let owner = store.host_lock().unwrap();
++        store.claim(&notice, &owner).unwrap();
++        store
++            .transition(
++                &notice.event_id,
++                owner.owner(),
++                Phase::Submitting,
++                None,
++                None,
++            )
++            .unwrap();
++        drop(owner);
++        let repeated = queue(&scope, &record, &record.target, &store).unwrap();
++        assert_eq!(repeated["eventId"], value["eventId"]);
++        assert_eq!(repeated["deliveryPhase"], "SUBMITTING");

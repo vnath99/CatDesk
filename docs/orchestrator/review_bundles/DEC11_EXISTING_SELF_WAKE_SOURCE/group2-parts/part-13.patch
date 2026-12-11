@@ -1,0 +1,180 @@
++                    .send()
++                    .await
++                    .unwrap()
++                    .error_for_status()
++                    .unwrap()
++                    .json::<Value>()
++                    .await
++                    .unwrap()
++            }
++        };
++        let expect_success = |answer: &Value| {
++            assert!(answer.get("error").is_none());
++            assert_eq!(answer["result"]["isError"], false);
++            assert_eq!(
++                answer["result"]["_meta"]["catdeskTaskTransport"]["shellExecuted"],
++                false
++            );
++        };
++
++        let early = manual_request(&f, "too-early", "fixture-turn");
++        let unauthorized = client
++            .post(&url)
++            .json(&transport(early.clone()))
++            .send()
++            .await
++            .unwrap();
++        assert_eq!(unauthorized.status(), reqwest::StatusCode::UNAUTHORIZED);
++        assert_eq!(
++            rpc(early).await["error"]["message"],
++            "PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED"
++        );
++        let preview = request(
++            &f,
++            "preview",
++            "patch.preview",
++            json!({
++                "patchId":"fixture-patch",
++                "operations":[{"path":"src/lib.rs","old":"{ 1 }","new":"{ 42 }"}]
++            }),
++        );
++        expect_success(&rpc(preview).await);
++        let apply = request(
++            &f,
++            "apply",
++            "patch.apply",
++            json!({"patchId":"fixture-patch"}),
++        );
++        expect_success(&rpc(apply).await);
++        let verify = request(
++            &f,
++            "verify",
++            "verify.command",
++            json!({"profile":"check-content"}),
++        );
++        let result = rpc(verify).await;
++        expect_success(&result);
++        let verified = &result["result"]["structuredContent"]["payload"];
++        assert_eq!(verified["success"], true);
++        assert_eq!(verified["modelCalls"], 0);
++        assert_eq!(verified["cleanupProved"], true);
++        let checkpoint = request(
++            &f,
++            "checkpoint",
++            "git.checkpoint",
++            json!({"verificationCallIds":["verify"]}),
++        );
++        let saved = rpc(checkpoint.clone()).await;
++        expect_success(&saved);
++        assert_eq!(
++            saved["result"]["structuredContent"]["payload"]["status"],
++            "CHECKPOINTED"
++        );
++        let git = std::process::Command::new("git")
++            .arg("-C")
++            .arg(&f.task)
++            .args(["show", "HEAD:src/lib.rs"])
++            .output()
++            .unwrap();
++        assert!(git.status.success());
++        assert!(String::from_utf8(git.stdout).unwrap().contains("{ 42 }"));
++        assert_eq!(
++            rpc(checkpoint).await["error"]["message"],
++            "PROJECT_TASK_CALL_ALREADY_COMPLETED"
++        );
++        let intent = manual_request(&f, "end-turn", "fixture-turn");
++        let queued = rpc(intent.clone()).await;
++        expect_success(&queued);
++        let event_id = queued["result"]["structuredContent"]["eventId"]
++            .as_str()
++            .unwrap();
++        assert!(wake.delivery(event_id).unwrap().is_none());
++        assert!(wake.timer(event_id).unwrap().is_none());
++        assert_eq!(
++            rpc(intent).await["error"]["message"],
++            "PROJECT_TASK_CALL_ALREADY_COMPLETED"
++        );
++        assert_eq!(
++            wake.events()
++                .unwrap()
++                .iter()
++                .filter(|event| event.wake_metadata().unwrap().is_some())
++                .count(),
++            1
++        );
++        assert_eq!(fs::read(f.native.join("src/lib.rs")).unwrap(), original);
++        if let Some(image) = frozen_image.as_deref() {
++            qualify_frozen_manual_wake_admission(Path::new(image), &f, &wake, &event, event_id)
++                .await;
++        } else {
++            let retry = rpc(manual_request(&f, "end-turn-retry", "fixture-turn")).await;
++            expect_success(&retry);
++            assert_eq!(
++                retry["result"]["structuredContent"],
++                queued["result"]["structuredContent"]
++            );
++            assert!(wake.delivery(event_id).unwrap().is_none());
++            assert_eq!(
++                wake.events()
++                    .unwrap()
++                    .iter()
++                    .filter(|event| event.wake_metadata().unwrap().is_some())
++                    .count(),
++                1
++            );
++            // Keep transport, verification and Git real. Browser effects
++            // are simulated only after the existing guarded submission fence.
++            assert_eq!(
++                fs::read(wake.root().join("runtime/python.exe")).unwrap(),
++                b"inert fixture Python"
++            );
++            wake.complete_timer(&event.event_id).unwrap();
++            let queue_path = wake.root().join("queue").join(format!("{event_id}.json"));
++            let before = fs::read(&queue_path).unwrap();
++            let assigned_file = f.task.join("src/lib.rs");
++            let verified_bytes = fs::read(&assigned_file).unwrap();
++            let mut changed = verified_bytes.clone();
++            changed.extend_from_slice(b"\n// Unverified change after the queued Wake\n");
++            fs::write(&assigned_file, changed).unwrap();
++            assert_eq!(
++                crate::web_work::deliver_next_manual_wake(&f.control, project).unwrap_err(),
++                "PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED"
++            );
++            assert_eq!(
++                crate::web_work::deliver_manual_wake(
++                    &f.control,
++                    project,
++                    "request-a",
++                    "end-turn",
++                    event_id
++                )
++                .unwrap_err(),
++                "PROJECT_TASK_END_TURN_CHECKPOINT_REQUIRED"
++            );
++            assert_eq!(fs::read(queue_path).unwrap(), before);
++            assert!(wake.delivery(event_id).unwrap().is_none());
++            assert!(wake.timer(event_id).unwrap().is_none());
++            assert!(
++                !wake
++                    .root()
++                    .join("logs")
++                    .join(format!("submission-start-{event_id}.json"))
++                    .exists()
++            );
++            fs::write(&assigned_file, &verified_bytes).unwrap();
++            let interrupted =
++                crate::web_work::fixture_manual_submission_fence(&f.control, project).unwrap();
++            assert_eq!(interrupted["phase"], "SUBMITTING");
++            assert_eq!(interrupted["eventId"], event_id);
++            assert_eq!(interrupted["requestId"], "request-a");
++            assert_eq!(interrupted["taskCallId"], "end-turn");
++            let prior = wake.delivery(event_id).unwrap().unwrap();
++            assert!(prior.receipt.is_none());
++            assert!(wake.timer(event_id).unwrap().is_none());
++            let scope = resolve_registered_project_from_control_root(&f.control, project).unwrap();
++            let ledger =
++                crate::web_work_state::WorkLedger::open_read_only(&f.control, project).unwrap();
++            let record = ledger.record("request-a").unwrap().unwrap();
++            crate::project_mcp_task::require_journaled_manual_wake(&scope, &record, &prior)
++                .unwrap();
++            let receipt = Receipt {

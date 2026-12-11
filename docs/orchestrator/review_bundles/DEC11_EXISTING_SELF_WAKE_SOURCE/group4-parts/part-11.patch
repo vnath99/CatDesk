@@ -1,0 +1,169 @@
+         || digest(&bytes(&value.plan)?) != value.evidence_sha256
+         || !matches!(
+@@ -207,7 +260,7 @@ fn journal(parent: &Guard) -> Result<Option<Journal>, String> {
+     {
+         return Err(format!("{LABEL} journal differs"));
+     }
+-    Ok(Some(value))
++    Ok(value)
+ }
+ 
+ #[cfg(windows)]
+@@ -271,6 +324,113 @@ fn verify_archive(parent: &Guard, value: &Journal) -> Result<(), String> {
+     Ok(())
+ }
+ 
++/// Observe the exact artifact in the current journal or retained completion
++/// receipts. Historical readback does not attest the currently serving image.
++#[cfg(windows)]
++pub(super) fn observe_retired_promotion(
++    workspace: &Path,
++    expected_sha256: &str,
++) -> Result<Option<serde_json::Value>, String> {
++    let workspace = canonical_directory(workspace, LABEL)?;
++    let mut parent = Guard::acquire_read_only(&workspace, LABEL)?;
++    if !parent.descend_optional_existing(".catdesk", LABEL)? {
++        return Ok(None);
++    }
++    if let Some(value) =
++        journal(&parent)?.filter(|value| value.plan.candidate_sha256 == expected_sha256)
++    {
++        if value.phase != "COMPLETED" {
++            return Ok(Some(serde_json::json!({
++                "state":"PROMOTION_RESULT_PENDING_NO_RETRY", "candidateSha256":expected_sha256,
++                "transactionId":value.plan.transaction_id, "retirementPhase":value.phase, "readOnly":true
++            })));
++        }
++        return read_retired_result(&parent, &value, expected_sha256).map(Some);
++    }
++    read_retained_completions(&parent, expected_sha256)
++}
++
++#[cfg(windows)]
++fn read_retained_completions(
++    parent: &Guard,
++    expected_sha256: &str,
++) -> Result<Option<serde_json::Value>, String> {
++    let entries = fs::read_dir(parent.path())
++        .map_err(|_| format!("{LABEL} history inventory unavailable"))?;
++    let mut matching = BTreeMap::new();
++    for (index, entry) in entries.enumerate() {
++        if index >= MAX_HISTORY_DIRECTORY_ENTRIES {
++            return Err(format!("{LABEL} history inventory exceeds its bound"));
++        }
++        let name = entry
++            .map_err(|_| format!("{LABEL} history inventory unavailable"))?
++            .file_name();
++        let Some(transaction) = name
++            .to_str()
++            .and_then(|name| name.strip_prefix(RECEIPT_PREFIX))
++            .and_then(|name| name.strip_suffix(".json"))
++        else {
++            continue;
++        };
++        if !valid_id(transaction) {
++            return Err(format!("{LABEL} completion receipt name invalid"));
++        }
++        let name = format!("{RECEIPT_PREFIX}{transaction}.json");
++        let value = decode_journal(&read_relative_regular(parent, &name, 65536, LABEL)?)?;
++        if value.plan.transaction_id != transaction || value.phase != "COMPLETED" {
++            return Err(format!("{LABEL} completion receipt binding differs"));
++        }
++        if value.plan.candidate_sha256 == expected_sha256 {
++            let result = read_retired_result(parent, &value, expected_sha256)?;
++            let generation = result["authorizationGeneration"]
++                .as_u64()
++                .ok_or_else(|| format!("{LABEL} completion generation missing"))?;
++            if matching.insert(generation, result).is_some() {
++                return Err(format!("{LABEL} completion generation ambiguous"));
++            }
++        }
++    }
++    Ok(matching.pop_last().map(|(_, value)| value))
++}
++
++#[cfg(windows)]
++fn read_retired_result(
++    parent: &Guard,
++    value: &Journal,
++    expected_sha256: &str,
++) -> Result<serde_json::Value, String> {
++    let transaction = &value.plan.transaction_id;
++    verify_archive(parent, value)?;
++    let archived = child(parent, &archive_name(transaction)?)?;
++    let raw = read_relative_regular(&archived, "result.json", 4096, LABEL)?;
++    if value.plan.records.get("result.json") != Some(&digest(&raw)) {
++        return Err(format!("{LABEL} result bytes changed"));
++    }
++    let result: ReviewedPromotionResultV1 =
++        serde_json::from_slice(&raw).map_err(|_| format!("{LABEL} result is invalid"))?;
++    let auth: ReviewedPromotionAuthorizationV1 = read_json(&archived, "authorization.json")?;
++    validate_terminal_binding_for_kind(
++        &auth,
++        &read_json(&archived, "preflight.json")?,
++        &read_json(&archived, "claim.json")?,
++        &result,
++        &read_relative_regular(&archived, "worker-owner", 32, LABEL)?,
++        transaction,
++        value.plan.completed_promotion,
++    )?;
++    if !valid_promotion_result(&result)
++        || result.candidate_sha256 != expected_sha256
++        || auth.prior_canonical_sha256 != value.plan.prior_sha256
++    {
++        return Err(format!("{LABEL} result binding differs"));
++    }
++    Ok(serde_json::json!({
++        "state":result.state, "candidateSha256":expected_sha256,
++        "authorizationGeneration":result.authorization_generation, "transactionId":transaction,
++        "recordedServingState":result.serving_state, "archived":true, "readOnly":true
++    }))
++}
++
+ /// A pending retirement fences new mutation; status remains readable.
+ #[cfg(windows)]
+ pub(crate) fn ensure_ready(workspace: &Path) -> Result<(), String> {
+@@ -301,12 +461,48 @@ function Test-CatDeskReleaseWorkerCommandLine([string]$Line,[string]$Root){
+  }
+  return $false
+ }
++function Get-CatDeskOwnedPromotionProcessIds($Request,$Rows,[string]$Canonical,[string]$Candidate){
++ if(!$Request.ownedWorkerPid){return}
++ $worker=@($Rows|Where-Object ProcessId -eq $Request.ownedWorkerPid)
++ $transaction=[regex]::Escape($Request.transactionId)
++ if($worker.Count -ne 1 -or !$worker[0].ExecutablePath -or !$worker[0].CreationDate -or
++    $worker[0].CommandLine -notmatch '(?:^|\s)--catdesk-reviewed-promotion-worker(?:\s|$)' -or
++    $worker[0].CommandLine -notmatch ('(?:^|\s)--transaction\s+'+$transaction+'(?:\s|$)')){throw 'owned promotion worker identity unproven'}
++ $image=[IO.Path]::GetFullPath($worker[0].ExecutablePath)
++ if($image -ine [IO.Path]::GetFullPath($Request.ownedWorkerImage) -or $image -ieq $Canonical){throw 'owned promotion worker image differs'}
++ [int]$worker[0].ProcessId
++ # The one-hash controller waits for this child to write a receipt. Admit
++ # only its earlier-created, same-image parent with the exact promote verb.
++ if($image -ieq $Candidate){
++  $parent=@($Rows|Where-Object ProcessId -eq $worker[0].ParentProcessId)
++  $hash=[regex]::Escape($Request.candidateSha256)
++  if($parent.Count -eq 1 -and $parent[0].ExecutablePath -and $parent[0].CreationDate -and
++     [IO.Path]::GetFullPath($parent[0].ExecutablePath) -ieq $Candidate -and
++     ([DateTime]$parent[0].CreationDate) -lt ([DateTime]$worker[0].CreationDate) -and
++     $parent[0].CommandLine -cmatch ('^\s*(?:"[^"]+"|\S+)\s+operator\s+promote\s+'+$hash+'\s*$')){
++   [int]$parent[0].ProcessId
++  }
++ }
++}
++$liveCanonical=$null
+ try {
+  $i=[Console]::In.ReadToEnd()|ConvertFrom-Json
+  . (Join-Path $i.workspace 'scripts/catdesk-release-recovery.ps1')
+  $pair=Get-CatDeskCanonicalPairEvidence $i.workspace
+  $trusted=Get-CatDeskLastKnownGoodRelease $i.workspace
+- if(!$trusted -or $trusted.Hash -cne $pair.Hash -or $pair.Hash -cne $i.priorSha256){throw 'untrusted'}
++ if(!$trusted -or $trusted.Hash -cne $pair.Hash){throw 'untrusted'}
++ $rollback=$null
++ if($pair.Hash -cne $i.priorSha256){
++  if(!$i.completedHandoff -or !$i.rollbackPredecessorSha256 -or $pair.Hash -cne $i.rollbackPredecessorSha256){throw 'untrusted'}
++  $pointer=Read-CatDeskLkgPointer $i.workspace
++  if(!$pointer -or $pointer.Hash -cne $pair.Hash -or $pointer.Slot -cne $trusted.Slot -or $pointer.Generation -ne $trusted.Generation){throw 'rollback selector'}
++  $other=if($trusted.Slot -ceq 'slot-a'){'slot-b'}else{'slot-a'}
++  $displaced=Read-CatDeskLkgSlot -Root $i.workspace -Slot $other
++  if(!$displaced -or $displaced.Hash -cne $i.candidateSha256 -or $displaced.Generation -le $trusted.Generation){throw 'displaced release'}
++  $rollback=@{pointerSha256=Get-CatDeskRecoverySha256 $pointer.Path;

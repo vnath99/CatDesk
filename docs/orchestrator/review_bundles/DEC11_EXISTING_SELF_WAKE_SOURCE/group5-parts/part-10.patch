@@ -1,0 +1,180 @@
++            .write_all(b"START\n")
++            .and_then(|_| input.flush())
++            .map_err(|_| "DEV_LOGIN_HELPER_INPUT_UNAVAILABLE")?;
++        let opened = rx
++            .recv_timeout(login_remaining(
++                interaction_deadline,
++                Duration::from_secs(120),
++            )?)
++            .map_err(|_| "DEV_LOGIN_BROWSER_OPEN_UNPROVEN")??;
++        if opened != "LOGIN_BROWSER_OPEN" {
++            return Err("DEV_LOGIN_BROWSER_OPEN_UNPROVEN".into());
++        }
++        println!(
++            "LOGIN_BROWSER_OPEN — inspect/sign in in the visible browser, then press Enter here. This session has a 120-second interaction limit, followed by guarded cleanup."
++        );
++        std::io::stdout()
++            .flush()
++            .map_err(|_| "DEV_LOGIN_TERMINAL_UNAVAILABLE")?;
++        wait_login_enter(
++            std::io::stdin(),
++            login_remaining(interaction_deadline, Duration::from_secs(120))?,
++        )?;
++        input
++            .write_all(b"\n")
++            .and_then(|_| input.flush())
++            .map_err(|_| "DEV_LOGIN_HELPER_INPUT_UNAVAILABLE")?;
++        let closed = rx
++            .recv_timeout(login_remaining(
++                interaction_deadline,
++                Duration::from_secs(30),
++            )?)
++            .map_err(|_| "DEV_LOGIN_BROWSER_CLOSE_UNPROVEN")??;
++        if closed != "LOGIN_BROWSER_CLOSED" {
++            return Err("DEV_LOGIN_BROWSER_CLOSE_UNPROVEN".into());
++        }
++        Ok(())
++    })();
++    // Even a helper success is insufficient until all Chrome descendants in
++    // this retained Job have exited. Any cleanup doubt keeps the sticky marker.
++    let exit = cleanup_login_child(child, &job, &marker)?;
++    interaction?;
++    if !exit.success() {
++        return Err("DEV_LOGIN_HELPER_FAILED".into());
++    }
++    Ok(json!({"mode":prepared.mode,
++        "status":"LOGIN_WINDOW_CLOSED_UNVERIFIED","authenticationVerified":false}))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::os::windows::{fs::OpenOptionsExt, process::CommandExt};
++    use std::sync::atomic::{AtomicU64, Ordering};
++    static NEXT: AtomicU64 = AtomicU64::new(0);
++
++    struct Fixture {
++        root: PathBuf,
++        marker: PathBuf,
++    }
++    impl Fixture {
++        fn new() -> Self {
++            let root = std::env::temp_dir().join(format!(
++                "catdesk-profile-login-owner-{}-{}-{}",
++                std::process::id(),
++                crate::store::now(),
++                NEXT.fetch_add(1, Ordering::SeqCst)
++            ));
++            fs::create_dir(&root).unwrap();
++            fs::create_dir(root.join("logs")).unwrap();
++            let marker = root.join("logs/profile-login-active.json");
++            write_json_new(&marker, &json!({"fixture":true})).unwrap();
++            Self { root, marker }
++        }
++        fn child(&self) -> Child {
++            Command::new(r"C:\Windows\System32\cmd.exe")
++                .args(["/d", "/q", "/c", "set /p CATDESK_LOGIN_FIXTURE="])
++                .stdin(Stdio::piped())
++                .stdout(Stdio::null())
++                .stderr(Stdio::null())
++                .creation_flags(0x0800_0000)
++                .spawn()
++                .unwrap()
++        }
++    }
++    impl Drop for Fixture {
++        fn drop(&mut self) {
++            if self.marker.exists() {
++                let _ = fs::remove_file(&self.marker);
++            }
++            let _ = fs::remove_dir(self.root.join("logs"));
++            if let Err(error) = fs::remove_dir(&self.root) {
++                eprintln!("login fixture retained: {error}");
++            }
++        }
++    }
++    #[test]
++    fn actual_owned_child_cleanup_proves_empty_job_before_marker_removal() {
++        let f = Fixture::new();
++        let mut child = f.child();
++        let job = crate::process_job::Job::assign(&child).unwrap();
++        drop(child.stdin.take());
++        let _exit = cleanup_login_child(child, &job, &f.marker).unwrap();
++        assert_eq!(job.active_processes().unwrap(), 0);
++        assert!(!f.marker.exists());
++    }
++    #[test]
++    fn actual_cleanup_refusal_retains_the_original_marker() {
++        let f = Fixture::new();
++        let before = fs::read(&f.marker).unwrap();
++        let held = fs::OpenOptions::new()
++            .read(true)
++            .share_mode(0)
++            .open(&f.marker)
++            .unwrap();
++        let mut child = f.child();
++        let job = crate::process_job::Job::assign(&child).unwrap();
++        drop(child.stdin.take());
++        assert_eq!(
++            cleanup_login_child(child, &job, &f.marker).unwrap_err(),
++            "DEV_LOGIN_CLEANUP_UNVERIFIED"
++        );
++        assert_eq!(job.active_processes().unwrap(), 0);
++        assert!(f.marker.exists());
++        drop(held);
++        assert_eq!(fs::read(&f.marker).unwrap(), before);
++        assert_eq!(
++            crate::runtime::browser_session_lock(&f.root, Duration::ZERO).unwrap_err(),
++            "BROWSER_PROFILE_LOGIN_OWNER_RECONCILIATION_REQUIRED"
++        );
++        assert!(!f.root.join("browser-session.lock").exists());
++        assert_eq!(fs::read(&f.marker).unwrap(), before);
++    }
++}
+diff --git a/wake/src/readiness_probe.rs b/wake/src/readiness_probe.rs
+index c8a9d75..3cba02e 100644
+--- a/wake/src/readiness_probe.rs
++++ b/wake/src/readiness_probe.rs
+@@ -662,6 +662,22 @@ fn run_assigned_observer(
+     result.and(input_result)
+ }
+ 
++#[cfg(test)]
++#[test]
++fn initial_home_probe_export_accepts_only_fixed_v5_marker_categories() {
++    let rows = sanitized_rows(
++        "PROBE:HOME_APP:MARKER_PRESENT\nPROBE:HOME_APP:arbitrary private app\nPROBE:HOME_APP:MARKER_NOT_OBSERVED\nPROBE:HOME_APP:UNPROVEN\nPROBE:HOME_APP:MARKER_PRESENT extra",
++    );
++    assert_eq!(
++        rows,
++        [
++            "PROBE:HOME_APP:MARKER_PRESENT",
++            "PROBE:HOME_APP:MARKER_NOT_OBSERVED",
++            "PROBE:HOME_APP:UNPROVEN"
++        ]
++    );
++}
++
+ fn sanitized_rows(text: &str) -> Vec<String> {
+     text.lines()
+         .filter(|line| {
+@@ -677,6 +693,12 @@ fn sanitized_rows(text: &str) -> Vec<String> {
+             if state.starts_with("APP:") {
+                 return composer_app_observation(line).is_some();
+             }
++            if let Some(marker) = state.strip_prefix("HOME_APP:") {
++                return matches!(
++                    marker,
++                    "MARKER_PRESENT" | "MARKER_NOT_OBSERVED" | "UNPROVEN"
++                );
++            }
+             if state.starts_with("APP_MENU:") {
+                 return app_menu_observation(line).is_some();
+             }
+diff --git a/wake/src/runtime_readiness.rs b/wake/src/runtime_readiness.rs
+index 88c1ee0..cb23d33 100644
+--- a/wake/src/runtime_readiness.rs
++++ b/wake/src/runtime_readiness.rs
+@@ -238,6 +238,92 @@ pub fn inspect_registered_readiness(
+     inspect_readiness(store, project, target, None, Mode::Advisory, keep_current)
+ }

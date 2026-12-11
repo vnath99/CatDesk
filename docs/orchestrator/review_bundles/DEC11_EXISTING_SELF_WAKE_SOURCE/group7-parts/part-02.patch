@@ -1,0 +1,180 @@
++        assert!(root.starts_with(&temp));
++        assert!(
++            root.file_name()
++                .unwrap()
++                .to_string_lossy()
++                .starts_with("catdesk-bootstrap-state-pin-")
++        );
++        std::fs::remove_file(control).unwrap();
++        std::fs::remove_dir(root).unwrap();
++    }
++    #[test]
+     fn bootstrap_native_input_pins_reject_writes_and_unsafe_input_paths() {
+         let root = std::env::temp_dir().join(format!(
+             "catdesk-bootstrap-input-{}-{}",
+diff --git a/wake/src/install_broker_bootstrap_scm.rs b/wake/src/install_broker_bootstrap_scm.rs
+index ca16ce9..667ab8a 100644
+--- a/wake/src/install_broker_bootstrap_scm.rs
++++ b/wake/src/install_broker_bootstrap_scm.rs
+@@ -31,7 +31,8 @@ const ERROR_SERVICE_DOES_NOT_EXIST: u32 = 1060;
+ const ERROR_INSUFFICIENT_BUFFER: u32 = 122;
+ const SECURITY_INFORMATION: u32 = 7;
+ const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+-const SE_SERVICE: u32 = 5;
++// SE_OBJECT_TYPE in accctrl.h: 2 identifies an SCM service; 5 is SE_LMSHARE.
++const SE_SERVICE: u32 = 2;
+ const MAX_SECURITY: usize = 16 * 1024;
+ const MAX_CONFIG: usize = 64 * 1024;
+ 
+@@ -508,6 +509,123 @@ fn stopped_config(service: &ServiceHandle) -> Result<()> {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn bootstrap_scm_setter_returns_error_without_a_service_handle() {
++        let expected = canonical_broker_service_security(None).unwrap();
++        assert_eq!(
++            set_security(&ServiceHandle(ptr::null_mut()), &expected).unwrap_err(),
++            "WAKE_BOOTSTRAP_SCM_SECURITY_QUARANTINED"
++        );
++    }
++
++    #[test]
++    #[ignore = "requires an approved elevated operator and creates then removes one disabled disposable service"]
++    fn bootstrap_scm_setter_roundtrips_on_disabled_disposable_service() {
++        use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
++        const DELETE: u32 = 0x0001_0000;
++        const SERVICE_DISABLED: u32 = 4;
++        #[link(name = "advapi32")]
++        unsafe extern "system" {
++            fn DeleteService(service: *mut c_void) -> i32;
++        }
++        assert_eq!(
++            std::env::var("CATDESK_TEST_DISPOSABLE_SCM_FIXTURE").as_deref(),
++            Ok("1"),
++            "WAKE_SCM_FIXTURE_EXPLICIT_OPT_IN_REQUIRED"
++        );
++        let operator_sid = std::env::var("CATDESK_TEST_DISPOSABLE_SCM_OPERATOR_SID")
++            .expect("WAKE_SCM_FIXTURE_EXPECTED_OPERATOR_REQUIRED");
++        let _operator = crate::install_broker_operator::admit_bootstrap_operator(&operator_sid)
++            .expect("WAKE_SCM_FIXTURE_ELEVATED_OPERATOR_REQUIRED");
++        let initial = canonical_broker_service_security(None).unwrap();
++        let final_security = canonical_broker_service_security(Some(&operator_sid)).unwrap();
++        let _restore = crate::install_broker_bootstrap_files::RestorePrivilege::acquire().unwrap();
++        let unique = SystemTime::now()
++            .duration_since(UNIX_EPOCH)
++            .unwrap()
++            .as_nanos();
++        let name = format!("CatDeskWakeScmFixture-{}-{unique}", std::process::id());
++        let path = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap())
++            .join("System32")
++            .join(format!("{name}.exe"));
++        assert!(matches!(path.try_exists(), Ok(false)));
++        let binary = wide(&format!("\"{}\"", path.to_str().unwrap()));
++        let name = wide(&name);
++        let manager = ServiceHandle(unsafe {
++            OpenSCManagerW(
++                ptr::null(),
++                ptr::null(),
++                SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE,
++            )
++        });
++        assert!(!manager.0.is_null(), "WAKE_SCM_FIXTURE_SCM_ACCESS_REQUIRED");
++        let service = ServiceHandle(unsafe {
++            CreateServiceW(
++                manager.0,
++                name.as_ptr(),
++                name.as_ptr(),
++                SERVICE_QUERY_STATUS
++                    | SERVICE_CHANGE_CONFIG
++                    | READ_CONTROL
++                    | WRITE_DAC
++                    | WRITE_OWNER
++                    | DELETE,
++                SERVICE_WIN32_OWN_PROCESS,
++                SERVICE_DISABLED,
++                SERVICE_ERROR_NORMAL,
++                binary.as_ptr(),
++                ptr::null(),
++                ptr::null_mut(),
++                ptr::null(),
++                wide("LocalSystem").as_ptr(),
++                ptr::null(),
++            )
++        });
++        assert!(!service.0.is_null(), "WAKE_SCM_FIXTURE_CREATE_REFUSED");
++        // The fixture has no binary and never gets START access. Use the same
++        // setter and readback as bootstrap, with cleanup through this exact handle.
++        let exercised = std::panic::catch_unwind(|| {
++            set_security(&service, &initial).expect("WAKE_SCM_FIXTURE_INITIAL_SECURITY_FAILED");
++            let mut sid_type = SERVICE_SID_TYPE_RESTRICTED;
++            assert_ne!(
++                unsafe {
++                    ChangeServiceConfig2W(
++                        service.0,
++                        SERVICE_CONFIG_SERVICE_SID_INFO,
++                        (&mut sid_type as *mut u32).cast(),
++                    )
++                },
++                0,
++                "WAKE_SCM_FIXTURE_RESTRICTED_SID_FAILED"
++            );
++            set_security(&service, &final_security)
++                .expect("WAKE_SCM_FIXTURE_FINAL_SECURITY_FAILED");
++            let mut status = ServiceStatus::default();
++            assert_ne!(unsafe { QueryServiceStatus(service.0, &mut status) }, 0);
++            assert_eq!(status.state, SERVICE_STOPPED);
++        });
++        let deleted = unsafe { DeleteService(service.0) };
++        drop(service);
++        assert_ne!(deleted, 0, "WAKE_SCM_FIXTURE_EXACT_CLEANUP_REFUSED");
++        let deadline = Instant::now() + Duration::from_secs(3);
++        loop {
++            let observed = ServiceHandle(unsafe {
++                OpenServiceW(manager.0, name.as_ptr(), SERVICE_QUERY_STATUS)
++            });
++            if observed.0.is_null() && unsafe { GetLastError() } == ERROR_SERVICE_DOES_NOT_EXIST {
++                break;
++            }
++            assert!(
++                Instant::now() < deadline,
++                "WAKE_SCM_FIXTURE_ABSENCE_UNPROVEN"
++            );
++            std::thread::sleep(Duration::from_millis(50));
++        }
++        if let Err(error) = exercised {
++            std::panic::resume_unwind(error);
++        }
++    }
++
+     #[test]
+     fn bootstrap_scm_configuration_strings_are_bounded_to_returned_buffer() {
+         let mut buffer = aligned(64);
+diff --git a/wake/src/install_broker_client.rs b/wake/src/install_broker_client.rs
+index 2fc49d4..9aec772 100644
+--- a/wake/src/install_broker_client.rs
++++ b/wake/src/install_broker_client.rs
+@@ -16,7 +16,9 @@ use crate::{
+     Result,
+     install_broker_approval::ObjectIdentityV1,
+     install_broker_endpoint::FIXED_BROKER_PIPE_NAME,
+-    install_broker_policy::BrokerProtectedPolicyV1,
++    install_broker_offline_pins::OfflineObjectPinV2,
++    install_broker_offline_v2::FullFileIdentityV2,
++    install_broker_policy::{BrokerProtectedPolicyV1, load_fixed_broker_policy_read_only},
+     install_broker_preflight::{SERVICE_IMAGE, SERVICE_NAME, inspect_fixed_broker_read_only},
+ };
+ use sha2::{Digest, Sha256};
+@@ -29,7 +31,9 @@ use std::{
+         ffi::OsStrExt,
+         io::{AsRawHandle, FromRawHandle, OwnedHandle},
+     },
++    path::{Path, PathBuf},
+     ptr,
++    time::{Duration, Instant},
+ };
+ 
+ const SYSTEM_SID: &str = "S-1-5-18";
+@@ -49,6 +53,8 @@ const SECURITY_SQOS_PRESENT: u32 = 0x0010_0000;
+ const SECURITY_IMPERSONATION: u32 = 0x0002_0000;
+ const SC_MANAGER_CONNECT: u32 = 1;

@@ -1,0 +1,180 @@
++                    &mut available,
++                    ptr::null_mut(),
++                )
++            },
++            0
++        );
++        assert_eq!(available, 0);
++    }
++
++    #[test]
++    fn local_update_pipe_wait_refuses_busy_owner_change_and_timeout() {
++        let (name, _server) = fixture_pipe();
++        let _first_client = open_client_pipe(&name).unwrap();
++        let mut service_observations = 0;
++        let busy = wait_for_local_update_pipe(&name, Duration::from_secs(1), || {
++            service_observations += 1;
++            Ok(())
++        })
++        .unwrap_err();
++        assert_eq!(busy, "WAKE_BROKER_CLIENT_PIPE_UNAVAILABLE");
++        assert_eq!(service_observations, 1);
++
++        let name = fixture_pipe_name();
++        let mut service_observations = 0;
++        let changed = wait_for_local_update_pipe(&name, Duration::from_secs(1), || {
++            service_observations += 1;
++            if service_observations == 2 {
++                return Err("WAKE_BROKER_CLIENT_SERVICE_MISMATCH".into());
++            }
++            Ok(())
++        })
++        .unwrap_err();
++        assert_eq!(changed, "WAKE_BROKER_CLIENT_SERVICE_MISMATCH");
++        assert_eq!(service_observations, 2);
++
++        let expired =
++            wait_for_local_update_pipe(&name, Duration::from_millis(10), || Ok(())).unwrap_err();
++        assert_eq!(
++            expired,
++            "WAKE_BROKER_CLIENT_LOCAL_PIPE_NOT_READY_NO_REQUEST"
++        );
++    }
++
++    #[test]
++    fn local_update_cleanup_requires_exact_process_exit_and_stopped_service() {
++        use std::process::{Command, Stdio};
++        let (current, _) = pinned_process(std::process::id()).unwrap();
++        assert_eq!(
++            observe_local_broker_exit(&current, std::process::id(), Duration::ZERO, || {
++                panic!("SCM must not be consulted while the original process is still alive")
++            }),
++            LocalBrokerExit::default()
++        );
++
++        let lower_bound = current_filetime();
++        let mut child = Command::new(std::env::current_exe().unwrap())
++            .arg("--list")
++            .stdin(Stdio::null())
++            .stdout(Stdio::null())
++            .stderr(Stdio::null())
++            .spawn()
++            .unwrap();
++        let upper_bound = current_filetime();
++        let pid = child.id();
++        let child_broker = FreshLocalBroker::from_start(
++            &serde_json::json!({
++                "status":"SCM_RUNNING_ONLY","authorization":"LOCAL_USER_POLICY",
++                "serviceStarted":true,"processId":pid
++            }),
++            lower_bound,
++            upper_bound,
++        )
++        .unwrap();
++        let actual_creation = process_creation(&child).unwrap();
++        let good = ServiceStatusProcess {
++            service_type: SERVICE_WIN32_OWN_PROCESS,
++            current_state: SERVICE_STOPPED,
++            process_id: 0,
++            ..ServiceStatusProcess::default()
++        };
++        let clean = observe_local_broker_exit(&child, pid, Duration::from_secs(5), || Ok(good));
++        assert!(child.wait().unwrap().success());
++        assert!(child_broker.matches(pid, actual_creation));
++        assert_eq!(
++            clean,
++            LocalBrokerExit {
++                process_exited: true,
++                service_stopped: true
++            }
++        );
++        let new_owner = ServiceStatusProcess {
++            current_state: SERVICE_RUNNING,
++            process_id: pid + 1,
++            ..good
++        };
++        assert_eq!(
++            observe_local_broker_exit(&child, pid, Duration::ZERO, || Ok(new_owner)),
++            LocalBrokerExit {
++                process_exited: true,
++                service_stopped: false
++            }
++        );
++    }
++
++    #[test]
++    fn local_update_lost_reply_requires_exact_terminal_ledger_and_owner_cleanup() {
++        let request = "a".repeat(64);
++        let pointer = "b".repeat(64);
++        let payload =
++            serde_json::json!({"installGeneration": 9, "plannedSelectionSha256": pointer});
++        let record = serde_json::json!({
++            "action":"install_broker_result","state":"COMPLETE","latestPhase":"complete",
++            "installGeneration":9,"requestSha256":request,"plannedSelectionSha256":pointer,
++            "lastRecordSha256":"c".repeat(64),"replayAuthorized":false,"liveAcceptanceVerified":false
++        });
++        let cleanup = LocalBrokerExit {
++            process_exited: true,
++            service_stopped: true,
++        };
++        let recovered =
++            recovered_local_update_result(record.clone(), &payload, &request, cleanup).unwrap();
++        assert_eq!(
++            recovered["state"],
++            "WAKE_LOCAL_UPDATE_COMPLETE_RECOVERED_FROM_LEDGER"
++        );
++        assert_eq!(recovered["recordedResult"], record);
++        assert_eq!(recovered["replayAuthorized"], false);
++        assert_eq!(recovered["liveAcceptanceVerified"], false);
++        let retained = retained_local_update_result(record.clone(), &payload, &request).unwrap();
++        assert_eq!(
++            retained["state"],
++            "WAKE_LOCAL_UPDATE_COMPLETE_RECORDED_ONLY"
++        );
++        assert_eq!(retained["recordedResult"], record);
++        assert_eq!(retained["readOnly"], true);
++        for field in [
++            "clientObservedBrokerExit",
++            "clientObservedBrokerStopped",
++            "currentSelectionVerified",
++            "serviceStarted",
++            "replayAuthorized",
++            "liveAcceptanceVerified",
++        ] {
++            assert_eq!(retained[field], false, "{field}");
++        }
++        assert!(
++            recovered_local_update_result(
++                record.clone(),
++                &payload,
++                &request,
++                LocalBrokerExit {
++                    process_exited: true,
++                    service_stopped: false,
++                }
++            )
++            .is_none()
++        );
++        for (field, value) in [
++            ("state", serde_json::json!("INCOMPLETE_NO_RETRY")),
++            ("latestPhase", serde_json::json!("pointer-switched")),
++            ("latestPhase", serde_json::json!("COMPLETE")),
++            ("installGeneration", serde_json::json!(8)),
++            ("requestSha256", serde_json::json!("d".repeat(64))),
++            ("plannedSelectionSha256", serde_json::json!("e".repeat(64))),
++            ("lastRecordSha256", serde_json::json!("unverified")),
++            ("replayAuthorized", serde_json::json!(true)),
++            ("liveAcceptanceVerified", serde_json::json!(true)),
++        ] {
++            let mut changed = record.clone();
++            changed[field] = value;
++            assert!(
++                recovered_local_update_result(changed.clone(), &payload, &request, cleanup)
++                    .is_none()
++            );
++            assert!(retained_local_update_result(changed, &payload, &request).is_none());
++        }
++    }
++
+     #[test]
+     fn fixed_service_requires_running_own_process_and_same_pid() {

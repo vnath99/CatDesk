@@ -1,0 +1,180 @@
++        Ok(self.open(workspace)? && !self.revoked(workspace)?)
++    }
++
++    fn revoked(&self, workspace: &Path) -> Result<bool, String> {
++        crate::project_mcp_task::web_task_lane_revoked(
++            workspace,
++            &self.project_id,
++            &self.assignment.task_id,
++        )
++    }
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct Lane {
++    schema_version: u32,
++    owner: Option<Owner>,
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    waiting: Vec<Owner>,
++    #[serde(default, skip_serializing_if = "Vec::is_empty")]
++    paused: Vec<Owner>,
++}
++
++fn path(workspace: &Path) -> PathBuf {
++    workspace.join(".catdesk/web-work/.execution-lane.json")
++}
++
++fn load(workspace: &Path) -> Result<Option<Lane>, String> {
++    let path = path(workspace);
++    let parent = path.parent().ok_or("WEB_WORK_LANE_UNAVAILABLE")?;
++    for directory in [parent.parent().ok_or("WEB_WORK_LANE_UNAVAILABLE")?, parent] {
++        match fs::symlink_metadata(directory) {
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
++            _ => plain(directory, true).map_err(|_| "WEB_WORK_LANE_UNAVAILABLE")?,
++        }
++    }
++    match fs::symlink_metadata(&path) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
++        _ => plain(&path, false).map_err(|_| "WEB_WORK_LANE_UNAVAILABLE")?,
++    }
++    let mut bytes = Vec::new();
++    File::open(path)
++        .map_err(|_| "WEB_WORK_LANE_UNAVAILABLE")?
++        .take(MAX_BYTES as u64 + 1)
++        .read_to_end(&mut bytes)
++        .map_err(|_| "WEB_WORK_LANE_UNAVAILABLE")?;
++    if bytes.len() > MAX_BYTES {
++        return Err("WEB_WORK_LANE_INVALID".into());
++    }
++    let lane: Lane = serde_json::from_slice(&bytes).map_err(|_| "WEB_WORK_LANE_INVALID")?;
++    let mut events = std::collections::BTreeSet::new();
++    if lane.schema_version != 1
++        || lane.waiting.len() > MAX_WAITING
++        || lane.paused.len() > MAX_WAITING
++        || lane
++            .owner
++            .iter()
++            .chain(&lane.waiting)
++            .chain(&lane.paused)
++            .any(|owner| !owner.valid() || !events.insert(&owner.event_id))
++    {
++        return Err("WEB_WORK_LANE_INVALID".into());
++    }
++    Ok(Some(lane))
++}
++
++fn save(workspace: &Path, lane: &Lane) -> Result<(), String> {
++    let bytes = serde_json::to_vec(lane).map_err(|_| "WEB_WORK_LANE_INVALID")?;
++    write_work_state(&path(workspace), &bytes)?;
++    if load(workspace)?.as_ref() != Some(lane) {
++        return Err("WEB_WORK_LANE_READBACK_CHANGED".into());
++    }
++    Ok(())
++}
++
++fn next_waiting<'a>(workspace: &Path, waiting: &'a [Owner]) -> Result<Option<&'a Owner>, String> {
++    for candidate in waiting {
++        if candidate.eligible_to_wait(workspace)? {
++            return Ok(Some(candidate));
++        }
++    }
++    Ok(None)
++}
++
++pub(crate) fn status(workspace: &Path, project: &str) -> Value {
++    let observed = (|| {
++        let Some(lane) = load(workspace)? else {
++            return Ok::<_, String>(json!({"status":"NOT_ENABLED"}));
++        };
++        for paused in &lane.paused {
++            if paused.project_id == project && paused.open(workspace)? {
++                return Ok(json!({"status":"PAUSED","requestId":paused.request_id}));
++            }
++        }
++        for waiter in &lane.waiting {
++            if waiter.project_id == project
++                && waiter.open(workspace)?
++                && waiter.revoked(workspace)?
++            {
++                return Ok(json!({"status":"EXECUTION_REVOKED","requestId":waiter.request_id}));
++            }
++        }
++        if let Some(owner) = lane.owner
++            && owner.open(workspace)?
++        {
++            return Ok(if owner.project_id == project {
++                json!({"status":"ACTIVE","requestId":owner.request_id})
++            } else if let Some(queued) =
++                WorkLedger::open_read_only(workspace, project)?.active_record()?
++                && queued.task_assignment.is_some()
++            {
++                json!({"status":"QUEUED","requestId":queued.request_id})
++            } else {
++                json!({"status":"HELD_BY_OTHER_PROJECT"})
++            });
++        }
++        match next_waiting(workspace, &lane.waiting)? {
++            Some(next) if next.project_id == project => {
++                Ok(json!({"status":"NEXT_IN_QUEUE","requestId":next.request_id}))
++            }
++            Some(_) => Ok(json!({"status":"QUEUED_BEHIND_OTHER_PROJECT"})),
++            None => Ok(json!({"status":"AVAILABLE_FOR_SELECTION"})),
++        }
++    })();
++    observed.unwrap_or_else(|reason| json!({"status":"ATTENTION","reason":reason}))
++}
++
++/// Called only after exact effect authorization, under the existing project
++/// lease and registration lock. Record contention without journaling a tool
++/// call; the same call ID may be used after selection.
++pub(crate) fn admit_owner(
++    workspace: &Path,
++    project: &str,
++    record: &WorkRecord,
++    check_fresh_call: impl FnOnce() -> Result<(), String>,
++) -> Result<(), String> {
++    let Some(mut lane) = load(workspace)? else {
++        return Ok(());
++    };
++    if record.phase != "OPEN" {
++        return Err("WEB_WORK_REQUEST_CLOSED".into());
++    }
++    let requested = Owner::new(project, record)?;
++    if lane.paused.contains(&requested) {
++        return Err("WEB_WORK_LANE_PAUSED".into());
++    }
++    if lane.owner.as_ref() == Some(&requested) {
++        return Ok(());
++    }
++    check_fresh_call()?;
++    let occupied = match &lane.owner {
++        Some(owner) => owner.open(workspace)?,
++        None => false,
++    };
++    // Closed and explicitly revoked waiters cannot execute. An absent or
++    // conflicting record fails closed instead of dropping its slot.
++    let mut waiting = Vec::with_capacity(lane.waiting.len());
++    for candidate in &lane.waiting {
++        if candidate.eligible_to_wait(workspace)? {
++            waiting.push(candidate.clone());
++        }
++    }
++    let can_enter = !occupied && waiting.first().is_none_or(|next| next == &requested);
++    if can_enter {
++        waiting.retain(|candidate| candidate != &requested);
++        lane.owner = Some(requested);
++    } else if !waiting.contains(&requested) {
++        if waiting.len() == MAX_WAITING {
++            return Err("WEB_WORK_LANE_QUEUE_FULL".into());
++        }
++        waiting.push(requested);
++    } else if waiting == lane.waiting {
++        return Err("WEB_WORK_EXECUTION_QUEUED".into());
++    }
++    lane.waiting = waiting;
++    save(workspace, &lane)?;
++    if can_enter {
++        Ok(())
++    } else {
++        Err("WEB_WORK_EXECUTION_QUEUED".into())

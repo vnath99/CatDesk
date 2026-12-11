@@ -1,0 +1,180 @@
+     auth: &ReviewedPromotionAuthorizationV1,
+ ) -> Result<String, String> {
+-    validate_committed_snapshot(workspace, &auth.snapshot_expected)?
++    let producer = producer::for_authorization(workspace, auth)?;
++    accepted_helper_from_producer(&producer, &auth.snapshot_expected)
++}
++
++fn accepted_helper_from_producer(
++    producer: &producer::ProducerBinding,
++    expected: &ReviewedSourceSnapshotExpectedV1,
++) -> Result<String, String> {
++    validate_committed_snapshot(producer.workspace(), expected)?
+         .entries
+         .into_iter()
+         .find(|v| v.relative_path == "scripts/catdesk-release-recovery.ps1")
+@@ -537,19 +795,7 @@ pub(super) fn admit_stopped_source(
+     workspace: &Path,
+     auth: &ReviewedPromotionAuthorizationV1,
+ ) -> Result<(), String> {
+-    let parent = metadata(workspace)?;
+-    let j = journal(&parent)?.ok_or("promotion source requires completed explicit retirement")?;
+-    if j.phase != "COMPLETED"
+-        || j.plan.prior_sha256 != auth.prior_canonical_sha256
+-        || j.plan.candidate_sha256 != auth.candidate_sha256
+-    {
+-        return Err("promotion source retirement binding differs".into());
+-    }
+-    verify_archive(&parent, &j)?;
+-    let handoffs = child(&parent, "restart-handoff")?;
+-    if read_optional_relative_regular(&handoffs, "latest.json", 4096, LABEL)?.is_some() {
+-        return Err("promotion source has an unresolved new handoff".into());
+-    }
++    check_stopped_source_history(workspace, auth)?;
+     inspect_owners_context(
+         workspace,
+         auth,
+@@ -562,6 +808,43 @@ pub(super) fn admit_stopped_source(
+     .map(|_| ())
+ }
+ 
++pub(super) fn check_stopped_source_history(
++    workspace: &Path,
++    auth: &ReviewedPromotionAuthorizationV1,
++) -> Result<(), String> {
++    validate_stopped_source_history(&metadata(workspace)?, auth)
++}
++
++fn validate_stopped_source_history(
++    parent: &Guard,
++    auth: &ReviewedPromotionAuthorizationV1,
++) -> Result<(), String> {
++    let retired =
++        journal(parent)?.ok_or("promotion source requires completed explicit retirement")?;
++    let plan = &retired.plan;
++    let candidate_matches = if plan.completed_promotion {
++        // The successful prior release is the currently selected source.
++        // The next artifact and transaction must have their own authority.
++        plan.candidate_sha256 != auth.candidate_sha256 && plan.transaction_id != auth.transaction_id
++    } else {
++        // A retired failure can admit only a new attempt at that exact artifact.
++        plan.candidate_sha256 == auth.candidate_sha256
++    };
++    if retired.phase != "COMPLETED"
++        || plan.canonical_sha256() != auth.prior_canonical_sha256
++        || !candidate_matches
++    {
++        return Err("promotion source retirement binding differs".into());
++    }
++    verify_archive(parent, &retired)?;
++    let _rollback_pins = retain_rollback_escrow(parent, plan)?;
++    let handoffs = child(parent, "restart-handoff")?;
++    if read_optional_relative_regular(&handoffs, "latest.json", 4096, LABEL)?.is_some() {
++        return Err("promotion source has an unresolved new handoff".into());
++    }
++    Ok(())
++}
++
+ pub(crate) fn qualify_stopped_source(
+     workspace: &Path,
+     transaction: &str,
+@@ -571,7 +854,14 @@ pub(crate) fn qualify_stopped_source(
+     let _lock = create_delete_on_close_regular_lock(&parent, "promotion-operation.lock", LABEL)?;
+     let _lifecycle = super::source_bridge::lifecycle_lease(workspace)?;
+     let previous = journal(&parent)?;
+-    let plan = inspect_locked(workspace, &parent, transaction, previous.as_ref(), false)?;
++    let plan = inspect_locked(
++        workspace,
++        &parent,
++        transaction,
++        previous.as_ref(),
++        false,
++        false,
++    )?;
+     if digest(&bytes(&plan)?) != expected {
+         return Err("promotion source evidence differs".into());
+     }
+@@ -699,6 +989,7 @@ fn inspect_locked(
+     transaction: &str,
+     prior: Option<&Journal>,
+     completed: bool,
++    archive_completed_handoff: bool,
+ ) -> Result<Plan, String> {
+     if prior.is_some_and(|v| {
+         v.plan.transaction_id == transaction && v.plan.completed_promotion != completed
+@@ -747,13 +1038,12 @@ fn inspect_locked(
+             "{LABEL} disk transaction requires its original recovery"
+         ));
+     }
+-    let attestation = validate_producer_attestation(
+-        workspace,
++    let producer = producer::for_authorization(workspace, &auth)?;
++    let attestation = producer.validate_attestation(
+         &auth.review_session_id,
+         &auth.review_record_id,
+         &auth.review_record_sha256,
+         &auth.snapshot_expected,
+-        &auth.candidate_relative_path,
+         &auth.candidate_sha256,
+     )?;
+     if attestation.attestation_digest != auth.build_attestation_sha256
+@@ -767,6 +1057,34 @@ fn inspect_locked(
+         let receipt: CompletedPromotionReceipt = serde_json::from_slice(&raw)
+             .map_err(|_| format!("{LABEL} completed receipt invalid"))?;
+         validate_completed_receipt(&receipt, &auth)?;
++        let completed_handoff = if archive_completed_handoff {
++            let handoffs = child(parent, "restart-handoff")?;
++            let saved = prior
++                .filter(|j| j.plan.transaction_id == transaction)
++                .and_then(|j| j.plan.historical_handoff_sha256.as_deref());
++            let raw = match read_optional_relative_regular(&handoffs, "latest.json", 4096, LABEL)? {
++                Some(raw) => raw,
++                None => read_relative_regular(
++                    &handoffs,
++                    &format!(
++                        "retired-{}.json",
++                        saved.ok_or("completed handoff unavailable")?
++                    ),
++                    4096,
++                    LABEL,
++                )?,
++            };
++            let sha = digest(&raw);
++            if saved.is_some_and(|expected| expected != sha) {
++                return Err("completed handoff changed before retirement".into());
++            }
++            Some((
++                validate_completed_canonical_handoff(&raw, workspace, &auth)?,
++                sha,
++            ))
++        } else {
++            None
++        };
+         let helper = accepted_helper(workspace, &auth)?;
+         let mut proof = inspect_owners_for_pair(
+             workspace,
+@@ -777,18 +1095,26 @@ fn inspect_locked(
+             None,
+             None,
+             &auth.candidate_sha256,
+-            None,
++            completed_handoff.as_ref().map(|(receipt, _)| receipt),
++        )?;
++        let rollback_escrow = retirement_rollback_proof(
++            &proof,
++            &auth.candidate_sha256,
++            completed_handoff
++                .as_ref()
++                .map(|_| auth.prior_canonical_sha256.as_str()),
+         )?;
+         proof["completedReceiptSha256"] = serde_json::Value::String(digest(&raw));
+         let plan = Plan {
+-            schema_version: 2,
++            schema_version: if rollback_escrow.is_some() { 3 } else { 2 },
+             transaction_id: transaction.into(),
+             prior_sha256: auth.prior_canonical_sha256,
+             candidate_sha256: auth.candidate_sha256,
+             records: hashes,
+-            historical_handoff_sha256: None,
++            historical_handoff_sha256: completed_handoff.map(|(_, sha)| sha),
+             trusted_release_evidence_sha256: digest(&bytes(&proof)?),

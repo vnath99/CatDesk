@@ -1,0 +1,180 @@
+-            ),
+-            (
+-                "previous-review.json",
+-                previous.independent_review.receipt_sha256.as_str(),
+-            ),
+-            ("previous-working.json", working.receipt_sha256.as_str()),
+-        ];
+-        if self.rollback {
+-            roles.retain(|(name, _)| name.starts_with("previous-"));
+-        }
+-        if let crate::install_broker_approval::same_state::SameStateRollbackAuthorityV3::ReviewedSourceReconstruction{reconstruction_receipt_sha256,..}=&payload.rollback_authority {
+-            roles.push(("reconstruction.json",reconstruction_receipt_sha256));
+-        }
+-        if self.receipts.is_empty() {
+-            self._receipt_directory = Some(OfflineObjectPinV2::same_state_directory(
+-                &self.receipt_root,
+-            )?);
+-            for (name, expected) in &roles {
+-                let path = self.receipt_root.join(name);
+-                let mut pin = OfflineObjectPinV2::open(&path, false)?;
+-                let raw = pin.read_bounded(1024 * 1024)?;
+-                if digest(&raw) != *expected {
+-                    return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
+-                }
+-                validate_receipt(name, &raw, payload)?;
+-                self.receipts.push((path, pin, (*expected).into()));
+-            }
+-        }
+-        if self.receipts.len() != roles.len()
+-            || self
+-                .receipts
+-                .iter()
+-                .zip(&roles)
+-                .any(|((path, _, sha), (name, expected))| {
+-                    path.file_name().is_none_or(|v| v != *name) || sha != *expected
+-                })
+-        {
+-            return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
+-        }
+-        for ((_, pin, expected), (name, _)) in self.receipts.iter_mut().zip(&roles) {
+-            let raw = pin.read_bounded(1024 * 1024)?;
+-            if digest(&raw) != *expected {
+-                return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
+-            }
+-            validate_receipt(name, &raw, payload)?;
+-        }
+-        Ok(())
+-    }
+     pub(crate) fn revalidate_for_payload(
+         &mut self,
+         payload: &SameStateRootSelectionApprovalV3,
+@@ -683,8 +778,35 @@ impl SameStateReadPinsV3 {
+             self.previous.runtime_manifest_bytes(),
+             payload.rollback_authority.release(),
+         )?;
+-        self.pin_receipts(payload)
++        self.verify_review_receipts(payload)
+     }
++
++    fn verify_review_receipts(&mut self, payload: &SameStateRootSelectionApprovalV3) -> Result<()> {
++        if let Some(expected) = &self.retained_rollback_review_sha256 {
++            if *expected == rollback_authority_sha256(payload)? {
++                return Ok(());
++            }
++            return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
++        }
++        if let Some(expected) = &self.retained_predecessor_review_sha256
++            && *expected != rollback_authority_sha256(payload)?
++        {
++            return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
++        }
++        self.review_intake.pin_receipts(
++            payload,
++            self.rollback,
++            self.retained_predecessor_review_sha256.is_some(),
++        )
++    }
++
++    pub(crate) fn require_protected_review_intake(&mut self) -> Result<()> {
++        if self.retained_rollback_review_sha256.is_some() {
++            return Ok(());
++        }
++        self.review_intake.require_protected_review_intake()
++    }
++
+     pub(crate) fn revalidate(&mut self) -> Result<()> {
+         for (index, path) in self
+             .root
+@@ -723,6 +845,146 @@ impl SameStateReadPinsV3 {
+         }
+         self.candidate.revalidate()?;
+         self.previous.revalidate()?;
++        self.review_intake.revalidate()
++    }
++}
++
++const FIXED_REVIEW_INTAKE: &str = r"C:\ProgramData\CatDesk\WakeSubmissionV1\receipts";
++
++struct SameStateReviewIntakeV3 {
++    receipt_directory: Option<OfflineObjectPinV2>,
++    receipt_root: PathBuf,
++    receipt_ancestors: Vec<(PathBuf, OfflineObjectPinV2)>,
++    receipts: Vec<(PathBuf, OfflineObjectPinV2, String)>,
++}
++
++impl SameStateReviewIntakeV3 {
++    fn new(receipt_root: PathBuf) -> Self {
++        Self {
++            receipt_directory: None,
++            receipt_root,
++            receipt_ancestors: Vec::new(),
++            receipts: Vec::new(),
++        }
++    }
++
++    fn pin_receipts(
++        &mut self,
++        payload: &SameStateRootSelectionApprovalV3,
++        rollback: bool,
++        reuse_predecessor_review: bool,
++    ) -> Result<()> {
++        let previous = payload.rollback_authority.release();
++        let working = previous
++            .working_evidence
++            .as_ref()
++            .ok_or("WAKE_SAME_STATE_WORKING_EVIDENCE_REQUIRED")?;
++        let mut roles = vec![
++            (
++                "candidate-local.json",
++                payload
++                    .candidate
++                    .local_qualification
++                    .receipt_sha256
++                    .as_str(),
++            ),
++            (
++                "candidate-review.json",
++                payload.candidate.independent_review.receipt_sha256.as_str(),
++            ),
++            (
++                "previous-local.json",
++                previous.local_qualification.receipt_sha256.as_str(),
++            ),
++            (
++                "previous-review.json",
++                previous.independent_review.receipt_sha256.as_str(),
++            ),
++            ("previous-working.json", working.receipt_sha256.as_str()),
++        ];
++        if rollback {
++            roles.retain(|(name, _)| name.starts_with("previous-"));
++        } else if reuse_predecessor_review {
++            roles.retain(|(name, _)| {
++                !matches!(*name, "previous-local.json" | "previous-review.json")
++            });
++        }
++        if let crate::install_broker_approval::same_state::SameStateRollbackAuthorityV3::ReviewedSourceReconstruction{reconstruction_receipt_sha256,..}=&payload.rollback_authority {
++            roles.push(("reconstruction.json",reconstruction_receipt_sha256));
++        }
++        if self.receipts.is_empty() {
++            self.receipt_directory = Some(
++                OfflineObjectPinV2::same_state_directory(&self.receipt_root)
++                    .map_err(|_| "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE")?,
++            );
++            for (name, expected) in &roles {
++                let path = self.receipt_root.join(name);
++                let mut pin = OfflineObjectPinV2::open(&path, false)
++                    .map_err(|_| "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE")?;
++                let raw = pin
++                    .read_bounded(1024 * 1024)
++                    .map_err(|_| "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE")?;
++                if digest(&raw) != *expected {
++                    return Err("WAKE_SAME_STATE_RECEIPT_MISMATCH".into());
++                }
++                validate_receipt(name, &raw, payload)?;
++                self.receipts.push((path, pin, (*expected).into()));
++            }
++        }
++        if self.receipts.len() != roles.len()
++            || self

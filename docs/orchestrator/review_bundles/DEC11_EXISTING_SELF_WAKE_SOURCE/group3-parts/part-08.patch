@@ -1,0 +1,180 @@
++                        execution_lane::admit_owner(
++                            workspace,
++                            &request.project_id,
++                            &record,
++                            || {
++                                crate::project_mcp_task::require_fresh_lane_call(
++                                    scope, &record, call_id,
++                                )
++                            },
++                        )?;
++                    }
+                     // Do not acquire the task writer during authorization: stale or
+                     // mismatched caller identity must refuse before task startup.
+                     Ok(
+@@ -882,6 +930,97 @@ fn assigned_action(
+     )
+ }
+ 
++/// Local operator only. Manage one existing assignment and prove quiescence
++/// before it can release ownership. No task, browser, grant or worker starts.
++pub(crate) fn transition_execution_lane(
++    workspace: &Path,
++    project: &str,
++    request_id: &str,
++    action: execution_lane::Transition,
++) -> Result<Value, String> {
++    let workspace = workspace
++        .canonicalize()
++        .map_err(|_| "WEB_WORK_CONTROL_UNAVAILABLE")?;
++    let prepared = PreparedProjectScopeV1::resolve(&workspace, project)
++        .map_err(|_| "WEB_WORK_PROJECT_UNAVAILABLE")?;
++    let lease = crate::operator_facade::acquire_web_work_lease(&workspace, project)?;
++    let ledger = WorkLedger::open_read_only(&workspace, project)?;
++    let record = ledger
++        .record(request_id)?
++        .ok_or("WEB_WORK_REQUEST_MISSING")?;
++    ledger.require_ordinary_request(request_id)?;
++    if record.phase != "OPEN" || record.task_assignment.is_none() {
++        return Err("WEB_WORK_ASSIGNMENT_REQUIRED".into());
++    }
++    let paired = mcp::operator_read_project_web_target(&workspace, project)
++        .map_err(|_| "WEB_WORK_PAIRED_TARGET_REQUIRED")?
++        .ok_or("WEB_WORK_PAIRED_TARGET_REQUIRED")?;
++    use execution_lane::Transition;
++    let active = execution_lane::owns_active_lane(&workspace, project, &record)?;
++    if action == Transition::Yield && !active {
++        return Err("WEB_WORK_LANE_OWNER_CHANGED".into());
++    }
++    if active && matches!(action, Transition::Yield | Transition::Pause) {
++        let wake = catdesk_wake::store::Store::open_read_only(
++            &wake_protocol_client::wake_root_for_workspace(&workspace)?,
++        )?;
++        if action == Transition::Pause {
++            let current = protocol::Target::new(paired.generation, paired.url.clone())?;
++            crate::project_mcp_task::require_pause_safe_task_continuations(
++                prepared.scope(),
++                &record,
++                &wake,
++                &current,
++            )?;
++        } else {
++            crate::project_mcp_task::require_completed_task_continuations(
++                prepared.scope(),
++                &record,
++                &wake,
++            )?;
++        }
++    }
++    mcp::with_current_project_web_target(
++        &workspace,
++        project,
++        paired.generation,
++        &paired.sha256,
++        |workspace, paired| {
++            prepared
++                .revalidate_registration()
++                .map_err(|_| "WEB_WORK_PROJECT_REGISTRATION_CHANGED")?;
++            if ledger.record(request_id)?.as_ref() != Some(&record) {
++                return Err("WEB_WORK_ASSIGNMENT_SOURCE_CHANGED".into());
++            }
++            let current = protocol::Target::new(paired.generation, paired.url.clone())?;
++            lease.check_source_task(&record.target, &current, &record.event_id)?;
++            if action == Transition::Select && !execution_lane::is_enabled(workspace)? {
++                let registry = AutonomousProjectRegistryStoreV1::open_read_only(
++                    workspace.join(".catdesk/projects"),
++                )
++                .and_then(|store| store.load_registry())
++                .map_err(|_| "WEB_WORK_REGISTRY_UNAVAILABLE")?;
++                for registered in registry.projects {
++                    let other_id = &registered.project_id;
++                    if let Some(open) =
++                        WorkLedger::open_read_only(workspace, other_id)?.active_record()?
++                        && let Some(link) = open.task_assignment
++                    {
++                        let scope =
++                            resolve_registered_project_from_control_root(workspace, other_id)
++                                .map_err(|_| "WEB_WORK_PROJECT_UNAVAILABLE")?;
++                        crate::project_mcp_task::require_unstarted_lane_task(
++                            &scope,
++                            &link.task_id,
++                        )?;
++                    }
++                }
++            }
++            execution_lane::transition(workspace, project, &record, action)
++        },
++    )
++}
++
+ pub(crate) fn require_assignment_source(
+     workspace: &Path,
+     project: &str,
+@@ -973,9 +1112,13 @@ impl WorkRequest {
+     }
+ 
+     fn event_id(&self) -> String {
++        Self::event_id_for(&self.project_id, &self.request_id)
++    }
++
++    fn event_id_for(project: &str, request: &str) -> String {
+         format!(
+             "web-work-{}",
+-            protocol::digest(&format!("{}\0{}", self.project_id, self.request_id))
++            protocol::digest(&format!("{project}\0{request}"))
+         )
+     }
+ 
+@@ -1105,8 +1248,37 @@ pub(crate) fn resolve(workspace: &Path, args: Value) -> Result<Value, String> {
+     let registry =
+         AutonomousProjectRegistryStoreV1::open_read_only(workspace.join(".catdesk/projects"))
+             .map_err(|_| "WEB_WORK_REGISTRY_UNAVAILABLE")?;
++    // This reads assignment journals under the project lease only. Take the
++    // shared registry lock later for the exact scope and ledger comparison.
++    let checked_assignment = if !report {
++        let ledger = WorkLedger::open_read_only(&workspace, &validated.project_id)?;
++        let record = ledger
++            .record(&validated.request_id)?
++            .ok_or("WEB_WORK_REQUEST_MISSING")?;
++        if record.target.generation != validated.expected_target_generation
++            || record.target.digest != validated.expected_target_sha256
++        {
++            return Err("WEB_WORK_TARGET_CHANGED".into());
++        }
++        if record.phase == "OPEN" && record.task_assignment.is_some() {
++            let scope =
++                resolve_registered_project_from_control_root(&workspace, &validated.project_id)
++                    .map_err(|_| "WEB_WORK_PROJECT_UNAVAILABLE")?;
++            let wake =
++                Store::open_read_only(&wake_protocol_client::wake_root_for_workspace(&workspace)?)?;
++            crate::project_mcp_task::require_completed_task_continuations(&scope, &record, &wake)?;
++            Some((
++                record,
++                crate::project_mcp_task::assignment_scope_sha256(&scope),
++            ))
++        } else {
++            None
++        }
++    } else {
++        None
++    };
+     registry.with_registration_lock(|| {
+-        resolve_registered_project_from_control_root(&workspace, &validated.project_id)
++        let scope = resolve_registered_project_from_control_root(&workspace, &validated.project_id)
+             .map_err(|_| "WEB_WORK_PROJECT_UNAVAILABLE")?;
+         let ledger = WorkLedger::open(&workspace, &validated.project_id)?;
+         let record = ledger
+@@ -1155,6 +1327,16 @@ pub(crate) fn resolve(workspace: &Path, args: Value) -> Result<Value, String> {
+                 &validated.task_text,
+             );
+         }
++        if record.task_assignment.is_some()
++            && checked_assignment
++                .as_ref()
++                .is_none_or(|(checked, scope_digest)| {
++                    checked != &record
++                        || *scope_digest != crate::project_mcp_task::assignment_scope_sha256(&scope)
++                })
++        {
++            return Err("WEB_WORK_ASSIGNMENT_SOURCE_CHANGED".into());
++        }

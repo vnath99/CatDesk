@@ -1,0 +1,180 @@
++                "snapshotManifestDigest":snapshot.manifest_digest,
++                "buildPolicySha256":"7".repeat(64),"cargoSha256":"8".repeat(64),
++                "rustcSha256":"9".repeat(64),"snapshotExpected":expected,
++                "localBackendOnly":true
++            }))
++            .unwrap();
++        assert!(validate_committed_snapshot(&installation, &auth.snapshot_expected).is_err());
++        let helper = crate::daemon_reload::retirement::accepted_helper(&installation, &auth);
++        let expected_hash = sha256(b"# inert reviewed recovery helper fixture\n");
++        assert_eq!(helper.unwrap(), expected_hash);
++
++        let mut legacy = auth.clone();
++        legacy.candidate_relative_path = format!(
++            "target/reviewed-builds/{}/catdesk.exe",
++            auth.build_attempt_id
++        );
++        assert_eq!(
++            crate::daemon_reload::retirement::accepted_helper(&root, &legacy).unwrap(),
++            expected_hash
++        );
++        let mut changed = auth.clone();
++        changed.snapshot_expected.approved_contract_hash = "unrelated-contract".into();
++        assert!(
++            crate::daemon_reload::retirement::accepted_helper(&installation, &changed).is_err()
++        );
++        changed = auth.clone();
++        changed.build_attempt_id = "b".repeat(32);
++        assert!(
++            crate::daemon_reload::retirement::accepted_helper(&installation, &changed).is_err()
++        );
++        changed = auth.clone();
++        changed.local_backend_only = false;
++        assert!(
++            crate::daemon_reload::retirement::accepted_helper(&installation, &changed).is_err()
++        );
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn nested_promotion_producer_workspace_requires_original_authority() {
++        let (root, expected, attempt, attestation, _) = end_to_end_attestation_fixture().unwrap();
++        let installation = root.parent().unwrap().canonicalize().unwrap();
++        let relative = format!(
++            "{}/{}",
++            root.file_name().unwrap().to_str().unwrap(),
++            attestation.candidate_relative_path,
++        );
++        let control_files = [
++            "attempt.json",
++            "claim.json",
++            "worker-owner.json",
++            "result.json",
++            "attestation.json",
++        ];
++        let control = root.join(".catdesk/reviewed-build-control");
++        let before = control_files
++            .iter()
++            .map(|name| fs::read(control.join(name)).unwrap())
++            .collect::<Vec<_>>();
++        let binding = crate::daemon_reload::producer::for_candidate(
++            &installation,
++            Path::new(&relative),
++            true,
++        )
++        .unwrap();
++        assert_eq!(
++            binding.workspace().canonicalize().unwrap(),
++            root.canonicalize().unwrap()
++        );
++        assert_eq!(
++            binding
++                .validate_attestation(
++                    &attempt.review_session_id,
++                    &attempt.review_record_id,
++                    &attempt.review_authority_sha256,
++                    &expected,
++                    &attestation.candidate_sha256,
++                )
++                .unwrap(),
++            attestation
++        );
++        assert!(
++            binding
++                .validate_attestation(
++                    &attempt.review_session_id,
++                    "different-review-record",
++                    &attempt.review_authority_sha256,
++                    &expected,
++                    &attestation.candidate_sha256,
++                )
++                .is_err()
++        );
++        assert!(
++            binding
++                .validate_attestation(
++                    &attempt.review_session_id,
++                    &attempt.review_record_id,
++                    &attempt.review_authority_sha256,
++                    &expected,
++                    &"0".repeat(64),
++                )
++                .is_err()
++        );
++        assert!(
++            crate::daemon_reload::producer::for_candidate(
++                &installation,
++                Path::new(&relative),
++                false,
++            )
++            .is_err()
++        );
++
++        // Identical executable bytes in a different child do not inherit the
++        // first child's immutable producer or independent review authority.
++        let other = installation.join(format!("catdesk-no-authority-{}", Uuid::new_v4()));
++        let other_candidate = other.join(&attestation.candidate_relative_path);
++        fs::create_dir_all(other_candidate.parent().unwrap()).unwrap();
++        fs::write(
++            &other_candidate,
++            fs::read(root.join(&attestation.candidate_relative_path)).unwrap(),
++        )
++        .unwrap();
++        let other_relative = format!(
++            "{}/{}",
++            other.file_name().unwrap().to_str().unwrap(),
++            attestation.candidate_relative_path,
++        );
++        let other_binding = crate::daemon_reload::producer::for_candidate(
++            &installation,
++            Path::new(&other_relative),
++            true,
++        )
++        .unwrap();
++        assert!(
++            other_binding
++                .validate_attestation(
++                    &attempt.review_session_id,
++                    &attempt.review_record_id,
++                    &attempt.review_authority_sha256,
++                    &expected,
++                    &attestation.candidate_sha256,
++                )
++                .is_err()
++        );
++        assert!(
++            !other.join(".catdesk").exists(),
++            "a read must not create substitute authority"
++        );
++        assert_eq!(
++            before,
++            control_files
++                .iter()
++                .map(|name| fs::read(control.join(name)).unwrap())
++                .collect::<Vec<_>>()
++        );
++        drop(other_binding);
++        drop(binding);
++        fs::remove_dir_all(other).unwrap();
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn routine_promote_resolves_only_the_active_remeasured_candidate() {
++        let (root, _, attempt, attestation, _) = end_to_end_attestation_fixture().unwrap();
++        let active =
++            active_reviewed_promotion_candidate(&root, &attestation.candidate_sha256).unwrap();
++        assert_eq!(active, attestation);
++        assert_eq!(
++            active_reviewed_promotion_candidate(&root, &"0".repeat(64)).unwrap_err(),
++            "REVIEWED_PROMOTION_ACTIVE_ARTIFACT_MISMATCH"
++        );
++        let control = existing_control_root(&root).unwrap();
++        let next = fresh_attempt_for_authority(&attempt, 'd', 'e', "next-review");
++        let audit = successful_producer_audit(&root, &control, &attempt).unwrap();
++        prepare_successful_succession(&control, &attempt, audit, next).unwrap();
++        assert!(active_reviewed_promotion_candidate(&root, &attestation.candidate_sha256).is_err());
++        drop(control);
++        fs::remove_dir_all(root).unwrap();

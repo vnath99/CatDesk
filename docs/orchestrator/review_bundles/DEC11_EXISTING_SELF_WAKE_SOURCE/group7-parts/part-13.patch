@@ -1,0 +1,180 @@
++                history_v3(root, generation, present, &root_id)?;
++            if binding.accepted_at_utc_seconds < last_time {
++                return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
+             }
+-            if is_v3_generation(self.root, generation)? {
+-                let (binding, phase, _, original, envelope) =
+-                    history_v3(self.root, generation, present, &root_id)?;
+-                if binding.accepted_at_utc_seconds < last_time {
+-                    return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
+-                }
+-                if binding.signed_envelope_sha256 == envelope_sha256 {
+-                    return Ok(SameStateLedgerAdmissionV3 {
+-                        install_generation: generation,
+-                        accepted_at_utc_seconds: binding.accepted_at_utc_seconds,
+-                        resume_binding: Some(binding),
+-                        original_selection: Some(original),
+-                        original_envelope: Some(envelope),
+-                        selection_attempt_present: present[POINTER_ATTEMPT_SLOT],
+-                        envelope_sha256: envelope_sha256.into(),
+-                    });
+-                }
+-                if phase != InstallPhaseV1::Complete {
+-                    return Err("WAKE_LEDGER_PRIOR_INCOMPLETE".into());
+-                }
+-                last_time = binding.accepted_at_utc_seconds;
+-            } else {
+-                let (intent, phase, _, _) =
+-                    historical_intent(self.root, generation, present, &root_id)?;
+-                if phase != InstallPhaseV1::Complete {
+-                    return Err("WAKE_LEDGER_PRIOR_INCOMPLETE".into());
+-                }
+-                if intent.accepted_at_utc_seconds < last_time {
+-                    return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
+-                }
+-                last_time = intent.accepted_at_utc_seconds;
++            if binding.signed_envelope_sha256 == envelope_sha256 {
++                return Ok(SameStateLedgerAdmissionV3 {
++                    install_generation: generation,
++                    accepted_at_utc_seconds: binding.accepted_at_utc_seconds,
++                    resume_binding: Some(binding),
++                    original_selection: Some(original),
++                    original_envelope: Some(envelope),
++                    selection_attempt_present: present[POINTER_ATTEMPT_SLOT],
++                    previous_completed_signed_select,
++                    envelope_sha256: envelope_sha256.into(),
++                });
+             }
+-            next = generation
+-                .checked_add(1)
+-                .ok_or("WAKE_LEDGER_GENERATION_INVALID")?;
++            if phase != InstallPhaseV1::Complete {
++                return Err("WAKE_LEDGER_PRIOR_INCOMPLETE".into());
++            }
++            last_time = binding.accepted_at_utc_seconds;
++            previous_completed_signed_select = (!binding.local_user_authorized()
++                && !binding.is_rollback())
++            .then_some((binding, envelope));
++        } else {
++            let (intent, phase, _, _) = historical_intent(root, generation, present, &root_id)?;
++            if phase != InstallPhaseV1::Complete {
++                return Err("WAKE_LEDGER_PRIOR_INCOMPLETE".into());
++            }
++            if intent.accepted_at_utc_seconds < last_time {
++                return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
++            }
++            last_time = intent.accepted_at_utc_seconds;
++            previous_completed_signed_select = None;
+         }
+-        if now < last_time {
+-            return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
++        next = generation
++            .checked_add(1)
++            .ok_or("WAKE_LEDGER_GENERATION_INVALID")?;
++    }
++    if now < last_time {
++        return Err("WAKE_LEDGER_CLOCK_ROLLBACK".into());
++    }
++    Ok(SameStateLedgerAdmissionV3 {
++        install_generation: next,
++        accepted_at_utc_seconds: now,
++        resume_binding: None,
++        original_selection: None,
++        original_envelope: None,
++        selection_attempt_present: false,
++        previous_completed_signed_select,
++        envelope_sha256: envelope_sha256.into(),
++    })
++}
++
++/// Read the next generation using the broker's existing inventory and clock
++/// floor rules. The closure receives observations while the read lock is
++/// retained, never a writable ledger lease or submission authority.
++pub(crate) fn with_fixed_fresh_same_state_readback(
++    expected_root: &ObjectIdentityV1,
++    generation: u64,
++    request_sha256: &str,
++    now: u64,
++    inspect: impl FnOnce(&SameStateLedgerAdmissionV3) -> Result<(String, String)>,
++) -> Result<()> {
++    let root = crate::install_broker_preflight::acquire_fixed_protected_root_for_reader()?;
++    if root.root_identity() != expected_root {
++        return Err("WAKE_LEDGER_ROOT_CHANGED".into());
++    }
++    with_fresh_same_state_readback(root.root(), generation, request_sha256, now, |observed| {
++        let (approval_id, payload_sha256) = inspect(observed)?;
++        require_no_other_approval(
++            root.root(),
++            expected_root,
++            &approval_id,
++            &payload_sha256,
++            None,
++        )
++    })
++}
++
++pub(crate) fn with_fresh_same_state_readback<T>(
++    root: &OwnedHandle,
++    generation: u64,
++    request_sha256: &str,
++    now: u64,
++    inspect: impl FnOnce(&SameStateLedgerAdmissionV3) -> Result<T>,
++) -> Result<T> {
++    let lock = open_optional(root, GLOBAL_LOCK_NAME)?.ok_or("WAKE_LEDGER_LOCK_UNPROVISIONED")?;
++    file_info(&lock, Some(0))?;
++    let observed = observe_same_state_admission(root, request_sha256, now)?;
++    if observed.resume_binding.is_some() {
++        return Err("WAKE_LOCAL_UPDATE_REQUEST_ALREADY_RECORDED_NO_RETRY".into());
++    }
++    if generation != observed.install_generation {
++        return Err("WAKE_LOCAL_UPDATE_GENERATION_CHANGED".into());
++    }
++    inspect(&observed)
++}
++
++fn require_no_other_approval(
++    root: &OwnedHandle,
++    root_id: &ObjectIdentityV1,
++    approval_id: &str,
++    payload_sha256: &str,
++    permitted_generation: Option<u64>,
++) -> Result<()> {
++    for (&generation, present) in &ledger_inventory(root)? {
++        let (id, payload) = if is_v3_generation(root, generation)? {
++            let (old, _, _, _, _) = history_v3(root, generation, present, root_id)?;
++            (old.approval_id, old.signed_payload_sha256)
++        } else {
++            let (old, _, _, _) = historical_intent(root, generation, present, root_id)?;
++            (old.approval_id, old.signed_approval_sha256)
++        };
++        if (id == approval_id || payload == payload_sha256)
++            && Some(generation) != permitted_generation
++        {
++            return Err("WAKE_LEDGER_APPROVAL_REPLAY".into());
+         }
+-        Ok(SameStateLedgerAdmissionV3 {
+-            install_generation: next,
+-            accepted_at_utc_seconds: now,
+-            resume_binding: None,
+-            original_selection: None,
+-            original_envelope: None,
+-            selection_attempt_present: false,
+-            envelope_sha256: envelope_sha256.into(),
+-        })
+     }
++    Ok(())
+ }
+ 
+ impl<'a> BrokerLedgerGuard<'a> {
+@@ -622,23 +760,14 @@ impl<'a> BrokerLedgerGuard<'a> {
+         {
+             return Err("WAKE_SAME_STATE_ADMISSION_INVALID".into());
+         }
+-        for (&generation, present) in &ledger_inventory(self.root)? {
+-            let (id, payload) = if is_v3_generation(self.root, generation)? {
+-                let (old, _, _, _, _) =
+-                    history_v3(self.root, generation, present, &binding.protected_root)?;
+-                (old.approval_id, old.signed_payload_sha256)
+-            } else {
+-                let (old, _, _, _) =
+-                    historical_intent(self.root, generation, present, &binding.protected_root)?;

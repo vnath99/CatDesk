@@ -1,0 +1,180 @@
++            let delivery = store.delivery(&event.event_id).unwrap().unwrap();
++            assert_eq!(delivery.phase, Phase::Submitting);
++            assert!(delivery.receipt.is_none());
++        }
++    }
++
+     #[test]
+     fn scoped_readiness_failure_is_retained_for_its_event_without_blocking_a_sibling() {
+         let (store, event, target) = fixture("scoped-readiness-failure");
+@@ -1172,7 +1373,7 @@ mod tests {
+                 &store,
+                 &event.event_id,
+                 120,
+-                Selection::Review,
++                Selection::Review(None),
+                 &mut |_, _| panic!("readiness failure cannot authorize input"),
+                 &|| Ok(()),
+                 |_, _| Ok(fake),
+@@ -1256,7 +1457,7 @@ mod tests {
+                     &store,
+                     &event.event_id,
+                     120,
+-                    Selection::Review,
++                    Selection::Review(None),
+                     &mut |_, _| panic!("untrusted readiness cannot authorize input"),
+                     &|| Ok(()),
+                     |_, _| Ok(fake),
+@@ -1469,7 +1670,7 @@ mod tests {
+                 &store,
+                 &event.event_id,
+                 10,
+-                Selection::Review,
++                Selection::Review(None),
+                 &mut |_, _| {
+                     admitted.set(true);
+                     Ok(())
+@@ -1841,7 +2042,7 @@ mod tests {
+                 target,
+                 crate::store::WakeIntent {
+                     purpose: crate::protocol::WakePurpose::ManualEndTurn,
+-                    source_event_id: "original-task-event",
++                    source_event_id: &format!("web-work-{}", crate::protocol::digest(project)),
+                     source_turn_id: "finished-turn",
+                     priority: 1,
+                     ttl_seconds: 600,
+@@ -1919,6 +2120,28 @@ mod tests {
+             let admitted = fake.admitted.clone();
+             let ack = fake.ack_count.clone();
+             let handoffs = Cell::new(0);
++            {
++                let host = store.host_lock().unwrap();
++                let claimed = store.claim(&event, &host).unwrap();
++                let mut blocked_adapter = adapter(&event, &target);
++                let initial_frames = blocked_adapter.frames.len();
++                let mut status = local_status(&claimed);
++                assert_eq!(
++                    attempt_inner(
++                        &store,
++                        &host,
++                        &mut blocked_adapter,
++                        &claimed,
++                        &mut status,
++                        None
++                    )
++                    .unwrap_err(),
++                    "SCOPED_MANUAL_WAKE_GUARD_REQUIRED"
++                );
++                assert_eq!(blocked_adapter.frames.len(), initial_frames);
++                assert_eq!(blocked_adapter.ack_count.get(), 0);
++                assert_eq!(store.delivery(&event.event_id).unwrap(), Some(claimed));
++            }
+             let mut handoff = |actual: &Event, actual_target: &Target| {
+                 assert!(admitted.get());
+                 assert_eq!(ack.get(), 0);
+@@ -2169,14 +2392,17 @@ mod tests {
+     #[test]
+     fn scoped_review_consumes_immediately_before_one_ack_and_preserves_stopped_control() {
+         let (store, event, target) = fixture("scoped-success");
++        let lease = store.host_lock().unwrap();
++        let owner = lease.owner().to_owned();
+         let fake = adapter(&event, &target);
+         let admitted = fake.admitted.clone();
+         let acknowledgments = fake.ack_count.clone();
+         let before = std::fs::read(store.root().join("control.json")).unwrap();
+-        let result = run_with_adapter(
++        let result = run_selected_with_adapter(
+             &store,
+             &event.event_id,
+             180,
++            Selection::Review(Some(lease)),
+             &mut |actual, actual_target| {
+                 assert_eq!(actual, &event);
+                 assert_eq!(actual_target, &target);
+@@ -2184,6 +2410,10 @@ mod tests {
+                     store.delivery(&event.event_id)?.unwrap().phase,
+                     Phase::Claimed
+                 );
++                assert_eq!(
++                    store.host_lock().err().as_deref(),
++                    Some("HOST_ALREADY_RUNNING")
++                );
+                 admitted.set(true);
+                 Ok(())
+             },
+@@ -2193,6 +2423,11 @@ mod tests {
+         .unwrap();
+         assert_eq!(acknowledgments.get(), 1);
+         assert_eq!(result["phase"], "SENT");
++        assert_eq!(
++            store.delivery(&event.event_id).unwrap().unwrap().owner,
++            owner
++        );
++        assert!(store.host_lock().is_ok());
+         assert_eq!(
+             std::fs::read(store.root().join("control.json")).unwrap(),
+             before
+@@ -2318,11 +2553,145 @@ mod tests {
+             &|| Ok(()),
+             |_, _| Ok(fake),
+         );
+-        assert_eq!(result.unwrap_err(), "SCOPED_REVIEW_TIMEOUT");
++        let frame = result.unwrap();
++        assert!(is_scoped_work_timeout(&frame));
++        assert_eq!(frame["action"], "scoped_review_run");
++        assert_eq!(frame["deliveryPhase"], "ATTENTION");
++        assert_eq!(frame["receiptPresent"], false);
+         assert!(start.elapsed() < Duration::from_secs(3));
+         assert_eq!(ack.get(), 0);
+     }
+ 
++    #[test]
++    fn scoped_review_timeout_keeps_unknown_and_allows_independent_project() {
++        let (store, event, target) = fixture("review-response-timeout");
++        assert_generation_timeout(
++            &store,
++            &event,
++            &target,
++            || Selection::Review(None),
++            "scoped_review_run",
++        );
++    }
++
++    #[test]
++    fn scoped_task_continuation_timeout_keeps_unknown_and_allows_independent_project() {
++        let (store, _, target) = fixture("task-continuation-response-timeout");
++        let event = continuation(&store, &target);
++        assert_generation_timeout(
++            &store,
++            &event,
++            &target,
++            || Selection::TaskContinuation(&event, &target),
++            "scoped_task_continuation_run",
++        );
++    }
++
++    fn assert_generation_timeout<'a>(
++        store: &Store,
++        event: &Event,
++        target: &Target,
++        selection: impl Fn() -> Selection<'a>,
++        expected_action: &str,
++    ) {
++        let beta = store.config().unwrap().targets["beta"].clone();
++        let beta_event = work_event(store, "beta", &beta);
++        let mut fake = adapter(event, target);
++        fake.frames = [
++            json!({"stage":"BEFORE_SUBMIT"}),
++            json!({"stage":"SUBMISSION_ACCEPTED"}),
++        ]
++        .into_iter()
++        .chain((0..100).map(|_| json!({"stage":"GENERATION_ACTIVE"})))
++        .collect();
++        fake.terminal_refusal = Some(json!({"stage":"GENERATION_ACTIVE"}));
++        fake.delay = Duration::from_millis(25);
++        let admitted = fake.admitted.clone();
++        let ack = fake.ack_count.clone();
++        let consumes = Cell::new(0);
++        let frame = run_selected_with_adapter(
++            store,
++            &event.event_id,

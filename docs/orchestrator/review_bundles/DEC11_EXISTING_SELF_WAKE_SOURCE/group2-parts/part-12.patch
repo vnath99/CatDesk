@@ -1,0 +1,161 @@
++        let run = tokio::spawn(async move {
++            let client = reqwest::Client::builder()
++                .no_proxy()
++                .timeout(Duration::from_secs(45))
++                .build()
++                .unwrap();
++            let rpc = |id, tool, args| {
++                let mut body = request(&f, id, tool, args);
++                let command = format!("{}{}", CACHED_COMMAND_PREFIX, body["params"]["arguments"]);
++                body["params"] = json!({"name":"run_command","arguments":{"command":command}});
++                let operation = client.post(&url).bearer_auth(&token).json(&body);
++                async move {
++                    let reply = operation
++                        .send()
++                        .await
++                        .unwrap()
++                        .error_for_status()
++                        .unwrap()
++                        .json::<Value>()
++                        .await
++                        .unwrap();
++                    assert!(
++                        reply.get("error").is_none(),
++                        "{tool} refused: {}",
++                        reply["error"]["message"]
++                    );
++                    assert_eq!(reply["result"]["isError"], false, "{tool} failed");
++                    assert_eq!(
++                        reply["result"]["_meta"]["catdeskTaskTransport"]["shellExecuted"],
++                        false
++                    );
++                    reply["result"]["structuredContent"]["payload"].clone()
++                }
++            };
++            rpc(
++                "preview",
++                "patch.preview",
++                json!({"patchId":"docs","operations":[{"path":DOC,"old":TITLE,"new":EDIT}]}),
++            )
++            .await;
++            rpc("apply", "patch.apply", json!({"patchId":"docs"})).await;
++            let verified = rpc("verify", "verify.command", json!({"profile":"verify-docs"})).await;
++            let stdout = verified["stdout"].as_str().unwrap_or_default();
++            let stderr = verified["stderr"].as_str().unwrap_or_default();
++            let denied = stderr.to_ascii_lowercase().contains("denied");
++            let unresolved = stdout.contains("HANDOFF_COMMIT_UNRESOLVED");
++            assert_eq!(verified["success"],true,
++                "docs verification failed; code={} timedOut={} cleanup={} denied={denied} unresolved={unresolved} stdoutBytes={} stderrBytes={}",
++                verified["exitCode"],verified["timedOut"],verified["cleanupProved"],stdout.len(),stderr.len());
++            assert_eq!(verified["cleanupProved"], true);
++            assert_eq!(verified["modelCalls"], 0);
++            let sandbox_report: Value = serde_json::from_str(stdout).expect("sandbox checker report is not JSON");
++            assert_eq!(sandbox_report, report, "sandbox and native preflight checker reports differ");
++            println!("sandbox documentation check: primaryDocuments={} tickets={} milestones={} internalLinksChecked={} errors=0",
++                sandbox_report["primaryDocuments"],sandbox_report["tickets"],sandbox_report["milestones"],sandbox_report["internalLinksChecked"]);
++            let saved = rpc(
++                "checkpoint",
++                "git.checkpoint",
++                json!({"verificationCallIds":["verify"]}),
++            )
++            .await;
++            assert_eq!(saved["status"], "CHECKPOINTED");
++            assert_eq!(git(&f.task, &["rev-parse", "HEAD^"]).trim(), BASE);
++            assert_eq!(
++                git(
++                    &f.task,
++                    &["diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"]
++                )
++                .trim(),
++                DOC
++            );
++            let committed = git(&f.task, &["show", &format!("HEAD:{DOC}")]);
++            assert!(committed.replace("\r\n","\n") == expected.replace("\r\n","\n"), "complete committed document differs from the single replacement");
++            assert_eq!(git(&f.native, &["rev-parse", "HEAD"]).trim(), BASE);
++            assert_eq!(fs::read(f.native.join(DOC)).unwrap(), initial);
++        })
++        .await;
++        child.kill().await.ok();
++        child.wait().await.unwrap();
++        assert!(tokio::net::TcpStream::connect(address).await.is_err());
++        drop(wake);
++        let root = cleanup.0.clone();
++        drop(cleanup);
++        assert!(!root.exists());
++        if let Err(error) = run {
++            std::panic::resume_unwind(error.into_panic());
++        }
++    }
++
++    #[cfg(windows)]
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    #[ignore = "explicit bounded qualification with the installed native Windows command sandbox"]
++    async fn cached_http_checkpoint_precedes_manual_wake() {
++        let project = "cached-http-cycle";
++        let (control, assignment, wake, pins, event) =
++            crate::web_work::tests::assignment_fixture_for(project);
++        let mut envelope: Value = serde_json::from_slice(&fs::read(&assignment).unwrap()).unwrap();
++        let findstr =
++            PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/findstr.exe");
++        envelope["contract"]["allowedCommandProfiles"] = json!(["check-content"]);
++        envelope["commandProfiles"] = json!([{
++            "id":"check-content", "argv":[findstr, "/L", "/C:{ 42 }", r"src\lib.rs"], "timeoutSeconds":25
++        }]);
++        envelope["checkpointPaths"] = json!(["src/lib.rs"]);
++        let f = grant_cycle_checkpoint(control, pins, &assignment, envelope, &event, &wake, true);
++        let wake = ready_manual_wake(&f);
++        let original = fs::read(f.native.join("src/lib.rs")).unwrap();
++        let token = uuid::Uuid::new_v4().simple().to_string();
++        let path = "/cached-cycle/mcp";
++        let frozen_image = std::env::var_os("CATDESK_FROZEN_BACKEND_TEST_IMAGE");
++        let (addr, url, mut child, local_server) = if let Some(image) = frozen_image.as_deref() {
++            let (addr, url, child) =
++                start_frozen_cycle_backend(Path::new(image), &f.control, path, &token).await;
++            (addr, url, Some(child), None)
++        } else {
++            let mut app = crate::state::AppState::new_isolated_fixture(
++                0,
++                f.control.to_str().unwrap().into(),
++                f.control.join("inert-config.toml"),
++            )
++            .unwrap();
++            app.mode = crate::state::Mode::Computer;
++            app.tool_mode = crate::state::ToolMode::SupervisorOnly;
++            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
++            let state = Arc::new(tokio::sync::Mutex::new(app));
++            crate::configure_native_mcp_auth(&state, Ok(token.clone()))
++                .await
++                .unwrap();
++            let router = crate::native_mcp_router(state, None, path.into(), tx).await;
++            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++            let addr = listener.local_addr().unwrap();
++            let (stop, stopped) = tokio::sync::oneshot::channel();
++            let server = tokio::spawn(async move {
++                axum::serve(listener, router)
++                    .with_graceful_shutdown(async {
++                        let _ = stopped.await;
++                    })
++                    .await
++                    .unwrap();
++            });
++            (
++                addr,
++                format!("http://{addr}{path}"),
++                None,
++                Some((stop, server)),
++            )
++        };
++        let client = reqwest::Client::builder()
++            .no_proxy()
++            .timeout(Duration::from_secs(30))
++            .build()
++            .unwrap();
++        let transport = |mut body: Value| {
++            let command = format!("{}{}", CACHED_COMMAND_PREFIX, body["params"]["arguments"]);
++            body["params"] = json!({"name":"run_command","arguments":{"command":command}});
++            body
++        };
++        let rpc = |body| {
++            let request = client.post(&url).bearer_auth(&token).json(&transport(body));
++            async move {
++                request

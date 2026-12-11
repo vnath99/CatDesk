@@ -1,0 +1,180 @@
++            "WAKE_MAINTENANCE_ENVELOPE_HASH_MISMATCH"
++        );
++        for raw in [b"{}".to_vec(), vec![b'x';MAX_ENVELOPE+1], b"".to_vec(), serde_json::to_vec(&serde_json::json!({"payload":{"schemaVersion":3,"operation":"SELECT_SAME_STATE_RELEASE"},"signatureHex":"a".repeat(128),"authorization":"LOCAL_USER_POLICY"})).unwrap()] {
++            let (_f,action)=Fixture::new(&raw);
++            assert!(with_frozen_request(action, |_| panic!("must not submit")).is_err());
++        }
++    }
++    #[test]
++    fn exact_bytes_held_and_single_call_even_on_unknown_result() {
++        let bytes = raw();
++        let (f, action) = Fixture::new(&bytes);
++        let mut calls = 0;
++        let error = with_frozen_request(action, |received| {
++            calls += 1;
++            assert_eq!(received, bytes);
++            assert!(std::fs::write(&f.input, b"changed").is_err());
++            Err("WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY".into())
++        })
++        .unwrap_err();
++        assert_eq!(calls, 1);
++        assert_eq!(error, "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY");
++        std::fs::write(&f.input, b"released").unwrap();
++    }
++
++    struct InertActor {
++        child: Option<Child>,
++        image: PathBuf,
++    }
++    impl InertActor {
++        fn start(root: &std::path::Path, name: &str) -> Self {
++            let image = root.join(name);
++            // Test-only inert OS fixture, never a proposed renamed installer.
++            std::fs::copy(r"C:\Windows\System32\cmd.exe", &image).unwrap();
++            let child = Command::new(&image)
++                .args(["/d", "/q", "/c", "set /p CATDESK_FIXTURE_WAIT="])
++                .stdin(Stdio::piped())
++                .stdout(Stdio::null())
++                .stderr(Stdio::null())
++                .creation_flags(0x0800_0000)
++                .spawn()
++                .unwrap();
++            Self {
++                child: Some(child),
++                image,
++            }
++        }
++        fn process(&mut self) -> &mut Child {
++            self.child.as_mut().unwrap()
++        }
++        fn finish(&mut self) -> std::io::Result<()> {
++            if let Some(mut child) = self.child.take() {
++                // This exact owned set/p fixture exits on its stdin EOF.
++                drop(child.stdin.take());
++                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
++                while child.try_wait()?.is_none() && std::time::Instant::now() < deadline {
++                    std::thread::sleep(std::time::Duration::from_millis(10));
++                }
++                if child.try_wait()?.is_none() {
++                    child.kill()?;
++                }
++                child.wait()?;
++                drop(child); // Close the retained image/process handle first.
++            }
++            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
++            loop {
++                match std::fs::remove_file(&self.image) {
++                    Ok(()) => return Ok(()),
++                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
++                    Err(e)
++                        if matches!(e.raw_os_error(), Some(5 | 32 | 33))
++                            && std::time::Instant::now() < deadline =>
++                    {
++                        std::thread::sleep(std::time::Duration::from_millis(10))
++                    }
++                    Err(e) => return Err(e),
++                }
++            }
++        }
++    }
++    impl Drop for InertActor {
++        fn drop(&mut self) {
++            if let Err(error) = self.finish() {
++                eprintln!("owned actor/image retained after cleanup refusal: {error}");
++                if !std::thread::panicking() {
++                    panic!("owned actor cleanup unproven: {error}");
++                }
++            }
++        }
++    }
++    #[test]
++    fn real_native_inventory_refuses_host_named_client_but_keeps_controller_separate() {
++        use catdesk_wake::install_broker_legacy_owner::{
++            LegacyOwnerDispositionV1, inspect_legacy_owner_candidates,
++        };
++        let (fixture, _) = Fixture::new(&raw());
++        let mut host = InertActor::start(&fixture.root, "CatDeskWakeHost.exe");
++        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
++        loop {
++            assert!(
++                host.process().try_wait().unwrap().is_none(),
++                "inert named actor exited before observation"
++            );
++            let observed = inspect_legacy_owner_candidates();
++            if observed
++                .processes
++                .iter()
++                .any(|p| p.pid == host.process().id())
++            {
++                assert_ne!(
++                    observed.disposition,
++                    LegacyOwnerDispositionV1::NoMatchingNamedProcessInSnapshot
++                );
++                break;
++            }
++            assert!(
++                std::time::Instant::now() < deadline,
++                "named fixture not observed by actual native inventory"
++            );
++            std::thread::sleep(std::time::Duration::from_millis(10));
++        }
++        drop(host);
++        let mut controller = InertActor::start(&fixture.root, "catdesk.exe");
++        assert!(controller.process().try_wait().unwrap().is_none());
++        assert!(
++            !inspect_legacy_owner_candidates()
++                .processes
++                .iter()
++                .any(|p| p.pid == controller.process().id())
++        );
++        drop(controller);
++    }
++    #[test]
++    fn busy_fixture_image_is_preserved_until_its_exact_handle_is_released() {
++        use std::os::windows::fs::OpenOptionsExt;
++        let (fixture, _) = Fixture::new(&raw());
++        let image = fixture.root.join("owned-inert-image.exe");
++        std::fs::write(&image, b"inert fixture").unwrap();
++        let held = std::fs::OpenOptions::new()
++            .read(true)
++            .share_mode(0)
++            .open(&image)
++            .unwrap();
++        let mut actor = InertActor {
++            child: None,
++            image: image.clone(),
++        };
++        assert!(actor.finish().is_err());
++        assert!(image.is_file());
++        drop(held);
++        actor.finish().unwrap();
++        assert!(!image.exists());
++        drop(actor);
++    }
++}
+diff --git a/src/operator_web_onboarding.rs b/src/operator_web_onboarding.rs
+index c815089..b0e7b8c 100644
+--- a/src/operator_web_onboarding.rs
++++ b/src/operator_web_onboarding.rs
+@@ -294,8 +294,16 @@ fn summary(record: &InitialConversation) -> Value {
+ }
+ 
+ fn unbound(workspace: &Path, wake: &Store, record: &InitialConversation) -> Result<(), String> {
++    unbound_with_config(workspace, &wake.config()?, record)
++}
++
++fn unbound_with_config(
++    workspace: &Path,
++    config: &catdesk_wake::store::Config,
++    record: &InitialConversation,
++) -> Result<(), String> {
+     if registered_project(workspace, &record.project_id)? != record.registration
+-        || wake.config()?.targets.contains_key(&record.project_id)
++        || config.targets.contains_key(&record.project_id)
+     {
+         return Err("WEB_INITIAL_REGISTRATION_CHANGED".into());
+     }
+@@ -306,6 +314,62 @@ fn unbound(workspace: &Path, wake: &Store, record: &InitialConversation) -> Resu
+     Ok(())
+ }
+ 

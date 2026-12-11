@@ -1,0 +1,119 @@
++    outcome.and_then(|result| {
++        review_run_result(
++            (&input.project_id, &permit.grant_id),
++            &identity,
++            &expected,
++            result,
++        )
+     })
+ }
+ 
++/// Preserve the existing closed timeout at the CLI boundary, rather than
++/// wrapping it as a successful review result or discarding its bounded fields.
++fn review_run_result(
++    context: (&str, &str),
++    identity: &ReviewMessageIdentity,
++    expected: &protocol::Target,
++    result: Value,
++) -> Result<Value, String> {
++    let (project, grant) = context;
++    if result.get("status").is_some() || result.get("errorCode").is_some() {
++        if !catdesk_wake::runtime::is_scoped_work_timeout(&result)
++            || result["action"] != "scoped_review_run"
++            || result["projectId"] != project
++            || result["eventId"] != identity.event_id
++            || result["messageSha256"] != identity.message_sha256
++            || result["targetGeneration"] != expected.generation
++            || result["targetDigest"] != expected.digest
++        {
++            return Err("WEB_REVIEW_OUTCOME_SCOPE_CHANGED".into());
++        }
++        return Ok(result);
++    }
++    Ok(json!({"action":"web_review_run","projectId":project,
++        "requestId":identity.request_id,"eventId":identity.event_id,
++        "grantId":grant,"result":result,"nativeSessionAction":"NONE",
++        "productionAction":"NONE","platformApprovalGranted":false}))
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -458,6 +593,77 @@ mod tests {
+         files
+     }
+ 
++    #[test]
++    fn review_run_retains_timeout_scope_and_rejects_private_or_foreign_frames() {
++        let fixture = Fixture::new(false);
++        let frame = json!({
++            "action":"scoped_review_run","status":"attention","errorCode":"SCOPED_REVIEW_TIMEOUT",
++            "projectId":fixture.input.project_id,"eventId":fixture.identity.event_id,
++            "targetGeneration":fixture.target.generation,"targetDigest":fixture.target.digest,
++            "messageSha256":fixture.identity.message_sha256,"deliveryPhase":"SUBMITTING",
++            "receiptPresent":false,"submissionOutcome":"UNKNOWN","retryAuthorized":false,
++            "nativeGrantCreatedBySender":false,"workResolved":false,
++            "diagnosis":{"schemaVersion":1,"lastAdapterStage":"GENERATION_ACTIVE",
++                "elapsedMs":1000,"maximumSeconds":1,"guardCheckCalls":4,"guardCheckMaxMs":2,
++                "beforeSubmitCalls":1,"beforeSubmitMaxMs":2,"timingCapped":false}
++        });
++        let projected = review_run_result(
++            (&fixture.input.project_id, &fixture.input.grant_id),
++            &fixture.identity,
++            &fixture.target,
++            frame.clone(),
++        )
++        .unwrap();
++        assert_eq!(projected, frame);
++        assert!(catdesk_wake::runtime::is_scoped_work_timeout(&projected));
++        for (field, value) in [
++            ("action", json!("scoped_work_request_run")),
++            ("projectId", json!("other-project")),
++            ("eventId", json!("other-event")),
++            ("messageSha256", json!("0".repeat(64))),
++            ("targetGeneration", json!(fixture.target.generation + 1)),
++            ("targetDigest", json!("0".repeat(64))),
++            ("retryAuthorized", json!(true)),
++        ] {
++            let mut invalid = frame.clone();
++            invalid[field] = value;
++            assert_eq!(
++                review_run_result(
++                    (&fixture.input.project_id, &fixture.input.grant_id),
++                    &fixture.identity,
++                    &fixture.target,
++                    invalid
++                )
++                .unwrap_err(),
++                "WEB_REVIEW_OUTCOME_SCOPE_CHANGED"
++            );
++        }
++        let mut private = frame;
++        private["diagnosis"]["rawError"] = json!("PRIVATE_BODY https://private.invalid");
++        assert_eq!(
++            review_run_result(
++                (&fixture.input.project_id, &fixture.input.grant_id),
++                &fixture.identity,
++                &fixture.target,
++                private
++            )
++            .unwrap_err(),
++            "WEB_REVIEW_OUTCOME_SCOPE_CHANGED"
++        );
++        let normal = json!({"action":"scoped_review_run","phase":"SENT"});
++        let projected = review_run_result(
++            (&fixture.input.project_id, &fixture.input.grant_id),
++            &fixture.identity,
++            &fixture.target,
++            normal.clone(),
++        )
++        .unwrap();
++        assert_eq!(projected["result"], normal);
++        assert_eq!(projected["action"], "web_review_run");
++        assert_eq!(projected["platformApprovalGranted"], false);
++        assert_eq!(projected["productionAction"], "NONE");
++    }
++
+     #[test]
+     fn retry_preserves_reserved_message_and_independent_project_without_browser() {
+         let fixture = Fixture::new(false);

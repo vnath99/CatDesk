@@ -1,0 +1,180 @@
+ fn read_review_using<F>(
+     workspace: &Path,
+     project: &str,
+@@ -1588,11 +1755,18 @@ where
+         wake.root(),
+         &target.url,
+     )?;
++    let task_attribution = manual_wake_response_attribution(workspace, &delivery)?;
+     keep_running()?;
+     let report = snapshotter(&wake, project, &target, event_id, &keep_running);
+     if paired_key(workspace, project)? != key {
+         return Err("WEB_REVIEW_TARGET_CHANGED".into());
+     }
++    if wake.delivery(event_id)?.as_ref() != Some(&delivery) {
++        return Err("WEB_REVIEW_DELIVERY_SCOPE_CHANGED".into());
++    }
++    if manual_wake_response_attribution(workspace, &delivery)? != task_attribution {
++        return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
++    }
+     if let Some(reason) = report.failure {
+         return Ok(json!({"action":"web_review_read", "projectId":project,
+             "eventId":event_id,"target":target,"readOnly":true,"eventVerified":false,
+@@ -1612,6 +1786,9 @@ where
+             if let Some(diagnostic) = tool_diagnostics {
+                 result["toolDiagnostics"] = diagnostic;
+             }
++            if let Some(attribution) = task_attribution {
++                result["taskAttribution"] = attribution;
++            }
+             Ok(result)
+         }
+         // Explicit local reads may expose this bounded private excerpt for
+@@ -1659,6 +1836,8 @@ pub(crate) fn registry_rollover_status(workspace: &Path, project: &str) -> Value
+ pub(crate) use rollover::WorkLease as WebWorkLease;
+ #[cfg(all(test, windows))]
+ pub(crate) use rollover::native_continuation_fixture;
++#[cfg(windows)]
++pub(super) use rollover::onboarding::prepared_login;
+ 
+ pub(crate) fn acquire_web_work_lease(
+     workspace: &Path,
+@@ -1930,7 +2109,21 @@ fn read_status_projection(workspace: &Path, include_legacy_details: bool) -> Res
+     Ok(report)
+ }
+ 
++#[derive(Clone, Copy)]
++enum ProjectBrowserAction {
++    Inspect,
++    Login { preflight_only: bool },
++}
++
+ fn inspect_project_browser(workspace: &Path, project: &str) -> Result<Value, String> {
++    project_browser_action(workspace, project, ProjectBrowserAction::Inspect)
++}
++
++fn project_browser_action(
++    workspace: &Path,
++    project: &str,
++    action: ProjectBrowserAction,
++) -> Result<Value, String> {
+     use crate::delegated::autonomy_projects::PreparedProjectScopeV1;
+     // The development inspector retains its separate production-isolation
+     // preflight. Never select the installed profile as its implicit fallback.
+@@ -1967,7 +2160,20 @@ fn inspect_project_browser(workspace: &Path, project: &str) -> Result<Value, Str
+     let wake = catdesk_wake::store::Store::open(
+         &crate::wake_protocol_client::wake_root_for_workspace(workspace)?,
+     )?;
+-    catdesk_wake::runtime::inspect_registered_readiness(&wake, project, &target, &guard)
++    match action {
++        ProjectBrowserAction::Inspect => {
++            catdesk_wake::runtime::inspect_registered_readiness(&wake, project, &target, &guard)
++        }
++        ProjectBrowserAction::Login { preflight_only } => {
++            catdesk_wake::runtime::login_registered_profile(
++                &wake,
++                project,
++                &target,
++                preflight_only,
++                &guard,
++            )
++        }
++    }
+ }
+ 
+ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value, String> {
+@@ -2007,6 +2213,14 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
+         WebAction::BrowserInspect { project_id } => {
+             inspect_project_browser(&workspace, &project_id)
+         }
++        WebAction::BrowserLogin {
++            project_id,
++            preflight_only,
++        } => project_browser_action(
++            &workspace,
++            &project_id,
++            ProjectBrowserAction::Login { preflight_only },
++        ),
+         WebAction::RetireProject {
+             project_id,
+             retirement_id,
+@@ -2134,6 +2348,10 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
+             &operation,
+             read_work_input(&input_file, &project_id)?,
+         ),
++        WebAction::ReviewRoutePreflight {
++            project_id,
++            request_id,
++        } => crate::web_work::review_route_preflight(&workspace, &project_id, &request_id),
+         WebAction::WorkRequest {
+             project_id,
+             input_file,
+@@ -2142,18 +2360,41 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
+             project_id,
+             request_id,
+         } => crate::web_work::deliver(&workspace, &project_id, &request_id),
++        WebAction::WorkLane {
++            project_id,
++            request_id,
++            action,
++        } => {
++            crate::web_work::transition_execution_lane(&workspace, &project_id, &request_id, action)
++        }
++        WebAction::WorkManualWakeDeliverNext { project_id } => {
++            crate::web_work::deliver_next_manual_wake(&workspace, &project_id)
++        }
+         WebAction::WorkManualWakeDeliver {
+             project_id,
+             request_id,
+             call_id,
+             event_id,
+-        } => crate::web_work::deliver_manual_wake(
+-            &workspace,
+-            &project_id,
+-            &request_id,
+-            &call_id,
+-            &event_id,
+-        ),
++            retire_expired,
++            retry_startup_sha256,
++        } => {
++            if let Some(hash) = retry_startup_sha256 {
++                return crate::web_work::retry_manual_wake_startup(
++                    &workspace,
++                    &project_id,
++                    &request_id,
++                    &call_id,
++                    &event_id,
++                    &hash,
++                );
++            }
++            let operation = if retire_expired {
++                crate::web_work::retire_expired_manual_wake
++            } else {
++                crate::web_work::deliver_manual_wake
++            };
++            operation(&workspace, &project_id, &request_id, &call_id, &event_id)
++        }
+         WebAction::WorkInspect {
+             project_id,
+             request_id,
+@@ -2207,6 +2448,18 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
+             read_work_input(&input_file, &project_id)?,
+             &assignment_file,
+         ),
++        WebAction::WorkAssignmentPreflight {
++            project_id,
++            assignment_file,
++        } => {
++            let project =
++                crate::delegated::autonomy_projects::resolve_registered_project_from_control_root(
++                    &workspace,
++                    &project_id,
++                )
++                .map_err(|_| "PROJECT_TASK_REGISTRATION_UNAVAILABLE")?;
++            crate::project_mcp_task::preflight_fresh_assignment(&project, &assignment_file)
++        }
+         WebAction::WorkResumePrepare {
+             project_id,
+             input_file,
+@@ -2587,6 +2840,36 @@ mod tests {

@@ -1,0 +1,180 @@
++        || parts[parts.len() - 4] != "target"
++        || parts[parts.len() - 3] != "reviewed-builds"
++        || parts[parts.len() - 1] != "catdesk.exe"
++    {
++        return Err(INVALID.into());
++    }
++    let id = parts[parts.len() - 2];
++    if id.len() != 32
++        || !id
++            .bytes()
++            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++    {
++        return Err(INVALID.into());
++    }
++    let parents = &parts[..parts.len() - 4];
++    if !parents.is_empty() && !local_only {
++        return Err(LOCAL_ONLY.into());
++    }
++    if parents.len() > 8
++        || parents.iter().any(|part| {
++            part.len() > 128
++                || !part
++                    .bytes()
++                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
++                || ["target", "target-verify", "wake"]
++                    .iter()
++                    .any(|reserved| part.eq_ignore_ascii_case(reserved))
++        })
++    {
++        return Err(INVALID.into());
++    }
++    Ok(Location {
++        parents: parents.iter().map(|part| (*part).into()).collect(),
++        candidate: parts[parts.len() - 4..].join("/"),
++        attempt: Some(id.into()),
++    })
++}
++
++/// Keep the entire installation-to-producer directory chain pinned while its
++/// review, immutable snapshot, tools and candidate are revalidated.
++pub(crate) struct ProducerBinding {
++    guard: ProtectedDirectoryGuard,
++    location: Location,
++}
++
++impl ProducerBinding {
++    pub(crate) fn workspace(&self) -> &Path {
++        self.guard.path()
++    }
++
++    pub(crate) fn is_nested(&self) -> bool {
++        !self.location.parents.is_empty()
++    }
++
++    pub(crate) fn pin_existing_review_store(&self) -> Result<ProtectedDirectoryGuard, String> {
++        self.guard.assert_stable(INVALID)?;
++        let mut store = ProtectedDirectoryGuard::acquire(self.workspace(), INVALID)?;
++        store.descend_existing(".catdesk", INVALID)?;
++        store.descend_existing("autonomy", INVALID)?;
++        Ok(store)
++    }
++
++    pub(crate) fn validate_attestation(
++        &self,
++        session: &str,
++        record: &str,
++        authority: &str,
++        snapshot: &ReviewedSourceSnapshotExpectedV1,
++        candidate_sha256: &str,
++    ) -> Result<ReviewedBuildAttestationV2, String> {
++        self.guard.assert_stable(INVALID)?;
++        let attestation = validate_producer_attestation(
++            self.workspace(),
++            session,
++            record,
++            authority,
++            snapshot,
++            &self.location.candidate,
++            candidate_sha256,
++        )?;
++        if self
++            .location
++            .attempt
++            .as_deref()
++            .is_some_and(|id| id != attestation.build_attempt_id)
++        {
++            return Err(INVALID.into());
++        }
++        self.guard.assert_stable(INVALID)?;
++        Ok(attestation)
++    }
++}
++
++pub(crate) fn for_relative(
++    installation: &Path,
++    relative: &str,
++    local_only: bool,
++) -> Result<ProducerBinding, String> {
++    let location = location(relative, local_only)?;
++    let mut guard = ProtectedDirectoryGuard::acquire(installation, INVALID)?;
++    for name in &location.parents {
++        guard.descend_existing(name, INVALID)?;
++    }
++    guard.assert_stable(INVALID)?;
++    Ok(ProducerBinding { guard, location })
++}
++
++pub(crate) fn for_candidate(
++    installation: &Path,
++    candidate: &Path,
++    local_only: bool,
++) -> Result<ProducerBinding, String> {
++    let root = super::canonical_directory(installation, INVALID)?;
++    let full = super::canonical_workspace_file(&root, candidate, INVALID)?;
++    let relative = full
++        .strip_prefix(&root)
++        .map_err(|_| INVALID)?
++        .to_str()
++        .ok_or(INVALID)?
++        .replace('\\', "/");
++    let binding = for_relative(&root, &relative, local_only)?;
++    // New nested requests use the exact installation-relative fixed path.
++    // This excludes alternate absolute/normalized/reparse spellings at the
++    // external boundary; saved authorizations already carry this exact path.
++    if binding.is_nested()
++        && (candidate.is_absolute() || candidate.to_str() != Some(relative.as_str()))
++    {
++        return Err(INVALID.into());
++    }
++    Ok(binding)
++}
++
++pub(crate) fn for_authorization(
++    installation: &Path,
++    authorization: &ReviewedPromotionAuthorizationV1,
++) -> Result<ProducerBinding, String> {
++    let binding = for_relative(
++        installation,
++        &authorization.candidate_relative_path,
++        authorization.local_backend_only,
++    )?;
++    if binding
++        .location
++        .attempt
++        .as_deref()
++        .is_some_and(|id| id != authorization.build_attempt_id)
++    {
++        return Err(INVALID.into());
++    }
++    Ok(binding)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::fs;
++    use std::path::PathBuf;
++
++    fn fixture() -> (PathBuf, String) {
++        let root =
++            std::env::temp_dir().join(format!("catdesk-producer-binding-{}", uuid::Uuid::new_v4()));
++        let relative = format!(
++            "review/target/reviewed-builds/{}/catdesk.exe",
++            "a".repeat(32)
++        );
++        fs::create_dir_all(root.join(&relative).parent().unwrap()).unwrap();
++        fs::write(
++            root.join(&relative),
++            b"inert candidate, not release authority",
++        )
++        .unwrap();
++        (root.canonicalize().unwrap(), relative)
++    }
++
++    #[test]
++    fn fixed_candidate_preserves_legacy_and_identifies_only_its_original_producer() {
++        let id = "a".repeat(32);
++        let same = location(&format!("target/reviewed-builds/{id}/catdesk.exe"), false).unwrap();
++        assert!(same.parents.is_empty());
++        assert_eq!(same.attempt.as_deref(), Some(id.as_str()));

@@ -1,0 +1,179 @@
++/// Check the existing immutable revocation without opening the queued
++/// project's workspace, its credential file, or a task writer.
++pub(crate) fn web_task_lane_revoked(
++    workspace: &Path,
++    project_id: &str,
++    task_id: &str,
++) -> Result<bool, String> {
++    if project_id.len() > 128 || !catdesk_wake::protocol::valid_id(project_id) {
++        return Err("WEB_TASK_GRANT_SCOPE_MISMATCH".into());
++    }
++    let marker =
++        task_directory_for(workspace, project_id, task_id, false)?.join("execution-revoked.json");
++    match fs::symlink_metadata(&marker) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
++        Err(_) => Err("WEB_TASK_GRANT_UNAVAILABLE".into()),
++        Ok(_) if read_assignment_bytes(&marker)? == b"{\"revoked\":true}" => Ok(true),
++        Ok(_) => Err("WEB_TASK_GRANT_INVALID".into()),
++    }
++}
++
+ pub(crate) fn read_assignment_bytes(path: &Path) -> Result<Vec<u8>, String> {
+     if !regular(path) {
+         return Err("PROJECT_TASK_ASSIGNMENT_UNAVAILABLE".into());
+@@ -1341,10 +1405,11 @@ fn check_linked_assignment(
+     project: &ResolvedProjectScopeV1,
+     inspected: &AssignmentInspection,
+     lease: &crate::operator_facade::WebWorkLease,
++    requires_lane: bool,
+ ) -> Result<(), String> {
+     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+     loop {
+-        let result = check_linked_assignment_once(project, inspected, lease);
++        let result = check_linked_assignment_once(project, inspected, lease, requires_lane);
+         if matches!(
+             result.as_ref().map_err(String::as_str),
+             Err("WEB_CONTEXT_REGISTRATION_BUSY" | "WEB_TARGET_WAKE_CONFIG_BUSY")
+@@ -1361,6 +1426,7 @@ fn check_linked_assignment_once(
+     project: &ResolvedProjectScopeV1,
+     inspected: &AssignmentInspection,
+     lease: &crate::operator_facade::WebWorkLease,
++    requires_lane: bool,
+ ) -> Result<(), String> {
+     let source = inspected
+         .web_work
+@@ -1394,11 +1460,37 @@ fn check_linked_assignment_once(
+                 &record,
+                 record.target == current,
+             )?;
+-            check_record_assignment(project, inspected, &record)
++            check_record_assignment(project, inspected, &record)?;
++            if requires_lane {
++                crate::web_work_state::execution_lane::require_owner(
++                    &project.control_workspace,
++                    &project.project.project_id,
++                    &record,
++                )?;
++            }
++            Ok(())
+         },
+     )
+ }
+ 
++pub(crate) fn tool_enters_web_execution_lane(tool: &str) -> bool {
++    matches!(
++        tool,
++        "patch.preview" | "patch.apply" | "verify.command" | "git.checkpoint" | "git.sync"
++    )
++}
++
++pub(crate) fn require_unstarted_lane_task(
++    project: &ResolvedProjectScopeV1,
++    task_id: &str,
++) -> Result<(), String> {
++    let root = task_directory(project, task_id, false)?;
++    match fs::symlink_metadata(root.join("journal")) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
++        _ => Err("WEB_WORK_LANE_EXISTING_TASK_ACTIVITY".into()),
++    }
++}
++
+ /// Admission is durable metadata only. It never starts a service, writer turn,
+ /// endpoint or provider; a later launcher must reacquire and revalidate pins.
+ pub(crate) fn prepare_work_resume(
+@@ -1505,7 +1597,7 @@ impl ProjectTask {
+         require_registered_scope(project)?;
+         let inspected = inspect_assignment(project, assignment, connection_seconds)?;
+         if inspected.web_work.is_some() {
+-            check_linked_assignment(project, &inspected, &project_lease)?;
++            check_linked_assignment(project, &inspected, &project_lease, false)?;
+         }
+         let linked_assignment = inspected.web_work.as_ref().map(|_| inspected.clone());
+         #[cfg(windows)]
+@@ -1799,6 +1891,7 @@ impl ProjectTask {
+                         .project_lease
+                         .as_ref()
+                         .ok_or("PROJECT_TASK_RECOVERY_REQUIRED")?,
++                    tool_enters_web_execution_lane(&call.tool),
+                 )?;
+             }
+             unregistered_task_root(&task.project, &task.root)?;
+@@ -2100,7 +2193,7 @@ impl ProjectTask {
+ 
+ fn schema(tools: Vec<&str>) -> Value {
+     json!({"name":TOOL,"description":"Use this connection's operator-assigned isolated task worktree and existing durable patch tools. Stable callId required; recorded calls are never replayed. No arbitrary shell or native session action.",
+-        "inputSchema":{"type":"object","properties":{"taskId":{"type":"string"},"callId":{"type":"string"},"tool":{"type":"string","enum":tools},"arguments":{"type":"object"}},"required":["taskId","callId","tool","arguments"],"additionalProperties":false}})
++        "inputSchema":{"type":"object","properties":{"taskId":{"type":"string"},"callId":{"type":"string"},"tool":{"type":"string","enum":tools},"arguments":{"type":"object","description":SCOPED_DIFF_ARGUMENTS}},"required":["taskId","callId","tool","arguments"],"additionalProperties":false}})
+ }
+ 
+ #[cfg(all(test, windows))]
+@@ -2208,6 +2301,52 @@ pub(crate) mod tests {
+         json!({"taskId":"task-fixture","callId":id,"tool":tool,"arguments":arguments})
+     }
+ 
++    #[test]
++    fn fresh_assignment_preflight_checks_worktree_without_creating_task_state() {
++        let (scope, _, path) = fixture("alpha");
++        let bytes = fs::read_to_string(&path).unwrap();
++        let directory = state_root(&scope, "task-fixture");
++        let result = preflight_fresh_assignment(&scope, &path).unwrap();
++        assert_eq!(result["status"], "FRESH_ASSIGNMENT_VALIDATED");
++        assert_eq!(
++            result["assignmentSha256"],
++            catdesk_wake::protocol::digest(&bytes)
++        );
++        assert_eq!(result["readOnly"], true);
++        assert_eq!(result["executionAuthorized"], false);
++        assert!(!directory.exists());
++
++        let mut assignment: Value = serde_json::from_str(&bytes).unwrap();
++        assignment["contract"]["featureBranch"] = json!("codex/unrelated");
++        fs::write(&path, assignment.to_string()).unwrap();
++        assert_eq!(
++            preflight_fresh_assignment(&scope, &path).unwrap_err(),
++            "PROJECT_TASK_WORKTREE_IDENTITY_MISMATCH"
++        );
++
++        assignment["contract"]["featureBranch"] = json!("codex/web-task");
++        let event = format!(
++            "web-work-{}",
++            catdesk_wake::protocol::digest("alpha\0request-a")
++        );
++        assignment["webWork"] = json!({"requestId":"request-a","eventId":event});
++        fs::write(&path, assignment.to_string()).unwrap();
++        assert_eq!(
++            preflight_fresh_assignment(&scope, &path).unwrap_err(),
++            "PROJECT_TASK_PREFLIGHT_REQUIRES_UNBOUND_ASSIGNMENT"
++        );
++        assert!(!directory.exists());
++
++        fs::write(&path, bytes).unwrap();
++        fs::create_dir_all(&directory).unwrap();
++        assert_eq!(
++            preflight_fresh_assignment(&scope, &path).unwrap_err(),
++            "PROJECT_TASK_PREFLIGHT_EXISTING_OR_UNAVAILABLE_STATE"
++        );
++        assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
++        remove_read_scope_fixture(&scope);
++    }
++
+     fn read_scope_fixture(id: &str) -> (ResolvedProjectScopeV1, PathBuf, PathBuf) {
+         let (scope, root, assignment) = fixture(id);
+         let mut value: Value = serde_json::from_slice(&fs::read(&assignment).unwrap()).unwrap();
+@@ -2592,6 +2731,20 @@ pub(crate) mod tests {
+         )
+         .unwrap();
+         let task = ProjectTask::open(&scope, &assignment).unwrap();
++        for (call_id, arguments) in [
++            ("missing-paths", json!({})),
++            ("singular-path", json!({"path":"src"})),
++            ("empty-paths", json!({"paths":[]})),
++        ] {
++            assert_eq!(
++                task.execute(call(call_id, "diff.actual", arguments))
++                    .await
++                    .unwrap_err(),
++                "PROJECT_TASK_EXPLICIT_PATH_REQUIRED"
++            );
++        }
++        let run = RunId::new(&task.contract.task_id).unwrap();

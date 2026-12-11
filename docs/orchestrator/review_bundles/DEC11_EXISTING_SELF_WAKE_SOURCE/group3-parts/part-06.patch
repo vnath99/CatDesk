@@ -1,0 +1,180 @@
++    }
++}
++
++pub(crate) fn is_enabled(workspace: &Path) -> Result<bool, String> {
++    Ok(load(workspace)?.is_some())
++}
++
++/// An unselected project keeps its original OPEN record. Reads, review work
++/// and native Codex sessions do not enter this direct-Web effect gate.
++pub(crate) fn require_owner(
++    workspace: &Path,
++    project: &str,
++    record: &WorkRecord,
++) -> Result<(), String> {
++    let Some(lane) = load(workspace)? else {
++        return Ok(());
++    };
++    let requested = Owner::new(project, record)?;
++    if lane.paused.contains(&requested) {
++        return Err("WEB_WORK_LANE_PAUSED".into());
++    }
++    if record.phase == "OPEN" && lane.owner.as_ref() == Some(&requested) {
++        return Ok(());
++    }
++    Err("WEB_WORK_EXECUTION_QUEUED".into())
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum Transition {
++    Select,
++    Yield,
++    Pause,
++    Resume,
++}
++
++pub(crate) fn owns_active_lane(
++    workspace: &Path,
++    project: &str,
++    record: &WorkRecord,
++) -> Result<bool, String> {
++    let owner = load(workspace)?.and_then(|lane| lane.owner);
++    Ok(owner.as_ref() == Some(&Owner::new(project, record)?))
++}
++
++/// The caller retains the project lease and registration lock, and has checked
++/// the exact record and the absence of unresolved effects when relinquishing it.
++pub(crate) fn transition(
++    workspace: &Path,
++    project: &str,
++    record: &WorkRecord,
++    action: Transition,
++) -> Result<Value, String> {
++    if record.phase != "OPEN" {
++        return Err("WEB_WORK_REQUEST_CLOSED".into());
++    }
++    let requested = Owner::new(project, record)?;
++    let lane = load(workspace)?;
++    if lane.is_none() && action != Transition::Select {
++        return Err("WEB_WORK_LANE_NOT_ENABLED".into());
++    }
++    let mut next = lane.unwrap_or(Lane {
++        schema_version: 1,
++        owner: None,
++        waiting: vec![],
++        paused: vec![],
++    });
++    let before = next.clone();
++    let is_owner = next.owner.as_ref() == Some(&requested);
++    let status = match action {
++        Transition::Select => {
++            if !is_owner {
++                if let Some(current) = &next.owner
++                    && current.open(workspace)?
++                {
++                    return Err("WEB_WORK_LANE_ALREADY_OWNED".into());
++                }
++                if next.paused.contains(&requested) {
++                    return Err("WEB_WORK_LANE_PAUSED".into());
++                }
++                if requested.revoked(workspace)? {
++                    return Err("WEB_TASK_GRANT_REVOKED".into());
++                }
++                next.waiting.retain(|candidate| candidate != &requested);
++                next.owner = Some(requested);
++            }
++            "ACTIVE"
++        }
++        Transition::Yield => {
++            if !is_owner {
++                return Err("WEB_WORK_LANE_OWNER_CHANGED".into());
++            }
++            next.owner = None;
++            "YIELDED"
++        }
++        Transition::Pause => {
++            if !next.paused.contains(&requested) {
++                let mut paused = Vec::with_capacity(next.paused.len());
++                for candidate in &next.paused {
++                    if candidate.open(workspace)? {
++                        paused.push(candidate.clone());
++                    }
++                }
++                if paused.len() == MAX_WAITING {
++                    return Err("WEB_WORK_LANE_PAUSED_CAPACITY".into());
++                }
++                paused.push(requested.clone());
++                next.paused = paused;
++                next.waiting.retain(|candidate| candidate != &requested);
++                if is_owner {
++                    next.owner = None;
++                }
++            }
++            "PAUSED"
++        }
++        Transition::Resume => {
++            if requested.revoked(workspace)? {
++                return Err("WEB_TASK_GRANT_REVOKED".into());
++            }
++            next.paused.retain(|candidate| candidate != &requested);
++            "RESUMED"
++        }
++    };
++    if before != next {
++        save(workspace, &next)?;
++    }
++    Ok(
++        json!({"status":status,"projectId":project,"requestId":record.request_id,"taskRemainsOpen":true}),
++    )
++}
+diff --git a/src/web_rollover_admission.rs b/src/web_rollover_admission.rs
+index a13d23d..874898d 100644
+--- a/src/web_rollover_admission.rs
++++ b/src/web_rollover_admission.rs
+@@ -345,6 +345,27 @@ pub(super) fn try_acquire(
+     }
+ }
+ 
++/// Inspect the existing creation queue while the caller holds the project lease.
++pub(super) fn require_initial_login_eligible(
++    root: &Path,
++    identity: &Identity,
++) -> Result<(), String> {
++    identity.validate()?;
++    if identity.purpose != Purpose::InitialConversation {
++        return Err("WEB_INITIAL_LOGIN_ADMISSION_CONFLICT".into());
++    }
++    existing_directory(root)?;
++    let journal = load(root)?;
++    if journal.entries.iter().any(|entry| {
++        entry.identity.project_id == identity.project_id
++            && entry.identity.intent_id == identity.intent_id
++            && (entry.identity != *identity || entry.phase != Phase::Waiting)
++    }) {
++        return Err("WEB_INITIAL_LOGIN_ADMISSION_CONFLICT".into());
++    }
++    Ok(())
++}
++
+ pub(super) fn status(root: &Path, identity: &Identity) -> Result<Value, String> {
+     identity.validate()?;
+     let journal = load(root)?;
+@@ -411,6 +432,94 @@ pub(super) fn record_initialization_readback(
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn initial_login_admission_checks_exact_identity_and_phase_without_writes() {
++        let root = fixture();
++        let identity = Identity {
++            purpose: Purpose::InitialConversation,
++            source_generation: 0,
++            ..key("alpha")
++        };
++        let check = |expected: bool| {
++            let path = journal_path(&root);
++            let bytes = std::fs::read(&path).ok();
++            assert_eq!(
++                require_initial_login_eligible(&root, &identity).is_ok(),
++                expected
++            );

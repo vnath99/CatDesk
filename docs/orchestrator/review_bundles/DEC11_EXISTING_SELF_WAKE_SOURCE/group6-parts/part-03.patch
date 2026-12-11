@@ -1,0 +1,180 @@
+     legacy_current_qualification: Option<&str>,
+     verify: &dyn Fn(&Value, &str, bool) -> Result<()>,
++) -> Result<Vec<u8>> {
++    propose_install_selection_with_working_current(
++        before,
++        expected_sha256,
++        candidate,
++        candidate_qualification,
++        legacy_current_qualification,
++        None,
++        verify,
++    )
++}
++
++/// A working receipt can arrive after selection. The verifier must establish
++/// that both qualification hashes describe the same pinned release, with
++/// working evidence added to the second. Only the current entry may advance.
++pub(super) fn propose_install_selection_with_working_current(
++    before: &[u8],
++    expected_sha256: &str,
++    candidate: &Value,
++    candidate_qualification: &str,
++    legacy_current_qualification: Option<&str>,
++    working_current: Option<(&str, &str)>,
++    verify: &dyn Fn(&Value, &str, bool) -> Result<()>,
+ ) -> Result<Vec<u8>> {
+     check_cas(before, expected_sha256)?;
+     let prior = parse(before)?;
+@@ -208,8 +231,14 @@ pub fn propose_install_selection(
+             // A damaged/unqualified current must not strand an intact,
+             // independently qualified working predecessor. Never substitute
+             // mere previous selection for the verifier's retained evidence.
+-            let previous = if verify_release(&s.current, true).is_ok() {
+-                s.current
++            let mut current = s.current;
++            if let Some((original, qualified)) = working_current
++                && current.qualification_sha256 == original
++            {
++                current.qualification_sha256 = qualified.into();
++            }
++            let previous = if verify_release(&current, true).is_ok() {
++                current
+             } else {
+                 let previous = s
+                     .previous
+diff --git a/wake/src/runtime_reobserve.rs b/wake/src/runtime_reobserve.rs
+index 256a2c0..64963ee 100644
+--- a/wake/src/runtime_reobserve.rs
++++ b/wake/src/runtime_reobserve.rs
+@@ -111,13 +111,23 @@ where
+     guard()?;
+     let _owner = store.host_lock()?;
+     guard()?;
+-    let (_, timer) = store.sent_response_scope(project, target, event)?;
+-    if timer.response_state == ResponseState::Complete {
+-        return Ok(
+-            json!({"responseState":"COMPLETE","alreadyComplete":true,"browserStarted":false,"sendAttempted":false}),
+-        );
+-    }
++    let missing_timer = match store.sent_response_scope(project, target, event) {
++        Ok((_, timer)) if timer.response_state == ResponseState::Complete => {
++            return Ok(
++                json!({"responseState":"COMPLETE","alreadyComplete":true,"browserStarted":false,"sendAttempted":false}),
++            );
++        }
++        Ok(_) => false,
++        Err(reason) if reason == "RESPONSE_REOBSERVE_TIMER_REQUIRED" => true,
++        Err(reason) => return Err(reason),
++    };
+     ensure_source_snapshot_available(store, project, target, Some(event))?;
++    let timer_restored = if missing_timer {
++        guard()?;
++        store.restore_missing_sent_response_timer(project, target, event)?
++    } else {
++        false
++    };
+     let attempt = store.begin_response_reobservation(project, target, event)?;
+     let result: Result<Value> = (|| {
+         guard()?;
+@@ -131,6 +141,9 @@ where
+         })?;
+         let mut result = json!({"responseState":if complete {"COMPLETE"} else {"PENDING"},
+             "alreadyComplete":false,"browserStarted":true,"sendAttempted":false});
++        if timer_restored {
++            result["timerRestoredFromReceipt"] = json!(true);
++        }
+         if let Some(reason) = witness.get("diagnosticReason") {
+             result["diagnosticReason"] = reason.clone();
+         }
+@@ -406,6 +419,60 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn reobserve_restores_a_missing_timer_only_from_a_witnessed_exact_receipt() {
++        let (store, delivery) = ready_fixture("reobserve-missing-timer");
++        let event = &delivery.event.event_id;
++        let timer_path = store.root().join(format!("turns/{event}.json"));
++        let witness_path = store
++            .root()
++            .join(format!("logs/submission-start-{event}.json"));
++        let receipt = delivery.receipt.as_ref().unwrap();
++        let witness_bytes = std::fs::read(&witness_path).unwrap();
++        std::fs::remove_file(&timer_path).unwrap();
++        std::fs::remove_file(&witness_path).unwrap();
++        let refused = reobserve_with_observer(
++            &store,
++            "alpha",
++            &delivery.target,
++            event,
++            &|| Ok(()),
++            |_| panic!("missing witness cannot commit"),
++            |_, _, _| panic!("missing witness cannot open a browser"),
++        );
++        assert_eq!(
++            refused.unwrap_err(),
++            "RESPONSE_REOBSERVE_SUBMISSION_WITNESS_REQUIRED"
++        );
++        assert!(!timer_path.exists());
++        assert_eq!(log_count(&store), 0);
++        std::fs::write(&witness_path, &witness_bytes).unwrap();
++
++        let result = reobserve_with_observer(
++            &store,
++            "alpha",
++            &delivery.target,
++            event,
++            &|| Ok(()),
++            |commit| commit(),
++            |current, _, _| {
++                assert_eq!(current, &delivery);
++                let timer = store.timer(event).unwrap().unwrap();
++                assert_eq!(timer.response_state, ResponseState::Observing);
++                assert_eq!(timer.started_utc, receipt.sent_utc);
++                assert!(timer.completed_utc.is_none());
++                Ok(witness(current, "RESPONSE_COMPLETE"))
++            },
++        )
++        .unwrap();
++        assert_eq!(result["timerRestoredFromReceipt"], true);
++        assert_eq!(result["responseState"], "COMPLETE");
++        assert_eq!(result["sendAttempted"], false);
++        assert_eq!(store.delivery(event).unwrap(), Some(delivery.clone()));
++        assert_eq!(std::fs::read(&witness_path).unwrap(), witness_bytes);
++        assert!(!store.root().join(format!("queue/{event}.json")).exists());
++    }
++
+     #[test]
+     fn pending_diagnostic_is_returned_and_journaled_without_timer_change() {
+         let (store, delivery) = ready_fixture("reobserve-diagnostic");
+diff --git a/wake/src/runtime_review_reconcile.rs b/wake/src/runtime_review_reconcile.rs
+index a8e2e7e..61611b2 100644
+--- a/wake/src/runtime_review_reconcile.rs
++++ b/wake/src/runtime_review_reconcile.rs
+@@ -652,6 +652,36 @@ where
+     }
+ }
+ 
++// Negative browser evidence never permits a receipt commit or another send.
++// Reuse the snapshot boundary's closed categories; never return adapter text.
++fn reconciliation_refusal_code(value: &Value) -> String {
++    const UNPROVEN: &str = "SCOPED_RECONCILE_RECEIPT_UNPROVEN";
++    let Some(object) = value.as_object() else {
++        return UNPROVEN.into();
++    };
++    if object.len() != 2 || object.get("stage").and_then(Value::as_str) != Some("ATTENTION") {
++        return UNPROVEN.into();
++    }
++    let Some(reason) = object.get("reason").and_then(Value::as_str) else {
++        return UNPROVEN.into();
++    };
++    match reason {
++        "SUBMIT_RECEIPT_QUERY_FAILED"
++        | "SUBMIT_RECEIPT_SEQUENCE_DRIFT"
++        | "SUBMIT_RECEIPT_UNPROVEN"
++        | "SUBMIT_RECEIPT_ROUND_TRIP_FAILED" => reason.into(),
++        "RESPONSE_TARGET_DRIFT" | "TARGET_DRIFT" => "SCOPED_RECONCILE_TARGET_DRIFT".into(),
++        _ => {
++            let code = snapshot_diagnostic_code(reason);
++            if code == "SOURCE_SNAPSHOT_FAILED" {

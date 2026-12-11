@@ -1,0 +1,117 @@
+     drop(ledger);
+     let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
+     let admission = guard.same_state_admission_v3(&envelope_sha, 1001).unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1654,7 +2389,7 @@ fn same_state_rollback_real_damaged_current_selects_only_intact_previous() {
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+     let grant = fixture.grant(&admission, envelope);
+-    let resources = SameStateInstallResources::acquire(grant).unwrap();
++    let resources = acquire_fixture_resources(grant).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1718,8 +2453,7 @@ fn same_state_rollback_missing_current_reports_supported_selector_absence_bounda
+     let admission = guard
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1778,7 +2512,8 @@ fn same_state_rollback_altered_previous_or_current_cas_refuses_without_intent()
+             &fixture.policy,
+             &admission,
+             SameStateIntakeV3::Isolated(fixture.intake.clone()),
+-            true
++            true,
++            None,
+         )
+         .is_err()
+     );
+@@ -1810,7 +2545,7 @@ fn same_state_rollback_failed_image_in_use_refuses_without_killing_or_intent() {
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+     assert_eq!(
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope))
++        acquire_fixture_resources(fixture.grant(&admission, envelope))
+             .err()
+             .unwrap(),
+         "WAKE_OFFLINE_LAUNCH_IMAGE_UNAVAILABLE"
+@@ -1841,8 +2576,7 @@ fn same_state_rollback_real_before_and_after_pointer_interruptions_resume_exactl
+             .same_state_admission_v3(&digest(&envelope), 1000)
+             .unwrap();
+         let resources =
+-            SameStateInstallResources::acquire(fixture.grant(&admission, envelope.clone()))
+-                .unwrap();
++            acquire_fixture_resources(fixture.grant(&admission, envelope.clone())).unwrap();
+         let original = resources.grant().original_selection_bytes().unwrap();
+         let mut ledger = guard
+             .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1866,8 +2600,7 @@ fn same_state_rollback_real_before_and_after_pointer_interruptions_resume_exactl
+             .same_state_admission_v3(&digest(&envelope), 1001)
+             .unwrap();
+         let resources =
+-            SameStateInstallResources::acquire(fixture.grant(&admission, envelope.clone()))
+-                .unwrap();
++            acquire_fixture_resources(fixture.grant(&admission, envelope.clone())).unwrap();
+         let original = resources.grant().original_selection_bytes().unwrap();
+         let mut ledger = guard
+             .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1882,8 +2615,7 @@ fn same_state_rollback_real_before_and_after_pointer_interruptions_resume_exactl
+             .same_state_admission_v3(&digest(&envelope), 1002)
+             .unwrap();
+         assert_eq!(admission.install_generation, 1);
+-        let resources =
+-            SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++        let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+         let original = resources.grant().original_selection_bytes().unwrap();
+         let mut ledger = guard
+             .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1912,8 +2644,7 @@ fn same_state_rollback_resume_refuses_changed_failed_image_observation() {
+     let admission = guard
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope.clone())).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope.clone())).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1929,8 +2660,7 @@ fn same_state_rollback_resume_refuses_changed_failed_image_observation() {
+     let admission = guard
+         .same_state_admission_v3(&digest(&envelope), 1001)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1969,8 +2699,7 @@ fn same_state_rollback_complete_readback_retains_original_failed_image_diagnosti
+     let admission = guard
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope.clone())).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope.clone())).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1989,8 +2718,7 @@ fn same_state_rollback_complete_readback_retains_original_failed_image_diagnosti
+     let admission = guard
+         .same_state_admission_v3(&digest(&envelope), 1001)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)

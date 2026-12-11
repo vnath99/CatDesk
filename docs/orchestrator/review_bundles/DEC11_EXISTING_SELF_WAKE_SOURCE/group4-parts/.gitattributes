@@ -1,0 +1,2 @@
+part-*.patch -text -whitespace
+INDEX.json text eol=lf

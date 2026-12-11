@@ -1,0 +1,180 @@
++            });
+             let before = info(file.as_raw_handle(), false)?;
+             let maximum = if index < 2 {
+                 80 * 1024 * 1024
+@@ -793,6 +883,7 @@ impl RuntimePackagePinsV3 {
+                 .try_into()
+                 .map_err(|_| "WAKE_SAME_STATE_PACKAGE_INVALID")?,
+             publication,
++            exclusive_launch_images,
+         };
+         result.revalidate()?;
+         Ok(result)
+@@ -902,7 +993,13 @@ impl RuntimePackagePinsV3 {
+                 expected.byte_length,
+                 &expected.sha256,
+             )?;
+-            let reopened = open_relative(directory, name, false)?;
++            let reopened = if self.exclusive_launch_images && index < 2 {
++                // Attribute-only access establishes the live name without
++                // opening file data or sharing the held executable handle.
++                open_artifact_metadata(directory, name)?
++            } else {
++                open_relative(directory, name, false)?
++            };
+             if !stable(&observed, &self.artifact_info[index])
+                 || !same_object(&observed, &info(reopened.as_raw_handle(), false)?)
+             {
+@@ -912,3 +1009,15 @@ impl RuntimePackagePinsV3 {
+         Ok(())
+     }
+ }
++
++fn open_artifact_metadata(directory: &OwnedHandle, name: &str) -> Result<OwnedHandle> {
++    open_relative_with_access(
++        directory,
++        name,
++        false,
++        false,
++        7,
++        None,
++        FILE_READ_ATTRIBUTES | SYNCHRONIZE,
++    )
++}
+diff --git a/wake/src/runtime_same_state_install.rs b/wake/src/runtime_same_state_install.rs
+index 49ab005..0ce4c4e 100644
+--- a/wake/src/runtime_same_state_install.rs
++++ b/wake/src/runtime_same_state_install.rs
+@@ -12,6 +12,9 @@ use crate::{
+         AdmittedSameStateLedgerLeaseV3, InstallPhaseV1,
+         SameStateFailedCurrentImageV3 as FailedCurrentImageV3, SameStateLedgerAdmissionV3,
+     },
++    install_broker_legacy_owner::{
++        LegacyOwnerDispositionV1, LegacyOwnerInventoryV1, inspect_legacy_owner_candidates,
++    },
+     install_broker_offline_pins::OfflineObjectPinV2,
+     install_broker_policy::{BrokerProtectedPolicyV1, PolicyVerifiedSameStateSelectionV3},
+     install_broker_source::{
+@@ -256,6 +259,94 @@ fn original_previous(raw: &[u8]) -> Result<SameStatePreviousSelectionV3> {
+     })
+ }
+ 
++fn rollback_authority_sha256(payload: &SameStateRootSelectionApprovalV3) -> Result<String> {
++    let bytes = serde_json::to_vec(&payload.rollback_authority)
++        .map_err(|_| "WAKE_SAME_STATE_APPROVAL_INVALID")?;
++    Ok(digest(&bytes))
++}
++
++fn matching_retained_signed_selection(
++    admission: &SameStateLedgerAdmissionV3,
++    original: &[u8],
++    payload: &SameStateRootSelectionApprovalV3,
++    approval_key_sha256: &str,
++) -> Result<Option<SameStateRootSelectionApprovalV3>> {
++    let Some((prior, envelope)) = &admission.previous_completed_signed_select else {
++        return Ok(None);
++    };
++    if payload.rollback_authority.is_reconstruction()
++        || admission.install_generation != payload.install_generation
++        || prior.install_generation.checked_add(1) != Some(payload.install_generation)
++        || prior.policy_sha256 != payload.policy_sha256
++        || prior.verification_key_sha256 != approval_key_sha256
++        || prior.state_root != payload.state_snapshot.root
++        || prior.planned_selection_sha256 != payload.state_snapshot.current.sha256
++        || digest(original) != prior.planned_selection_sha256
++    {
++        return Ok(None);
++    }
++    let retained: Value =
++        serde_json::from_slice(envelope).map_err(|_| "WAKE_SAME_STATE_ENVELOPE_ESCROW_INVALID")?;
++    let signed: SameStateRootSelectionApprovalV3 =
++        serde_json::from_value(retained["payload"].clone())
++            .map_err(|_| "WAKE_SAME_STATE_ENVELOPE_ESCROW_INVALID")?;
++    if signed.operation != "SELECT_SAME_STATE_RELEASE"
++        || signed.approval_id != prior.approval_id
++        || signed.install_generation != prior.install_generation
++        || signed.policy_sha256 != prior.policy_sha256
++        || signed.planned_selection_sha256 != prior.planned_selection_sha256
++        || rollback_authority_sha256(&signed)? != prior.rollback_authority_sha256
++    {
++        return Err("WAKE_SAME_STATE_ENVELOPE_ESCROW_INVALID".into());
++    }
++    Ok(Some(signed))
++}
++
++fn retained_local_rollback_review_sha256(
++    admission: &SameStateLedgerAdmissionV3,
++    original: &[u8],
++    payload: &SameStateRootSelectionApprovalV3,
++    approval_key_sha256: &str,
++) -> Result<Option<String>> {
++    if payload.operation != "ROLLBACK_SAME_STATE_RELEASE"
++        || payload.candidate != *payload.rollback_authority.release()
++    {
++        return Ok(None);
++    }
++    let Some(signed) =
++        matching_retained_signed_selection(admission, original, payload, approval_key_sha256)?
++    else {
++        return Ok(None);
++    };
++    if signed.rollback_authority.release() == payload.rollback_authority.release() {
++        return Ok(Some(rollback_authority_sha256(payload)?));
++    }
++    Ok(None)
++}
++
++fn retained_local_predecessor_review_sha256(
++    admission: &SameStateLedgerAdmissionV3,
++    original: &[u8],
++    payload: &SameStateRootSelectionApprovalV3,
++    approval_key_sha256: &str,
++) -> Result<Option<String>> {
++    if payload.operation != "SELECT_SAME_STATE_RELEASE" {
++        return Ok(None);
++    }
++    let Some(signed) =
++        matching_retained_signed_selection(admission, original, payload, approval_key_sha256)?
++    else {
++        return Ok(None);
++    };
++    // Only the exact signed candidate's source/review evidence carries forward.
++    // Its new working receipt is still required, as are all new candidate receipts.
++    let mut previous = payload.rollback_authority.release().clone();
++    if previous.working_evidence.take().is_some() && previous == signed.candidate {
++        return Ok(Some(rollback_authority_sha256(payload)?));
++    }
++    Ok(None)
++}
++
+ /// Actual read handles only. Its factory derives all paths from fixed policy
+ /// and fixed submission roles. It grants no mutation authority.
+ pub(crate) struct SameStateReadPinsV3 {
+@@ -271,10 +362,11 @@ pub(crate) struct SameStateReadPinsV3 {
+     candidate: RuntimePackagePinsV3,
+     previous: RuntimePackagePinsV3,
+     planned: Vec<u8>,
+-    receipts: Vec<(PathBuf, OfflineObjectPinV2, String)>,
+     resume: Option<SameStateRetainedResumeV3>,
+-    _receipt_directory: Option<OfflineObjectPinV2>,
+-    receipt_root: PathBuf,
++    review_intake: SameStateReviewIntakeV3,
++    local_user: bool,
++    retained_rollback_review_sha256: Option<String>,
++    retained_predecessor_review_sha256: Option<String>,
+ }
+ 
+ enum SameStateIntakeV3 {
+@@ -288,11 +380,38 @@ impl SameStateReadPinsV3 {
+         policy: &BrokerProtectedPolicyV1,
+         admission: &SameStateLedgerAdmissionV3,
+         operation: &str,
++        request: &Value,
+     ) -> Result<Self> {
++        let rollback_authority = &request["payload"]["rollbackAuthority"];
+         match operation {
++            "SELECT_SAME_STATE_RELEASE"
++                if request["authorization"] == "LOCAL_USER_POLICY"
++                    && rollback_authority["mode"] == "VERIFIED_WORKING_PREVIOUS" =>
++            {
++                let id = rollback_authority["release"]["manifest"]["packageId"]

@@ -1,0 +1,180 @@
++        history_pins.push((refusal_path, refusal));
++        Ok(())
++    }
++
++    fn revalidate_namespace(&self) -> Result<()> {
++        let parent = self.path.parent().ok_or("WAKE_SAME_STATE_ROOT_INVALID")?;
++        for (pin, ancestor) in self.root_pins.iter().rev().zip(parent.ancestors()) {
++            pin.revalidate_path(ancestor)?;
++        }
++        for (path, pin) in &self.history_pins {
++            pin.revalidate_path(path)?;
++        }
++        Ok(())
++    }
++
++    fn record(&self) -> Result<OfflineObjectPinV2> {
++        self.revalidate_namespace()?;
++        Self::require_unused(&self.path)?;
++        if crate::store::atomic_create_bytes(&self.path, &self.record_bytes).is_err() {
++            Self::require_unused(&self.path)?;
++            return Err("WAKE_LOCAL_UPDATE_ATTEMPT_RECORD_FAILED_NO_SEND".into());
++        }
++        let mut marker = OfflineObjectPinV2::open(&self.path, false)
++            .map_err(|_| "WAKE_LOCAL_UPDATE_ATTEMPT_READBACK_FAILED_NO_SEND")?;
++        if !matches!(
++            marker.read_bounded(self.record_bytes.len()),
++            Ok(bytes) if bytes == self.record_bytes
++        ) {
++            return Err("WAKE_LOCAL_UPDATE_ATTEMPT_READBACK_FAILED_NO_SEND".into());
++        }
++        Ok(marker)
++    }
++
++    fn record_refusal(
++        &self,
++        marker: &OfflineObjectPinV2,
++        reply: &[u8],
++        exit: LocalBrokerExit,
++    ) -> Result<()> {
++        let unproven = "WAKE_LOCAL_UPDATE_REFUSAL_UNPROVEN_NO_RETRY";
++        if !exit.process_exited
++            || !exit.service_stopped
++            || local_intake_refusal_code(reply, &self.request_sha256).is_none()
++        {
++            return Err(unproven.into());
++        }
++        self.revalidate_namespace()?;
++        marker.revalidate_path(&self.path)?;
++        let evidence = LocalAttemptRefusal {
++            schema_version: 1,
++            attempt_sha256: format!("{:x}", Sha256::digest(&self.record_bytes)),
++            broker_exited_and_stopped: true,
++            broker_reply: std::str::from_utf8(reply).map_err(|_| unproven)?.into(),
++        };
++        let bytes = serde_json::to_vec(&evidence).map_err(|_| unproven)?;
++        if bytes.len() > LOCAL_ATTEMPT_RECORD_LIMIT {
++            return Err(unproven.into());
++        }
++        crate::store::atomic_create_bytes(&self.path.with_extension("refused.json"), &bytes)
++    }
++}
++
++#[derive(Clone, Copy)]
++struct FreshLocalBroker {
++    pid: u32,
++    earliest_creation: u64,
++    latest_creation: u64,
++}
++
++impl FreshLocalBroker {
++    fn from_start(receipt: &serde_json::Value, earliest: u64, latest: u64) -> Result<Self> {
++        let pid = receipt["processId"]
++            .as_u64()
++            .and_then(|value| u32::try_from(value).ok())
++            .filter(|pid| *pid > 0);
++        if receipt["status"] != "SCM_RUNNING_ONLY"
++            || receipt["authorization"] != "LOCAL_USER_POLICY"
++            || receipt["serviceStarted"] != true
++            || earliest == 0
++            || latest < earliest
++        {
++            return Err("WAKE_LOCAL_UPDATE_FRESH_BROKER_UNPROVEN_NO_SEND".into());
++        }
++        Ok(Self {
++            pid: pid.ok_or("WAKE_LOCAL_UPDATE_FRESH_BROKER_UNPROVEN_NO_SEND")?,
++            earliest_creation: earliest,
++            latest_creation: latest,
++        })
++    }
++
++    fn matches(self, pid: u32, creation: u64) -> bool {
++        pid == self.pid && (self.earliest_creation..=self.latest_creation).contains(&creation)
++    }
++}
++
++fn current_filetime() -> u64 {
++    let mut time = FileTime::default();
++    unsafe { GetSystemTimeAsFileTime(&mut time) };
++    time.as_u64()
++}
++
++/// Starting the fixed broker does not grant install authority. Require both
++/// prospective proof and a fresh SCM owner before recording the only attempt.
++pub fn update_fixed_broker_local_once(request: &[u8]) -> Result<serde_json::Value> {
++    let payload = decode_local_user_request(request)?;
++    let policy = load_fixed_broker_policy_read_only()?;
++    policy.current_process_local_updater()?;
++    let request_sha256 = format!("{:x}", Sha256::digest(request));
++    let attempt = match LocalUpdateAttempt::for_policy(
++        &policy,
++        payload.install_generation,
++        &request_sha256,
++    ) {
++        Ok(attempt) => attempt,
++        Err(error) if error == LOCAL_ATTEMPT_FENCED => {
++            // A later invocation has no original process handle. Only the
++            // protected terminal transaction may be reported, never its exit
++            // or the present runtime selection. All other fences stay sticky.
++            let observe = || -> Result<_> {
++                let before = policy.readback()?;
++                if before.policy_sha256 != payload.policy_sha256 {
++                    return Err(LOCAL_ATTEMPT_FENCED.into());
++                }
++                let recorded = crate::install_broker_ledger::inspect_fixed_same_state_result(
++                    payload.install_generation,
++                    &request_sha256,
++                )?;
++                if policy.readback()? != before {
++                    return Err(LOCAL_ATTEMPT_FENCED.into());
++                }
++                let payload = serde_json::to_value(&payload)
++                    .map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
++                retained_local_update_result(recorded, &payload, &request_sha256)
++                    .ok_or_else(|| LOCAL_ATTEMPT_FENCED.into())
++            };
++            return observe().map_err(|_| error);
++        }
++        Err(error) => return Err(error),
++    };
++    inspect_local_update_request(request, &payload, &policy, true)?;
++    let earliest = current_filetime();
++    let started = crate::install_broker_lifecycle::start_fixed_broker_for_local_update()?;
++    let fresh = FreshLocalBroker::from_start(&started, earliest, current_filetime())?;
++    connect_at(&policy, FIXED_BROKER_PIPE_NAME, true, Some(fresh))?
++        .submit_local_user_selection(request, Some(attempt))
++}
++
++/// Attach only after checking that the local request's generation has no
++/// prior attempt. A refused submission must not consume a running broker's
++/// single request connection merely to discover its local fence.
++pub fn submit_fixed_local_update_on_running_broker(
++    policy: &BrokerProtectedPolicyV1,
++    request: &[u8],
++) -> Result<serde_json::Value> {
++    let payload = decode_local_user_request(request)?;
++    policy.current_process_local_updater()?;
++    let request_sha256 = format!("{:x}", Sha256::digest(request));
++    let attempt =
++        LocalUpdateAttempt::for_policy(policy, payload.install_generation, &request_sha256)?;
++    connect_fixed_broker_for_local_update(policy)?
++        .submit_local_user_selection(request, Some(attempt))
+ }
+ 
+ pub(crate) fn same_state_complete_reply_matches(
+@@ -1120,44 +1888,109 @@ pub(crate) fn local_user_complete_reply_matches(
+ pub fn connect_fixed_broker_for_approval(
+     policy: &BrokerProtectedPolicyV1,
+ ) -> Result<FixedBrokerApprovalClient<'_>> {
+-    connect_at(policy, FIXED_BROKER_PIPE_NAME)
++    connect_at(policy, FIXED_BROKER_PIPE_NAME, false, None)
++}
++
++/// An enrolled local update may arrive before a just-started service has
++/// created its pipe. Only a missing pipe is polled, before any connection.
++pub fn connect_fixed_broker_for_local_update(
++    policy: &BrokerProtectedPolicyV1,
++) -> Result<FixedBrokerApprovalClient<'_>> {
++    policy.current_process_local_updater()?;
++    connect_at(policy, FIXED_BROKER_PIPE_NAME, true, None)
++}

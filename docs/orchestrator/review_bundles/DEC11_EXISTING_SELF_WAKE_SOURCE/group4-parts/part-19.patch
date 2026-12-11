@@ -1,0 +1,180 @@
+-    if !auth.local_backend_only {
+-        return Ok(None);
++) -> Result<(fs::File, Option<SourceBridge>), String> {
++    with_promotion_lifecycle(
++        workspace,
++        || canonical_listener_available(workspace),
++        || {
++            retirement::admit_stopped_source(workspace, auth)?;
++            SourceBridge::start(workspace, auth).map(|(bridge, _)| bridge)
++        },
++    )
++}
++
++pub(crate) fn check_local_source_before_claim(
++    workspace: &Path,
++    preflight: Option<&ReviewedPromotionAuthorizationV1>,
++) -> Result<(), String> {
++    check_source_readiness(
++        workspace,
++        preflight,
++        canonical_listener_available(workspace)?,
++    )
++}
++
++fn check_source_readiness(
++    workspace: &Path,
++    preflight: Option<&ReviewedPromotionAuthorizationV1>,
++    listener_available: bool,
++) -> Result<(), String> {
++    if listener_available {
++        return Ok(());
+     }
+-    let listener_possible = [
+-        IpAddr::V4(Ipv4Addr::LOCALHOST),
+-        IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+-    ]
+-    .iter()
+-    .any(|ip| {
+-        TcpStream::connect_timeout(&SocketAddr::new(*ip, 3200), Duration::from_millis(250)).is_ok()
+-    });
+-    if listener_possible {
+-        return Ok(None);
++    let canonical = canonical_workspace_file(
++        workspace,
++        &workspace.join("target/release/catdesk.exe"),
++        "canonical release",
++    )?;
++    let prior = sha256_file(&canonical)?;
++    qualified_config(workspace, &prior)
++        .map_err(|_| "REVIEWED_PROMOTION_STOPPED_SOURCE_UNQUALIFIED".to_string())?;
++    if let Some(authorized) = preflight {
++        if authorized.prior_canonical_sha256 != prior {
++            return Err("REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".into());
++        }
++        retirement::check_stopped_source_history(workspace, authorized)
++            .map_err(|_| "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".to_string())?;
++    }
++    Ok(())
++}
++
++fn canonical_listener_available(workspace: &Path) -> Result<bool, String> {
++    inspect_source_listener(
++        crate::control_plane_supervisor::FIXED_LOCAL_BACKEND_PORT,
++        || {
++            canonical_workspace_file(
++                workspace,
++                &workspace.join("target/release/catdesk.exe"),
++                "canonical release",
++            )
++        },
++    )
++}
++
++fn inspect_source_listener(
++    port: u16,
++    canonical_image: impl FnOnce() -> Result<PathBuf, String>,
++) -> Result<bool, String> {
++    let failure = || SOURCE_LISTENER_UNPROVEN.to_string();
++    let owners = windows_listener_owner_pids(port).map_err(|_| failure())?;
++    match owners.as_slice() {
++        [] => Ok(false),
++        [pid] => {
++            let canonical = canonical_image().map_err(|_| failure())?;
++            let live =
++                windows_process_is_exact_and_alive(*pid, &canonical).map_err(|_| failure())?;
++            if !live || windows_listener_owner_pids(port).map_err(|_| failure())? != owners {
++                return Err(failure());
++            }
++            Ok(true)
++        }
++        _ => Err(failure()),
+     }
++}
++
++fn with_promotion_lifecycle(
++    workspace: &Path,
++    listener_available: impl FnOnce() -> Result<bool, String>,
++    start_bridge: impl FnOnce() -> Result<SourceBridge, String>,
++) -> Result<(fs::File, Option<SourceBridge>), String> {
+     let _mutation = retirement::mutation_lease(workspace)?;
+     let lifecycle = lifecycle_lease(workspace)?;
+-    retirement::admit_stopped_source(workspace, auth)?;
+-    let (mut bridge, _) = SourceBridge::start(workspace, auth)?;
+-    bridge._lifecycle = Some(lifecycle);
+-    Ok(Some(bridge))
++    // A live listener can disappear during handoff. Decide only after
++    // startup is fenced, and hold the lease through the terminal receipt.
++    let bridge = if listener_available()? {
++        None
++    } else {
++        Some(start_bridge()?)
++    };
++    Ok((lifecycle, bridge))
+ }
+ 
+ #[cfg(test)]
+@@ -245,6 +326,77 @@ mod tests {
+         fs::remove_dir_all(root).unwrap();
+     }
+ 
++    #[test]
++    fn live_promotion_source_retains_public_lifecycle_lease() {
++        let temp = std::env::temp_dir().canonicalize().unwrap();
++        let root = temp.join(format!("CatDesk-LiveSourceFixture-{}", Uuid::new_v4()));
++        fs::create_dir_all(root.join(".catdesk/release-pair-control")).unwrap();
++        let path = root.join(".catdesk/release-pair-control/stopped-owner.lock");
++        fs::write(&path, b"existing lifecycle lock").unwrap();
++
++        let competing = lifecycle_lease(&root).unwrap();
++        assert!(
++            with_promotion_lifecycle(
++                &root,
++                || panic!("must not inspect a listener while startup owns the lease"),
++                || panic!("must not start a second owner"),
++            )
++            .is_err()
++        );
++        drop(competing);
++
++        let (lease, bridge) = with_promotion_lifecycle(
++            &root,
++            || {
++                assert!(lifecycle_lease(&root).is_err());
++                Ok(true)
++            },
++            || panic!("a live listener must not start a bridge"),
++        )
++        .unwrap();
++        assert!(bridge.is_none());
++        assert!(lifecycle_lease(&root).is_err());
++        drop(lease);
++        drop(lifecycle_lease(&root).unwrap());
++        assert_eq!(fs::read(path).unwrap(), b"existing lifecycle lock");
++        assert_eq!(root.canonicalize().unwrap().parent(), Some(temp.as_path()));
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn missing_stopped_source_qualification_is_reported_before_any_claim() {
++        let temp = std::env::temp_dir().canonicalize().unwrap();
++        let root = temp.join(format!("CatDesk-SourcePreclaimFixture-{}", Uuid::new_v4()));
++        fs::create_dir_all(root.join("target/release")).unwrap();
++        let image = root.join("target/release/catdesk.exe");
++        fs::write(&image, b"disposable canonical bytes").unwrap();
++        let error = check_source_readiness(&root, None, false).unwrap_err();
++        assert_eq!(error, "REVIEWED_PROMOTION_STOPPED_SOURCE_UNQUALIFIED");
++        assert!(!root.join(".catdesk").exists());
++        assert_eq!(fs::read(image).unwrap(), b"disposable canonical bytes");
++        check_source_readiness(&root, None, true).unwrap();
++        assert!(!root.join(".catdesk").exists());
++        assert_eq!(root.canonicalize().unwrap().parent(), Some(temp.as_path()));
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[test]
++    fn source_listener_inspection_requires_the_exact_live_image() {
++        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
++        let port = listener.local_addr().unwrap().port();
++        let image = std::env::current_exe().unwrap().canonicalize().unwrap();
++        assert!(inspect_source_listener(port, || Ok(image.clone())).unwrap());

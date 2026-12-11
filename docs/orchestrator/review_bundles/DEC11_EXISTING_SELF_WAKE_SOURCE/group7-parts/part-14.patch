@@ -1,0 +1,180 @@
+-                (old.approval_id, old.signed_approval_sha256)
+-            };
+-            if (id == binding.approval_id || payload == binding.signed_payload_sha256)
+-                && !(generation == binding.install_generation
+-                    && admission.resume_binding.as_ref() == Some(&binding))
+-            {
+-                return Err("WAKE_LEDGER_APPROVAL_REPLAY".into());
+-            }
+-        }
++        require_no_other_approval(
++            self.root,
++            &binding.protected_root,
++            &binding.approval_id,
++            &binding.signed_payload_sha256,
++            (admission.resume_binding.as_ref() == Some(&binding))
++                .then_some(binding.install_generation),
++        )?;
+         let (phase, digest) = if let Some(previous) = &admission.resume_binding {
+             if previous != &binding {
+                 return Err("WAKE_LEDGER_APPROVAL_CONFLICT".into());
+@@ -1103,7 +1232,7 @@ mod tests {
+     #[test]
+     fn same_state_native_post_pointer_resume_preserves_both_escrows_and_consumption() {
+         let (path, root, _, _) = super::super::tests::fixture();
+-        let guard = BrokerLedgerGuard::acquire(&root).unwrap();
++        let mut guard = BrokerLedgerGuard::acquire(&root).unwrap();
+         let original = b"original selection\r\n";
+         let envelope = b"synthetic metadata fixture, no installation authority";
+         let mut b = binding(original);
+@@ -1173,6 +1302,18 @@ mod tests {
+                         .unwrap(),
+                     "WAKE_LEDGER_PRIOR_INCOMPLETE"
+                 );
++                assert_eq!(
++                    inspect_same_state_result(&root, 1, &b.signed_envelope_sha256).unwrap_err(),
++                    "WAKE_LEDGER_CONTENDER_BUSY"
++                );
++                drop(guard);
++                let result =
++                    inspect_same_state_result(&root, 1, &b.signed_envelope_sha256).unwrap();
++                assert_eq!(result["state"], "INCOMPLETE_NO_RETRY");
++                assert_eq!(result["latestPhase"], "pointer-switched");
++                assert_eq!(result["lastRecordSha256"], prior);
++                assert_eq!(result["replayAuthorized"], false);
++                guard = BrokerLedgerGuard::acquire(&root).unwrap();
+             }
+         }
+         let inventory = ledger_inventory(&root).unwrap();
+@@ -1222,6 +1363,55 @@ mod tests {
+             "WAKE_LEDGER_APPROVAL_REPLAY"
+         );
+         drop(guard);
++        let result = inspect_same_state_result(&root, 1, &b.signed_envelope_sha256).unwrap();
++        assert_eq!(result["state"], "COMPLETE");
++        assert_eq!(result["lastRecordSha256"], prior);
++        assert_eq!(result["plannedSelectionSha256"], b.planned_selection_sha256);
++        assert_eq!(result["liveAcceptanceVerified"], false);
++        let request = serde_json::json!({
++            "installGeneration": b.install_generation,
++            "plannedSelectionSha256": b.planned_selection_sha256
++        });
++        let historical = crate::install_broker_client::retained_local_update_result(
++            result.clone(),
++            &request,
++            &b.signed_envelope_sha256,
++        )
++        .expect("later reader projects only exact protected terminal history");
++        assert_eq!(
++            historical["state"],
++            "WAKE_LOCAL_UPDATE_COMPLETE_RECORDED_ONLY"
++        );
++        assert_eq!(historical["recordedResult"]["lastRecordSha256"], prior);
++        assert_eq!(historical["clientObservedBrokerExit"], false);
++        assert_eq!(historical["currentSelectionVerified"], false);
++        assert_eq!(historical["serviceStarted"], false);
++        assert_eq!(historical["replayAuthorized"], false);
++        let recovered = crate::install_broker_client::recover_local_result_for_fixture(
++            result,
++            &request,
++            &b.signed_envelope_sha256,
++        )
++        .expect("client accepts the exact terminal projection emitted by the native reader");
++        assert_eq!(
++            recovered["state"],
++            "WAKE_LOCAL_UPDATE_COMPLETE_RECOVERED_FROM_LEDGER"
++        );
++        assert_eq!(recovered["recordedResult"]["lastRecordSha256"], prior);
++        for (generation, hash) in [(1, "0".repeat(64)), (3, b.signed_envelope_sha256.clone())] {
++            let absent = inspect_same_state_result(&root, generation, &hash).unwrap();
++            assert_eq!(absent["state"], "NOT_FOUND_NO_RETRY");
++            assert_eq!(absent["replayAuthorized"], false);
++            assert!(absent.get("lastRecordSha256").is_none());
++            assert!(
++                crate::install_broker_client::retained_local_update_result(absent, &request, &hash)
++                    .is_none()
++            );
++        }
++        let mut lock = open_optional(&root, GLOBAL_LOCK_NAME).unwrap().unwrap();
++        assert!(lock.write_all(b"not writable").is_err());
++        assert_eq!(lock.metadata().unwrap().len(), 0);
++        drop(lock);
+         drop(root);
+         std::fs::remove_file(path.join(record_name_v3(2, InstallPhaseV1::Intent))).unwrap();
+         std::fs::remove_file(path.join(record_name_v3(1, InstallPhaseV1::NewOwnerProven))).unwrap();
+@@ -1284,6 +1474,90 @@ mod tests {
+         super::super::tests::remove_fixture(&path, 1);
+     }
+ 
++    #[test]
++    fn same_state_fresh_readback_binds_generation_and_refuses_retained_requests() {
++        let (path, root, _, _) = super::super::tests::fixture();
++        let original = b"fixture original selection";
++        let envelope = b"fixture received envelope";
++        let mut retained = binding(original);
++        retained.protected_root = root_info(&root).unwrap();
++        retained.signed_envelope_sha256 = format!("{:x}", Sha256::digest(envelope));
++        let next_sha = "b".repeat(64);
++        let inspect = |observed: &SameStateLedgerAdmissionV3| {
++            assert!(observed.resume_binding.is_none());
++            assert!(observed.original_envelope.is_none());
++            assert!(matches!(
++                BrokerLedgerGuard::acquire(&root),
++                Err(e) if e == "WAKE_LEDGER_CONTENDER_BUSY"
++            ));
++            Ok(observed.install_generation)
++        };
++        assert_eq!(
++            with_fresh_same_state_readback(&root, 1, &next_sha, 1000, inspect).unwrap(),
++            1
++        );
++        let reject_callback = |_observed: &SameStateLedgerAdmissionV3| -> Result<()> {
++            panic!("readback must refuse before inspection")
++        };
++        assert_eq!(
++            with_fresh_same_state_readback(&root, 2, &next_sha, 1000, reject_callback).unwrap_err(),
++            "WAKE_LOCAL_UPDATE_GENERATION_CHANGED"
++        );
++        let intent = path.join(record_name_v3(1, InstallPhaseV1::Intent));
++        assert!(!intent.exists());
++        let owner = BrokerLedgerGuard::acquire(&root).unwrap();
++        write_v3(
++            &root,
++            &retained.protected_root,
++            &fixture_record(
++                &retained,
++                InstallPhaseV1::Intent,
++                &"0".repeat(64),
++                original,
++                envelope,
++            ),
++        )
++        .unwrap();
++        drop(owner);
++        let previous = std::fs::read(&intent).unwrap();
++        assert_eq!(
++            with_fresh_same_state_readback(
++                &root,
++                1,
++                &retained.signed_envelope_sha256,
++                1000,
++                reject_callback
++            )
++            .unwrap_err(),
++            "WAKE_LOCAL_UPDATE_REQUEST_ALREADY_RECORDED_NO_RETRY"
++        );
++        assert_eq!(
++            with_fresh_same_state_readback(&root, 2, &next_sha, 1000, reject_callback).unwrap_err(),
++            "WAKE_LEDGER_PRIOR_INCOMPLETE"
++        );
++        let lock = BrokerLedgerGuard::acquire(&root).unwrap();
++        assert_eq!(
++            require_no_other_approval(
++                &root,
++                &retained.protected_root,
++                &retained.approval_id,
++                &next_sha,
++                None
++            )
++            .unwrap_err(),
++            "WAKE_LEDGER_APPROVAL_REPLAY"

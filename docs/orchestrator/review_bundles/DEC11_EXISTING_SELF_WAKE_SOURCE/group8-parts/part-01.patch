@@ -1,0 +1,180 @@
+diff --git a/src/operator_wake_broker.rs b/src/operator_wake_broker.rs
+new file mode 100644
+index 0000000..f298862
+--- /dev/null
++++ b/src/operator_wake_broker.rs
+@@ -0,0 +1,508 @@
++//! Signed maintenance submission in the existing CatDesk controller process.
++//!
++//! The legacy inventory intentionally refuses live CatDeskWakeHost.exe actors.
++//! A Host-named installer client waiting for that broker therefore cannot be
++//! the submission process. This closed controller action uses the existing
++//! native client directly; it does not rename a Host, exempt a PID, start the
++//! service, sign, retry, or replace the broker's independent admission checks.
++
++use serde::Deserialize;
++use serde_json::Value;
++use sha2::{Digest, Sha256};
++use std::{fs::File, io::Read, path::PathBuf};
++
++const MAX_ENVELOPE: usize = 16 * 1024;
++const ARGUMENTS: &str = "WAKE_MAINTENANCE_ARGUMENTS_INVALID";
++
++pub(crate) fn refusal(error: &str) -> Value {
++    // Forward only native category tokens, never an arbitrary OS/path/body.
++    let code = if (error.starts_with("WAKE_")
++        || error.starts_with("HOST_INSTALL_")
++        || error == "WEB_DEVELOPMENT_INSTALLED_OPERATION_UNAVAILABLE")
++        && (3..=96).contains(&error.len())
++        && error
++            .bytes()
++            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
++    {
++        error
++    } else {
++        "WAKE_MAINTENANCE_REFUSED_INSPECT_RECORDS"
++    };
++    serde_json::json!({"error":code})
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub(crate) enum Action {
++    Preflight,
++    Submit(Submission),
++}
++
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub(crate) struct Submission {
++    approval: PathBuf,
++    expected_sha256: String,
++}
++
++pub(crate) fn parse(args: &[String]) -> Result<Action, String> {
++    if args == ["operator", "wake-broker", "preflight"] {
++        return Ok(Action::Preflight);
++    }
++    if args.len() != 7
++        || args[..4]
++            != [
++                "operator",
++                "wake-broker",
++                "submit-signed-selection",
++                "--approval-file",
++            ]
++        || args[5] != "--expected-approval-sha256"
++        || args[4].len() > 4096
++        || args[4].chars().any(char::is_control)
++        || !local_absolute_path(&args[4])
++        || args[6].len() != 64
++        || !args[6]
++            .bytes()
++            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++    {
++        return Err(ARGUMENTS.into());
++    }
++    Ok(Action::Submit(Submission {
++        approval: args[4].clone().into(),
++        expected_sha256: args[6].clone(),
++    }))
++}
++
++fn local_absolute_path(value: &str) -> bool {
++    use std::path::{Component, Path};
++    let path = Path::new(value);
++    if !path.is_absolute()
++        || path
++            .components()
++            .any(|c| matches!(c, Component::CurDir | Component::ParentDir))
++    {
++        return false;
++    }
++    #[cfg(windows)]
++    {
++        use std::path::Prefix;
++        matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
++    }
++    #[cfg(not(windows))]
++    true
++}
++
++fn require_controller_role(image: &std::path::Path) -> Result<(), String> {
++    if !image
++        .file_name()
++        .and_then(|n| n.to_str())
++        .is_some_and(|n| n.eq_ignore_ascii_case("catdesk.exe"))
++    {
++        return Err("WAKE_MAINTENANCE_CONTROLLER_ROLE_REQUIRED".into());
++    }
++    Ok(())
++}
++
++#[derive(Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct SignedFrame {
++    payload: Value,
++    signature_hex: String,
++}
++
++fn with_frozen_request(
++    action: Submission,
++    submit_once: impl FnOnce(&[u8]) -> Result<Value, String>,
++) -> Result<Value, String> {
++    let mut options = std::fs::OpenOptions::new();
++    options.read(true);
++    #[cfg(windows)]
++    {
++        use std::os::windows::fs::OpenOptionsExt;
++        // Hold the exact consumed bytes against write/delete while the one
++        // native submission runs. No later operation consumes the pathname.
++        options.share_mode(1).custom_flags(0x0020_0000);
++    }
++    let mut file = options
++        .open(&action.approval)
++        .map_err(|_| "WAKE_MAINTENANCE_ENVELOPE_UNAVAILABLE")?;
++    let metadata = file
++        .metadata()
++        .map_err(|_| "WAKE_MAINTENANCE_ENVELOPE_UNAVAILABLE")?;
++    #[cfg(windows)]
++    {
++        use std::os::windows::fs::MetadataExt;
++        if metadata.file_attributes() & 0x400 != 0 {
++            return Err("WAKE_MAINTENANCE_ENVELOPE_UNSAFE".into());
++        }
++    }
++    if !metadata.is_file() || metadata.len() == 0 || metadata.len() > MAX_ENVELOPE as u64 {
++        return Err("WAKE_MAINTENANCE_ENVELOPE_SIZE_INVALID".into());
++    }
++    let raw = read_bounded(&mut file)?;
++    if raw.len() as u64 != metadata.len()
++        || format!("{:x}", Sha256::digest(&raw)) != action.expected_sha256
++    {
++        return Err("WAKE_MAINTENANCE_ENVELOPE_HASH_MISMATCH".into());
++    }
++    let frame: SignedFrame =
++        serde_json::from_slice(&raw).map_err(|_| "WAKE_MAINTENANCE_SIGNED_FRAME_INVALID")?;
++    if frame.signature_hex.len() != 128
++        || !frame
++            .signature_hex
++            .bytes()
++            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++        || frame.payload["schemaVersion"] != 3
++        || frame.payload["operation"] != "SELECT_SAME_STATE_RELEASE"
++    {
++        return Err("WAKE_MAINTENANCE_SIGNED_FRAME_INVALID".into());
++    }
++    // This framing/hash check grants no signature or transaction authority.
++    // Native policy/service/pipe attestation and the broker verify the original
++    // complete signed bytes. The wrapper retains its durable one-shot fence.
++    let result = submit_once(&raw);
++    drop(file);
++    result
++}
++
++fn read_bounded(file: &mut File) -> Result<Vec<u8>, String> {
++    let mut bytes = Vec::new();
++    file.take(MAX_ENVELOPE as u64 + 1)
++        .read_to_end(&mut bytes)
++        .map_err(|_| "WAKE_MAINTENANCE_ENVELOPE_UNAVAILABLE")?;
++    if bytes.len() > MAX_ENVELOPE {
++        return Err("WAKE_MAINTENANCE_ENVELOPE_SIZE_INVALID".into());
++    }

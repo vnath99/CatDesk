@@ -1,0 +1,180 @@
+@@ -85,6 +193,41 @@ pub(super) fn reconcile_with_observer(
+     execute: bool,
+     paired: impl Fn(&Store) -> Result<protocol::Target>,
+     observe: impl Fn(&Path) -> Result<()>,
++) -> Result<Value> {
++    reconcile_evidence(
++        workspace,
++        expected,
++        execute,
++        |store| paired(store).map(LoginEvidence::Paired),
++        observe,
++    )
++}
++
++pub fn reconcile_initial_login(
++    workspace: &Path,
++    expected: &str,
++    execute: bool,
++    proof: &InitialLogin,
++    check: impl Fn(&Store) -> Result<()>,
++) -> Result<Value> {
++    reconcile_evidence(
++        workspace,
++        expected,
++        execute,
++        |store| {
++            check(store)?;
++            Ok(LoginEvidence::Initial(proof.clone()))
++        },
++        observe_profile,
++    )
++}
++
++pub(super) fn reconcile_evidence(
++    workspace: &Path,
++    expected: &str,
++    execute: bool,
++    evidence: impl Fn(&Store) -> Result<LoginEvidence>,
++    observe: impl Fn(&Path) -> Result<()>,
+ ) -> Result<Value> {
+     let workspace = canonical_workspace(workspace)?;
+     let dev = dev_dir(&workspace);
+@@ -94,16 +237,12 @@ pub(super) fn reconcile_with_observer(
+         validated_authority_for_login_recovery(&workspace, false, false, Some(expected))?
+             .ok_or("DEV_RUNTIME_NOT_PREPARED")?;
+     let _backend = backend_lock(&workspace)?;
+-    let store = Store::open(&root)?;
+-    let _host = store.host_lock()?;
++    let store = Store::open_read_only(&root)?;
++    let _host = Store::open_existing_writer(&root)?.host_lock()?;
+     let _browser = runtime::browser_session_lock(&root, Duration::ZERO)?;
+     require_stopped_control(&root)?;
+-    let target = paired(&store)?;
+-    target.validate()?;
+-    if target.digest != value.target_sha256 {
+-        return Err("DEV_LOGIN_RECOVERY_TARGET_CHANGED".into());
+-    }
+-    validate_against_production(&authority, &target.url)?;
++    let original = evidence(&store)?;
++    original.check(&value, &authority)?;
+     let archive = dev.join(format!("login-recovered-{expected}.json"));
+     let journal = dev.join(format!("login-recovery-{expected}.json"));
+     if present(&archive)? {
+@@ -114,26 +253,28 @@ pub(super) fn reconcile_with_observer(
+     observe(&root)?;
+     if validated_authority_for_login_recovery(&workspace, false, false, Some(expected))?
+         != Some((root.clone(), authority))
+-        || paired(&store)? != target
++        || evidence(&store)? != original
+     {
+         return Err("DEV_LOGIN_RECOVERY_AUTHORITY_CHANGED".into());
+     }
+     require_stopped_control(&root)?;
+     marker_target(&marker, expected)?;
+-    let result = json!({"schemaVersion":1,"mode":"DEVELOPMENT_UNPROTECTED",
++    let mut result = json!({"schemaVersion":1,"mode":"DEVELOPMENT_UNPROTECTED",
+         "status":if execute {"LOGIN_ONLY_MARKER_ARCHIVED"} else {"LOGIN_RECOVERY_PREFLIGHT_PASSED"},
+-        "markerSha256":expected,"targetSha256":target.digest,"targetGeneration":target.generation,
++        "markerSha256":expected,
+         "currentProfileQuiescenceVerified":true,"historicalJobExitInferred":false,
+         "historicalSubmissionOutcome":"UNCHANGED_UNPROVEN","markerArchived":execute,
+         "browserStarted":false,"hostStarted":false,"messagesSent":0,
+         "bindingChanged":false,"draftsInspected":false,"releaseSelectionChanged":false});
++    original.add_receipt_fields(&mut result);
+     if !execute {
+         return Ok(result);
+     }
+-    let intent = json!({"schemaVersion":1,"purpose":"DEV_LOGIN_ONLY_RECOVERY_V1",
+-        "markerSha256":expected,"targetSha256":target.digest,"targetGeneration":target.generation,
++    let mut intent = json!({"schemaVersion":1,"purpose":"DEV_LOGIN_ONLY_RECOVERY_V1",
++        "markerSha256":expected,
+         "phase":"PREPARED_ARCHIVE_EXISTENCE_IS_COMMIT_WITNESS",
+         "historicalSubmissionOutcome":"UNCHANGED_UNPROVEN"});
++    original.add_receipt_fields(&mut intent);
+     if present(&journal)? {
+         if read_json::<Value>(&journal, 4096)? != intent {
+             return Err("DEV_LOGIN_RECOVERY_JOURNAL_CHANGED".into());
+diff --git a/wake/src/development_runtime.rs b/wake/src/development_runtime.rs
+index cb988e0..297313a 100644
+--- a/wake/src/development_runtime.rs
++++ b/wake/src/development_runtime.rs
+@@ -17,17 +17,16 @@ use std::{
+     collections::{BTreeMap, BTreeSet},
+     ffi::{OsStr, c_void},
+     fs::{self, File, OpenOptions},
+-    io::{BufRead, BufReader, IsTerminal, Read, Write},
++    io::{Read, Write},
+     os::windows::{
+         ffi::OsStrExt,
+         fs::MetadataExt,
+         io::{AsRawHandle, FromRawHandle},
+     },
+     path::{Path, PathBuf},
+-    process::{Child, Command, Stdio},
+-    sync::mpsc,
++    process::{Command, Stdio},
+     thread,
+-    time::{Duration, Instant},
++    time::Duration,
+ };
+ 
+ const PURPOSE: &str = "CATDESK_WAKE_DEVELOPMENT_UNPROTECTED_V1";
+@@ -58,7 +57,7 @@ mod foreground;
+ 
+ #[path = "development_login_recovery.rs"]
+ mod login_recovery;
+-pub use login_recovery::reconcile_login;
++pub use login_recovery::{InitialLogin, reconcile_initial_login, reconcile_login};
+ 
+ #[path = "development_root_view.rs"]
+ mod root_view;
+@@ -333,7 +332,7 @@ fn wide(value: &OsStr) -> Vec<u16> {
+     value.encode_wide().chain([0]).collect()
+ }
+ 
+-fn plain(path: &Path, directory: bool) -> Result<()> {
++pub(crate) fn plain(path: &Path, directory: bool) -> Result<()> {
+     let metadata = fs::symlink_metadata(path).map_err(|_| "DEV_RUNTIME_OBJECT_UNAVAILABLE")?;
+     if metadata.file_attributes() & 0x400 != 0
+         || metadata.file_type().is_symlink()
+@@ -679,7 +678,7 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path, limit: u64) -> Result<T>
+     serde_json::from_slice(&bytes).map_err(|_| "DEV_RUNTIME_RECORD_INVALID".into())
+ }
+ 
+-fn write_json_new(path: &Path, value: &impl Serialize) -> Result<()> {
++pub(crate) fn write_json_new(path: &Path, value: &impl Serialize) -> Result<()> {
+     let bytes = serde_json::to_vec(value).map_err(|_| "DEV_RUNTIME_ENCODING_INVALID")?;
+     write_new(path, &bytes)
+ }
+@@ -1722,7 +1721,10 @@ fn conversation_id(url: &str) -> Result<&str> {
+ }
+ 
+ fn validate_against_production(authority: &Authority, target_url: &str) -> Result<()> {
+-    let wanted = conversation_id(target_url)?;
++    validate_production_roots(authority, Some(conversation_id(target_url)?))
++}
++
++fn validate_production_roots(authority: &Authority, wanted: Option<&str>) -> Result<()> {
+     for item in &authority.production_roots {
+         let root = Path::new(&item.path);
+         let observed = match fs::symlink_metadata(root) {
+@@ -1755,7 +1757,7 @@ fn validate_against_production(authority: &Authority, target_url: &str) -> Resul
+             target
+                 .validate()
+                 .map_err(|_| "DEV_PRODUCTION_TARGETS_INVALID")?;
+-            if conversation_id(&target.url)? == wanted {
++            if Some(conversation_id(&target.url)?) == wanted {
+                 return Err("DEV_TARGET_SHARED_WITH_PRODUCTION".into());
+             }
+         }
+@@ -2129,7 +2131,7 @@ struct LoginPreflight {
+     profile: PathBuf,
+     primitives: PathBuf,
+     primitives_sha256: String,
+-    target_generation: u64,
++    target_generation: Option<u64>,
+     _host: crate::store::HostLease,
+     _browser: File,
+ }
+@@ -2189,7 +2191,7 @@ fn login_preflight(workspace: &Path, target_url: &str) -> Result<LoginPreflight>

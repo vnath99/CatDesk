@@ -1,0 +1,180 @@
++        drop(wake);
++        std::fs::remove_dir_all(parent).unwrap();
++    }
++
+     #[test]
+     fn quarantine_disposition_cli_requires_explicit_unknown_ack_and_exact_identity() {
+         let prepare = args(&[
+@@ -3150,10 +3577,18 @@ mod tests {
+             {"role":"ASSISTANT","text":"r".repeat(16000),"textComplete":true}
+         ]});
+         assert_eq!(review_text(&snapshot, &expected).unwrap().len(), 16000);
++        for size in [33980, 48 * 1024, 63440, 96 * 1024] {
++            snapshot["messages"][1]["text"] = json!("r".repeat(size));
++            assert_eq!(review_text(&snapshot, &expected).unwrap().len(), size);
++        }
++        snapshot["messages"][1]["text"] = json!("😀".repeat(24576));
++        assert_eq!(review_text(&snapshot, &expected).unwrap().len(), 96 * 1024);
++        snapshot["messages"][1]["text"] = json!("😀".repeat(24577));
++        assert!(review_text(&snapshot, &expected).is_err());
+         snapshot["messages"][1]["text"] =
+             json!("A UI may say This response couldn't load. Preserve the receipt.");
+         assert!(review_text(&snapshot, &expected).is_ok());
+-        snapshot["messages"][1]["text"] = json!("r".repeat(32769));
++        snapshot["messages"][1]["text"] = json!("r".repeat(96 * 1024 + 1));
+         assert_eq!(
+             review_text(&snapshot, &expected).unwrap_err(),
+             "WEB_REVIEW_RESPONSE_NOT_COMPLETE"
+@@ -3685,6 +4120,41 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn assignment_preflight_accepts_only_a_project_and_absolute_draft() {
++        let path = std::env::temp_dir().join("assignment.json");
++        let base = args(&[
++            "operator",
++            "web",
++            "work",
++            "assignment-preflight",
++            "--project-id",
++            "alpha",
++            "--assignment-file",
++            path.to_str().unwrap(),
++        ]);
++        assert_eq!(
++            parse(&base).unwrap(),
++            WebAction::WorkAssignmentPreflight {
++                project_id: "alpha".into(),
++                assignment_file: path
++            }
++        );
++        let mut relative = base.clone();
++        *relative.last_mut().unwrap() = "assignment.json".into();
++        assert!(parse(&relative).is_err());
++        for flags in [
++            &["--execute"][..],
++            &["--allow-manual-wake"][..],
++            &["--input-file", "pins.json"][..],
++            &["--workspace", "other"][..],
++        ] {
++            let mut changed = base.clone();
++            changed.extend(args(flags));
++            assert!(parse(&changed).is_err());
++        }
++    }
++
+     #[test]
+     fn target_binding_requires_explicit_previous_authority() {
+         let base = [
+@@ -3815,8 +4285,21 @@ mod tests {
+                 request_id: "existing-one".into(),
+                 call_id: "wake-one".into(),
+                 event_id: "wake-intent-one".into(),
++                retire_expired: false,
++                retry_startup_sha256: None,
+             }
+         );
++        let mut retry = base.clone();
++        retry[3] = "manual-wake-retry-startup".into();
++        assert!(parse(&retry).is_err());
++        retry.extend(args(&["--expected-delivery-sha256", &"A".repeat(64)]));
++        assert!(parse(&retry).is_err());
++        *retry.last_mut().unwrap() = "a".repeat(64);
++        assert!(
++            matches!(parse(&retry).unwrap(), WebAction::WorkManualWakeDeliver {
++            retire_expired: false, retry_startup_sha256: Some(hash), ..
++        } if hash == "a".repeat(64))
++        );
+         for option in [
+             "--message",
+             "--conversation-url",
+@@ -3842,6 +4325,36 @@ mod tests {
+         assert!(parse(&bad).is_err());
+     }
+ 
++    #[test]
++    fn manual_wake_deliver_next_accepts_only_the_project_selector() {
++        let base = args(&[
++            "operator",
++            "web",
++            "work",
++            "manual-wake-deliver-next",
++            "--project-id",
++            "alpha",
++        ]);
++        assert_eq!(
++            parse(&base).unwrap(),
++            WebAction::WorkManualWakeDeliverNext {
++                project_id: "alpha".into()
++            }
++        );
++        for option in [
++            "--request-id",
++            "--event-id",
++            "--call-id",
++            "--message",
++            "--workspace",
++            "--force",
++        ] {
++            let mut bad = base.clone();
++            bad.extend(args(&[option, "unexpected"]));
++            assert!(parse(&bad).is_err(), "{option}");
++        }
++    }
++
+     #[test]
+     fn native_queue_permission_requires_exact_local_grant_option() {
+         let base = args(&[
+diff --git a/src/promotion_producer.rs b/src/promotion_producer.rs
+new file mode 100644
+index 0000000..67e5bf4
+--- /dev/null
++++ b/src/promotion_producer.rs
+@@ -0,0 +1,306 @@
++//! Reuse the fixed reviewed-build path to locate its original producer.
++//! The installation keeps its own canonical pair, rollback and transaction.
++//! No review record, grant, snapshot or attestation is copied between roots.
++use super::{ReviewedPromotionAuthorizationV1, ReviewedSourceSnapshotExpectedV1};
++use crate::reviewed_build::{ReviewedBuildAttestationV2, validate_producer_attestation};
++use crate::windows_protected_fs::ProtectedDirectoryGuard;
++use std::path::Path;
++
++const INVALID: &str = "REVIEWED_PROMOTION_PRODUCER_BINDING_INVALID";
++const LOCAL_ONLY: &str = "REVIEWED_PROMOTION_PRODUCER_WORKSPACE_REQUIRES_LOCAL_PROFILE";
++
++#[derive(Debug, PartialEq, Eq)]
++struct Location {
++    parents: Vec<String>,
++    candidate: String,
++    attempt: Option<String>,
++}
++
++fn location(relative: &str, local_only: bool) -> Result<Location, String> {
++    if relative.is_empty()
++        || relative.len() > 4096
++        || relative.contains(['\\', ':'])
++        || relative.chars().any(char::is_control)
++    {
++        return Err(INVALID.into());
++    }
++    let parts = relative.split('/').collect::<Vec<_>>();
++    if parts
++        .iter()
++        .any(|part| part.is_empty() || matches!(*part, "." | ".."))
++    {
++        return Err(INVALID.into());
++    }
++    let fixed = parts
++        .windows(2)
++        .any(|pair| pair == ["target", "reviewed-builds"]);
++    if !fixed {
++        // Retain existing same-workspace paths; native producer validation is
++        // still mandatory. Only the producer's fixed suffix permits descent.
++        return Ok(Location {
++            parents: vec![],
++            candidate: relative.into(),
++            attempt: None,
++        });
++    }
++    if parts.len() < 4

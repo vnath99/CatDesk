@@ -1,0 +1,180 @@
++                .saturating_duration_since(Instant::now())
++                .as_millis();
++            let timeout = timeout.min(u128::from(u32::MAX - 1)) as u32;
++            if unsafe { WaitForSingleObject(member.as_raw_handle().cast(), timeout) } != 0 {
++                return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
++            }
++        }
++        self.wait_empty(deadline.saturating_duration_since(Instant::now()))
++    }
++
++    fn capture_drain_members(&self) -> crate::Result<Vec<OwnedHandle>> {
++        // The job is private. With the ceiling at one, a remaining member
++        // cannot add a child while we collect the complete membership list.
++        let mut limits = Extended::default();
++        limits.basic.flags = KILL_ON_CLOSE | ACTIVE_PROCESS_LIMIT;
++        limits.basic.active = 1;
++        if unsafe {
++            SetInformationJobObject(
++                self.handle,
++                9,
++                (&mut limits as *mut Extended).cast(),
++                std::mem::size_of::<Extended>() as u32,
++            )
++        } == 0
++        {
++            return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
++        }
++        let mut list = BasicProcessList {
++            assigned: 0,
++            count: 0,
++            ids: [0; MAX_DRAIN_MEMBERS],
++        };
++        if unsafe {
++            QueryInformationJobObject(
++                self.handle,
++                3,
++                (&mut list as *mut BasicProcessList).cast(),
++                std::mem::size_of::<BasicProcessList>() as u32,
++                std::ptr::null_mut(),
++            )
++        } == 0
++            || list.count != list.assigned
++            || list.count as usize > list.ids.len()
++        {
++            return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
+         }
++        let mut handles = Vec::with_capacity(list.count as usize);
++        for &id in &list.ids[..list.count as usize] {
++            let pid = u32::try_from(id).map_err(|_| "BROWSER_JOB_EXIT_UNPROVEN")?;
++            if pid == 0 {
++                return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
++            }
++            const SYNCHRONIZE: u32 = 0x0010_0000;
++            const QUERY_LIMITED_INFORMATION: u32 = 0x1000;
++            let raw = unsafe { OpenProcess(SYNCHRONIZE | QUERY_LIMITED_INFORMATION, 0, pid) };
++            if raw.is_null() {
++                return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
++            }
++            let process = unsafe { OwnedHandle::from_raw_handle(raw.cast()) };
++            let mut member = 0;
++            if (unsafe { IsProcessInJob(raw, self.handle, &mut member) } == 0 || member != 1)
++                && unsafe { WaitForSingleObject(raw, 0) } != 0
++            {
++                return Err("BROWSER_JOB_EXIT_UNPROVEN".into());
++            }
++            handles.push(process);
++        }
++        Ok(handles)
+     }
+ }
+ 
+ #[cfg(all(test, windows))]
+ mod tests {
+     use super::*;
++    use std::io::Write;
+     use std::os::windows::process::CommandExt;
+     use std::process::{Command, Stdio};
+-    use std::time::Duration;
+ 
+     #[test]
+     fn retained_private_job_accounts_and_terminates_exact_child() {
+@@ -96,7 +184,7 @@ mod tests {
+                 "-NoProfile",
+                 "-NonInteractive",
+                 "-Command",
+-                "$null = [Console]::In.ReadLine()",
++                "if ([Console]::In.ReadLine() -cne 'start') { exit 8 }",
+             ])
+             .stdin(Stdio::piped())
+             .stdout(Stdio::null())
+@@ -116,12 +204,52 @@ mod tests {
+             .expect("exact private Job must reach zero active processes");
+         child.wait().expect("owned child reaped");
+     }
++
++    #[test]
++    fn drain_snapshot_prevents_a_new_descendant_from_starting() {
++        let script = r#"
++            $ErrorActionPreference = 'Stop'
++            if ([Console]::In.ReadLine() -cne 'start') { exit 8 }
++            $start = [Diagnostics.ProcessStartInfo]::new()
++            $start.FileName = 'powershell.exe'
++            $start.Arguments = '-NoProfile -NonInteractive -Command "exit 0"'
++            $start.UseShellExecute = $false
++            $start.CreateNoWindow = $true
++            try { [Diagnostics.Process]::Start($start) | Out-Null } catch { exit 0 }
++            exit 9
++        "#;
++        let mut helper = Command::new("powershell.exe")
++            .args(["-NoProfile", "-NonInteractive", "-Command", script])
++            .stdin(Stdio::piped())
++            .stdout(Stdio::null())
++            .stderr(Stdio::null())
++            .creation_flags(0x0800_0000)
++            .spawn()
++            .expect("private Job fixture helper");
++        let job = Job::assign(&helper).expect("contained fixture helper");
++        let members = job.capture_drain_members().expect("drain membership proof");
++        assert_eq!(members.len(), 1);
++        helper.stdin.take().unwrap().write_all(b"start\n").unwrap();
++        let deadline = Instant::now() + Duration::from_secs(10);
++        let exit = loop {
++            if let Some(exit) = helper.try_wait().unwrap() {
++                break Some(exit);
++            }
++            if Instant::now() >= deadline {
++                break None;
++            }
++            std::thread::sleep(Duration::from_millis(25));
++        };
++        job.terminate_and_wait_empty(Duration::from_secs(5))
++            .unwrap();
++        assert!(exit.expect("fixture helper must finish").success());
++    }
+ }
+ #[cfg(windows)]
+ impl Drop for Job {
+     fn drop(&mut self) {
+         unsafe {
+-            CloseHandle(self.0);
++            CloseHandle(self.handle);
+         }
+     }
+ }
+@@ -164,6 +292,13 @@ struct BasicAccounting {
+     total_terminated_processes: u32,
+ }
+ #[cfg(windows)]
++#[repr(C)]
++struct BasicProcessList {
++    assigned: u32,
++    count: u32,
++    ids: [usize; MAX_DRAIN_MEMBERS],
++}
++#[cfg(windows)]
+ #[link(name = "kernel32")]
+ unsafe extern "system" {
+     fn CreateJobObjectW(
+@@ -185,6 +320,13 @@ unsafe extern "system" {
+         returned: *mut u32,
+     ) -> i32;
+     fn TerminateJobObject(job: *mut std::ffi::c_void, exit_code: u32) -> i32;
++    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> *mut std::ffi::c_void;
++    fn IsProcessInJob(
++        process: *mut std::ffi::c_void,
++        job: *mut std::ffi::c_void,
++        result: *mut i32,
++    ) -> i32;
++    fn WaitForSingleObject(handle: *mut std::ffi::c_void, milliseconds: u32) -> u32;
+     fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
+ }
+ #[cfg(not(windows))]
+diff --git a/wake/src/profile_login_owner.rs b/wake/src/profile_login_owner.rs
+new file mode 100644
+index 0000000..27cc6db
+--- /dev/null
++++ b/wake/src/profile_login_owner.rs
+@@ -0,0 +1,315 @@
++//! One existing bounded interactive profile owner, shared by development and
++//! registered installed-profile maintenance. Callers supply already held host

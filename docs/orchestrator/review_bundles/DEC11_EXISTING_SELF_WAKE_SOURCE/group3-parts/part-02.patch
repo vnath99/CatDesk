@@ -1,0 +1,180 @@
++            )
++            .unwrap();
++        (root, meter, key)
++    }
++
++    #[cfg(windows)]
++    fn automatic_manual_wake_tick_fixture() -> (PathBuf, Store, ConversationKey) {
++        let (root, _, wake, _, _) = crate::web_work::tests::assignment_fixture_for("alpha");
++        let key = paired_key(&root, "alpha").unwrap();
++        let meter = WebContextStore::open(root.join(".catdesk/web-context")).unwrap();
++        meter.bind_observed_target(key.clone(), None).unwrap();
++        meter
++            .configure_policy(
++                "alpha",
++                crate::web_conversation_context::ContextPressurePolicy {
++                    automatic_manual_wake_enabled: true,
++                    ..Default::default()
++                },
++            )
++            .unwrap();
++        runtime::control(&wake, "STOPPED").unwrap();
++        (root, wake, key)
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn automatic_manual_wake_tick_uses_opted_sender_before_global_host_gate() {
++        let (root, wake, expected) = automatic_manual_wake_tick_fixture();
++        let calls = std::cell::Cell::new(0);
++        let result = tick_project_mode_using(&root, "alpha", true, &|| Ok(()), |key, keep, _| {
++            keep()?;
++            assert_eq!(key, &expected);
++            calls.set(calls.get() + 1);
++            // Inert result: exercises routing/classification, not browser authority.
++            Ok(Some(
++                json!({"phase":"SENT","receipt":{"evidence":"EXACT_USER_MESSAGE_APPENDED"}}),
++            ))
++        })
++        .unwrap();
++        assert_eq!(calls.get(), 1);
++        assert_eq!(result["stage"], "MANUAL_WAKE_SENT");
++        let control: runtime::Control = read(&wake.root().join("control.json")).unwrap();
++        assert_eq!(control.desired, "STOPPED");
++        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn automatic_manual_wake_tick_retains_timeout_instead_of_claiming_delivery() {
++        let (root, _, _) = automatic_manual_wake_tick_fixture();
++        let timeout = json!({"status":"attention","errorCode":"SCOPED_REVIEW_TIMEOUT",
++            "deliveryPhase":"SUBMITTING","retryAuthorized":false});
++        let result = tick_project_mode_using(&root, "alpha", true, &|| Ok(()), |_, _, _| {
++            Ok(Some(timeout.clone()))
++        })
++        .unwrap();
++        assert_eq!(result["stage"], "MANUAL_WAKE_ATTENTION");
++        assert_eq!(result["result"], timeout);
++        let status: Value =
++            read(&root.join(".catdesk/web-rollovers/alpha/auto-status.json")).unwrap();
++        assert_eq!(status["stage"], "ATTENTION");
++        assert_eq!(status["reason"], "SCOPED_REVIEW_TIMEOUT");
++        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
++    }
++
++    fn automatic_manual_wake_pending_fixture() -> Value {
++        // Idle-selection metadata only: the production sender still validates
++        // real authorization, journals and fences. This grants no authority.
++        json!({"status":"DURABLE_SNAPSHOT","active":{"taskAssignment":{"synthetic":true}}})
++    }
++
++    #[test]
++    fn automatic_manual_wake_legacy_is_inert_even_with_observation_enabled() {
++        let (root, meter, key) = automatic_manual_wake_fixture(false);
++        meter
++            .configure_policy(
++                "alpha",
++                crate::web_conversation_context::ContextPressurePolicy {
++                    automatic_observation_enabled: true,
++                    ..Default::default()
++                },
++            )
++            .unwrap();
++        assert_eq!(
++            run_automatic_manual_wake_with(
++                &root,
++                &key,
++                &|| Ok(()),
++                &automatic_manual_wake_pending_fixture(),
++                |_| panic!("legacy policy must not dispatch")
++            )
++            .unwrap(),
++            None
++        );
++        assert!(!meter.pressure(&key).unwrap().automatic_manual_wake_enabled);
++    }
++
++    #[test]
++    fn automatic_manual_wake_opt_in_delegates_once_without_requiring_global_host() {
++        let (root, meter, key) = automatic_manual_wake_fixture(true);
++        let count = std::cell::Cell::new(0);
++        let result = run_automatic_manual_wake_with(
++            &root,
++            &key,
++            &|| Ok(()),
++            &automatic_manual_wake_pending_fixture(),
++            |guard| {
++                guard()?;
++                count.set(count.get() + 1);
++                Ok(json!({"state":"TEST_DELEGATED_NO_BROWSER"}))
++            },
++        )
++        .unwrap();
++        assert_eq!(count.get(), 1);
++        assert!(result.is_some());
++        assert!(!root.join(".catdesk/wake").exists());
++        assert!(!meter.pressure(&key).unwrap().automatic_observation_enabled);
++    }
++
++    #[test]
++    fn automatic_manual_wake_idle_and_corrupt_work_never_invent_tasks() {
++        let (root, _, key) = automatic_manual_wake_fixture(true);
++        for work in [
++            json!({"status":"UNOBSERVED"}),
++            json!({"status":"DURABLE_SNAPSHOT","active":null}),
++            json!({"status":"DURABLE_SNAPSHOT","active":{"taskAssignment":null}}),
++        ] {
++            assert_eq!(
++                run_automatic_manual_wake_with(&root, &key, &|| Ok(()), &work, |_| panic!(
++                    "idle work must not dispatch"
++                ))
++                .unwrap(),
++                None
++            );
++        }
++        assert_eq!(
++            run_automatic_manual_wake_with(
++                &root,
++                &key,
++                &|| Ok(()),
++                &json!({"status":"UNAVAILABLE"}),
++                |_| panic!("invalid work must not dispatch")
++            )
++            .unwrap_err(),
++            "WEB_AUTO_WORK_INTENT_UNAVAILABLE"
++        );
++    }
++
++    #[test]
++    fn automatic_manual_wake_current_target_and_project_are_required() {
++        let (root, meter, key) = automatic_manual_wake_fixture(true);
++        for other in [
++            ConversationKey {
++                target_generation: 2,
++                ..key.clone()
++            },
++            ConversationKey {
++                conversation_url: "https://chatgpt.com/c/other".into(),
++                ..key.clone()
++            },
++            ConversationKey {
++                project_id: "beta".into(),
++                ..key.clone()
++            },
++        ] {
++            assert_eq!(
++                run_automatic_manual_wake_with(
++                    &root,
++                    &other,
++                    &|| Ok(()),
++                    &automatic_manual_wake_pending_fixture(),
++                    |_| panic!("wrong target must not dispatch")
++                )
++                .unwrap(),
++                None
++            );
++        }
++        let outcome = run_automatic_manual_wake_with(
++            &root,
++            &key,

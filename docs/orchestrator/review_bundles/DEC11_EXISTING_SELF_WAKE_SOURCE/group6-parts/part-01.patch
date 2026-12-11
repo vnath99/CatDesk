@@ -1,0 +1,180 @@
+diff --git a/wake/src/protocol.rs b/wake/src/protocol.rs
+index c3bef73..d8186a6 100644
+--- a/wake/src/protocol.rs
++++ b/wake/src/protocol.rs
+@@ -191,6 +191,15 @@ impl Event {
+         Ok(())
+     }
+ 
++    /// The reserved Web work source identifies manual Wakes that must pass
++    /// the task journal and grant checks before another USER message.
++    pub(crate) fn requires_scoped_manual_wake(&self) -> Result<bool> {
++        Ok(self.wake_metadata()?.is_some_and(|metadata| {
++            metadata.purpose == WakePurpose::ManualEndTurn
++                && metadata.source_event_id.starts_with("web-work-")
++        }))
++    }
++
+     pub fn wake_metadata(&self) -> Result<Option<WakeMetadata>> {
+         let mut fields = std::collections::BTreeMap::new();
+         for reference in &self.audit_references {
+diff --git a/wake/src/runtime.rs b/wake/src/runtime.rs
+index a07e144..22a693f 100644
+--- a/wake/src/runtime.rs
++++ b/wake/src/runtime.rs
+@@ -22,7 +22,9 @@ mod install_selection;
+ #[path = "runtime_same_state_install.rs"]
+ mod same_state_install;
+ #[cfg(windows)]
+-pub(crate) use same_state_install::{SameStateInstallResources, SameStateReadPinsV3};
++pub(crate) use same_state_install::{
++    SameStateInstallResources, SameStateReadPinsV3, inspect_fixed_local_review_intake,
++};
+ #[path = "runtime_reobserve.rs"]
+ mod reobserve;
+ pub use install_selection::{
+@@ -41,7 +43,7 @@ pub use readiness::{
+     inspect_historical_task_response, inspect_historical_task_trace,
+     inspect_registered_delivery_readiness, inspect_registered_readiness,
+     inspect_sent_task_app_menu, inspect_sent_task_response_diagnostics, inspect_sent_task_trace,
+-    read_registered_delivery_receipt, receipt_failure_diagnosis,
++    login_registered_profile, read_registered_delivery_receipt, receipt_failure_diagnosis,
+ };
+ pub(crate) use response::canonical_observation as canonical_response_observation;
+ pub(crate) use response::canonical_task_diagnostics as canonical_task_response_diagnostics;
+@@ -453,6 +455,20 @@ pub(crate) struct ReviewedInstallLease {
+     _file: File,
+ }
+ 
++// An open refusal is not evidence that another install owner exists.
++fn reviewed_install_lease_open_error(error: std::io::Error) -> String {
++    #[cfg(windows)]
++    if matches!(error.raw_os_error(), Some(32 | 33)) {
++        return "HOST_INSTALL_ALREADY_RUNNING".into();
++    }
++    match error.kind() {
++        std::io::ErrorKind::WouldBlock => "HOST_INSTALL_ALREADY_RUNNING",
++        std::io::ErrorKind::PermissionDenied => "HOST_INSTALL_ACCESS_DENIED",
++        _ => "HOST_INSTALL_LEASE_UNAVAILABLE",
++    }
++    .into()
++}
++
+ pub(crate) fn reviewed_install_lease(store: &Store) -> Result<ReviewedInstallLease> {
+     let path = store.root().join("install.lock");
+     let mut options = OpenOptions::new();
+@@ -464,7 +480,7 @@ pub(crate) fn reviewed_install_lease(store: &Store) -> Result<ReviewedInstallLea
+     }
+     let file = options
+         .open(path)
+-        .map_err(|_| "HOST_INSTALL_ALREADY_RUNNING".to_string())?;
++        .map_err(reviewed_install_lease_open_error)?;
+     file.try_lock()
+         .map_err(|_| "HOST_INSTALL_ALREADY_RUNNING".to_string())?;
+     Ok(ReviewedInstallLease { _file: file })
+@@ -1716,12 +1732,23 @@ pub fn acquire_browser_quiescence(store: &Store) -> Result<File> {
+     browser_session_lock(store.root(), Duration::ZERO)
+ }
+ 
++fn require_no_interrupted_profile_login(root: &Path) -> Result<()> {
++    // An unproved login cleanup is a profile-wide fence, not merely a refusal
++    // of another login. No content read, inferred PID, expiry or automatic
++    // deletion can turn this marker into permission to open another browser.
++    match std::fs::symlink_metadata(root.join("logs/profile-login-active.json")) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
++        _ => Err("BROWSER_PROFILE_LOGIN_OWNER_RECONCILIATION_REQUIRED".into()),
++    }
++}
++
+ fn browser_session_lock_guarded(
+     root: &Path,
+     wait: Duration,
+     keep_running: &dyn Fn() -> Result<()>,
+ ) -> Result<File> {
+     keep_running()?;
++    require_no_interrupted_profile_login(root)?;
+     let path = root.join("browser-session.lock");
+     if let Ok(metadata) = std::fs::symlink_metadata(&path) {
+         #[cfg(windows)]
+@@ -1757,9 +1784,11 @@ fn browser_session_lock_guarded(
+     let deadline = Instant::now() + wait;
+     loop {
+         keep_running()?;
++        require_no_interrupted_profile_login(root)?;
+         match file.try_lock() {
+             Ok(()) => {
+                 keep_running()?;
++                require_no_interrupted_profile_login(root)?;
+                 return Ok(file);
+             }
+             Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+@@ -1798,14 +1827,17 @@ fn finish_browser_processes(
+     child: &mut Child,
+     browser_session_lock: &mut Option<File>,
+ ) -> Result<()> {
+-    if let Err(reason) = job.terminate_and_wait_empty(Duration::from_secs(10)) {
++    let result = job
++        .terminate_and_wait_empty(Duration::from_secs(10))
++        .and_then(|()| match child.try_wait() {
++            Ok(Some(_)) => Ok(()),
++            _ => Err("BROWSER_JOB_EXIT_UNPROVEN".into()),
++        });
++    if let Err(reason) = result {
+         let _ = child.kill();
+         retain_unproven_browser_lock(browser_session_lock);
+         return Err(reason);
+     }
+-    // Zero active processes in the retained Job proves this exact child is
+-    // terminal too. Do not do an unbounded child wait on the failure branch.
+-    let _ = child.wait();
+     Ok(())
+ }
+ 
+@@ -2061,11 +2093,13 @@ mod adapter_teardown_tests;
+ 
+ const ORDINARY_ADAPTER_RESPONSE_BYTES: usize = 8192;
+ const SOURCE_SNAPSHOT_RESPONSE_BYTES: usize = 64 * 1024;
++const SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES: usize = 128 * 1024;
+ 
+ #[derive(Clone, Copy)]
+ enum AdapterResponseBudget {
+     Ordinary,
+     SourceSnapshot,
++    SourceReviewSnapshot,
+ }
+ 
+ fn read_adapter_response(
+@@ -2078,6 +2112,9 @@ fn read_adapter_response(
+         AdapterResponseBudget::SourceSnapshot => {
+             read_line_with_limit(reader, bytes, SOURCE_SNAPSHOT_RESPONSE_BYTES)?;
+         }
++        AdapterResponseBudget::SourceReviewSnapshot => {
++            read_line_with_limit(reader, bytes, SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES)?;
++        }
+     }
+     let value: serde_json::Value = serde_json::from_slice(bytes)
+         .map_err(|_| "BROWSER_ADAPTER_RESPONSE_INVALID".to_string())?;
+@@ -4857,6 +4894,45 @@ mod bootstrap_runtime_tests {
+         }
+     }
+ 
++    #[test]
++    fn private_source_review_frame_has_its_own_cap_without_expanding_generic_snapshots() {
++        let read = |stage: &str, padding: usize, budget| {
++            let mut frame = serde_json::to_vec(
++                &serde_json::json!({"stage":stage,"padding":"r".repeat(padding)}),
++            )
++            .unwrap();
++            frame.push(b'\n');
++            read_adapter_response(&mut std::io::Cursor::new(frame), &mut Vec::new(), budget)
++        };
++        assert!(
++            read(
++                "SOURCE_SNAPSHOT",
++                70 * 1024,
++                AdapterResponseBudget::SourceReviewSnapshot
++            )
++            .is_ok()
++        );
++        for budget in [
++            AdapterResponseBudget::Ordinary,

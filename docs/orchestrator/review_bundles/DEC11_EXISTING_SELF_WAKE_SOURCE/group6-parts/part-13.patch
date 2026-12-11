@@ -1,0 +1,180 @@
++        match file.try_lock_shared() {
++            Ok(()) => Ok(()),
++            Err(std::fs::TryLockError::WouldBlock) => Err("HOST_ALREADY_RUNNING".into()),
++            Err(_) => Err("HOST_LOCK_UNAVAILABLE".into()),
++        }
++    }
++
+     pub fn host_lock(&self) -> Result<HostLease> {
+         if self.read_only {
+             return Err("STATE_READ_ONLY".into());
+@@ -2835,6 +3189,13 @@ mod task_continuation_receipt_tests {
+     use super::*;
+ 
+     fn fixture() -> (Store, Delivery, Receipt) {
++        fixture_for(
++            WakePurpose::NewTask,
++            &format!("initial-context-{}", "b".repeat(64)),
++        )
++    }
++
++    fn fixture_for(purpose: WakePurpose, source_turn: &str) -> (Store, Delivery, Receipt) {
+         let base = std::env::temp_dir().join(format!(
+             "task-continuation-receipt-{}-{}",
+             std::process::id(),
+@@ -2852,9 +3213,9 @@ mod task_continuation_receipt_tests {
+                 "frozen task continuation",
+                 &target,
+                 WakeIntent {
+-                    purpose: WakePurpose::NewTask,
++                    purpose,
+                     source_event_id: &format!("web-work-{}", "a".repeat(64)),
+-                    source_turn_id: &format!("initial-context-{}", "b".repeat(64)),
++                    source_turn_id: source_turn,
+                     priority: 0,
+                     ttl_seconds: 600,
+                 },
+@@ -2884,6 +3245,51 @@ mod task_continuation_receipt_tests {
+         (store, delivery, receipt)
+     }
+ 
++    #[test]
++    fn manual_wake_receipt_reconciles_one_exact_submitting_event() {
++        let (store, prior, receipt) = fixture_for(WakePurpose::ManualEndTurn, "fixture-turn");
++        let id = &prior.event.event_id;
++        let mut wrong_generation = receipt.clone();
++        wrong_generation.target_generation += 1;
++        assert!(
++            store
++                .reconcile_task_continuation_sent_expected(id, wrong_generation, &prior)
++                .is_err()
++        );
++        assert_eq!(store.delivery(id).unwrap(), Some(prior.clone()));
++        assert!(store.timer(id).unwrap().is_none());
++        let witness = fs::read(store.submission_start_path(id)).unwrap();
++        let queued = fs::read(store.event_path(id)).unwrap();
++        // A non-file timer destination models a failed timer write/read before
++        // receipt commit. The existing submission fence remains authoritative.
++        fs::create_dir(store.timer_path(id)).unwrap();
++        assert!(
++            store
++                .reconcile_task_continuation_sent_expected(id, receipt.clone(), &prior)
++                .is_err()
++        );
++        assert_eq!(store.delivery(id).unwrap(), Some(prior.clone()));
++        assert_eq!(fs::read(store.event_path(id)).unwrap(), queued);
++        assert_eq!(fs::read(store.submission_start_path(id)).unwrap(), witness);
++        fs::remove_dir(store.timer_path(id)).unwrap();
++        let recovered = store
++            .reconcile_task_continuation_sent_expected(id, receipt.clone(), &prior)
++            .unwrap();
++        assert_eq!(recovered.phase, Phase::Sent);
++        assert_eq!(recovered.receipt, Some(receipt.clone()));
++        let timer = store.timer(id).unwrap().unwrap();
++        assert_eq!(timer.response_state, ResponseState::Observing);
++        assert_eq!(timer.started_utc, receipt.sent_utc);
++        assert!(timer.completed_utc.is_none());
++        assert_eq!(fs::read(store.submission_start_path(id)).unwrap(), witness);
++        assert!(
++            store
++                .reconcile_task_continuation_sent_expected(id, receipt, &prior)
++                .is_err()
++        );
++        assert_eq!(store.delivery(id).unwrap(), Some(recovered));
++    }
++
+     #[test]
+     fn exact_task_continuation_receipt_reuses_cas_and_never_authorizes_replay() {
+         let (store, prior, receipt) = fixture();
+@@ -3506,6 +3912,23 @@ pub fn atomic<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+ }
+ 
+ pub(crate) fn atomic_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
++    atomic_bytes_with_publish(path, bytes, replace)
++}
++
++// Publish and flush a new Windows state record without replacing an earlier
++// attempt. The filesystem, rather than a check before rename, picks the winner.
++#[cfg(windows)]
++pub(crate) fn atomic_create_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
++    atomic_bytes_with_publish(path, bytes, |from, to| {
++        move_with_write_through(from, to, false)
++    })
++}
++
++fn atomic_bytes_with_publish(
++    path: &Path,
++    bytes: &[u8],
++    publish: impl FnOnce(&Path, &Path) -> Result<()>,
++) -> Result<()> {
+     reject_link(path)?;
+     if bytes.len() as u64 > MAX_FILE {
+         return Err("STATE_TOO_LARGE".into());
+@@ -3525,7 +3948,7 @@ pub(crate) fn atomic_bytes(path: &Path, bytes: &[u8]) -> Result<()> {
+             .and_then(|_| file.sync_all())
+             .map_err(|_| "STATE_WRITE_FAILED")?;
+         drop(file);
+-        replace(&tmp, path)
++        publish(&tmp, path)
+     })();
+     if result.is_err() {
+         let _ = fs::remove_file(&tmp);
+@@ -3540,6 +3963,11 @@ fn transient_replace_error(code: u32) -> bool {
+ 
+ #[cfg(windows)]
+ fn replace(from: &Path, to: &Path) -> Result<()> {
++    move_with_write_through(from, to, true)
++}
++
++#[cfg(windows)]
++fn move_with_write_through(from: &Path, to: &Path, replace_existing: bool) -> Result<()> {
+     use std::os::windows::ffi::OsStrExt;
+     #[link(name = "kernel32")]
+     unsafe extern "system" {
+@@ -3548,15 +3976,22 @@ fn replace(from: &Path, to: &Path) -> Result<()> {
+     }
+     let from: Vec<u16> = from.as_os_str().encode_wide().chain(Some(0)).collect();
+     let to: Vec<u16> = to.as_os_str().encode_wide().chain(Some(0)).collect();
+-    // Same-directory replacement, with write-through before acknowledging commit.
+-    // Windows readers/AV can briefly hold the destination without FILE_SHARE_DELETE.
+-    // Retry only known transient sharing/access errors and remain fail-closed otherwise.
++    const MOVEFILE_REPLACE_EXISTING: u32 = 1;
++    const MOVEFILE_WRITE_THROUGH: u32 = 8;
++    let flags = MOVEFILE_WRITE_THROUGH
++        | if replace_existing {
++            MOVEFILE_REPLACE_EXISTING
++        } else {
++            0
++        };
++    // Preserve the bounded sharing-error handling for replacement. Creating
++    // an attempt fence gets one publication attempt and never replaces a leaf.
+     for attempt in 0..20 {
+-        if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 1 | 8) } != 0 {
++        if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), flags) } != 0 {
+             return Ok(());
+         }
+         let code = unsafe { GetLastError() };
+-        if !transient_replace_error(code) || attempt == 19 {
++        if !replace_existing || !transient_replace_error(code) || attempt == 19 {
+             return Err("STATE_REPLACE_FAILED".into());
+         }
+         std::thread::sleep(std::time::Duration::from_millis(10));
+@@ -4089,6 +4524,39 @@ mod read_only_store_tests {
+         fs::remove_dir_all(&root).unwrap();
+     }
+ 
++    #[test]
++    fn host_idle_observation_does_not_create_lock_and_respects_live_owner() {
++        let root = root();
++        let writer = Store::open(&root).unwrap();
++        let reader = Store::open_read_only(&root).unwrap();
++        let lock = root.join("host.lock");
++        reader.observe_host_idle().unwrap();
++        assert!(!lock.exists());
++
++        let owner = writer.host_lock().unwrap();
++        let before = fs::metadata(&lock).unwrap();
++        assert_eq!(
++            reader.observe_host_idle().unwrap_err(),
++            "HOST_ALREADY_RUNNING"
++        );

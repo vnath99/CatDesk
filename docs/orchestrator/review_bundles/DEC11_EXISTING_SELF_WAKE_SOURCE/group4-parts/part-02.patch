@@ -1,0 +1,180 @@
++        .unwrap();
++        let prepared = super::super::autonomy_supervisor::handle_tool(
++            "catdesk_reviewed_build",
++            json!({"action":"PREPARE","recordId":record_id}),
++            &root,
++        )
++        .unwrap();
++        assert_eq!(prepared["state"], "PREPARED");
++        assert_eq!(
++            controller
++                .store
++                .load_session("session-1")
++                .unwrap()
++                .provider_turn_count,
++            1
++        );
++        assert!(!root.join("target/release/catdesk.exe").exists());
++        drop(controller);
++        retire_source_review_fixture(root);
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn complete_nonpassing_source_reports_never_become_producer_authority() {
++        for verdict in ["FAIL", "INCONCLUSIVE"] {
++            let mut controller = source_review_direct_fixture();
++            let root = controller.policy.contract().workspace.clone();
++            controller.claim_direct_chatgpt_work(10).unwrap();
++            fs::write(
++                root.join("src/review.json"),
++                source_review_fixture_report(verdict).to_string(),
++            )
++            .unwrap();
++            assert_eq!(
++                controller.finalize_direct_chatgpt_work(11).unwrap().state,
++                AutonomousSessionStateV1::CompletedVerified
++            );
++            let records = controller.store.all_review_inbox().unwrap();
++            assert_eq!(records.len(), 1);
++            let record_id = &records[0].record_id;
++            super::super::autonomy_supervisor::handle_tool(
++                "autonomy_review_inbox_ack",
++                json!({"recordId":record_id}),
++                &root,
++            )
++            .unwrap();
++            let refusal = super::super::autonomy_supervisor::handle_tool(
++                "catdesk_reviewed_build",
++                json!({"action":"PREPARE","recordId":record_id}),
++                &root,
++            )
++            .unwrap_err();
++            assert_eq!(refusal, "INDEPENDENT_SOURCE_REVIEW_NOT_PASSING");
++            assert!(
++                !root
++                    .join(".catdesk/reviewed-build-control/attempt.json")
++                    .exists()
++            );
++            drop(controller);
++            retire_source_review_fixture(root);
++        }
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn explicit_direct_completion_reaches_existing_source_snapshot_and_build_preflight() {
+diff --git a/src/delegated/autonomy_projects.rs b/src/delegated/autonomy_projects.rs
+index 65775ce..10ec350 100644
+--- a/src/delegated/autonomy_projects.rs
++++ b/src/delegated/autonomy_projects.rs
+@@ -312,8 +312,16 @@ impl PreparedProjectScopeV1 {
+             control_path,
+             &controller.git_identity,
+         )
+-        .map_err(|_| {
+-            RuntimeError::Validation("CatDesk control Git identity is unavailable".into())
++        .map_err(|reason| {
++            let reason = match reason.as_str() {
++                "WORKSPACE_MISSING" => "CatDesk control workspace is missing",
++                "GIT_POINTER_UNVERIFIED" => "CatDesk control Git pointer is unverified",
++                "candidate Git origin does not match expected identity" => {
++                    "CatDesk control Git origin does not match"
++                }
++                _ => "CatDesk control Git identity is unavailable",
++            };
++            RuntimeError::Validation(reason.into())
+         })?;
+         if observed_control != control_workspace {
+             return Err(RuntimeError::Validation(
+@@ -332,8 +340,16 @@ impl PreparedProjectScopeV1 {
+             registered_path,
+             &project.git_identity,
+         )
+-        .map_err(|_| {
+-            RuntimeError::Validation("registered project Git identity is unavailable".into())
++        .map_err(|reason| {
++            let reason = match reason.as_str() {
++                "WORKSPACE_MISSING" => "registered project workspace is missing",
++                "GIT_POINTER_UNVERIFIED" => "registered project Git pointer is unverified",
++                "candidate Git origin does not match expected identity" => {
++                    "registered project Git origin does not match"
++                }
++                _ => "registered project Git identity is unavailable",
++            };
++            RuntimeError::Validation(reason.into())
+         })?;
+         if observed_workspace != project.workspace {
+             return Err(RuntimeError::Validation(
+diff --git a/src/delegated/autonomy_supervisor.rs b/src/delegated/autonomy_supervisor.rs
+index eec58f4..c11b7de 100644
+--- a/src/delegated/autonomy_supervisor.rs
++++ b/src/delegated/autonomy_supervisor.rs
+@@ -406,6 +406,95 @@ fn registration_runtime_error(error: super::runtime::RuntimeError) -> String {
+     super::codex_app_server::registration_error_code(code).into()
+ }
+ 
++/// Local-only convenience entry. Keep the review, producer, resource and
++/// transaction checks in the same paths used by the existing promoter.
++#[cfg(windows)]
++pub(crate) fn promote_active_backend(
++    workspace: &Path,
++    expected_sha256: &str,
++) -> Result<Value, String> {
++    use std::time::{Duration, Instant};
++
++    let workspace = workspace
++        .canonicalize()
++        .map_err(|_| "reviewed promotion workspace is unavailable".to_string())?;
++    if let Some(receipt) =
++        crate::daemon_reload::existing_local_promotion_receipt(&workspace, expected_sha256)?
++    {
++        return Ok(receipt);
++    }
++    let release =
++        crate::reviewed_build::active_reviewed_promotion_candidate(&workspace, expected_sha256)?;
++    let candidate = workspace.join(&release.candidate_relative_path);
++    let current = std::env::current_exe()
++        .and_then(|path| path.canonicalize())
++        .map_err(|_| "REVIEWED_PROMOTION_CONTROLLER_UNPROVEN".to_string())?;
++    if candidate.canonicalize().ok().as_ref() != Some(&current) {
++        return Err("REVIEWED_PROMOTION_USE_ATTESTED_CANDIDATE_CONTROLLER".into());
++    }
++    let supervisor = AutonomousSupervisorV1::open(&workspace)?;
++    let reviewed =
++        supervisor.resolve_reviewed_promotion_review_authority(&release.review_record_id)?;
++    if reviewed.session_id != release.review_session_id
++        || reviewed.digest != release.review_authority_sha256
++    {
++        return Err("independent review authority is unavailable".into());
++    }
++    crate::daemon_reload::source_bridge::check_local_source_before_claim(&workspace, None)?;
++    crate::daemon_reload::retirement::archive_completed_predecessor(&workspace, expected_sha256)
++        .map_err(|_| "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED".to_string())?;
++    crate::daemon_reload::require_new_local_promotion(&workspace, expected_sha256)?;
++    let prepared = supervisor.reviewed_build_promotion(&json!({
++        "action":"PREFLIGHT",
++        "buildPath":candidate,
++        "expectedSha256":expected_sha256,
++        "recordId":release.review_record_id,
++        "localBackendOnly":true
++    }))?;
++    let token = required_str(&prepared, "confirmationToken")?;
++    let binding = crate::daemon_reload::reviewed_promotion_preflight_authority(&workspace)?;
++    crate::daemon_reload::source_bridge::check_local_source_before_claim(
++        &workspace,
++        Some(&binding),
++    )?;
++    let confirmation = supervisor.reviewed_build_promotion(&json!({
++        "action":"CONFIRM",
++        "buildPath":candidate,
++        "expectedSha256":expected_sha256,
++        "confirmationToken":token
++    }))?;
++    if confirmation["state"] != "PROMOTION_SCHEDULED" {
++        return Ok(confirmation);
++    }
++    let generation = confirmation["authorizationGeneration"]
++        .as_u64()
++        .filter(|generation| *generation == binding.generation)
++        .ok_or("REVIEWED_PROMOTION_RECONCILIATION_REQUIRED")?;

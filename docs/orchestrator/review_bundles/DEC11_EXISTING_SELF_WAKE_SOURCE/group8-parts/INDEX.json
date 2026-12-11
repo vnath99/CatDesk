@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T03:39:51.460152+00:00",
+  "candidateSourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "installedSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "originalPatch": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group-8.patch",
+  "originalPatchSha256": "4218130acfb950e80773a9f041ca080ac3124adead333a8fae9b231e17e6e120",
+  "maximumPartBytes": 8192,
+  "maximumPartLines": 180,
+  "reassemblyVerified": true,
+  "representation": "Contiguous literal unified-diff fragments. Concatenate bytes in order; individual fragments are not applicable patches or release authority.",
+  "parts": [
+    {
+      "part": 1,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-01.patch",
+      "firstOriginalPatchLine": 1,
+      "lastOriginalPatchLine": 180,
+      "sha256": "c9feec1b32b3dfad16da1653a81fcf46a07c0d0f3a5a23c0cdd50105b00ecd90",
+      "gitBlob": "d8c34c8ff1068be5a635e7757ac7511eea8276e4",
+      "bytes": 6219
+    },
+    {
+      "part": 2,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-02.patch",
+      "firstOriginalPatchLine": 181,
+      "lastOriginalPatchLine": 360,
+      "sha256": "8452337ef3a7eee02683416e91d3c36185bef45b6849f2a9bc10b57b5ea4f725",
+      "gitBlob": "0777d029872617e6eee1300658e634dd9bbaee37",
+      "bytes": 7234
+    },
+    {
+      "part": 3,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-03.patch",
+      "firstOriginalPatchLine": 361,
+      "lastOriginalPatchLine": 540,
+      "sha256": "c6af74a4d3012e3df8dc737df3c8b48334b9ed61b7933cd4c3823698a1dba7a5",
+      "gitBlob": "f7b583c28cc084eb8a00d656843fdf96047b3b48",
+      "bytes": 7371
+    },
+    {
+      "part": 4,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-04.patch",
+      "firstOriginalPatchLine": 541,
+      "lastOriginalPatchLine": 720,
+      "sha256": "1a40b63062921c059f3ee060321b0611f383aba8eadcac2f0f2f0a7834392825",
+      "gitBlob": "31d904f043644070924769b121e658c44c63d322",
+      "bytes": 7577
+    },
+    {
+      "part": 5,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-05.patch",
+      "firstOriginalPatchLine": 721,
+      "lastOriginalPatchLine": 900,
+      "sha256": "7404066e5a101252352e195e0ff397ec9986d8408e0e4a5d7fe7437f1c1fb3cf",
+      "gitBlob": "484cfec9c73c148514c0b8279145a4ea6628456d",
+      "bytes": 7088
+    },
+    {
+      "part": 6,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-06.patch",
+      "firstOriginalPatchLine": 901,
+      "lastOriginalPatchLine": 1080,
+      "sha256": "b99076fad9ececd642827df7d2e95562abe2e56a523b9da70a95a2cba887b8d1",
+      "gitBlob": "ac35b4916f15a2571298bb60f94c69c4f3a5addd",
+      "bytes": 8063
+    },
+    {
+      "part": 7,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-07.patch",
+      "firstOriginalPatchLine": 1081,
+      "lastOriginalPatchLine": 1260,
+      "sha256": "fb45bc20cf06c697b4208b45c71a4a10f751228e61abd0284863d923f4979d0f",
+      "gitBlob": "ae57b811a109d1c3a78cfc98f5c256ef7eda3611",
+      "bytes": 6281
+    },
+    {
+      "part": 8,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-08.patch",
+      "firstOriginalPatchLine": 1261,
+      "lastOriginalPatchLine": 1440,
+      "sha256": "bb58d4f98b12847a3edd918719f8fa072584d5c3f8749e3a2b99d62b55d00af9",
+      "gitBlob": "9a05eceaf5554aabff2d5b153aab1339c64e16d5",
+      "bytes": 7887
+    },
+    {
+      "part": 9,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-09.patch",
+      "firstOriginalPatchLine": 1441,
+      "lastOriginalPatchLine": 1620,
+      "sha256": "b4eed3de34a60919820822546877012807a8488f7db77126748dc74a174fd238",
+      "gitBlob": "0d4841bd1a1ef460a2f730fbb48cd0ec07edd1d8",
+      "bytes": 7816
+    },
+    {
+      "part": 10,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-10.patch",
+      "firstOriginalPatchLine": 1621,
+      "lastOriginalPatchLine": 1800,
+      "sha256": "bd93738ecbf93f4a7b248cf1bbf2d940f7444a53d5528adc6eea40c80f3bf478",
+      "gitBlob": "35b899bbb98d14e462545b02c50b1f9a3c374386",
+      "bytes": 7658
+    },
+    {
+      "part": 11,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-11.patch",
+      "firstOriginalPatchLine": 1801,
+      "lastOriginalPatchLine": 1969,
+      "sha256": "47dd7d0b9cf888efdd5a39984faf816505bd08938760aeb99b21a4e43d509c8e",
+      "gitBlob": "b1ab26b295f86cbb796388ef9d327ade970d1ae9",
+      "bytes": 8178
+    },
+    {
+      "part": 12,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-12.patch",
+      "firstOriginalPatchLine": 1970,
+      "lastOriginalPatchLine": 2149,
+      "sha256": "27c6f659815a5bf1cc18c34fe0640d3a42a3e47748352b1d1b049f39fc7fc237",
+      "gitBlob": "20b356869cb5e37f1416aadd2e08340c2b3c20e4",
+      "bytes": 7513
+    },
+    {
+      "part": 13,
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-13.patch",
+      "firstOriginalPatchLine": 2150,
+      "lastOriginalPatchLine": 2266,
+      "sha256": "96ab5d4efb6644e1b7d2b3c775d1281c82da6fc0a2a921246557d5d74fa5c248",
+      "gitBlob": "2b0d2fd6d3614118ba2b67a860ee96593c66fe16",
+      "bytes": 6714
+    }
+  ]
+}

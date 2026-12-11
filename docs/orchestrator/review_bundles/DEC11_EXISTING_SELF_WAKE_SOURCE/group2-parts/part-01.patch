@@ -1,0 +1,180 @@
+diff --git a/src/project_mcp.rs b/src/project_mcp.rs
+index 337566f..7bcb851 100644
+--- a/src/project_mcp.rs
++++ b/src/project_mcp.rs
+@@ -139,6 +139,23 @@ fn traffic_status(result: Result<(), String>) -> &'static str {
+     }
+ }
+ 
++fn task_tool_content(result: Value) -> Value {
++    let text = match result.get("boundedText").and_then(Value::as_str) {
++        Some(text) => text.to_owned(),
++        None => match (
++            result["toolName"].as_str(),
++            result["payload"]["status"].as_str(),
++            result["payload"]["commit"].as_str(),
++        ) {
++            (Some(tool @ ("git.checkpoint" | "git.sync")), Some(status), Some(commit)) => {
++                format!("{tool} {status} {commit}")
++            }
++            _ => "See structuredContent for the task result.".to_owned(),
++        },
++    };
++    json!({"content":[{"type":"text","text":text}],"structuredContent":result,"isError":false})
++}
++
+ fn response_traffic(response: &JsonRpcResponse) -> TrafficText {
+     let mut value = serde_json::Map::new();
+     let mut incomplete = false;
+@@ -429,10 +446,7 @@ impl ProjectContext {
+             None => Err("PROJECT_TASK_NOT_ASSIGNED".into()),
+         };
+         let mut response = match result {
+-            Ok(result) => JsonRpcResponse::success(
+-                id.clone(),
+-                json!({"content":[{"type":"text","text":result["boundedText"]}],"structuredContent":result,"isError":false}),
+-            ),
++            Ok(result) => JsonRpcResponse::success(id.clone(), task_tool_content(result)),
+             Err(reason) => JsonRpcResponse::error(id.clone(), -32002, reason),
+         };
+         if self.verify_dispatch_target().await.as_ref() != Ok(&current) {
+@@ -628,10 +642,7 @@ async fn project_post(
+             None => Err("PROJECT_TASK_NOT_ASSIGNED".into()),
+         };
+         Some(match result {
+-            Ok(result) => JsonRpcResponse::success(
+-                req.id.clone(),
+-                json!({"content":[{"type":"text","text":result["boundedText"]}],"structuredContent":result,"isError":false}),
+-            ),
++            Ok(result) => JsonRpcResponse::success(req.id.clone(), task_tool_content(result)),
+             Err(reason) => JsonRpcResponse::error(req.id.clone(), -32002, reason),
+         })
+     } else {
+@@ -878,6 +889,36 @@ mod tests {
+             .unwrap()
+     }
+ 
++    #[test]
++    fn project_task_success_encodes_valid_mcp_text_and_preserves_the_receipt() {
++        let commit = "0123456789abcdef0123456789abcdef01234567";
++        for (tool, status) in [
++            ("git.checkpoint", "CHECKPOINTED"),
++            ("git.sync", "SYNCED"),
++            ("git.sync", "REMOTE_OUTCOME_UNKNOWN"),
++        ] {
++            let result = json!({"toolName":tool,"payload":{"status":status,"commit":commit}});
++            let wire = task_tool_content(result.clone());
++            assert_eq!(wire["content"][0]["type"], "text");
++            assert_eq!(
++                wire["content"][0]["text"],
++                format!("{tool} {status} {commit}")
++            );
++            assert_eq!(wire["structuredContent"], result);
++            assert_eq!(wire["isError"], false);
++        }
++        let ordinary = json!({"boundedText":"Scoped diff","payload":{"body":"private data"}});
++        assert_eq!(
++            task_tool_content(ordinary)["content"][0]["text"],
++            "Scoped diff"
++        );
++        let fallback = task_tool_content(json!({"payload":{"body":"private data"}}));
++        assert_eq!(
++            fallback["content"][0]["text"],
++            "See structuredContent for the task result."
++        );
++    }
++
+     #[test]
+     fn traffic_projection_is_bounded_counts_only_and_marks_nontext_uncertainty() {
+         let response = JsonRpcResponse::success(
+diff --git a/src/project_mcp_task.rs b/src/project_mcp_task.rs
+index 2a328c5..8791a7e 100644
+--- a/src/project_mcp_task.rs
++++ b/src/project_mcp_task.rs
+@@ -26,7 +26,11 @@ use std::{
+ mod context_delivery;
+ #[path = "project_task_manual_wake.rs"]
+ mod manual_delivery;
+-pub(crate) use manual_delivery::authorize_manual_wake_delivery;
++pub(crate) use manual_delivery::{
++    authorize_manual_wake_delivery, next_manual_wake, require_completed_task_continuations,
++    require_fresh_lane_call, require_journaled_manual_wake, require_manual_wake_checkpoint,
++    require_pause_safe_task_continuations, require_retirable_task_manual_wake,
++};
+ #[cfg(windows)]
+ #[path = "project_task_recovery.rs"]
+ mod recovery;
+@@ -39,6 +43,7 @@ pub(crate) use context_delivery::{
+ mod git_checkpoint;
+ 
+ pub(crate) const TOOL: &str = "catdesk_project_task_tool";
++pub(crate) const SCOPED_DIFF_ARGUMENTS: &str = r#"diff.actual takes {"paths":["FILE"]}. Supply at least one permitted workspace-relative path in place of FILE."#;
+ const TOOLS: &[&str] = &[
+     "read",
+     "search",
+@@ -333,6 +338,31 @@ fn inspect_assignment(
+     })
+ }
+ 
++/// Check a new assignment before a Web request and its grant exist.
++pub(crate) fn preflight_fresh_assignment(
++    project: &ResolvedProjectScopeV1,
++    path: &Path,
++) -> Result<Value, String> {
++    let inspected = inspect_assignment(project, path, 30)?;
++    if inspected.web_work.is_some() {
++        return Err("PROJECT_TASK_PREFLIGHT_REQUIRES_UNBOUND_ASSIGNMENT".into());
++    }
++    match fs::symlink_metadata(state_root(project, &inspected.contract.task_id)) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++        _ => return Err("PROJECT_TASK_PREFLIGHT_EXISTING_OR_UNAVAILABLE_STATE".into()),
++    }
++    let bytes =
++        std::str::from_utf8(&inspected.bytes).map_err(|_| "PROJECT_TASK_ASSIGNMENT_INVALID")?;
++    Ok(json!({
++        "status": "FRESH_ASSIGNMENT_VALIDATED",
++        "projectId": project.project.project_id,
++        "taskId": inspected.contract.task_id,
++        "assignmentSha256": catdesk_wake::protocol::digest(bytes),
++        "readOnly": true,
++        "executionAuthorized": false
++    }))
++}
++
+ fn state_root(project: &ResolvedProjectScopeV1, task_id: &str) -> PathBuf {
+     project
+         .control_workspace
+@@ -360,13 +390,27 @@ fn task_directory(
+     project: &ResolvedProjectScopeV1,
+     task_id: &str,
+     create: bool,
++) -> Result<PathBuf, String> {
++    task_directory_for(
++        &project.control_workspace,
++        &project.project.project_id,
++        task_id,
++        create,
++    )
++}
++
++fn task_directory_for(
++    workspace: &Path,
++    project_id: &str,
++    task_id: &str,
++    create: bool,
+ ) -> Result<PathBuf, String> {
+     if task_id.len() > 128 || !catdesk_wake::protocol::valid_id(task_id) {
+         return Err("PROJECT_TASK_ASSIGNMENT_INVALID".into());
+     }
+-    let mut path = project.control_workspace.join(".catdesk");
++    let mut path = workspace.join(".catdesk");
+     plain_directory(&path)?;
+-    for component in ["project-mcp-tasks", &project.project.project_id, task_id] {
++    for component in ["project-mcp-tasks", project_id, task_id] {
+         path.push(component);
+         if create
+             && !path
+@@ -380,6 +424,26 @@ fn task_directory(
+     Ok(path)
+ }
+ 

@@ -1,0 +1,180 @@
++                schema_version: 1,
++                event_id: event_id.into(),
++                target_generation: prior.target.generation,
++                target_digest: prior.target.digest.clone(),
++                message_digest: prior.message_digest.clone(),
++                sent_utc: catdesk_wake::store::now(),
++                evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++            };
++            wake.reconcile_task_continuation_sent_expected(event_id, receipt.clone(), &prior)
++                .unwrap();
++            let resolution = json!({"projectId":project,"requestId":"request-a",
++                "expectedTargetGeneration":prior.target.generation,"expectedTargetSha256":prior.target.digest,
++                "outcome":"completed","summary":"Fixture continuation completed"});
++            assert_eq!(
++                crate::web_work::resolve(&f.control, resolution.clone()).unwrap_err(),
++                "WEB_WORK_CONTINUATION_PENDING"
++            );
++
++            // This is a fresh authenticated MCP call under the original grant,
++            // with the checkpoint at the exact current HEAD on the new turn.
++            let next_read = request(&f, "after-self-wake", "read", json!({"path":"src/lib.rs"}));
++            let answer = rpc(next_read.clone()).await;
++            expect_success(&answer);
++            assert!(
++                answer["result"]["structuredContent"]["payload"]
++                    .to_string()
++                    .contains("{ 42 }")
++            );
++            assert_eq!(
++                rpc(next_read).await["error"]["message"],
++                "PROJECT_TASK_CALL_ALREADY_COMPLETED"
++            );
++            let run = crate::delegated::contracts::RunId::new("task-fixture").unwrap();
++            let journal = crate::delegated::journal::DelegatedJournal::open(
++                &f.control
++                    .join(".catdesk/project-mcp-tasks")
++                    .join(project)
++                    .join("task-fixture/journal"),
++            )
++            .unwrap();
++            let calls = journal.load_tool_calls(&run).unwrap();
++            assert_eq!(
++                calls["end-turn"].result_hash,
++                calls["end-turn-retry"].result_hash
++            );
++            assert_eq!(
++                calls["after-self-wake"].status,
++                crate::delegated::journal::ToolCallStatus::Completed
++            );
++            assert_eq!(calls["after-self-wake"].tool_name, "read");
++            assert_eq!(fs::read(&assigned_file).unwrap(), verified_bytes);
++            assert_eq!(fs::read(f.native.join("src/lib.rs")).unwrap(), original);
++            assert_eq!(
++                crate::web_work::deliver_next_manual_wake(&f.control, project).unwrap_err(),
++                "WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT"
++            );
++            // The fixture's assistant response completes only this bound timer.
++            wake.complete_timer(event_id).unwrap();
++            assert_eq!(
++                wake.delivery(event_id).unwrap().unwrap().receipt,
++                Some(receipt)
++            );
++            let closed = crate::web_work::resolve(&f.control, resolution).unwrap();
++            assert_eq!(closed["phase"], "CLOSED");
++            assert_eq!(closed["taskCompletionVerified"], false);
++        }
++        drop(client);
++        if let Some((stop, server)) = local_server {
++            stop.send(()).unwrap();
++            tokio::time::timeout(Duration::from_secs(5), server)
++                .await
++                .unwrap()
++                .unwrap();
++        }
++        if let Some(child) = &mut child {
++            assert!(
++                tokio::time::timeout(Duration::from_secs(62), child.wait())
++                    .await
++                    .unwrap()
++                    .unwrap()
++                    .success()
++            );
++        }
++        assert!(tokio::net::TcpStream::connect(addr).await.is_err());
++
++        // Only the UUID-owned temporary root returned by the fixture is
++        // eligible for cleanup. Drop the exact fixture key first.
++        let fixture_root = assignment.parent().unwrap().canonicalize().unwrap();
++        let temp = std::env::temp_dir().canonicalize().unwrap();
++        assert_eq!(fixture_root.parent(), Some(temp.as_path()));
++        let leaf = fixture_root.file_name().unwrap().to_str().unwrap();
++        assert!(uuid::Uuid::parse_str(leaf.strip_prefix("project-task-").unwrap()).is_ok());
++        drop((wake, f));
++        fs::remove_dir_all(&fixture_root).unwrap();
++        assert!(!fixture_root.exists());
++        if child.is_some() {
++            println!(
++                "frozen backend: exact image, authenticated edit, sandbox verification, Git checkpoint, exact manual Wake admission and refusal, natural exit and fixture cleanup"
++            );
++        } else {
++            println!(
++                "development backend: authenticated edit, sandbox verification, Git checkpoint, guarded Wake fence, simulated receipt and response, authenticated same-task next read, listener and fixture cleanup"
++            );
++        }
++    }
++
+     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+     async fn native_http_uses_scoped_grant_and_drains_after_disconnect() {
+         native_http_fixture(false).await;
+@@ -2634,6 +3469,613 @@ pub(crate) mod tests {
+         (alpha, beta)
+     }
+ 
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn serial_web_lane_preserves_owner_through_wake_and_allows_safe_yield() {
++        use crate::web_work_state::{WorkLedger, execution_lane};
++        let (alpha, beta) = paired_fixtures(false);
++        let wake = ready_manual_wake(&alpha);
++        let root = &alpha.control;
++        assert_eq!(
++            execution_lane::status(root, "alpha")["status"],
++            "NOT_ENABLED"
++        );
++        let transition = |project: &str, select| {
++            use execution_lane::Transition;
++            crate::web_work::transition_execution_lane(
++                root,
++                project,
++                "request-a",
++                if select {
++                    Transition::Select
++                } else {
++                    Transition::Yield
++                },
++            )
++        };
++        let select_alpha = [
++            "operator",
++            "web",
++            "work",
++            "lane-select",
++            "--project-id",
++            "alpha",
++            "--request-id",
++            "request-a",
++        ]
++        .map(str::to_string);
++        let old_journal = root.join(".catdesk/project-mcp-tasks/beta/task-fixture/journal");
++        fs::create_dir(&old_journal).unwrap();
++        assert_eq!(
++            transition("alpha", true).unwrap_err(),
++            "WEB_WORK_LANE_EXISTING_TASK_ACTIVITY"
++        );
++        assert_eq!(
++            execution_lane::status(root, "alpha")["status"],
++            "NOT_ENABLED"
++        );
++        fs::remove_dir(&old_journal).unwrap();
++        let action = crate::operator_facade::parse_operator_action(select_alpha)
++            .unwrap()
++            .unwrap();
++        let selected = crate::operator_facade::execute_operator_action(action, root)
++            .await
++            .unwrap();
++        assert_eq!(selected["status"], "ACTIVE");
++        assert_eq!(execution_lane::status(root, "beta")["status"], "QUEUED");
++        assert_eq!(
++            transition("beta", true).unwrap_err(),
++            "WEB_WORK_LANE_ALREADY_OWNED"
++        );
++
++        let preview = |f: &Fixture| {
++            request(
++                f,
++                "serial-preview",
++                "patch.preview",
++                json!({"patchId":"serial-patch","operations":[{"path":"src/lib.rs","old":"{ 1 }","new":"{ 52 }"}]}),
++            )
++        };
++        let lane_file = root.join(".catdesk/web-work/.execution-lane.json");

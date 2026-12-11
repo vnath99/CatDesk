@@ -1,0 +1,180 @@
+                 .same_state_admission_v3(&digest(&request), 1002)
+                 .unwrap();
+             assert_eq!(admission.install_generation, 1);
+-            let resources =
+-                SameStateInstallResources::acquire(fixture.grant(&admission, request)).unwrap();
++            let resources = acquire_fixture_resources(fixture.grant(&admission, request)).unwrap();
+             let original = resources.grant().original_selection_bytes().unwrap();
+             let mut ledger = guard
+                 .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -682,8 +1322,7 @@ fn same_state_local_user_unknown_pointer_is_preserved_after_interruption() {
+     let admission = guard
+         .same_state_admission_v3(&digest(&request), 1000)
+         .unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, request.clone())).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, request.clone())).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -706,7 +1345,8 @@ fn same_state_local_user_unknown_pointer_is_preserved_after_interruption() {
+             &fixture.policy,
+             &admission,
+             SameStateIntakeV3::Isolated(fixture.intake.clone()),
+-            true
++            true,
++            None,
+         )
+         .err()
+         .unwrap(),
+@@ -766,6 +1406,65 @@ fn same_state_local_user_reconstruction_refuses_before_intent() {
+     fixture.cleanup();
+ }
+ 
++#[test]
++fn fresh_signed_selection_readback_verifies_exact_intake_without_intent() {
++    let mut fixture = Fixture::new();
++    let handle = fixture.handle.try_clone().unwrap();
++    let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++    let envelope = fixture.signed(&guard);
++    drop(guard);
++    let inspect = |bytes: &[u8]| {
++        crate::install_broker_ledger::with_fresh_same_state_readback(
++            &handle,
++            fixture.payload.install_generation,
++            &digest(bytes),
++            1000,
++            |admission| {
++                let pins = fixture.pins(admission);
++                fixture.policy.inspect_fresh_signed_selection_v3(
++                    bytes,
++                    &fixture.payload,
++                    pins,
++                    admission,
++                )
++            },
++        )
++    };
++    let pair = inspect(&envelope).unwrap();
++    assert_eq!(pair.0, fixture.payload.approval_id);
++    assert_eq!(pair.1.len(), 64);
++
++    let mut changed = envelope.clone();
++    let last_digit = changed.len() - 3;
++    changed[last_digit] = if changed[last_digit] == b'0' {
++        b'1'
++    } else {
++        b'0'
++    };
++    assert_eq!(
++        inspect(&changed).unwrap_err(),
++        "WAKE_SELECTION_SIGNATURE_INVALID"
++    );
++
++    std::fs::rename(
++        fixture.intake.join("receipts/candidate-review.json"),
++        fixture.path.join("original-candidate-review.json"),
++    )
++    .unwrap();
++    assert_eq!(
++        inspect(&envelope).unwrap_err(),
++        "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE"
++    );
++    assert_eq!(std::fs::read_dir(&fixture.broker).unwrap().count(), 2);
++    assert_eq!(
++        std::fs::read(fixture.state.join("current.json")).unwrap(),
++        fixture.before
++    );
++    fixture.preserved();
++    drop(handle);
++    fixture.cleanup();
++}
++
+ #[test]
+ fn same_state_real_files_signed_reconstruction_selects_stopped_and_preserves_state() {
+     let mut fixture = Fixture::new();
+@@ -776,7 +1475,7 @@ fn same_state_real_files_signed_reconstruction_selects_stopped_and_preserves_sta
+         .same_state_admission_v3(&digest(&envelope), 1000)
+         .unwrap();
+     let grant = fixture.grant(&admission, envelope);
+-    let resources = SameStateInstallResources::acquire(grant).unwrap();
++    let resources = acquire_fixture_resources(grant).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -840,6 +1539,45 @@ fn same_state_receipt_misrepresentation_refuses_before_intent() {
+     fixture.cleanup();
+ }
+ 
++#[test]
++fn same_state_live_matching_process_refuses_before_intent() {
++    let mut fixture = Fixture::new();
++    let handle = fixture.handle.try_clone().unwrap();
++    let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
++    let envelope = fixture.signed(&guard);
++    let admission = guard
++        .same_state_admission_v3(&digest(&envelope), 1000)
++        .unwrap();
++    let grant = fixture.grant(&admission, envelope);
++    let image = std::env::current_exe().unwrap();
++    let name = image.file_name().unwrap().to_str().unwrap();
++    let inventory = inspect_fixture_owner_candidates(name);
++    assert!(
++        inventory
++            .processes
++            .iter()
++            .any(|process| process.pid == std::process::id()),
++        "the Windows census must find the running test executable"
++    );
++    assert_eq!(
++        SameStateInstallResources::acquire_with_legacy_inventory(grant, || {
++            inspect_fixture_owner_candidates(name)
++        })
++        .err()
++        .unwrap(),
++        "WAKE_SAME_STATE_LEGACY_OWNER_UNPROVEN"
++    );
++    assert_eq!(
++        std::fs::read(fixture.state.join("current.json")).unwrap(),
++        fixture.before
++    );
++    assert_eq!(std::fs::read_dir(&fixture.broker).unwrap().count(), 2);
++    fixture.preserved();
++    drop(guard);
++    drop(handle);
++    fixture.cleanup();
++}
++
+ #[test]
+ fn same_state_existing_legacy_handoff_is_preserved_before_new_intent() {
+     let mut fixture = Fixture::new();
+@@ -865,7 +1603,7 @@ fn same_state_existing_legacy_handoff_is_preserved_before_new_intent() {
+     .unwrap();
+     let before = std::fs::read(&path).unwrap();
+     assert_eq!(
+-        SameStateInstallResources::acquire(grant).err().unwrap(),
++        acquire_fixture_resources(grant).err().unwrap(),
+         "HOST_INSTALL_HANDOFF_CONFLICT"
+     );
+     assert_eq!(std::fs::read(path).unwrap(), before);
+@@ -1143,8 +1881,7 @@ fn with_staged_publication(
+     let envelope = fixture.signed(&guard);
+     let envelope_sha = digest(&envelope);
+     let admission = guard.same_state_admission_v3(&envelope_sha, 1000).unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope)).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope)).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1599,8 +2336,7 @@ fn same_state_publication_collision_and_interruption_are_no_replay() {
+     let envelope = fixture.signed(&guard);
+     let envelope_sha = digest(&envelope);
+     let admission = guard.same_state_admission_v3(&envelope_sha, 1000).unwrap();
+-    let resources =
+-        SameStateInstallResources::acquire(fixture.grant(&admission, envelope.clone())).unwrap();
++    let resources = acquire_fixture_resources(fixture.grant(&admission, envelope.clone())).unwrap();
+     let original = resources.grant().original_selection_bytes().unwrap();
+     let mut ledger = guard
+         .begin_same_state_v3(resources.grant(), &admission, &original)
+@@ -1616,8 +2352,7 @@ fn same_state_publication_collision_and_interruption_are_no_replay() {

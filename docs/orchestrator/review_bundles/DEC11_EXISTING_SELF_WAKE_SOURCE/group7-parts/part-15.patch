@@ -1,0 +1,180 @@
++        );
++        assert_eq!(std::fs::read(&intent).unwrap(), previous);
++        assert!(
++            !path
++                .join(record_name_v3(2, InstallPhaseV1::Intent))
++                .exists()
++        );
++        drop(lock);
++        drop(root);
++        super::super::tests::remove_fixture(&path, 1);
++    }
++
+     #[test]
+     fn same_state_native_generation_and_replay_share_existing_v1_history() {
+         use crate::install_broker_approval::tests as approval_test;
+diff --git a/wake/src/install_broker_legacy_owner.rs b/wake/src/install_broker_legacy_owner.rs
+index 25efbb2..124d9ef 100644
+--- a/wake/src/install_broker_legacy_owner.rs
++++ b/wake/src/install_broker_legacy_owner.rs
+@@ -252,8 +252,20 @@ fn classify(
+ /// forensic and the result is never a `BrokerObservedStateV1` or an
+ /// installation capability. Ancestor path traversal is not owner proof.
+ pub fn inspect_legacy_owner_candidates() -> LegacyOwnerInventoryV1 {
+-    let process_pins = process_candidates();
+-    let root_pins = root_candidates();
++    inspect_candidates(PROCESS_NAME, root_candidates)
++}
++
++#[cfg(test)]
++pub(crate) fn inspect_fixture_owner_candidates(process_name: &str) -> LegacyOwnerInventoryV1 {
++    inspect_candidates(process_name, Vec::new)
++}
++
++fn inspect_candidates(
++    process_name: &str,
++    inspect_roots: impl FnOnce() -> Vec<RootPin>,
++) -> LegacyOwnerInventoryV1 {
++    let process_pins = process_candidates(process_name);
++    let root_pins = inspect_roots();
+     let processes: Vec<LegacyProcessCandidateV1> = process_pins
+         .as_ref()
+         .map(|pins| pins.iter().map(ProcessPin::readback).collect::<Vec<_>>())
+@@ -331,7 +343,7 @@ fn same_process_identity(
+         && live
+ }
+ 
+-fn process_candidates() -> std::result::Result<Vec<ProcessPin>, ()> {
++fn process_candidates(process_name: &str) -> std::result::Result<Vec<ProcessPin>, ()> {
+     let raw = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+     if raw.is_null() || raw == INVALID_HANDLE {
+         return Err(());
+@@ -349,7 +361,7 @@ fn process_candidates() -> std::result::Result<Vec<ProcessPin>, ()> {
+             .position(|unit| *unit == 0)
+             .unwrap_or(entry.exe_file.len());
+         let name = String::from_utf16_lossy(&entry.exe_file[..end]);
+-        if name.eq_ignore_ascii_case(PROCESS_NAME) {
++        if name.eq_ignore_ascii_case(process_name) {
+             pids.push(entry.pid);
+         }
+         entry = ProcessEntry::default();
+diff --git a/wake/src/install_broker_offline_pins.rs b/wake/src/install_broker_offline_pins.rs
+index b8fb4dc..e48e109 100644
+--- a/wake/src/install_broker_offline_pins.rs
++++ b/wake/src/install_broker_offline_pins.rs
+@@ -339,6 +339,11 @@ impl OfflineObjectPinV2 {
+         &self.identity
+     }
+ 
++    pub(crate) fn require_review_intake_acl(&self, ancestor: bool) -> Result<()> {
++        self.matches(&self.identity)?;
++        crate::install_broker_bootstrap_files::require_review_intake_acl(&self.file, ancestor)
++    }
++
+     pub(crate) fn read_bounded(&mut self, maximum: usize) -> Result<Vec<u8>> {
+         if self.directory {
+             return Err("WAKE_OFFLINE_PIN_FILE_REQUIRED".into());
+diff --git a/wake/src/install_broker_policy.rs b/wake/src/install_broker_policy.rs
+index f1dfaf9..b67a1c2 100644
+--- a/wake/src/install_broker_policy.rs
++++ b/wake/src/install_broker_policy.rs
+@@ -356,7 +356,18 @@ impl<'p> PolicyVerifiedSameStateSelectionV3<'p> {
+             }
+             _ => {}
+         }
+-        self.pins_mut()?.revalidate_for_payload(self.payload())
++        let mut pins = self.pins_mut()?;
++        pins.revalidate_for_payload(self.payload())?;
++        if self.authorization.local_user() {
++            #[cfg(test)]
++            if self.policy.is_fixture_root() {
++                // Fixtures can exercise real native files without requiring
++                // LocalSystem ownership. The ACL boundary has its own tests.
++                return Ok(());
++            }
++            pins.require_protected_review_intake()?;
++        }
++        Ok(())
+     }
+     pub(crate) fn require_acceptance_time(&self, now: u64) -> Result<()> {
+         let p = self.payload();
+@@ -905,6 +916,35 @@ impl BrokerProtectedPolicyV1 {
+             "resourceQualificationPerformed":false,"installationAuthorized":false}))
+     }
+ 
++    /// Check a fresh signed selection against read-only state pins. Only the
++    /// actual broker's admitted transport can construct a transaction grant.
++    pub(crate) fn inspect_fresh_signed_selection_v3(
++        &self,
++        envelope: &[u8],
++        payload: &crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3,
++        mut pins: crate::runtime::SameStateReadPinsV3,
++        admission: &crate::install_broker_ledger::SameStateLedgerAdmissionV3,
++    ) -> Result<(String, String)> {
++        if admission.resume_binding.is_some()
++            || payload.operation != "SELECT_SAME_STATE_RELEASE"
++            || format!("{:x}", Sha256::digest(envelope)) != admission.envelope_sha256()
++        {
++            return Err("WAKE_SIGNED_SELECTION_PREFLIGHT_SCOPE_INVALID".into());
++        }
++        let observed = pins.observed(self, payload, admission)?;
++        let proof =
++            crate::install_broker_approval::same_state::verify_same_state_selection_approval_v3(
++                envelope,
++                &self.approval_key,
++                &observed,
++            )?;
++        pins.revalidate_for_payload(proof.payload())?;
++        Ok((
++            proof.payload().approval_id.clone(),
++            proof.signed_payload_sha256().into(),
++        ))
++    }
++
+     pub(crate) fn verify_same_state_selection_v3<'p>(
+         &'p self,
+         frame: &crate::install_broker_request::AdmittedBrokerApprovalFrameV1,
+diff --git a/wake/src/install_broker_same_state_approval.rs b/wake/src/install_broker_same_state_approval.rs
+index c9c7b1d..c6f3ab2 100644
+--- a/wake/src/install_broker_same_state_approval.rs
++++ b/wake/src/install_broker_same_state_approval.rs
+@@ -471,6 +471,49 @@ fn signed_bytes(payload: &SameStateRootSelectionApprovalV3) -> Result<Vec<u8>> {
+     Ok(bytes)
+ }
+ 
++/// Decode the actual V3 wire type and measure its canonical signing input
++/// before an operator opens an offline key. This is schema/domain inspection
++/// only: no key, signature, filesystem, observed-state or admission authority.
++pub fn inspect_unsigned_signing_input_v3(raw: &[u8]) -> Result<serde_json::Value> {
++    if raw.is_empty() || raw.len() > MAX_ENVELOPE_BYTES {
++        return Err("WAKE_SIGNING_INPUT_SIZE_INVALID".into());
++    }
++    let payload: SameStateRootSelectionApprovalV3 =
++        serde_json::from_slice(raw).map_err(|_| "WAKE_SIGNING_INPUT_SCHEMA_INVALID")?;
++    if payload.schema_version != 3
++        || payload.operation != SAME_STATE_SELECT_OPERATION
++        || !crate::protocol::valid_id(&payload.approval_id)
++        || !crate::protocol::valid_id(&payload.reviewer_identity)
++        || payload.install_generation == 0
++        || !valid_snapshot(&payload.state_snapshot)
++    {
++        return Err("WAKE_SIGNING_INPUT_SCHEMA_INVALID".into());
++    }
++    let canonical =
++        serde_json::to_vec(&payload).map_err(|_| "WAKE_SIGNING_INPUT_SCHEMA_INVALID")?;
++    if canonical != raw {
++        return Err("WAKE_SIGNING_INPUT_NOT_CANONICAL".into());
++    }
++    let future_envelope_len = b"{\"payload\":".len()
++        + canonical.len()
++        + b",\"signatureHex\":\"".len()
++        + 128
++        + b"\"}".len();
++    if future_envelope_len > MAX_ENVELOPE_BYTES {
++        return Err("WAKE_SIGNING_INPUT_SIZE_INVALID".into());
++    }
++    let preimage = signed_bytes(&payload)?;
++    Ok(serde_json::json!({
++        "schemaVersion":1,"state":"WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY",
++        "payloadSchemaVersion":3,
++        "payloadSha256":format!("{:x}",Sha256::digest(raw)),

@@ -1,0 +1,180 @@
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn successful_producer_succession_rejects_failed_or_drifted_family() {
+@@ -13707,6 +13979,71 @@ mod tests {
+         (attempt, audit)
+     }
+ 
++    #[cfg(windows)]
++    #[test]
++    fn active_unclassified_cargo_diagnostic_accepts_only_settled_failure_timeouts() {
++        let (attempt, base) = active_unclassified_cargo_diagnostic_fixture();
++        for phase in ["DESCENDANTS_ACTIVE", "STDERR_EOF_PENDING"] {
++            let mut settled = base.clone();
++            settled.result.failure_code = Some("REVIEWED_BUILD_TIMEOUT".into());
++            settled
++                .result
++                .failure_diagnostic
++                .as_mut()
++                .unwrap()
++                .classification = phase.into();
++            let before = settled.clone();
++            assert!(
++                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &settled).is_ok(),
++                "known natural Cargo failure with settled-root timeout: {phase}"
++            );
++            assert_eq!(
++                settled, before,
++                "diagnosis cannot rewrite terminal evidence"
++            );
++            for exit in [None, Some(0), Some(137)] {
++                let mut unknown = settled.clone();
++                unknown
++                    .result
++                    .failure_diagnostic
++                    .as_mut()
++                    .unwrap()
++                    .exit_code = exit;
++                assert!(
++                    validate_active_unclassified_cargo_diagnostic_audit(&attempt, &unknown)
++                        .is_err(),
++                    "timeout alone cannot establish the required natural exit 101"
++                );
++            }
++            let mut running = settled.clone();
++            running
++                .result
++                .failure_diagnostic
++                .as_mut()
++                .unwrap()
++                .classification = "ROOT_RUNNING".into();
++            assert!(
++                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &running).is_err()
++            );
++            let mut mismatched = settled.clone();
++            mismatched.result.failure_code = Some("REVIEWED_BUILD_FAILED".into());
++            assert!(
++                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &mismatched).is_err()
++            );
++            let mut unproved = settled.clone();
++            unproved.result.failure_code =
++                Some("REVIEWED_BUILD_PROCESS_QUIESCENCE_UNPROVEN".into());
++            assert!(
++                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &unproved).is_err()
++            );
++            let mut attested = settled.clone();
++            attested.result.attestation_digest = Some("a".repeat(64));
++            assert!(
++                validate_active_unclassified_cargo_diagnostic_audit(&attempt, &attested).is_err()
++            );
++        }
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn active_unclassified_cargo_diagnostic_requires_exact_terminal_authority() {
+diff --git a/src/web_review_authorization.rs b/src/web_review_authorization.rs
+index 674e9fe..8ec1602 100644
+--- a/src/web_review_authorization.rs
++++ b/src/web_review_authorization.rs
+@@ -4,7 +4,10 @@
+ use super::*;
+ use std::collections::{BTreeMap, BTreeSet};
+ 
+-const MAX_GRANTS: usize = 32;
++// Retain replay evidence separately from the budget for usable authorizations.
++// Older readers keep failing closed after the retained history exceeds 32.
++const MAX_GRANT_HISTORY: usize = 128;
++const MAX_ACTIVE_GRANTS: usize = 32;
+ const MAX_MESSAGES: usize = 32;
+ const MAX_GRANT_SECONDS: u64 = 31 * 24 * 60 * 60;
+ const CATEGORY: &str = "READ_ONLY_SOURCE_REVIEW";
+@@ -129,7 +132,7 @@ fn unused_predecessor(grants: &[ReviewGrant], index: usize) -> Result<Option<usi
+ }
+ 
+ pub(super) fn validate_grants(grants: &[ReviewGrant], project: &str) -> Result<(), String> {
+-    if grants.len() > MAX_GRANTS {
++    if grants.len() > MAX_GRANT_HISTORY {
+         return Err("WEB_REVIEW_GRANTS_INVALID".into());
+     }
+     let mut grant_ids = BTreeSet::new();
+@@ -191,6 +194,22 @@ pub(super) fn validate_grants(grants: &[ReviewGrant], project: &str) -> Result<(
+ }
+ 
+ impl ReviewGrant {
++    fn retains_dispatch_capacity(&self, now: u64) -> bool {
++        self.revoked_utc.is_none()
++            && now < self.request.expires_utc
++            && (self
++                .reservations
++                .iter()
++                .any(|saved| saved.dispatch_started_utc.is_none())
++                || (self.reservations.len() < self.request.max_messages
++                    && self.request.messages.iter().any(|message| {
++                        !self
++                            .reservations
++                            .iter()
++                            .any(|saved| saved.message == *message)
++                    })))
++    }
++
+     fn permit(
+         &self,
+         message: &ReviewMessageIdentity,
+@@ -369,6 +388,18 @@ impl WorkLedger {
+         }) {
+             return Err("WEB_REVIEW_REQUEST_ALREADY_EXISTS".into());
+         }
++        if ledger.review_authorizations.len() >= MAX_GRANT_HISTORY {
++            return Err("WEB_REVIEW_GRANT_HISTORY_FULL".into());
++        }
++        if ledger
++            .review_authorizations
++            .iter()
++            .filter(|grant| grant.retains_dispatch_capacity(now))
++            .count()
++            >= MAX_ACTIVE_GRANTS
++        {
++            return Err("WEB_REVIEW_ACTIVE_GRANT_LIMIT".into());
++        }
+         let unused_transfer = request.unused_messages_from_grant.is_some();
+         ledger.review_authorizations.push(ReviewGrant {
+             request,
+@@ -593,6 +624,223 @@ mod tests {
+         (root, ledger, request)
+     }
+ 
++    fn numbered_grant(base: &ReviewGrantRequest, project: &str, n: usize) -> ReviewGrantRequest {
++        let mut request = base.clone();
++        request.grant_id = format!("grant-{n}");
++        let id = format!("review-{n}");
++        request.messages = vec![ReviewMessageIdentity {
++            request_id: id.clone(),
++            event_id: expected_event(project, &id),
++            message_sha256: protocol::digest(&format!("message-{n}")),
++            review_key: protocol::digest(&format!("review-key-{n}")),
++        }];
++        request
++    }
++
++    #[test]
++    fn historical_review_grants_do_not_consume_live_capacity_or_erase_fences() {
++        let (root, ledger, base) = fixture("alpha");
++        for n in 0..32 {
++            ledger
++                .authorize_review(numbered_grant(&base, "alpha", n), 100)
++                .unwrap();
++        }
++        let old = ledger.load().unwrap().review_authorizations;
++        let mut next = numbered_grant(&base, "alpha", 32);
++        next.expires_utc = 300;
++        ledger.authorize_review(next.clone(), 201).unwrap();
++        let reopened = WorkLedger::open(&root, "alpha").unwrap();
++        let after = reopened.load().unwrap();
++        assert_eq!(&after.review_authorizations[..32], old.as_slice());
++        assert_eq!(after.review_authorizations.len(), 33);
++        let saved = fs::read(&reopened.path).unwrap();
++        assert_eq!(
++            reopened

@@ -1,0 +1,180 @@
++            1,
++            selection(),
++            &mut |_, _| {
++                consumes.set(consumes.get() + 1);
++                admitted.set(true);
++                Ok(())
++            },
++            &|| Ok(()),
++            |_, _| Ok(fake),
++        )
++        .unwrap();
++        assert!(is_scoped_work_timeout(&frame));
++        assert_eq!(frame["action"], expected_action);
++        assert_eq!(frame["eventId"], event.event_id);
++        assert_eq!(
++            frame["messageSha256"],
++            crate::protocol::digest(&event.message)
++        );
++        assert_eq!(frame["deliveryPhase"], "SUBMITTING");
++        assert_eq!(frame["receiptPresent"], false);
++        assert_eq!(frame["submissionOutcome"], "UNKNOWN");
++        assert_eq!(frame["retryAuthorized"], false);
++        assert_eq!(frame["diagnosis"]["lastAdapterStage"], "GENERATION_ACTIVE");
++        assert_eq!(consumes.get(), 1);
++        assert_eq!(ack.get(), 1);
++        assert_eq!(
++            store
++                .timer(&event.event_id)
++                .unwrap()
++                .unwrap()
++                .response_state,
++            ResponseState::Observing
++        );
++        let retained = fs::read(
++            store
++                .root()
++                .join("deliveries")
++                .join(format!("{}.json", event.event_id)),
++        )
++        .unwrap();
++        let replay = run_selected_with_adapter::<FakeAdapter>(
++            store,
++            &event.event_id,
++            1,
++            selection(),
++            &mut |_, _| panic!("do not consume another grant"),
++            &|| Ok(()),
++            |_, _| panic!("do not open another browser"),
++        );
++        assert_eq!(replay.unwrap_err(), "SCOPED_REVIEW_REPLAY_REFUSED");
++        let beta_fake = adapter(&beta_event, &beta);
++        let beta_admitted = beta_fake.admitted.clone();
++        let beta_result = run_selected_with_adapter(
++            store,
++            &beta_event.event_id,
++            1,
++            Selection::WorkRequest(&beta_event, &beta),
++            &mut |_, _| {
++                beta_admitted.set(true);
++                Ok(())
++            },
++            &|| Ok(()),
++            |_, _| Ok(beta_fake),
++        )
++        .unwrap();
++        assert_eq!(beta_result["phase"], "SENT");
++        assert_eq!(
++            retained,
++            fs::read(
++                store
++                    .root()
++                    .join("deliveries")
++                    .join(format!("{}.json", event.event_id))
++            )
++            .unwrap()
++        );
++        assert_eq!(consumes.get(), 1);
++        assert_eq!(ack.get(), 1);
++    }
++
+     #[test]
+     fn scoped_guard_rechecks_deadline_after_slow_metadata_guard() {
+         let mut before = |_: &Event, _: &Target| Ok(());
+@@ -2333,6 +2702,7 @@ mod tests {
+         let guard = ScopedReviewGuard {
+             deadline: Instant::now() + Duration::from_millis(10),
+             review_event: false,
++            manual_end_turn: false,
+             before_submit: &mut before,
+             keep_running: &keep,
+         };
+@@ -2443,7 +2813,7 @@ mod tests {
+             &target,
+             &delivery,
+             &status,
+-            (false, 1),
++            ("scoped_work_request_run", 1),
+             Duration::from_secs(1),
+             (
+                 &ScopedCallbackTiming::default(),
+diff --git a/wake/src/runtime_snapshot.rs b/wake/src/runtime_snapshot.rs
+index 0c15dd8..8e7a146 100644
+--- a/wake/src/runtime_snapshot.rs
++++ b/wake/src/runtime_snapshot.rs
+@@ -209,7 +209,11 @@ fn snapshot(
+                     .min(Duration::from_secs(30)),
+                 guard,
+                 phase,
+-                AdapterResponseBudget::SourceSnapshot,
++                if delivered_review.is_some() && !needs_sent_event {
++                    AdapterResponseBudget::SourceReviewSnapshot
++                } else {
++                    AdapterResponseBudget::SourceSnapshot
++                },
+             )
+         },
+     )
+diff --git a/wake/src/store.rs b/wake/src/store.rs
+index ec479a0..68216ff 100644
+--- a/wake/src/store.rs
++++ b/wake/src/store.rs
+@@ -21,6 +21,8 @@ mod submission_deadline_tests;
+ const MAX_FILE: u64 = 1024 * 1024;
+ pub const MANUAL_TURN_PREFIX: &str = "manual-turn-";
+ const MAX_SOURCE_PROGRESS_ITEMS: usize = 100_000;
++const STALE_OPERATOR: &str = "OPERATOR_RETIRED";
++const STALE_EXPIRED_TASK_WAKE: &str = "TASK_WAKE_EXPIRED_UNSUBMITTED";
+ pub fn now() -> u64 {
+     SystemTime::now()
+         .duration_since(UNIX_EPOCH)
+@@ -259,6 +261,46 @@ impl TurnTimer {
+ }
+ 
+ impl Delivery {
++    /// Reports a previously observed failure only for an exact committed USER receipt.
++    pub fn persisted_response_error(&self) -> Option<&'static str> {
++        (self.phase == Phase::Sent
++            && self
++                .receipt
++                .as_ref()
++                .is_some_and(|receipt| receipt.evidence == "EXACT_USER_MESSAGE_APPENDED")
++            && self.reason.as_deref() == Some("RESPONSE_LOAD_ERROR"))
++        .then_some("RESPONSE_LOAD_ERROR")
++    }
++
++    pub(crate) fn exact_task_manual_wake(&self) -> Result<bool> {
++        let event = &self.event;
++        let Some(metadata) = event.wake_metadata()? else {
++            return Ok(false);
++        };
++        Ok(event.event_type == "engineering_attention"
++            && event.audit_references.len() == 5
++            && metadata.purpose == WakePurpose::ManualEndTurn
++            && metadata.source_turn_id.len() <= 128
++            && metadata
++                .source_event_id
++                .strip_prefix("web-work-")
++                .is_some_and(|hash| {
++                    hash.len() == 64
++                        && hash
++                            .bytes()
++                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++                })
++            && WakeIntent {
++                purpose: metadata.purpose,
++                source_event_id: &metadata.source_event_id,
++                source_turn_id: &metadata.source_turn_id,
++                priority: metadata.priority,
++                ttl_seconds: 1,
++            }
++            .event_id(&event.project_id)?
++                == event.event_id)
++    }
++
+     fn validate(&self) -> Result<()> {
+         self.event.validate()?;
+         self.target.validate()?;
+@@ -1745,9 +1787,130 @@ impl Store {
+         let _lock = self.read_lock()?;
+         self.read_delivery(id)

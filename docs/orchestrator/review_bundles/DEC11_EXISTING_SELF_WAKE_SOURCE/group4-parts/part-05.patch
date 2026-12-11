@@ -1,0 +1,180 @@
++                retire_expired: verb == "manual-wake-retire-expired",
++                retry_startup_sha256,
+             })
+         }
+         ("browser", "inspect") if options.is_empty() => Ok(WebAction::BrowserInspect {
+             project_id: project_id.into(),
+         }),
++        ("browser", "login" | "login-preflight") if options.is_empty() => {
++            Ok(WebAction::BrowserLogin {
++                project_id: project_id.into(),
++                preflight_only: verb == "login-preflight",
++            })
++        }
+         ("work", "deliver" | "inspect" | "retry-pre-submit" | "reconcile" | "response") => {
+             let request_id = options
+                 .remove("--request-id")
+@@ -507,6 +582,23 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
+                 expected_digest,
+             })
+         }
++        ("work", "assignment-preflight") => {
++            let path = options
++                .remove("--assignment-file")
++                .filter(|path| {
++                    path.len() <= 4096
++                        && !path.chars().any(char::is_control)
++                        && Path::new(path).is_absolute()
++                })
++                .ok_or("WEB_USAGE: --assignment-file requires an absolute path")?;
++            if !options.is_empty() {
++                return Err("WEB_USAGE: unexpected assignment preflight option".into());
++            }
++            Ok(WebAction::WorkAssignmentPreflight {
++                project_id: project_id.into(),
++                assignment_file: path.into(),
++            })
++        }
+         (
+             "work",
+             "request"
+@@ -616,6 +708,19 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
+                 })
+             }
+         }
++        ("review", "route-preflight") => {
++            let request_id = options
++                .remove("--request-id")
++                .filter(|id| id.len() <= 128 && catdesk_wake::protocol::valid_id(id))
++                .ok_or("WEB_USAGE: --request-id is required")?;
++            if !options.is_empty() {
++                return Err("WEB_USAGE: unexpected review route option".into());
++            }
++            Ok(WebAction::ReviewRoutePreflight {
++                project_id: project_id.into(),
++                request_id: request_id.into(),
++            })
++        }
+         (
+             "review",
+             "authorize" | "revoke" | "preflight" | "run" | "resume" | "retry-pre-submit",
+@@ -1258,7 +1363,7 @@ fn review_text(snapshot: &Value, expected_message_digest: &str) -> Result<String
+     if assistant["role"] != "ASSISTANT"
+         || assistant["textComplete"] != true
+         || text.trim().is_empty()
+-        || text.len() > 32768
++        || text.len() > 96 * 1024
+     {
+         return Err("WEB_REVIEW_RESPONSE_NOT_COMPLETE".into());
+     }
+@@ -1346,9 +1451,12 @@ fn inspect_review_response(
+     let target =
+         catdesk_wake::protocol::Target::new(key.target_generation, key.conversation_url.clone())?;
+     let delivery = wake.delivery(event_id)?.ok_or("WEB_REVIEW_EVENT_MISSING")?;
+-    let source_event = delivery
+-        .event
+-        .wake_metadata()?
++    let metadata = delivery.event.wake_metadata()?;
++    let manual_receipt = mode == TaskObservation::ReconcileSubmission
++        && metadata.as_ref().is_some_and(|metadata| {
++            metadata.purpose == catdesk_wake::protocol::WakePurpose::ManualEndTurn
++        });
++    let source_event = metadata
+         .map(|metadata| metadata.source_event_id)
+         .unwrap_or_else(|| delivery.event.event_id.clone());
+     let task_record =
+@@ -1373,12 +1481,28 @@ fn inspect_review_response(
+     {
+         return Err("WEB_REVIEW_TASK_BINDING_REQUIRED".into());
+     }
+-    if task_record
+-        .as_ref()
+-        .is_some_and(|record| record.target != target)
++    if !manual_receipt
++        && task_record
++            .as_ref()
++            .is_some_and(|record| record.target != target)
+     {
+         return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
+     }
++    let verify_manual_receipt = || {
++        if manual_receipt {
++            let record = task_record
++                .as_ref()
++                .ok_or("WEB_REVIEW_TASK_BINDING_REQUIRED")?;
++            lease.check_source_task(&record.target, &target, &source_event)?;
++            crate::project_mcp_task::require_journaled_manual_wake(
++                prepared.scope(),
++                record,
++                &delivery,
++            )?;
++        }
++        Ok::<(), String>(())
++    };
++    verify_manual_receipt()?;
+     let guard = || {
+         prepared
+             .revalidate_registration()
+@@ -1427,6 +1551,9 @@ fn inspect_review_response(
+         if let Some(receipt) = receipt {
+             let receipt: catdesk_wake::store::Receipt =
+                 serde_json::from_value(receipt.clone()).map_err(|_| "WEB_WORK_RECEIPT_UNPROVEN")?;
++            // The project lease excludes task calls while this journal is read.
++            // Keep it outside the shared browser and registration commit locks.
++            verify_manual_receipt()?;
+             // Browser ownership has fully exited. Reuse the existing short registry
+             // lock and exact-delivery CAS; no shared lock spans browser observation.
+             let _host = wake.host_lock()?;
+@@ -1461,7 +1588,6 @@ fn inspect_review_response(
+                     receipt.clone(),
+                     &delivery,
+                 )?;
+-                wake.record_exact_receipt_timer(event_id, &receipt)?;
+                 value["deliveryPhase"] = json!(sent.phase);
+                 value["receipt"] = json!(receipt);
+                 value["receiptCreated"] = json!(true);
+@@ -1526,6 +1652,47 @@ pub(super) fn read_review_guarded(
+     )
+ }
+ 
++fn manual_wake_response_attribution(
++    workspace: &Path,
++    delivery: &catdesk_wake::store::Delivery,
++) -> Result<Option<Value>, String> {
++    let event = &delivery.event;
++    let Some(metadata) = event
++        .wake_metadata()?
++        .filter(|metadata| metadata.purpose == catdesk_wake::protocol::WakePurpose::ManualEndTurn)
++    else {
++        return Ok(None);
++    };
++    let project = &event.project_id;
++    let record = crate::web_work_state::WorkLedger::record_for_event(
++        workspace,
++        project,
++        &metadata.source_event_id,
++    )?
++    .ok_or("WEB_REVIEW_TASK_BINDING_REQUIRED")?;
++    let assignment = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_REVIEW_TASK_BINDING_REQUIRED")?;
++    let expected = crate::wake_protocol_client::registered_manual_wake_message(
++        project,
++        &record.request_id,
++        &assignment.task_id,
++        &record.event_id,
++        &metadata.source_turn_id,
++    );
++    if event.message != expected {
++        return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
++    }
++    Ok(Some(json!({
++        "basis":"WORK_ASSIGNMENT_AND_EXACT_MANUAL_WAKE_MESSAGE",
++        "projectId":project,"requestId":record.request_id,"sourceEventId":record.event_id,
++        "sourceTurnId":metadata.source_turn_id,"taskId":assignment.task_id,
++        "assignmentSha256":assignment.assignment_sha256,"scopeSha256":assignment.scope_sha256,
++        "executionVerified":false
++    })))
++}
++

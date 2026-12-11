@@ -1,0 +1,160 @@
++        assert!(require_requested_completed_handoff(&value.plan, Some(&receipt)).is_err());
++        value.plan.completed_promotion = true;
++        require_requested_completed_handoff(&value.plan, Some(&receipt)).unwrap();
++        for wrong in ["", "../receipt", &"f".repeat(64)] {
++            assert!(require_requested_completed_handoff(&value.plan, Some(wrong)).is_err());
++        }
++        value.plan.historical_handoff_sha256 = None;
++        assert!(require_requested_completed_handoff(&value.plan, Some(&receipt)).is_err());
++        assert_eq!(record_hashes(&control).unwrap(), before);
++        assert!(root.join(".catdesk/restart-handoff/latest.json").is_file());
++        assert_eq!(
++            fs::read(root.join(".catdesk/promotion-retirement.json")).unwrap(),
++            journal_before
++        );
++        drop(control);
++        drop(parent);
++        cleanup_fixture(root);
++    }
++
++    #[test]
++    fn local_confirmation_refuses_drifted_source_pair_without_consuming_claim() {
++        let root =
++            std::env::temp_dir().join(format!("CatDesk-Retirement-Fixture-{}", Uuid::new_v4()));
++        fs::create_dir_all(root.join("target/release")).unwrap();
++        fs::create_dir_all(root.join("scripts")).unwrap();
++        let control = reviewed_promotion_control_dir(&root);
++        fs::create_dir_all(&control).unwrap();
++        let (_, mut preflight, ..) = terminal_fixture();
++        let candidate = root.join(&preflight.authorization.candidate_relative_path);
++        fs::create_dir(candidate.parent().unwrap()).unwrap();
++        fs::write(&candidate, b"fixture candidate").unwrap();
++        let binary = root.join("target/release/catdesk.exe");
++        let sidecar = root.join("target/release/catdesk.exe.sha256");
++        fs::write(&binary, b"fixture prior").unwrap();
++        let script = root.join("scripts/promote-reviewed-catdesk-build.ps1");
++        fs::write(&script, b"# inert fixture").unwrap();
++        preflight.expires_at_unix = now_unix() + 120;
++        preflight.authorization.expires_at_unix = preflight.expires_at_unix;
++        preflight.authorization.candidate_sha256 = sha256_file(&candidate).unwrap();
++        preflight.authorization.prior_canonical_sha256 = sha256_file(&binary).unwrap();
++        preflight.authorization.promotion_script_sha256 = sha256_file(&script).unwrap();
++        // Reach the intended missing-producer refusal after the real, separate
++        // interpreter gate; a dummy path no longer proves that boundary.
++        let interpreter = crate::operator_facade::trusted_windows_powershell(&root).unwrap();
++        preflight.authorization.trusted_powershell_path =
++            interpreter.to_string_lossy().into_owned();
++        preflight.authorization.trusted_powershell_sha256 = sha256_file(&interpreter).unwrap();
++        let preflight_path = reviewed_promotion_preflight_path(&root);
++        let prepared = serde_json::to_vec(&preflight).unwrap();
++        fs::write(&preflight_path, &prepared).unwrap();
++        let confirm = || {
++            confirm_reviewed_promotion(
++                &root,
++                &candidate,
++                &preflight.authorization.candidate_sha256,
++                &preflight.confirmation_token,
++            )
++            .unwrap_err()
++        };
++
++        assert_eq!(confirm(), LOCAL_PROMOTION_PAIR_UNPROVEN);
++        fs::write(&sidecar, "f".repeat(64)).unwrap();
++        assert_eq!(confirm(), LOCAL_PROMOTION_PAIR_UNPROVEN);
++        let expected = &preflight.authorization.prior_canonical_sha256;
++        fs::write(&sidecar, format!("{}\r\n", expected.to_ascii_uppercase())).unwrap();
++        let pins = pin_local_promotion_source_pair(&root, expected).unwrap();
++        assert!(fs::write(&binary, b"unexpected binary write").is_err());
++        assert!(fs::write(&sidecar, b"unexpected fingerprint write").is_err());
++        drop(pins);
++        assert_eq!(confirm(), "reviewed promotion evidence drifted");
++        assert!(!reviewed_promotion_authorization_path(&root).exists());
++        assert!(!reviewed_promotion_claim_path(&root).exists());
++        assert!(!reviewed_promotion_worker_owner_path(&root).exists());
++        assert_eq!(fs::read(preflight_path).unwrap(), prepared);
++        assert_eq!(sha256_file(&binary).unwrap(), *expected);
++        cleanup_fixture(root);
++    }
++
+     #[test]
+     fn completed_handoff_requires_exact_success_profile_current_pair_and_workspace() {
+         let (root, _) = fixture();
+@@ -1654,6 +2208,7 @@ mod tests {
+             historical_handoff_sha256: Some(digest(receipt)),
+             trusted_release_evidence_sha256: digest(b"DISPOSABLE_FIXTURE_NOT_RELEASE_AUTHORITY"),
+             completed_promotion: false,
++            rollback_escrow: None,
+         };
+         let journal = Journal {
+             schema_version: 1,
+@@ -1754,6 +2309,118 @@ mod tests {
+         cleanup_fixture(root);
+     }
+ 
++    #[test]
++    fn result_readback_follows_exact_retirement_without_authorizing_promotion() {
++        let (root, mut value) = fixture();
++        let (auth, preflight, claim, mut result) = terminal_fixture();
++        result.state = "PROMOTION_COMPLETED".into();
++        result.serving_state = Some("STOPPED_AFTER_BOUNDED_OWNER".into());
++        value.plan.schema_version = 2;
++        value.plan.completed_promotion = true;
++        value.plan.transaction_id = auth.transaction_id.clone();
++        value.plan.prior_sha256 = auth.prior_canonical_sha256.clone();
++        value.plan.candidate_sha256 = auth.candidate_sha256.clone();
++        let control = reviewed_promotion_control_dir(&root);
++        for (name, raw) in [
++            ("authorization.json", bytes(&auth).unwrap()),
++            ("preflight.json", bytes(&preflight).unwrap()),
++            ("claim.json", bytes(&claim).unwrap()),
++            ("result.json", bytes(&result).unwrap()),
++            ("worker-owner", auth.transaction_id.as_bytes().to_vec()),
++        ] {
++            fs::write(control.join(name), raw).unwrap();
++        }
++        let parent = metadata(&root).unwrap();
++        value.plan.records = record_hashes(&child(&parent, "promotion-control").unwrap()).unwrap();
++        value.evidence_sha256 = digest(&bytes(&value.plan).unwrap());
++        update_journal(&parent, &value).unwrap();
++        drop(parent);
++        let observe = || observe_local_reviewed_promotion(&root, &auth.candidate_sha256);
++
++        assert!(observe().unwrap().get("archived").is_none());
++        let parent = metadata(&root).unwrap();
++        assert_eq!(
++            archive_locked(&parent, &mut value, |_| Err("TEST_INTERRUPT".into())).unwrap_err(),
++            "TEST_INTERRUPT"
++        );
++        drop(parent);
++        let pending = observe().unwrap();
++        assert_eq!(pending["state"], "PROMOTION_RESULT_PENDING_NO_RETRY");
++        assert_eq!(pending["retirementPhase"], "PREPARED");
++        assert_eq!(pending["transactionId"], auth.transaction_id);
++        assert_eq!(
++            existing_local_promotion_receipt(&root, &auth.candidate_sha256).unwrap_err(),
++            "REVIEWED_PROMOTION_RECONCILIATION_REQUIRED"
++        );
++
++        let parent = metadata(&root).unwrap();
++        archive_locked(&parent, &mut value, |_| Ok(())).unwrap();
++        drop(parent);
++        let retained = observe().unwrap();
++        assert_eq!(retained["state"], "PROMOTION_COMPLETED");
++        assert_eq!(retained["archived"], true);
++        assert_eq!(retained["readOnly"], true);
++        assert_eq!(retained["authorizationGeneration"], auth.generation);
++        assert_eq!(
++            observe_local_reviewed_promotion(&root, &"a".repeat(64)).unwrap()["state"],
++            "PROMOTION_RESULT_NOT_LOCATED_NO_RETRY"
++        );
++        assert_eq!(
++            existing_local_promotion_receipt(&root, &auth.candidate_sha256.to_uppercase())
++                .unwrap_err(),
++            "REVIEWED_PROMOTION_ALREADY_RETIRED_INSPECT_RESULT"
++        );
++        assert!(
++            existing_local_promotion_receipt(&root, &"a".repeat(64))
++                .unwrap()
++                .is_none()
++        );
++        let parent = metadata(&root).unwrap();

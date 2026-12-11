@@ -1,0 +1,180 @@
+ const SERVICE_QUERY_STATUS: u32 = 4;
++const SERVICE_STOPPED: u32 = 1;
++const SERVICE_STOP_PENDING: u32 = 3;
+ const SERVICE_RUNNING: u32 = 4;
+ const SERVICE_WIN32_OWN_PROCESS: u32 = 0x10;
+ const SC_STATUS_PROCESS_INFO: u32 = 0;
+@@ -82,6 +88,10 @@ const MAX_SID_BYTES: usize = 68;
+ const MAX_SECURITY_CHARS: usize = 2048;
+ const WRITE_TIMEOUT_MS: u32 = 5000;
+ const ERROR_IO_PENDING: u32 = 997;
++const LOCAL_PIPE_START_WAIT: Duration = Duration::from_secs(2);
++const LOCAL_PIPE_POLL_INTERVAL: Duration = Duration::from_millis(50);
++const LOCAL_BROKER_EXIT_WAIT: Duration = Duration::from_secs(15);
++const ERROR_FILE_NOT_FOUND: i32 = 2;
+ const WAIT_OBJECT_0: u32 = 0;
+ const WAIT_TIMEOUT: u32 = 258;
+ const INVALID_HANDLE_VALUE: *mut c_void = -1isize as *mut c_void;
+@@ -195,6 +205,7 @@ unsafe extern "system" {
+     ) -> *mut c_void;
+     fn OpenProcess(access: u32, inherit: i32, process_id: u32) -> *mut c_void;
+     fn GetProcessId(process: *mut c_void) -> u32;
++    fn GetSystemTimeAsFileTime(time: *mut FileTime);
+     fn GetProcessTimes(
+         process: *mut c_void,
+         creation: *mut FileTime,
+@@ -489,6 +500,51 @@ fn service_matches(status: &ServiceStatusProcess, server_pid: u32) -> bool {
+         && status.service_flags == 0
+ }
+ 
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++struct LocalBrokerExit {
++    process_exited: bool,
++    service_stopped: bool,
++}
++
++fn observe_local_broker_exit(
++    process: &impl AsRawHandle,
++    pid: u32,
++    budget: Duration,
++    mut read_status: impl FnMut() -> Result<ServiceStatusProcess>,
++) -> LocalBrokerExit {
++    let deadline = Instant::now() + budget;
++    let wait_ms = budget.as_millis().min(u128::from(u32::MAX - 1)) as u32;
++    if unsafe { WaitForSingleObject(process.as_raw_handle(), wait_ms) } != WAIT_OBJECT_0 {
++        return LocalBrokerExit::default();
++    }
++    let mut exit = LocalBrokerExit {
++        process_exited: true,
++        service_stopped: false,
++    };
++    loop {
++        let Ok(status) = read_status() else {
++            return exit;
++        };
++        if status.service_type != SERVICE_WIN32_OWN_PROCESS || status.service_flags != 0 {
++            return exit;
++        }
++        if status.current_state == SERVICE_STOPPED {
++            exit.service_stopped = status.process_id == 0;
++            return exit;
++        }
++        if status.process_id != pid
++            || !matches!(status.current_state, SERVICE_RUNNING | SERVICE_STOP_PENDING)
++        {
++            return exit;
++        }
++        let remaining = deadline.saturating_duration_since(Instant::now());
++        if remaining.is_zero() {
++            return exit;
++        }
++        std::thread::sleep(remaining.min(LOCAL_PIPE_POLL_INTERVAL));
++    }
++}
++
+ fn connected_server(pipe: &OwnedHandle) -> Result<u32> {
+     let mut pid = 0;
+     let mut session = u32::MAX;
+@@ -518,7 +574,7 @@ fn connected_server(pipe: &OwnedHandle) -> Result<u32> {
+     Ok(pid)
+ }
+ 
+-fn process_creation(process: &OwnedHandle) -> Result<u64> {
++fn process_creation(process: &impl AsRawHandle) -> Result<u64> {
+     let mut creation = FileTime::default();
+     let mut exit = FileTime::default();
+     let mut kernel = FileTime::default();
+@@ -924,13 +980,15 @@ impl FixedBrokerApprovalClient<'_> {
+             &std::sync::atomic::AtomicBool::new(false),
+         )
+         .map_err(|_| "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")?;
++        let request_sha256 = format!("{:x}", Sha256::digest(approval));
++        if let Some(code) =
++            same_state_intake_refusal_code(&raw, &request_sha256, IntakeRefusalAuthority::Signed)
++        {
++            return Err(code.into());
++        }
+         let result: serde_json::Value =
+             serde_json::from_slice(&raw).map_err(|_| "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")?;
+-        if !same_state_complete_reply_matches(
+-            &result,
+-            payload,
+-            &format!("{:x}", Sha256::digest(approval)),
+-        ) {
++        if !same_state_complete_reply_matches(&result, payload, &request_sha256) {
+             return Err("WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY".into());
+         }
+         // The original connected instance was attested before the only write.
+@@ -942,36 +1000,258 @@ impl FixedBrokerApprovalClient<'_> {
+     /// One enrolled local-user request on the same attested fixed instance.
+     /// Client encoding checks supply no transaction authority; the broker must
+     /// independently derive state, caller and protected-policy admission.
+-    pub fn submit_local_user_selection_v1(mut self, request: &[u8]) -> Result<serde_json::Value> {
++    pub fn submit_local_user_selection_v1(self, request: &[u8]) -> Result<serde_json::Value> {
++        self.submit_local_user_selection(request, None)
++    }
++
++    fn submit_local_user_selection(
++        mut self,
++        request: &[u8],
++        attempt: Option<LocalUpdateAttempt>,
++    ) -> Result<serde_json::Value> {
+         use std::os::windows::io::AsHandle;
+         let payload = local_user_request_payload(request)?;
++        let generation = payload["installGeneration"]
++            .as_u64()
++            .ok_or("WAKE_SAME_STATE_REQUEST_INVALID")?;
++        let request_sha256 = format!("{:x}", Sha256::digest(request));
+         self.policy.current_process_local_updater()?;
++        let attempt = match attempt {
++            Some(attempt) => attempt,
++            None => LocalUpdateAttempt::for_policy(self.policy, generation, &request_sha256)?,
++        };
+         self.revalidate()?;
+-        // Recheck the enrolled policy and exact interactive user immediately
+-        // before the only write; a timeout never grants replay authority.
++        let marker = attempt.record()?;
++        // Recheck the enrolled caller and retained pipe peer immediately before
++        // sending. Preserve the marker if this check or the response fails.
+         self.policy.current_process_local_updater()?;
+-        write_one_message(&self.pipe, request)?;
+-        let raw = crate::install_broker_pipe_io::read_once(
+-            self.pipe.as_handle(),
+-            8192,
+-            std::time::Duration::from_secs(180),
+-            &std::sync::atomic::AtomicBool::new(false),
+-        )
+-        .map_err(|_| "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")?;
+-        let result: serde_json::Value =
+-            serde_json::from_slice(&raw).map_err(|_| "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")?;
+-        if !local_user_complete_reply_matches(
+-            &result,
+-            &payload,
+-            &format!("{:x}", Sha256::digest(request)),
+-        ) {
+-            return Err("WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY".into());
++        require_live_process(&self.process, self.server_pid, self.process_creation)?;
++        if connected_server(&self.pipe)? != self.server_pid
++            || !service_matches(&service_status(&self.service)?, self.server_pid)
++        {
++            return Err("WAKE_BROKER_CLIENT_IDENTITY_CHANGED".into());
+         }
+-        Ok(result)
++        let write = write_one_message(&self.pipe, request);
++        let raw = write.and_then(|()| {
++            crate::install_broker_pipe_io::read_once(
++                self.pipe.as_handle(),
++                8192,
++                Duration::from_secs(180),
++                &std::sync::atomic::AtomicBool::new(false),
++            )
++        });
++        let refusal = raw
++            .as_ref()
++            .ok()
++            .and_then(|bytes| local_intake_refusal_code(bytes, &request_sha256));
++        let reply = raw
++            .as_ref()
++            .ok()
++            .and_then(|bytes| serde_json::from_slice(bytes).ok())
++            .filter(|reply| local_user_complete_reply_matches(reply, &payload, &request_sha256));

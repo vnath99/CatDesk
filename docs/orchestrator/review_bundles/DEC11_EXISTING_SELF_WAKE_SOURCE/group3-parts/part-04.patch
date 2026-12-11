@@ -1,0 +1,171 @@
+     automatic_rollover_enabled: bool,
+     automatic_observation_enabled: bool,
++    #[serde(default)]
++    automatic_manual_wake_enabled: bool,
+     incomplete_history_rollover: bool,
+ }
+ 
+@@ -337,6 +339,7 @@ impl PolicyInput {
+             warning_threshold_tokens: self.warning_threshold_tokens,
+             automatic_rollover_enabled: self.automatic_rollover_enabled,
+             automatic_observation_enabled: self.automatic_observation_enabled,
++            automatic_manual_wake_enabled: self.automatic_manual_wake_enabled,
+             incomplete_history_rollover: self.incomplete_history_rollover,
+         }
+     }
+@@ -494,6 +497,7 @@ pub(crate) fn tool_schemas() -> [(&'static str, &'static str, &'static str, Valu
+                 "warningThresholdTokens":{"type":["integer","null"],"minimum":1,"maximum":2000000,"description":"Optional observed-token warning at or below budget minus safety headroom; omitted or null uses 80% of rollover trigger. Does not authorize rollover or imply complete history."},
+                 "automaticRolloverEnabled":{"type":"boolean"},
+                 "automaticObservationEnabled":{"type":"boolean"},
++                "automaticManualWakeEnabled":{"type":"boolean","description":"Let an already running project automation owner consume completed authorized task self-Wake intents using the exact scoped sender. Default false. Grants no task, host, retry or rollover authority."},
+                 "incompleteHistoryRollover":{"type":"boolean"}},
+                 "required":["configuredBudgetTokens","safetyHeadroomTokens","unknownSourceReserveTokens","automaticRolloverEnabled","automaticObservationEnabled","incompleteHistoryRollover"]}},
+             "required":["projectId","expectedTargetGeneration","expectedTargetSha256","policy"]}),
+@@ -661,6 +665,37 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn automatic_manual_wake_policy_is_optional_explicit_and_legacy_wire_stable() {
++        let legacy = serde_json::to_value(ContextPressurePolicy::default()).unwrap();
++        assert!(legacy.get("automaticManualWakeEnabled").is_none());
++        let parsed: PolicyInput = serde_json::from_value(legacy.clone()).unwrap();
++        assert!(!parsed.into_policy().automatic_manual_wake_enabled);
++        let mut enabled = legacy.clone();
++        enabled["automaticManualWakeEnabled"] = json!(true);
++        let parsed: PolicyInput = serde_json::from_value(enabled).unwrap();
++        let policy = parsed.into_policy();
++        assert!(policy.automatic_manual_wake_enabled);
++        assert!(!policy.automatic_observation_enabled && !policy.automatic_rollover_enabled);
++        let mut revoked = policy;
++        revoked.automatic_manual_wake_enabled = false;
++        assert_eq!(serde_json::to_value(revoked).unwrap(), legacy);
++        let (_, _, _, schema) = tool_schemas()
++            .into_iter()
++            .find(|(name, _, _, _)| *name == "catdesk_web_context_configure")
++            .unwrap();
++        assert_eq!(
++            schema["properties"]["policy"]["properties"]["automaticManualWakeEnabled"]["type"],
++            "boolean"
++        );
++        assert!(
++            !schema["properties"]["policy"]["required"]
++                .as_array()
++                .unwrap()
++                .contains(&json!("automaticManualWakeEnabled"))
++        );
++    }
++
+     #[tokio::test]
+     async fn capture_validates_before_state_and_deadline_before_reader() {
+         let root =
+diff --git a/src/web_conversation_context.rs b/src/web_conversation_context.rs
+index 25fda26..04da753 100644
+--- a/src/web_conversation_context.rs
++++ b/src/web_conversation_context.rs
+@@ -46,6 +46,9 @@ pub struct ContextPressurePolicy {
+     /// Explicit consent for periodic browser reads when rollover is disabled.
+     #[serde(default)]
+     pub automatic_observation_enabled: bool,
++    /// Opt in to the existing exact task self-Wake sender, not a new grant.
++    #[serde(default, skip_serializing_if = "is_false")]
++    pub automatic_manual_wake_enabled: bool,
+     /// Allow an advisory rollover request after an incomplete browser capture.
+     /// This remains opt-in even when automatic rollover is enabled.
+     #[serde(default)]
+@@ -61,6 +64,7 @@ impl Default for ContextPressurePolicy {
+             warning_threshold_tokens: None,
+             automatic_rollover_enabled: false,
+             automatic_observation_enabled: false,
++            automatic_manual_wake_enabled: false,
+             incomplete_history_rollover: false,
+         }
+     }
+@@ -307,6 +311,9 @@ pub struct PressureStatus {
+     pub automatic_rollover_enabled: bool,
+     #[serde(default)]
+     pub automatic_observation_enabled: bool,
++    /// Opt in to the existing exact task self-Wake sender, not a new grant.
++    #[serde(default, skip_serializing_if = "is_false")]
++    pub automatic_manual_wake_enabled: bool,
+     #[serde(default)]
+     pub incomplete_history_rollover: bool,
+     pub rollover_intent: Option<RolloverIntent>,
+@@ -1255,6 +1262,7 @@ fn pressure_status(project: &ProjectState, ledger: &ConversationLedger) -> Press
+         pressure_assessment: pressure_assessment.into(),
+         automatic_rollover_enabled: project.policy.automatic_rollover_enabled,
+         automatic_observation_enabled: project.policy.automatic_observation_enabled,
++        automatic_manual_wake_enabled: project.policy.automatic_manual_wake_enabled,
+         incomplete_history_rollover: project.policy.incomplete_history_rollover,
+         rollover_intent: ledger.rollover_intent.clone(),
+         estimate_method: if correlation.known == 0 {
+@@ -2707,6 +2715,7 @@ mod tests {
+             unknown_source_reserve_tokens: 8,
+             automatic_rollover_enabled: true,
+             automatic_observation_enabled: false,
++            automatic_manual_wake_enabled: false,
+             incomplete_history_rollover: false,
+             ..Default::default()
+         };
+@@ -2912,6 +2921,7 @@ mod tests {
+             unknown_source_reserve_tokens: 70,
+             automatic_rollover_enabled: false,
+             automatic_observation_enabled: false,
++            automatic_manual_wake_enabled: false,
+             incomplete_history_rollover: false,
+             ..Default::default()
+         };
+diff --git a/src/web_execution_lane.rs b/src/web_execution_lane.rs
+new file mode 100644
+index 0000000..c61e028
+--- /dev/null
++++ b/src/web_execution_lane.rs
+@@ -0,0 +1,357 @@
++//! Serial admission for linked Web tasks, stored beside their work
++//! ledgers. Mutations share the existing registration lock with work closure.
++use super::*;
++
++const MAX_WAITING: usize = 128;
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct Owner {
++    project_id: String,
++    request_id: String,
++    event_id: String,
++    assignment: WorkTaskAssignment,
++}
++
++impl Owner {
++    fn new(project: &str, record: &WorkRecord) -> Result<Self, String> {
++        Ok(Self {
++            project_id: project.into(),
++            request_id: record.request_id.clone(),
++            event_id: record.event_id.clone(),
++            assignment: record
++                .task_assignment
++                .clone()
++                .ok_or("WEB_WORK_ASSIGNMENT_REQUIRED")?,
++        })
++    }
++
++    fn open(&self, workspace: &Path) -> Result<bool, String> {
++        let record = WorkLedger::open_read_only(workspace, &self.project_id)?
++            .record(&self.request_id)?
++            .ok_or("WEB_WORK_LANE_OWNER_UNPROVEN")?;
++        if Self::new(&self.project_id, &record)? != *self {
++            return Err("WEB_WORK_LANE_OWNER_UNPROVEN".into());
++        }
++        Ok(record.phase == "OPEN")
++    }
++
++    fn valid(&self) -> bool {
++        valid_request(&self.project_id)
++            && valid_request(&self.request_id)
++            && self.event_id == expected_event(&self.project_id, &self.request_id)
++            && valid_request(&self.assignment.task_id)
++            && sha256(&self.assignment.assignment_sha256)
++            && sha256(&self.assignment.scope_sha256)
++    }
++
++    fn eligible_to_wait(&self, workspace: &Path) -> Result<bool, String> {

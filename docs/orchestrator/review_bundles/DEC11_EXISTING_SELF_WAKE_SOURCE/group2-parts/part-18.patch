@@ -1,0 +1,3 @@
+     async fn central_http_route_fixture(cached: bool) {
+         let (alpha, beta) = paired_fixtures(false);
+         let shared_wake = ready_manual_wake(&alpha);

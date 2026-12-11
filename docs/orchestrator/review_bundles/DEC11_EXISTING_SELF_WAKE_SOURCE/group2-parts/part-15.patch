@@ -1,0 +1,180 @@
++        let before_wait = fs::read(&lane_file).unwrap();
++        let mut wrong_task = preview(&beta);
++        wrong_task["params"]["arguments"]["taskId"] = json!("another-task");
++        assert_eq!(
++            call(&beta, wrong_task).await["error"]["message"],
++            "WEB_TASK_GRANT_SCOPE_MISMATCH"
++        );
++        assert_eq!(fs::read(&lane_file).unwrap(), before_wait);
++        assert_eq!(
++            call(&beta, preview(&beta)).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        let waiting = fs::read(&lane_file).unwrap();
++        assert_ne!(waiting, before_wait);
++        assert_eq!(
++            call(&beta, preview(&beta)).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        assert_eq!(fs::read(&lane_file).unwrap(), waiting);
++        assert!(
++            !root
++                .join(".catdesk/project-mcp-tasks/beta/task-fixture/journal")
++                .exists()
++        );
++        let alpha_preview = call(&alpha, preview(&alpha)).await;
++        assert!(alpha_preview.get("error").is_none(), "{alpha_preview}");
++        let beta_read = call(
++            &beta,
++            request(&beta, "queued-read", "read", json!({"path":"src/lib.rs"})),
++        )
++        .await;
++        assert!(beta_read.get("error").is_none(), "{beta_read}");
++        let queued = WorkLedger::open_read_only(root, "beta")
++            .unwrap()
++            .record("request-a")
++            .unwrap()
++            .unwrap();
++        assert_eq!(queued.phase, "OPEN");
++        assert_eq!(
++            call(&beta, manual_request(&beta, "not-owner", "beta-turn")).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        let alpha_wake = call(&alpha, manual_request(&alpha, "alpha-wake", "alpha-turn")).await;
++        assert!(alpha_wake.get("error").is_none(), "{alpha_wake}");
++        let event_id = alpha_wake["result"]["structuredContent"]["eventId"]
++            .as_str()
++            .unwrap();
++        assert_eq!(
++            transition("alpha", false).unwrap_err(),
++            "WEB_WORK_CONTINUATION_PENDING"
++        );
++        let event = wake
++            .events()
++            .unwrap()
++            .into_iter()
++            .find(|event| event.event_id == event_id)
++            .unwrap();
++        // Simulate the exact browser receipt without opening a browser or
++        // sending any message. A delivered USER alone cannot release ownership.
++        sent(&wake, &event);
++        assert_eq!(
++            transition("alpha", false).unwrap_err(),
++            "WEB_WORK_CONTINUATION_PENDING"
++        );
++        assert_eq!(execution_lane::status(root, "alpha")["status"], "ACTIVE");
++        wake.complete_timer(event_id).unwrap();
++        assert_eq!(transition("alpha", false).unwrap()["status"], "YIELDED");
++        assert_eq!(
++            execution_lane::status(root, "beta")["status"],
++            "NEXT_IN_QUEUE"
++        );
++        let after_yield = fs::read(&lane_file).unwrap();
++        assert_eq!(
++            call(&alpha, preview(&alpha)).await["error"]["message"],
++            "PROJECT_TASK_CALL_RECORDED_NO_REPLAY"
++        );
++        assert_eq!(fs::read(&lane_file).unwrap(), after_yield);
++        let alpha_apply = request(
++            &alpha,
++            "released-owner-next",
++            "patch.apply",
++            json!({"patchId":"serial-patch"}),
++        );
++        assert_eq!(
++            call(&alpha, alpha_apply.clone()).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        let beta_preview = call(&beta, preview(&beta)).await;
++        assert!(beta_preview.get("error").is_none(), "{beta_preview}");
++        assert_eq!(execution_lane::status(root, "beta")["status"], "ACTIVE");
++        let beta_apply = call(
++            &beta,
++            request(
++                &beta,
++                "serial-apply",
++                "patch.apply",
++                json!({"patchId":"serial-patch"}),
++            ),
++        )
++        .await;
++        assert!(beta_apply.get("error").is_none(), "{beta_apply}");
++        assert_eq!(
++            call(&alpha, alpha_apply.clone()).await["error"]["message"],
++            "WEB_WORK_EXECUTION_QUEUED"
++        );
++        assert!(
++            fs::read_to_string(beta.task.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 52 }")
++        );
++        assert!(
++            fs::read_to_string(alpha.task.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 1 }")
++        );
++        let reopened = WorkLedger::open_read_only(root, "beta")
++            .unwrap()
++            .record("request-a")
++            .unwrap()
++            .unwrap();
++        assert_eq!(reopened, queued);
++        assert_eq!(wake.delivery(event_id).unwrap().unwrap().phase, Phase::Sent);
++        wake.complete_timer(&queued.event_id).unwrap();
++        let resolved = crate::web_work::resolve(
++            root,
++            json!({
++                "projectId":"beta","requestId":queued.request_id,
++                "expectedTargetGeneration":queued.target.generation,
++                "expectedTargetSha256":queued.target.digest,
++                "outcome":"completed","summary":"Fixture Web work settled",
++            }),
++        )
++        .unwrap();
++        assert_eq!(resolved["phase"], "CLOSED");
++        assert_eq!(
++            execution_lane::status(root, "alpha")["status"],
++            "NEXT_IN_QUEUE"
++        );
++        let alpha_after_close = call(&alpha, alpha_apply).await;
++        assert!(
++            alpha_after_close.get("error").is_none(),
++            "{alpha_after_close}"
++        );
++        assert_eq!(execution_lane::status(root, "alpha")["status"], "ACTIVE");
++    }
++
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn serial_web_lane_pause_and_revoked_waiters_preserve_original_tasks() {
++        use crate::web_work_state::{WorkLedger, execution_lane};
++        let (alpha, beta) = paired_fixtures(false);
++        let wake = ready_manual_wake(&alpha);
++        let root = &alpha.control;
++        let change = |project: &'static str, verb: &'static str| async move {
++            let args = [
++                "operator",
++                "web",
++                "work",
++                verb,
++                "--project-id",
++                project,
++                "--request-id",
++                "request-a",
++            ]
++            .map(str::to_string);
++            let action = crate::operator_facade::parse_operator_action(args)
++                .unwrap()
++                .unwrap();
++            crate::operator_facade::execute_operator_action(action, root).await
++        };
++        let preview = |f: &Fixture, id| {
++            request(
++                f,
++                id,
++                "patch.preview",
++                json!({"patchId":id,"operations":[{"path":"src/lib.rs","old":"{ 1 }","new":"{ 53 }"}]}),
++            )
++        };
++        assert_eq!(
++            change("alpha", "lane-select").await.unwrap()["status"],
++            "ACTIVE"

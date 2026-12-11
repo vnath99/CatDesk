@@ -1,0 +1,180 @@
++        "signingPreimageSha256":format!("{:x}",Sha256::digest(&preimage)),
++        "readOnly":true,"signatureVerified":false,"stateStoreOpened":false,
++        "serviceStarted":false,"ledgerAdmissionPerformed":false,
++        "resourceQualificationPerformed":false,"installationAuthorized":false
++    }))
++}
++
+ /// A pure read-only signature proof, deliberately not the policy-owned grant.
+ /// Production must derive observed values from retained pins and exact ledger
+ /// admission, including the original acceptance clock for a proven resume.
+@@ -1625,4 +1668,97 @@ pub(crate) mod tests {
+             );
+         }
+     }
++    #[test]
++    fn unsigned_signing_input_uses_native_schema_and_domain_without_authority() {
++        let (payload, _, _) = fixture();
++        let raw = serde_json::to_vec(&payload).unwrap();
++        let result = inspect_unsigned_signing_input_v3(&raw).unwrap();
++        assert_eq!(result["state"], "WAKE_UNSIGNED_SIGNING_INPUT_VERIFIED_ONLY");
++        assert_eq!(
++            result["payloadSha256"],
++            format!("{:x}", Sha256::digest(&raw))
++        );
++        assert_eq!(
++            result["signingPreimageSha256"],
++            format!("{:x}", Sha256::digest(signed_bytes(&payload).unwrap()))
++        );
++        assert_eq!(result["readOnly"], true);
++        for field in [
++            "signatureVerified",
++            "stateStoreOpened",
++            "serviceStarted",
++            "ledgerAdmissionPerformed",
++            "resourceQualificationPerformed",
++            "installationAuthorized",
++        ] {
++            assert_eq!(result[field], false, "{field}");
++        }
++    }
++
++    #[test]
++    fn unsigned_signing_input_rejects_missing_desired_before_any_signature() {
++        let (payload, _, _) = fixture();
++        let mut raw = serde_json::to_value(payload).unwrap();
++        raw["stateSnapshot"]
++            .as_object_mut()
++            .unwrap()
++            .remove("desired");
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&raw).unwrap()).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++    }
++
++    #[test]
++    fn unsigned_signing_input_refuses_running_unknown_duplicate_or_changed_wire_shape() {
++        let (payload, _, _) = fixture();
++        let mut bad = payload.clone();
++        bad.state_snapshot.desired = "RUNNING".into();
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++        let mut bad = serde_json::to_value(&payload).unwrap();
++        bad["unexpectedAuthority"] = serde_json::json!(true);
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++        let raw = serde_json::to_vec(&payload).unwrap();
++        let duplicate = [b"{\"schemaVersion\":3,".as_slice(), &raw[1..]].concat();
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&duplicate).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++        let mut pretty = raw.clone();
++        pretty.push(b'\n');
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&pretty).unwrap_err(),
++            "WAKE_SIGNING_INPUT_NOT_CANONICAL"
++        );
++        bad = serde_json::to_value(&payload).unwrap();
++        bad["stateSnapshot"]["root"]["volumeSerial"] = serde_json::json!(-1);
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&bad).unwrap()).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++    }
++
++    #[test]
++    fn unsigned_signing_input_refuses_empty_oversized_and_non_selection_purposes() {
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&[]).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SIZE_INVALID"
++        );
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&vec![b'x'; MAX_ENVELOPE_BYTES + 1]).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SIZE_INVALID"
++        );
++        let (mut payload, _, _) = fixture();
++        payload.operation = "ROLLBACK_SAME_STATE_RELEASE".into();
++        assert_eq!(
++            inspect_unsigned_signing_input_v3(&serde_json::to_vec(&payload).unwrap()).unwrap_err(),
++            "WAKE_SIGNING_INPUT_SCHEMA_INVALID"
++        );
++    }
+ }
+diff --git a/wake/src/install_broker_service_runtime.rs b/wake/src/install_broker_service_runtime.rs
+index 82c50d7..68d912c 100644
+--- a/wake/src/install_broker_service_runtime.rs
++++ b/wake/src/install_broker_service_runtime.rs
+@@ -203,11 +203,53 @@ fn run_one_service_submission() -> Result<()> {
+         let operation = purpose["payload"]["operation"]
+             .as_str()
+             .ok_or("WAKE_BROKER_REQUEST_OPERATION_UNSUPPORTED")?;
+-        let pins = crate::runtime::SameStateReadPinsV3::observe_for_operation(
+-            &policy, &admission, operation,
+-        )?;
+-        let grant = policy.verify_same_state_selection_v3(&frame, pins, &admission)?;
+-        let resources = crate::runtime::SameStateInstallResources::acquire(grant)?;
++        let resources = crate::runtime::SameStateReadPinsV3::observe_for_operation(
++            &policy, &admission, operation, &purpose,
++        )
++        .and_then(|pins| policy.verify_same_state_selection_v3(&frame, pins, &admission))
++        .and_then(crate::runtime::SameStateInstallResources::acquire);
++        let resources = match resources {
++            Ok(resources) => resources,
++            Err(error) => {
++                // The global ledger lock is still held, and this fresh request
++                // never reached INTENT. Resource acquisition may have created
++                // lock files: this is not a zero-effects or replay claim.
++                // Never classify a resumed or post-INTENT failure as fresh.
++                use crate::install_broker_client::IntakeRefusalAuthority;
++                let fresh_authority = if admission.resume_binding.is_some() {
++                    None
++                } else {
++                    match purpose.get("authorization") {
++                        Some(mode)
++                            if mode == "LOCAL_USER_POLICY"
++                                && policy.local_user_updates_enabled().unwrap_or(false) =>
++                        {
++                            Some(IntakeRefusalAuthority::LocalUser)
++                        }
++                        None if frame.operator_evidence().is_ok() => {
++                            Some(IntakeRefusalAuthority::Signed)
++                        }
++                        _ => None,
++                    }
++                };
++                if let Some(reply) = crate::install_broker_client::same_state_intake_refusal_reply(
++                    fresh_authority,
++                    &envelope_sha256,
++                    &error,
++                ) {
++                    let raw = serde_json::to_vec(&reply)
++                        .map_err(|_| "WAKE_SAME_STATE_RESULT_ENCODING_INVALID")?;
++                    write_once(
++                        endpoint.as_handle(),
++                        &raw,
++                        8192,
++                        REPLY_DEADLINE,
++                        &STOP_REQUESTED,
++                    )?;
++                }
++                return Err(error);
++            }
++        };
+         // acceptedUTC is the protected signature-verification sample, as in
+         // V1. A separate final sample must still be in the fresh approval's
+         // validity window immediately before INTENT; resume keeps originalUTC.
+diff --git a/wake/src/install_broker_source.rs b/wake/src/install_broker_source.rs
+index 58c0267..e1e7ddc 100644
+--- a/wake/src/install_broker_source.rs
++++ b/wake/src/install_broker_source.rs
+@@ -255,6 +255,27 @@ fn open_relative_object_secured(
+     sharing: u32,
+     descriptor: Option<&crate::install_broker_stage_writer::LocalDescriptor>,
+     read_security: bool,
++) -> Result<OwnedHandle> {

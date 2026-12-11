@@ -1,0 +1,180 @@
+             completed_promotion: true,
++            rollback_escrow,
+         };
+         if prior.is_some_and(|j| j.plan.transaction_id == transaction && j.plan != plan) {
+             return Err(format!("{LABEL} recovery evidence changed"));
+@@ -826,24 +1152,19 @@ fn inspect_locked(
+             _ => return Err("retirement receipt mode is unknown".into()),
+         }
+     }
+-    let snapshot = validate_committed_snapshot(workspace, &auth.snapshot_expected)?;
+-    let helper = snapshot
+-        .entries
+-        .iter()
+-        .find(|v| v.relative_path == "scripts/catdesk-release-recovery.ps1")
+-        .ok_or("reviewed recovery helper is absent from the accepted snapshot")?;
++    let helper = accepted_helper_from_producer(&producer, &auth.snapshot_expected)?;
+     let proof = if intent.is_some() {
+         inspect_owners_context(
+             workspace,
+             &auth,
+             handoff.as_ref(),
+-            &helper.sha256,
++            &helper,
+             false,
+             None,
+             intent.as_ref(),
+         )?
+     } else {
+-        inspect_owners(workspace, &auth, handoff.as_ref(), &helper.sha256)?
++        inspect_owners(workspace, &auth, handoff.as_ref(), &helper)?
+     };
+     if let Some(intent) = &intent {
+         validate_failed_intent(workspace, &auth, intent, &proof)?;
+@@ -879,6 +1200,7 @@ fn inspect_locked(
+         historical_handoff_sha256: raw.as_ref().map(|v| digest(v)),
+         trusted_release_evidence_sha256: digest(&bytes(&proof)?),
+         completed_promotion: false,
++        rollback_escrow: None,
+     };
+     if prior.is_some_and(|j| j.plan.transaction_id == transaction && j.plan != plan) {
+         return Err(format!("{LABEL} recovery evidence changed"));
+@@ -888,15 +1210,16 @@ fn inspect_locked(
+ 
+ #[cfg(windows)]
+ pub(crate) fn inspect(workspace: &Path, transaction: &str) -> Result<serde_json::Value, String> {
+-    inspect_for_kind(workspace, transaction, false)
++    inspect_for_kind(workspace, transaction, false, None)
+ }
+ 
+ #[cfg(windows)]
+ pub(crate) fn inspect_completed(
+     workspace: &Path,
+     transaction: &str,
++    receipt_sha256: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
+-    inspect_for_kind(workspace, transaction, true)
++    inspect_for_kind(workspace, transaction, true, receipt_sha256)
+ }
+ 
+ #[cfg(windows)]
+@@ -904,6 +1227,7 @@ fn inspect_for_kind(
+     workspace: &Path,
+     transaction: &str,
+     completed: bool,
++    receipt_sha256: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
+     let parent = metadata(workspace)?;
+     let _lock = create_delete_on_close_regular_lock(&parent, "promotion-operation.lock", LABEL)?;
+@@ -913,6 +1237,7 @@ fn inspect_for_kind(
+             if value.plan.completed_promotion != completed {
+                 return Err(format!("{LABEL} terminal mode differs"));
+             }
++            require_requested_completed_handoff(&value.plan, receipt_sha256)?;
+             verify_archive(&parent, value)?;
+             return Ok(summary(value));
+         }
+@@ -923,7 +1248,9 @@ fn inspect_for_kind(
+         transaction,
+         previous.as_ref(),
+         completed,
++        receipt_sha256.is_some() || combined_completed_retirement(previous.as_ref(), transaction),
+     )?;
++    require_requested_completed_handoff(&plan, receipt_sha256)?;
+     Ok(summary(&Journal {
+         schema_version: 1,
+         phase: "ELIGIBLE".into(),
+@@ -993,7 +1320,7 @@ pub(crate) fn retire(
+     transaction: &str,
+     expected: &str,
+ ) -> Result<serde_json::Value, String> {
+-    retire_for_kind(workspace, transaction, expected, false)
++    retire_for_kind(workspace, transaction, expected, false, None)
+ }
+ 
+ #[cfg(windows)]
+@@ -1001,8 +1328,9 @@ pub(crate) fn retire_completed(
+     workspace: &Path,
+     transaction: &str,
+     expected: &str,
++    receipt_sha256: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
+-    retire_for_kind(workspace, transaction, expected, true)
++    retire_for_kind(workspace, transaction, expected, true, receipt_sha256)
+ }
+ 
+ #[cfg(windows)]
+@@ -1011,6 +1339,7 @@ fn retire_for_kind(
+     transaction: &str,
+     expected: &str,
+     completed: bool,
++    receipt_sha256: Option<&str>,
+ ) -> Result<serde_json::Value, String> {
+     if !valid_digest(expected) {
+         return Err(format!("{LABEL} evidence digest invalid"));
+@@ -1026,6 +1355,7 @@ fn retire_for_kind(
+             if value.evidence_sha256 != expected {
+                 return Err(format!("{LABEL} evidence differs"));
+             }
++            require_requested_completed_handoff(&value.plan, receipt_sha256)?;
+             verify_archive(&parent, value)?;
+             return Ok(summary(value));
+         }
+@@ -1037,25 +1367,165 @@ fn retire_for_kind(
+         return Err(format!("{LABEL} another recovery is pending"));
+     }
+     // Reuse the public lifecycle's existing exclusive stopped-owner lease.
+-    use std::os::windows::fs::OpenOptionsExt;
+-    let lifecycle = child(&parent, "release-pair-control")?;
+-    let _lease = OpenOptions::new()
+-        .read(true)
+-        .write(true)
+-        .share_mode(0)
+-        .open(lifecycle.path().join("stopped-owner.lock"))
+-        .map_err(|_| format!("{LABEL} public lifecycle owner is active"))?;
++    let _lease = super::source_bridge::lifecycle_lease(workspace)?;
+     let plan = inspect_locked(
+         workspace,
+         &parent,
+         transaction,
+         previous.as_ref(),
+         completed,
++        receipt_sha256.is_some() || combined_completed_retirement(previous.as_ref(), transaction),
+     )?;
++    require_requested_completed_handoff(&plan, receipt_sha256)?;
+     let evidence = digest(&bytes(&plan)?);
+     if evidence != expected {
+         return Err(format!("{LABEL} material evidence changed"));
+     }
++    publish_retirement(workspace, &parent, previous, plan)
++}
++
++/// An explicit receipt adds the existing combined handoff proof; it never
++/// relaxes the terminal binding, live canonical owner or rollback predicates.
++fn require_requested_completed_handoff(
++    plan: &Plan,
++    receipt_sha256: Option<&str>,
++) -> Result<(), String> {
++    if let Some(expected) = receipt_sha256
++        && (!valid_digest(expected)
++            || !plan.completed_promotion
++            || plan.historical_handoff_sha256.as_deref() != Some(expected))
++    {
++        return Err("completed handoff receipt changed".into());
++    }
++    Ok(())
++}
++
++fn combined_completed_retirement(previous: Option<&Journal>, transaction: &str) -> bool {
++    previous.is_some_and(|j| {
++        j.plan.transaction_id == transaction
++            && j.plan.completed_promotion
++            && j.plan.historical_handoff_sha256.is_some()
++    })
++}
++
++/// Fold exact predecessor bookkeeping into the existing reviewed promote
++/// command. The caller has already revalidated the successor's review.
++#[cfg(windows)]
++pub(crate) fn archive_completed_predecessor(
++    workspace: &Path,

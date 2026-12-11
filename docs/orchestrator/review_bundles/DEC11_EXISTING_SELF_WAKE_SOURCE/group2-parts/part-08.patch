@@ -1,0 +1,180 @@
++) -> Result<std::collections::BTreeMap<String, ToolCallRecordV1>, String> {
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
++    let bytes = read_assignment_bytes(archive)?;
++    if catdesk_wake::protocol::digest(
++        std::str::from_utf8(&bytes).map_err(|_| "PROJECT_TASK_ASSIGNMENT_INVALID")?,
++    ) != link.assignment_sha256
++        || link.scope_sha256 != assignment_scope_sha256(project)
++    {
++        return Err("PROJECT_TASK_CONTRACT_CHANGED".into());
++    }
++    let assignment: Assignment =
++        serde_json::from_slice(&bytes).map_err(|_| "PROJECT_TASK_ASSIGNMENT_INVALID")?;
+     if assignment.schema_version != 1
+         || assignment.project_id != project.project.project_id
+         || assignment.contract.task_id != link.task_id
+@@ -70,12 +125,246 @@ pub(crate) fn authorize_manual_wake_delivery(
+     {
+         return Err("PROJECT_TASK_RECOVERY_REQUIRED".into());
+     }
++    Ok(calls)
++}
++
++/// Admission may queue or claim a released lane. An already journaled tool
++/// call must never do either, even though it can still be observed elsewhere.
++pub(crate) fn require_fresh_lane_call(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    call_id: &str,
++) -> Result<(), String> {
++    ToolCallId::new(call_id).map_err(|_| "PROJECT_TASK_CALL_INVALID")?;
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_WORK_ASSIGNMENT_REQUIRED")?;
++    let directory = task_directory(project, &link.task_id, false)?;
++    match fs::symlink_metadata(directory.join("journal")) {
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
++        Err(_) => return Err("PROJECT_TASK_RECOVERY_REQUIRED".into()),
++        Ok(_) => {}
++    }
++    let calls = read_task_calls(project, record, &directory.join("assignment.json"), true)?;
++    if calls.contains_key(call_id) {
++        return Err("PROJECT_TASK_CALL_RECORDED_NO_REPLAY".into());
++    }
++    Ok(())
++}
++
++/// Closing or retiring assigned work cannot abandon a live or uncertain task
++/// call or replace the exact response evidence for a requested self-Wake.
++pub(crate) fn require_completed_task_continuations(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    wake: &Store,
++) -> Result<(), String> {
++    require_task_continuations(project, record, wake, None)
++}
++
++/// Pausing may park an untouched intent. It leaves every original journal
++/// row and envelope available for the same task when the lane is resumed.
++pub(crate) fn require_pause_safe_task_continuations(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    wake: &Store,
++    current: &Target,
++) -> Result<(), String> {
++    require_task_continuations(project, record, wake, Some(current))
++}
++
++fn require_task_continuations(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    wake: &Store,
++    park_unclaimed_at: Option<&Target>,
++) -> Result<(), String> {
++    let Some(link) = record.task_assignment.as_ref() else {
++        return Ok(());
++    };
++    let directory = task_directory(project, &link.task_id, false)?;
++    match fs::symlink_metadata(directory.join("journal")) {
++        Ok(_) => {}
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
++            return match fs::symlink_metadata(directory.join("execution-grant.json")) {
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
++                _ => Err("PROJECT_TASK_RECOVERY_REQUIRED".into()),
++            };
++        }
++        Err(_) => return Err("PROJECT_TASK_RECOVERY_REQUIRED".into()),
++    }
++    let calls = read_task_calls(project, record, &directory.join("assignment.json"), true)?;
++    for (call_id, call) in calls {
++        if !is_completed_manual_wake(&call) {
++            continue;
++        }
++        let id = manual_wake_event_id(&call)?;
++        let observed = wake.delivery(id)?;
++        if observed.is_none()
++            && let Some(current) = park_unclaimed_at
++            && let Some(event) =
++                wake.unclaimed_task_manual_wake(id, &project.project.project_id, current)?
++        {
++            validate_selection(project, record, current, &event, &call_id, &call)?;
++            continue;
++        }
++        if let Some(delivery) = &observed
++            && delivery.phase == Phase::Stale
++            && wake.expired_task_manual_wake_archived(delivery)?
++        {
++            validate_selection(
++                project,
++                record,
++                &delivery.target,
++                &delivery.event,
++                &call_id,
++                &call,
++            )?;
++            continue;
++        }
++        let delivery = observed
++            .filter(|delivery| delivery.phase == Phase::Sent)
++            .ok_or("WEB_WORK_CONTINUATION_PENDING")?;
++        validate_selection(
++            project,
++            record,
++            &delivery.target,
++            &delivery.event,
++            &call_id,
++            &call,
++        )?;
++        let timer = wake.timer(id)?.ok_or("WEB_WORK_CONTINUATION_PENDING")?;
++        if timer.project_id != project.project.project_id
++            || timer.target_generation != delivery.target.generation
++            || timer.target_digest != delivery.target.digest
++            || timer.response_state != ResponseState::Complete
++        {
++            return Err("WEB_WORK_CONTINUATION_PENDING".into());
++        }
++    }
++    Ok(())
++}
++
++/// Local retirement reads the original journal even if execution permission
++/// has been revoked. It grants no authority to send or amend the task.
++pub(crate) fn require_retirable_task_manual_wake(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    target: &Target,
++    event: &Event,
++    call_id: &str,
++) -> Result<(), String> {
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
++    let directory = task_directory(project, &link.task_id, false)?;
++    let calls = read_task_calls(project, record, &directory.join("assignment.json"), true)?;
+     let call = calls
+         .get(call_id)
+         .ok_or("WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN")?;
+     validate_selection(project, record, target, event, call_id, call)
+ }
+ 
++pub(crate) fn require_journaled_manual_wake(
++    project: &ResolvedProjectScopeV1,
++    record: &crate::web_work_state::WorkRecord,
++    delivery: &catdesk_wake::store::Delivery,
++) -> Result<(), String> {
++    let link = record
++        .task_assignment
++        .as_ref()
++        .ok_or("WEB_TASK_GRANT_REQUIRED")?;
++    let directory = task_directory(project, &link.task_id, false)?;
++    let calls = read_task_calls(project, record, &directory.join("assignment.json"), false)?;
++    let mut matched = false;
++    for (call_id, call) in &calls {
++        if is_completed_manual_wake(call) && manual_wake_event_id(call)? == delivery.event.event_id
++        {
++            // Every alias must independently bind the original event. An

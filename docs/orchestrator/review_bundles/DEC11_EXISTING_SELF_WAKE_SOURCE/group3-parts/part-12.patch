@@ -1,0 +1,180 @@
++            message_digest: prior.message_digest.clone(),
++            sent_utc: now(),
++            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
++        };
++        wake.record_exact_receipt_timer(older_id, &receipt).unwrap();
++        wake.transition(older_id, &prior.owner, Phase::Sent, Some(receipt), None)
++            .unwrap();
++        wake.complete_timer(older_id).unwrap();
++        // A connector retry can record another completed call for the same
++        // semantic turn. Both journal rows refer to the original event.
++        let alias = queue("wake-one-retry", "done-turn");
++        assert_eq!(alias, published);
++        let journal = crate::delegated::journal::DelegatedJournal::open(
++            &control.join(".catdesk/project-mcp-tasks/alpha/task-fixture/journal"),
+         )
+         .unwrap();
+-        let published = crate::project_mcp_task::journal_manual_wake(
+-            prepared.scope(),
+-            &record,
+-            &key,
+-            "wake-one",
+-            &request,
+-            &target,
+-            || {
+-                wake.produce_expected_wake(
+-                    "alpha",
+-                    &wake_protocol_client::registered_manual_wake_message(
+-                        "alpha",
+-                        "request-a",
+-                        "task-fixture",
+-                        &source.event_id,
+-                        "done-turn",
+-                    ),
+-                    &target,
+-                    WakeIntent {
+-                        purpose: protocol::WakePurpose::ManualEndTurn,
+-                        source_event_id: &source.event_id,
+-                        source_turn_id: "done-turn",
+-                        priority: 1,
+-                        ttl_seconds: 600,
+-                    },
+-                )
+-            },
++        let journal_file = journal
++            .run_dir(&crate::delegated::contracts::RunId::new("task-fixture").unwrap())
++            .unwrap()
++            .join("tool_calls.json");
++        let journal_bytes = std::fs::read(&journal_file).unwrap();
++        let mut mismatched: Value = serde_json::from_slice(&journal_bytes).unwrap();
++        mismatched["wake-one-retry"]["resultHash"] = json!("different-result");
++        std::fs::write(&journal_file, serde_json::to_vec(&mismatched).unwrap()).unwrap();
++        assert_eq!(
++            deliver_with_sender(&control, "alpha", Selection::Next, forbidden_sender).unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED"
++        );
++        assert!(wake.delivery(event_id).unwrap().is_none());
++        std::fs::write(&journal_file, &journal_bytes).unwrap();
++        let unrelated = wake.root().join("queue/unrelated-fixture.json");
++        std::fs::write(&unrelated, b"unrelated corrupt queue object").unwrap();
++
++        let queue_path = wake.root().join("queue").join(format!("{event_id}.json"));
++        let original_queue = std::fs::read(&queue_path).unwrap();
++        let delivery_path = wake
++            .root()
++            .join("deliveries")
++            .join(format!("{event_id}.json"));
++        let prior_hash = || {
++            use sha2::{Digest, Sha256};
++            format!(
++                "{:x}",
++                Sha256::digest(std::fs::read(&delivery_path).unwrap())
++            )
++        };
++        let recovery = |actual_call: &str, hash: &str| {
++            retry_startup(&control, "alpha", "request-a", actual_call, event_id, hash)
++        };
++        {
++            let owner = wake.host_lock().unwrap();
++            wake.claim(&serde_json::from_slice(&original_queue).unwrap(), &owner)
++                .unwrap();
++            wake.transition(
++                event_id,
++                owner.owner(),
++                Phase::Attention,
++                None,
++                Some("BROWSER_ADAPTER_START_FAILED".into()),
++            )
++            .unwrap();
++            assert!(recovery("wake-one", &prior_hash()).is_err());
++        }
++        let original_delivery = std::fs::read(&delivery_path).unwrap();
++        let exact_hash = prior_hash();
++        assert_eq!(
++            wake.retry_pre_submit(event_id).unwrap_err(),
++            "TASK_MANUAL_WAKE_SCOPED_RETRY_REQUIRED"
++        );
++        assert_eq!(
++            recovery("wrong-call", &exact_hash).unwrap_err(),
++            "WEB_TASK_MANUAL_WAKE_CALL_UNPROVEN"
++        );
++        assert_eq!(
++            recovery("wake-one", &"0".repeat(64)).unwrap_err(),
++            "SUBMISSION_RETRY_CAS_CHANGED"
++        );
++        let witness = wake
++            .root()
++            .join("logs")
++            .join(format!("submission-start-{event_id}.json"));
++        std::fs::write(&witness, b"unresolved fixture witness").unwrap();
++        assert_eq!(
++            recovery("wake-one", &exact_hash).unwrap_err(),
++            "SUBMISSION_RETRY_REFUSED"
++        );
++        assert_eq!(std::fs::read(&delivery_path).unwrap(), original_delivery);
++        std::fs::remove_file(witness).unwrap();
++        let recovered = recovery("wake-one", &exact_hash).unwrap();
++        assert_eq!(recovered["phase"], "CLAIMED");
++        assert_eq!(recovered["sendAttempted"], false);
++        assert_eq!(recovered["browserStarted"], false);
++        assert_eq!(recovered["receiptCreated"], false);
++        assert_eq!(std::fs::read(queue_path).unwrap(), original_queue);
++        let evidence: Value = read(
++            &wake
++                .root()
++                .join("logs")
++                .join(format!("pre-submit-retry-{event_id}-{exact_hash}.json")),
+         )
+         .unwrap();
+-        let event_id = published["eventId"].as_str().unwrap();
++        assert_eq!(
++            evidence["purpose"],
++            "TASK_MANUAL_WAKE_STARTUP_RETRY_PRIOR_DELIVERY"
++        );
++        assert_eq!(evidence["deliverySha256"], exact_hash);
++        assert_eq!(
++            evidence["delivery"],
++            serde_json::from_slice::<Value>(&original_delivery).unwrap()
++        );
++        assert!(recovery("wake-one", &exact_hash).is_err());
++        assert!(wake.timer(event_id).unwrap().is_none());
++
+         let output = deliver_with_sender(
+             &control,
+             "alpha",
+-            "request-a",
+-            "wake-one",
+-            event_id,
++            Selection::Next,
+             |store, event, target, before, keep, handoff| {
+                 before(event, target)?;
+                 assert!(crate::operator_facade::acquire_web_work_lease(&control, "alpha").is_err());
+@@ -318,10 +733,102 @@ mod tests {
+         )
+         .unwrap();
+         assert_eq!(output["taskCompletionVerified"], false);
++        assert_eq!(output["requestId"], "request-a");
++        assert_eq!(output["taskCallId"], "wake-one");
++        assert_eq!(
++            std::fs::read(unrelated).unwrap(),
++            b"unrelated corrupt queue object"
++        );
+         assert_eq!(
+             wake.delivery(event_id).unwrap().unwrap().phase,
+             Phase::Submitting
+         );
+         assert!(wake.delivery(event_id).unwrap().unwrap().receipt.is_none());
++        assert!(recovery("wake-one", &prior_hash()).is_err());
++        assert_eq!(
++            wake.delivery(event_id).unwrap().unwrap().phase,
++            Phase::Submitting
++        );
++        assert_eq!(
++            crate::web_work::resolve(&control, resolution.clone()).unwrap_err(),
++            "PROJECT_TASK_RECOVERY_REQUIRED"
++        );
++        assert_eq!(
++            crate::web_work::resolve(&control, retirement.clone()).unwrap_err(),
++            "PROJECT_TASK_RECOVERY_REQUIRED"
++        );
++        use crate::delegated::{

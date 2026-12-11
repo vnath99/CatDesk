@@ -1,0 +1,180 @@
++) -> Option<&'static str> {
++    #[derive(serde::Deserialize)]
++    #[serde(deny_unknown_fields, rename_all = "camelCase")]
++    struct Reply {
++        schema_version: u64,
++        authorization: String,
++        phase: String,
++        request_sha256: String,
++        error_code: String,
++    }
++    let reply: Reply = serde_json::from_slice(raw).ok()?;
++    if reply.schema_version != 3
++        || reply.authorization != authority.wire_name()
++        || reply.phase != "REFUSED_BEFORE_INTENT"
++        || reply.request_sha256 != request_sha256
++    {
++        return None;
++    }
++    allowed_same_state_intake_refusal(&reply.error_code)
++}
++
++fn decode_local_user_request(
++    request: &[u8],
++) -> Result<crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3> {
+     use crate::install_broker_approval::same_state::{
+         SameStateRootSelectionApprovalV3, encode_local_user_selection_request_v1,
+     };
+@@ -998,7 +1278,495 @@ fn local_user_request_payload(request: &[u8]) -> Result<serde_json::Value> {
+     {
+         return Err("WAKE_SAME_STATE_REQUEST_INVALID".into());
+     }
+-    serde_json::to_value(decoded.payload).map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID".into())
++    Ok(decoded.payload)
++}
++
++fn local_user_request_payload(request: &[u8]) -> Result<serde_json::Value> {
++    serde_json::to_value(decode_local_user_request(request)?)
++        .map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID".into())
++}
++
++/// Verify only the fixed receipt bundle with the same rules used by the broker.
++/// This opens no endpoint and neither grants nor claims a request.
++pub fn inspect_local_user_review_intake(request: &[u8]) -> Result<serde_json::Value> {
++    let payload = decode_local_user_request(request)?;
++    let policy = load_fixed_broker_policy_read_only()?;
++    inspect_local_update_request(request, &payload, &policy, false)
++}
++
++/// Check a proposed fresh local update against actual pinned state before
++/// starting the broker. A passing readback never classifies transport history.
++pub fn inspect_fresh_local_user_update(request: &[u8]) -> Result<serde_json::Value> {
++    let payload = decode_local_user_request(request)?;
++    let policy = load_fixed_broker_policy_read_only()?;
++    policy.current_process_local_updater()?;
++    let request_sha256 = format!("{:x}", Sha256::digest(request));
++    let _attempt =
++        LocalUpdateAttempt::for_policy(&policy, payload.install_generation, &request_sha256)?;
++    inspect_local_update_request(request, &payload, &policy, true)
++}
++
++/// Read the currently enrolled policy and prospective generation for a fresh
++/// signed selection. Never opens the broker pipe or acquires a writable ledger.
++pub fn inspect_fresh_signed_selection(request: &[u8]) -> Result<serde_json::Value> {
++    if request.is_empty() || request.len() > MAX_APPROVAL_BYTES {
++        return Err("WAKE_SAME_STATE_REQUEST_INVALID".into());
++    }
++    let outer: serde_json::Value =
++        serde_json::from_slice(request).map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
++    let payload: crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3 =
++        serde_json::from_value(outer["payload"].clone())
++            .map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
++    if outer.get("authorization").is_some()
++        || !outer["signatureHex"].as_str().is_some_and(|hex| {
++            hex.len() == 128
++                && hex
++                    .bytes()
++                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++        })
++        || payload.schema_version != 3
++        || payload.operation != "SELECT_SAME_STATE_RELEASE"
++        || !crate::protocol::valid_id(&payload.approval_id)
++        || payload.install_generation == 0
++    {
++        return Err("WAKE_SAME_STATE_REQUEST_INVALID".into());
++    }
++    let policy = load_fixed_broker_policy_read_only()?;
++    policy.current_process_operator()?;
++    let before = policy.readback()?;
++    let request_sha256 = format!("{:x}", Sha256::digest(request));
++    let now = std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .map_err(|_| "WAKE_SELECTION_TIME_INVALID")?
++        .as_secs();
++    crate::install_broker_ledger::with_fixed_fresh_same_state_readback(
++        &before.protected_root,
++        payload.install_generation,
++        &request_sha256,
++        now,
++        |admission| {
++            let pins = crate::runtime::SameStateReadPinsV3::observe_for_operation(
++                &policy,
++                admission,
++                &payload.operation,
++                &outer,
++            )?;
++            policy.inspect_fresh_signed_selection_v3(request, &payload, pins, admission)
++        },
++    )?;
++    if policy.readback()? != before {
++        return Err("WAKE_SAME_STATE_PROTECTED_POLICY_CHANGED".into());
++    }
++    Ok(serde_json::json!({
++        "state":"WAKE_SIGNED_SELECTION_PREFLIGHT_ONLY",
++        "observedAtUtcSeconds":now,
++        "requestSha256":request_sha256,
++        "installGeneration":payload.install_generation,
++        "readOnly":true,
++        "serviceStarted":false,
++        "ledgerAdmissionPerformed":false,
++        "installationAuthorized":false,
++        "replayAuthorized":false
++    }))
++}
++
++fn inspect_local_update_request(
++    request: &[u8],
++    payload: &crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3,
++    policy: &BrokerProtectedPolicyV1,
++    inspect_fresh_state: bool,
++) -> Result<serde_json::Value> {
++    policy.current_process_local_updater()?;
++    policy.same_state_resource_v2()?;
++    let before = policy.readback()?;
++    if payload.policy_sha256 != before.policy_sha256 {
++        return Err("WAKE_SAME_STATE_PROTECTED_POLICY_CHANGED".into());
++    }
++    if payload.reviewer_identity != policy.same_state_reviewer_identity_v2()? {
++        return Err("WAKE_SAME_STATE_REVIEWER_MISMATCH".into());
++    }
++    let request_sha256 = format!("{:x}", Sha256::digest(request));
++    if inspect_fresh_state {
++        let now = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .map_err(|_| "WAKE_SELECTION_TIME_INVALID")?
++            .as_secs();
++        crate::install_broker_ledger::with_fixed_fresh_same_state_readback(
++            &before.protected_root,
++            payload.install_generation,
++            &request_sha256,
++            now,
++            |admission| {
++                let outer = serde_json::from_slice(request)
++                    .map_err(|_| "WAKE_SAME_STATE_REQUEST_INVALID")?;
++                let mut pins = crate::runtime::SameStateReadPinsV3::observe_for_operation(
++                    policy,
++                    admission,
++                    &payload.operation,
++                    &outer,
++                )?;
++                let observed = pins.observed(policy, payload, admission)?;
++                let verified =
++                    crate::install_broker_approval::same_state::verify_local_user_selection_request_v1(
++                        request, &observed,
++                    )?;
++                pins.revalidate_for_payload(payload)?;
++                pins.require_protected_review_intake()?;
++                Ok((
++                    verified.payload().approval_id.clone(),
++                    verified.payload_sha256().into(),
++                ))
++            },
++        )?;
++    } else {
++        crate::runtime::inspect_fixed_local_review_intake(payload)?;
++    }
++    if policy.readback()? != before {
++        return Err("WAKE_SAME_STATE_PROTECTED_POLICY_CHANGED".into());
++    }
++    let mut result = serde_json::json!({
++        "state":"WAKE_LOCAL_REVIEW_INTAKE_VERIFIED_ONLY",

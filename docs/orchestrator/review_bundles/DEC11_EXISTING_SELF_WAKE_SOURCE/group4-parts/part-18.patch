@@ -1,0 +1,180 @@
++        assert!(retirement_rollback_proof(&proof, current, None).is_err());
++        let mut reversed = proof.clone();
++        reversed["rollbackEscrow"]["selected"]["generation"] = serde_json::json!(2);
++        assert!(retirement_rollback_proof(&reversed, current, Some(previous)).is_err());
++        value.plan.rollback_escrow =
++            retirement_rollback_proof(&proof, current, Some(previous)).unwrap();
++        value.plan.schema_version = 3;
++        value.plan.completed_promotion = true;
++        assert!(value.plan.valid_mode());
++        assert_eq!(value.plan.canonical_sha256(), value.plan.prior_sha256);
++        let mut unbound = value.plan.clone();
++        unbound.historical_handoff_sha256 = None;
++        assert!(!unbound.valid_mode());
++
++        let parent = metadata(&root).unwrap();
++        let pins = retain_rollback_escrow(&parent, &value.plan).unwrap();
++        assert_eq!(pins.len(), 7);
++        assert!(
++            fs::OpenOptions::new()
++                .write(true)
++                .open(&pointer_path)
++                .is_err()
++        );
++        drop(pins);
++        let state = publish_retirement(&root, &parent, None, value.plan.clone()).unwrap();
++        assert_eq!(state["state"], "COMPLETED");
++        let retired = journal(&parent).unwrap().unwrap();
++        verify_archive(&parent, &retired).unwrap();
++        let (mut next, _, _, _) = terminal_fixture();
++        next.transaction_id = "e".repeat(32);
++        next.candidate_sha256 = "f".repeat(64);
++        next.prior_canonical_sha256 = value.plan.prior_sha256.clone();
++        validate_stopped_source_history(&parent, &next).unwrap();
++        let mut repeat_displaced = next.clone();
++        repeat_displaced.candidate_sha256 = value.plan.candidate_sha256.clone();
++        assert!(validate_stopped_source_history(&parent, &repeat_displaced).is_err());
++        fs::write(&pointer_path, b"drifted pointer").unwrap();
++        assert!(validate_stopped_source_history(&parent, &next).is_err());
++        verify_archive(&parent, &retired).unwrap();
++        fs::write(&pointer_path, pointer).unwrap();
++        fs::write(escrow.join("slot-b/catdesk.exe"), b"drifted slot").unwrap();
++        assert!(validate_stopped_source_history(&parent, &next).is_err());
++        drop(parent);
++        cleanup_fixture(root);
++    }
++
++    #[test]
++    fn automatic_successor_archive_only_selects_completed_stopped_history() {
++        let (root, mut value) = fixture();
++        let (_, _, _, mut result) = terminal_fixture();
++        result.transaction_id = value.plan.transaction_id.clone();
++        result.candidate_sha256 = value.plan.candidate_sha256.clone();
++        result.state = "PROMOTION_COMPLETED".into();
++        result.serving_state = Some("STOPPED_AFTER_BOUNDED_OWNER".into());
++        let next = "f".repeat(64);
++        assert_eq!(
++            automatic_predecessor(None, Some(&result), &next).unwrap(),
++            Some(value.plan.transaction_id.as_str())
++        );
++        assert!(
++            automatic_predecessor(None, Some(&result), &result.candidate_sha256)
++                .unwrap()
++                .is_none()
++        );
++        assert!(automatic_predecessor(Some(&value), Some(&result), &next).is_err());
++        let mut other = result.clone();
++        other.state = "PROMOTION_FAILED_OR_AMBIGUOUS".into();
++        assert!(
++            automatic_predecessor(None, Some(&other), &next)
++                .unwrap()
++                .is_none()
++        );
++        other.state = result.state.clone();
++        other.serving_state = Some("UNVERIFIED".into());
++        assert!(
++            automatic_predecessor(None, Some(&other), &next)
++                .unwrap()
++                .is_none()
++        );
++
++        value.plan.schema_version = 2;
++        value.plan.completed_promotion = true;
++        value.evidence_sha256 = digest(&bytes(&value.plan).unwrap());
++        let parent = metadata(&root).unwrap();
++        update_journal(&parent, &value).unwrap();
++        assert!(
++            archive_locked(&parent, &mut value, |point| if point == "HANDOFF_RENAMED" {
++                Err("controlled interruption".into())
++            } else {
++                Ok(())
++            })
++            .is_err()
++        );
++        let mut pending = journal(&parent).unwrap().unwrap();
++        assert_eq!(
++            automatic_predecessor(Some(&pending), None, &next).unwrap(),
++            Some(value.plan.transaction_id.as_str())
++        );
++        assert!(automatic_predecessor(Some(&pending), None, &result.candidate_sha256).is_err());
++        archive_locked(&parent, &mut pending, |_| Ok(())).unwrap();
++        assert!(
++            automatic_predecessor(Some(&pending), None, &next)
++                .unwrap()
++                .is_none()
++        );
++        verify_archive(&parent, &pending).unwrap();
++        drop(parent);
++        cleanup_fixture(root);
++    }
++
+     #[test]
+     fn changed_records_archive_collision_and_unknown_receipts_remain_quarantined() {
+         for scenario in ["record", "collision", "receipt", "unexpected"] {
+diff --git a/src/promotion_source_bridge.rs b/src/promotion_source_bridge.rs
+index b1421a9..3cca47f 100644
+--- a/src/promotion_source_bridge.rs
++++ b/src/promotion_source_bridge.rs
+@@ -4,12 +4,13 @@
+ use super::*;
+ use crate::reviewed_candidate_owner::OwnedCandidateChild;
+ use crate::windows_protected_fs::{
+-    ProtectedDirectoryGuard as Guard, retain_reviewed_regular_artifact,
++    ProtectedDirectoryGuard as Guard, read_relative_regular, retain_reviewed_regular_artifact,
+ };
+ use std::os::windows::fs::OpenOptionsExt;
+ 
+ const ROUTE: &str = "catdesk-qualified-stopped-v2";
+ const ENDPOINT: &str = "http://127.0.0.1:3200/catdesk-qualified-stopped-v2/mcp";
++const SOURCE_LISTENER_UNPROVEN: &str = "REVIEWED_PROMOTION_SOURCE_LISTENER_UNPROVEN";
+ 
+ pub(super) fn lifecycle_lease(workspace: &Path) -> Result<fs::File, String> {
+     let mut parent = Guard::acquire(workspace, "promotion source lifecycle")?;
+@@ -32,11 +33,17 @@ pub(super) fn lifecycle_lease(workspace: &Path) -> Result<fs::File, String> {
+ fn qualified_config(workspace: &Path, prior: &str) -> Result<(PathBuf, String), String> {
+     let proof =
+         stopped::result(workspace)?.ok_or("promotion source has no stopped qualification")?;
+-    let path = workspace.join(".catdesk/release-pair-control/qualification-config.toml");
+-    let observed =
+-        fs::read_to_string(&path).map_err(|_| "promotion source qualified config unavailable")?;
+-    validate_qualified_config(&proof, prior, &observed)?;
+-    Ok((path, format!("{:x}", Sha256::digest(observed.as_bytes()))))
++    let mut control = Guard::acquire(workspace, "promotion source config")?;
++    control.descend_existing(".catdesk", "promotion source config")?;
++    control.descend_existing("release-pair-control", "promotion source config")?;
++    let name = "qualification-config.toml";
++    let observed = read_relative_regular(&control, name, 65536, "promotion source config")?;
++    let text = std::str::from_utf8(&observed).map_err(|_| "promotion source config is invalid")?;
++    validate_qualified_config(&proof, prior, text)?;
++    Ok((
++        control.path().join(name),
++        format!("{:x}", Sha256::digest(&observed)),
++    ))
+ }
+ 
+ fn validate_qualified_config(
+@@ -72,7 +79,6 @@ fn command(image: &Path, workspace: &Path, config: &Path, token: &str) -> Comman
+ pub(super) struct SourceBridge {
+     owner: OwnedCandidateChild,
+     _config: crate::windows_protected_fs::RetainedReviewedArtifact,
+-    _lifecycle: Option<fs::File>,
+ }
+ 
+ impl SourceBridge {
+@@ -112,7 +118,6 @@ impl SourceBridge {
+         let mut bridge = Self {
+             owner,
+             _config: config_pin,
+-            _lifecycle: None,
+         };
+         let outcome = (|| {
+             if !wait_child_ready(bridge.owner.child_mut(), 3200, Duration::from_secs(15)) {
+@@ -169,30 +174,106 @@ pub(super) fn qualify(
+     )
+ }
+ 
+-pub(super) fn start_if_required(
++pub(super) fn prepare_local_source(
+     workspace: &Path,
+     auth: &ReviewedPromotionAuthorizationV1,
+-) -> Result<Option<SourceBridge>, String> {

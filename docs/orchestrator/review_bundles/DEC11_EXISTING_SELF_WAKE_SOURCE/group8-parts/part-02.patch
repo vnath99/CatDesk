@@ -1,0 +1,180 @@
++    Ok(bytes)
++}
++
++pub(crate) fn execute(action: Action) -> Result<Value, String> {
++    require_controller_role(
++        &std::env::current_exe().map_err(|_| "WAKE_MAINTENANCE_CONTROLLER_ROLE_UNAVAILABLE")?,
++    )?;
++    #[cfg(windows)]
++    {
++        match action {
++            Action::Preflight => {
++                let broker =
++                    catdesk_wake::install_broker_preflight::inspect_fixed_broker_read_only()?;
++                let policy =
++                    catdesk_wake::install_broker_policy::load_fixed_broker_policy_read_only()?;
++                Ok(serde_json::json!({
++                    "action":"wake_broker_maintenance_preflight",
++                    "contract":"CATDESK_WAKE_BROKER_MAINTENANCE_V1",
++                    "signedSelectionSubmissionSupported":true,
++                    "broker":broker,"policy":policy.readback()?,
++                    "sameState":policy.same_state_configuration_status()?,
++                    "stateStoreOpened":false,"serviceStarted":false,
++                    "approvalSubmitted":false,"installationAttempted":false
++                }))
++            }
++            Action::Submit(submission) => with_frozen_request(submission, |raw| {
++                catdesk_wake::install_broker_preflight::inspect_fixed_broker_read_only()?;
++                let policy =
++                    catdesk_wake::install_broker_policy::load_fixed_broker_policy_read_only()?;
++                catdesk_wake::install_broker_client::connect_fixed_broker_for_approval(&policy)?
++                    .submit_same_state_approval_v3(raw)
++            }),
++        }
++    }
++    #[cfg(not(windows))]
++    {
++        let _ = action;
++        Err("WAKE_BROKER_WINDOWS_REQUIRED".into())
++    }
++}
++
++#[cfg(all(test, windows))]
++mod tests {
++    use super::*;
++    use std::os::windows::process::CommandExt;
++    use std::process::{Child, Command, Stdio};
++    use std::sync::atomic::{AtomicUsize, Ordering};
++    static NEXT: AtomicUsize = AtomicUsize::new(0);
++
++    struct Fixture {
++        root: PathBuf,
++        input: PathBuf,
++    }
++    impl Fixture {
++        fn new(raw: &[u8]) -> (Self, Submission) {
++            let root = std::env::temp_dir().join(format!(
++                "catdesk-maintenance-frame-{}-{}",
++                std::process::id(),
++                NEXT.fetch_add(1, Ordering::SeqCst)
++            ));
++            std::fs::create_dir(&root).unwrap();
++            let input = root.join("envelope.json");
++            std::fs::write(&input, raw).unwrap();
++            let action = Submission {
++                approval: input.clone(),
++                expected_sha256: format!("{:x}", Sha256::digest(raw)),
++            };
++            (Self { root, input }, action)
++        }
++    }
++    impl Drop for Fixture {
++        fn drop(&mut self) {
++            let cleanup =
++                std::fs::remove_file(&self.input).and_then(|()| std::fs::remove_dir(&self.root));
++            if let Err(error) = cleanup {
++                eprintln!("fixture retained after cleanup refusal: {error}");
++                if !std::thread::panicking() {
++                    panic!("fixture cleanup did not complete: {error}");
++                }
++            }
++        }
++    }
++    fn raw() -> Vec<u8> {
++        serde_json::to_vec(&serde_json::json!({"payload":{"schemaVersion":3,"operation":"SELECT_SAME_STATE_RELEASE"},"signatureHex":"a".repeat(128)})).unwrap()
++    }
++    fn arguments() -> Vec<String> {
++        [
++            "operator",
++            "wake-broker",
++            "submit-signed-selection",
++            "--approval-file",
++            r"C:\fixed\envelope.json",
++            "--expected-approval-sha256",
++            &"a".repeat(64),
++        ]
++        .into_iter()
++        .map(str::to_owned)
++        .collect()
++    }
++    #[test]
++    fn exact_closed_arguments_and_controller_role() {
++        assert!(parse(&arguments()).is_ok());
++        assert_eq!(
++            parse(&["operator".into(), "wake-broker".into(), "preflight".into()]),
++            Ok(Action::Preflight)
++        );
++        assert!(matches!(
++            crate::operator_facade::parse_operator_action(arguments()),
++            Ok(Some(crate::operator_facade::OperatorAction::WakeBroker(_)))
++        ));
++        for index in 0..7 {
++            let mut args = arguments();
++            match index {
++                0 => {
++                    args.push("--start".into());
++                }
++                1 => args[2] = "retry".into(),
++                2 => args[4] = "relative.json".into(),
++                3 => args[6] = "A".repeat(64),
++                4 => args[5] = "--hash".into(),
++                5 => args[4] = r"\\untrusted\share\envelope.json".into(),
++                _ => args[4] = r"C:\fixed\..\envelope.json".into(),
++            }
++            assert!(parse(&args).is_err());
++        }
++        assert!(require_controller_role(std::path::Path::new(r"C:\qualified\catdesk.exe")).is_ok());
++        assert!(
++            require_controller_role(std::path::Path::new(r"C:\qualified\CatDeskWakeHost.exe"))
++                .is_err()
++        );
++    }
++    #[test]
++    fn refusal_preserves_native_categories_without_arbitrary_diagnostics() {
++        for code in [
++            ARGUMENTS,
++            "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY",
++            "WAKE_BROKER_CLIENT_TOKEN_UNPROVEN",
++            "HOST_INSTALL_ACCESS_DENIED",
++            "WEB_DEVELOPMENT_INSTALLED_OPERATION_UNAVAILABLE",
++        ] {
++            assert_eq!(refusal(code), serde_json::json!({"error":code}));
++        }
++        for private in [
++            r"WAKE_REFUSED: C:\private\path",
++            "WAKE_REFUSED\nPRIVATE_BODY",
++            "PRIVATE_EXECUTION_KEY",
++            "WAKE_lowercase",
++            &format!("WAKE_{}", "X".repeat(96)),
++        ] {
++            assert_eq!(
++                refusal(private),
++                serde_json::json!({"error":"WAKE_MAINTENANCE_REFUSED_INSPECT_RECORDS"})
++            );
++        }
++    }
++    #[test]
++    fn other_operations_and_invalid_signatures_refuse_before_transport() {
++        for (field, value) in [
++            (
++                "operation",
++                Value::String("ROLLBACK_SAME_STATE_RELEASE".into()),
++            ),
++            ("schemaVersion", Value::from(2)),
++        ] {
++            let mut frame: Value = serde_json::from_slice(&raw()).unwrap();
++            frame["payload"][field] = value;
++            let (_f, action) = Fixture::new(&serde_json::to_vec(&frame).unwrap());
++            assert!(with_frozen_request(action, |_| panic!("must not submit")).is_err());
++        }
++        let mut frame: Value = serde_json::from_slice(&raw()).unwrap();
++        frame["signatureHex"] = Value::String("g".repeat(128));
++        let (_f, action) = Fixture::new(&serde_json::to_vec(&frame).unwrap());
++        assert!(with_frozen_request(action, |_| panic!("must not submit")).is_err());
++    }
++    #[test]
++    fn hash_or_frame_refusal_never_reaches_submission() {
++        let (_f, mut action) = Fixture::new(&raw());
++        action.expected_sha256 = "0".repeat(64);
++        assert_eq!(
++            with_frozen_request(action, |_| panic!("must not submit")).unwrap_err(),

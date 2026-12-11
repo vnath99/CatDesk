@@ -1,0 +1,180 @@
++                UNPROVEN.into()
++            } else {
++                code
++            }
++        }
++    }
++}
++
+ fn read_receipt<A: SubmissionAdapter>(
+     adapter: &mut A,
+     delivery: &Delivery,
+@@ -702,7 +732,7 @@ fn read_receipt<A: SubmissionAdapter>(
+                     }
+                     preliminary = Some(receipt);
+                 }
+-                Some("ATTENTION") => return Err("SCOPED_RECONCILE_RECEIPT_UNPROVEN".into()),
++                Some("ATTENTION") => return Err(reconciliation_refusal_code(&value)),
+                 // In particular, never answer BEFORE_SUBMIT or retry frames.
+                 _ => return Err("SCOPED_RECONCILE_FRAME_INVALID".into()),
+             },
+@@ -916,6 +946,94 @@ mod tests {
+             assert!(requests.borrow().iter().all(|v| v.get("submit").is_none()));
+         }
+     }
++    #[test]
++    fn reconciliation_attention_keeps_safe_reason_and_original_unknown_state() {
++        for (frame, expected) in [
++            (
++                json!({"stage":"ATTENTION","reason":"LOGIN_OR_PROFILE_REQUIRED"}),
++                "LOGIN_OR_PROFILE_REQUIRED",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"BROWSER_SESSION_START_TIMEOUT"}),
++                "BROWSER_SESSION_START_TIMEOUT",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"RESPONSE_NETWORK_ERROR"}),
++                "RESPONSE_NETWORK_ERROR",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"RESPONSE_TARGET_DRIFT"}),
++                "SCOPED_RECONCILE_TARGET_DRIFT",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_SEQUENCE_DRIFT"}),
++                "SUBMIT_RECEIPT_SEQUENCE_DRIFT",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_QUERY_FAILED"}),
++                "SUBMIT_RECEIPT_QUERY_FAILED",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_UNPROVEN"}),
++                "SUBMIT_RECEIPT_UNPROVEN",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"SUBMIT_RECEIPT_ROUND_TRIP_FAILED"}),
++                "SUBMIT_RECEIPT_ROUND_TRIP_FAILED",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"LOGIN_OR_PROFILE_REQUIRED: private-fixture-value"}),
++                "LOGIN_OR_PROFILE_REQUIRED",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"private-fixture-value /private/path"}),
++                "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":false}),
++                "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
++            ),
++            (
++                json!({"stage":"ATTENTION","reason":"LOGIN_OR_PROFILE_REQUIRED","receipt":{"evidence":"EXACT_USER_MESSAGE_APPENDED"}}),
++                "SCOPED_RECONCILE_RECEIPT_UNPROVEN",
++            ),
++        ] {
++            let (store, delivery, _) = fixture();
++            let control = std::fs::read(store.root().join("control.json")).unwrap();
++            let fake = reader(vec![frame]);
++            let requests = fake.requests.clone();
++            let finished = fake.finished.clone();
++            let authority_checks = Cell::new(0);
++            let error = reconcile_with_adapter(
++                &store,
++                "alpha",
++                &delivery.target,
++                &delivery.event.event_id,
++                &|| Ok(()),
++                |_, commit| {
++                    authority_checks.set(authority_checks.get() + 1);
++                    commit()
++                },
++                Duration::from_secs(1),
++                |_, _| Ok(fake),
++            )
++            .unwrap_err();
++            assert_eq!(error, expected);
++            assert!(!error.contains("private-fixture-value"));
++            assert!(!error.contains("/private/path"));
++            preserved(&store, &delivery, &control);
++            assert!(finished.get());
++            assert_eq!(
++                authority_checks.get(),
++                1,
++                "negative evidence must not reach receipt commit"
++            );
++            assert_eq!(requests.borrow().len(), 1);
++            assert_eq!(requests.borrow()[0]["reconcile"], true);
++            assert!(requests.borrow()[0].get("submit").is_none());
++        }
++    }
++
+     #[test]
+     fn wrong_target_and_denied_dispatch_never_open_the_browser() {
+         let (store, d, _) = fixture();
+diff --git a/wake/src/runtime_scheduler.rs b/wake/src/runtime_scheduler.rs
+index 00b4750..31bb28c 100644
+--- a/wake/src/runtime_scheduler.rs
++++ b/wake/src/runtime_scheduler.rs
+@@ -37,6 +37,15 @@ pub(super) fn fair_round(
+             blocked_projects.insert(event.project_id.clone());
+             continue;
+         }
++        // A task-owned self-Wake can only start through its scoped owner.
++        // Keep post-submit receipt reconciliation and response reads eligible.
++        if event.requires_scoped_manual_wake()?
++            && !delivery
++                .as_ref()
++                .is_some_and(|value| matches!(value.phase, Phase::Submitting | Phase::Sent))
++        {
++            continue;
++        }
+         if delivery
+             .as_ref()
+             .is_some_and(|value| matches!(value.phase, Phase::Sent | Phase::Stale))
+@@ -534,6 +543,113 @@ pub(super) mod tests {
+         event
+     }
+ 
++    #[test]
++    fn task_owned_manual_wake_is_never_scheduled_for_fresh_submission() {
++        let (store, lease) = fixture("manual-task-owner");
++        let target = &store.config().unwrap().targets["alpha"];
++        // Place the manual event before the ordinary work so the scheduler
++        // would select it if it still treated it as a background Wake.
++        let created_utc = now() - 5;
++        let intent = crate::store::WakeIntent {
++            purpose: WakePurpose::ManualEndTurn,
++            source_event_id: &format!("web-work-{}", digest("fixture task")),
++            source_turn_id: "finished-turn",
++            priority: 1,
++            ttl_seconds: 600,
++        };
++        let event = Event {
++            schema_version: PROTOCOL_VERSION,
++            event_id: intent.event_id("alpha").unwrap(),
++            project_id: "alpha".into(),
++            event_type: "engineering_attention".into(),
++            created_utc,
++            message: "Continue the fixture task".into(),
++            target_generation: target.generation,
++            audit_references: Vec::new(),
++        }
++        .with_wake_metadata(WakeMetadata {
++            purpose: intent.purpose,
++            source_event_id: intent.source_event_id.into(),
++            source_turn_id: intent.source_turn_id.into(),
++            priority: intent.priority,
++            expires_utc: created_utc + intent.ttl_seconds,
++        })
++        .unwrap();
++        store.publish(&event).unwrap();
++        let ordinary = ["alpha-1", "beta-1", "gamma-1"];
++        assert_eq!(ids(&store, None, &BTreeMap::new()), ordinary);
++        assert!(store.delivery(&event.event_id).unwrap().is_none());
++
++        store.claim(&event, &lease).unwrap();
++        assert_eq!(ids(&store, None, &BTreeMap::new()), ordinary);
++        store
++            .transition(

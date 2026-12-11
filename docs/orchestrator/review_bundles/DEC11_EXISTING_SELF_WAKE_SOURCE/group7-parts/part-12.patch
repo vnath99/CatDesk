@@ -1,0 +1,180 @@
+         let good = ServiceStatusProcess {
+diff --git a/wake/src/install_broker_ledger.rs b/wake/src/install_broker_ledger.rs
+index 3018479..ed9d422 100644
+--- a/wake/src/install_broker_ledger.rs
++++ b/wake/src/install_broker_ledger.rs
+@@ -57,6 +57,10 @@ use std::{
+ 
+ #[path = "install_broker_ledger_same_state.rs"]
+ mod same_state;
++pub use same_state::inspect_fixed_same_state_result;
++pub(crate) use same_state::with_fixed_fresh_same_state_readback;
++#[cfg(test)]
++pub(crate) use same_state::with_fresh_same_state_readback;
+ pub(crate) use same_state::{
+     AdmittedSameStateLedgerLeaseV3, SameStateFailedCurrentImageV3, SameStateLedgerAdmissionV3,
+     SameStateLedgerBindingV3,
+@@ -221,7 +225,7 @@ impl InstallPhaseV1 {
+             .expect("all enum variants appear in ORDER")
+     }
+ 
+-    fn name(self) -> &'static str {
++    pub(crate) fn name(self) -> &'static str {
+         match self {
+             Self::Intent => "intent",
+             Self::StageStarted => "stage-started",
+@@ -1213,6 +1217,15 @@ fn open_relative(
+     root: &OwnedHandle,
+     name: &str,
+     disposition: u32,
++) -> std::result::Result<File, u32> {
++    open_ledger_file(root, name, disposition, true)
++}
++
++fn open_ledger_file(
++    root: &OwnedHandle,
++    name: &str,
++    disposition: u32,
++    write: bool,
+ ) -> std::result::Result<File, u32> {
+     // Callers derive names exclusively via record_name. No caller path, slash,
+     // dot component, ADS, or arbitrary child can enter this NT relative open.
+@@ -1246,7 +1259,10 @@ fn open_relative(
+     let result = unsafe {
+         NtCreateFile(
+             &mut handle,
+-            FILE_READ_DATA | FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
++            FILE_READ_DATA
++                | FILE_READ_ATTRIBUTES
++                | SYNCHRONIZE
++                | if write { FILE_WRITE_DATA } else { 0 },
+             &mut attributes,
+             &mut status,
+             ptr::null_mut(),
+@@ -1255,7 +1271,7 @@ fn open_relative(
+             disposition,
+             FILE_NON_DIRECTORY_FILE
+                 | FILE_SYNCHRONOUS_IO_NONALERT
+-                | FILE_WRITE_THROUGH
++                | if write { FILE_WRITE_THROUGH } else { 0 }
+                 | FILE_OPEN_REPARSE_POINT,
+             ptr::null_mut(),
+             0,
+@@ -1281,7 +1297,7 @@ fn create_or_reopen(root: &OwnedHandle, name: &str) -> Result<(File, bool)> {
+ }
+ 
+ fn open_optional(root: &OwnedHandle, name: &str) -> Result<Option<File>> {
+-    match open_relative(root, name, FILE_OPEN) {
++    match open_ledger_file(root, name, FILE_OPEN, false) {
+         Ok(file) => Ok(Some(file)),
+         Err(STATUS_OBJECT_NAME_NOT_FOUND) => Ok(None),
+         Err(STATUS_SHARING_VIOLATION) => Err("WAKE_LEDGER_CONTENDER_BUSY".into()),
+diff --git a/wake/src/install_broker_ledger_same_state.rs b/wake/src/install_broker_ledger_same_state.rs
+index 88f4a99..37fc811 100644
+--- a/wake/src/install_broker_ledger_same_state.rs
++++ b/wake/src/install_broker_ledger_same_state.rs
+@@ -503,6 +503,60 @@ pub(super) fn history_v3(
+     ))
+ }
+ 
++/// Read an exact V3 request from the fixed, attested namespace. This reports
++/// recorded history only, without starting or connecting to the service.
++pub fn inspect_fixed_same_state_result(
++    generation: u64,
++    request_sha256: &str,
++) -> Result<serde_json::Value> {
++    let root = crate::install_broker_preflight::acquire_fixed_protected_root_for_reader()?;
++    inspect_same_state_result(root.root(), generation, request_sha256)
++}
++
++fn inspect_same_state_result(
++    root: &OwnedHandle,
++    generation: u64,
++    request_sha256: &str,
++) -> Result<serde_json::Value> {
++    if generation == 0 || !lowercase_hex(request_sha256, 64) {
++        return Err("WAKE_SAME_STATE_RESULT_ARGUMENTS_INVALID".into());
++    }
++    let root_id = root_info(root)?;
++    // An exclusive read handle takes the existing global lock. Opening it
++    // requires no write access and cannot create a missing lock or record.
++    let lock = open_optional(root, GLOBAL_LOCK_NAME)?.ok_or("WAKE_LEDGER_LOCK_UNPROVISIONED")?;
++    file_info(&lock, Some(0))?;
++    let inventory = ledger_inventory(root)?;
++    let matching = if let Some(present) = inventory.get(&generation)
++        && is_v3_generation(root, generation)?
++    {
++        let (binding, phase, last_digest, _, _) = history_v3(root, generation, present, &root_id)?;
++        (binding.signed_envelope_sha256 == request_sha256).then_some((binding, phase, last_digest))
++    } else {
++        None
++    };
++    let mut result = serde_json::json!({
++        "action": "install_broker_result",
++        "state": "NOT_FOUND_NO_RETRY",
++        "installGeneration": generation,
++        "requestSha256": request_sha256,
++        "replayAuthorized": false,
++        "liveAcceptanceVerified": false,
++    });
++    if let Some((binding, phase, last_digest)) = matching {
++        result["state"] = if phase == InstallPhaseV1::Complete {
++            "COMPLETE"
++        } else {
++            "INCOMPLETE_NO_RETRY"
++        }
++        .into();
++        result["latestPhase"] = phase_name_v3(phase).into();
++        result["lastRecordSha256"] = last_digest.into();
++        result["plannedSelectionSha256"] = binding.planned_selection_sha256.into();
++    }
++    Ok(result)
++}
++
+ /// Issued only under the existing protected global lock. It is evidence for
+ /// verifying the exact envelope, not permission to alter selection.
+ pub(crate) struct SameStateLedgerAdmissionV3 {
+@@ -512,6 +566,7 @@ pub(crate) struct SameStateLedgerAdmissionV3 {
+     pub(crate) original_selection: Option<Vec<u8>>,
+     pub(crate) original_envelope: Option<Vec<u8>>,
+     pub(crate) selection_attempt_present: bool,
++    pub(crate) previous_completed_signed_select: Option<(SameStateLedgerBindingV3, Vec<u8>)>,
+     envelope_sha256: String,
+ }
+ 
+@@ -537,66 +592,149 @@ impl BrokerLedgerGuard<'_> {
+         envelope_sha256: &str,
+         now: u64,
+     ) -> Result<SameStateLedgerAdmissionV3> {
+-        if !lowercase_hex(envelope_sha256, 64) || now == 0 {
+-            return Err("WAKE_SAME_STATE_ADMISSION_INVALID".into());
++        observe_same_state_admission(self.root, envelope_sha256, now)
++    }
++}
++
++fn observe_same_state_admission(
++    root: &OwnedHandle,
++    envelope_sha256: &str,
++    now: u64,
++) -> Result<SameStateLedgerAdmissionV3> {
++    if !lowercase_hex(envelope_sha256, 64) || now == 0 {
++        return Err("WAKE_SAME_STATE_ADMISSION_INVALID".into());
++    }
++    let root_id = root_info(root)?;
++    let inventory = ledger_inventory(root)?;
++    let mut next = 1;
++    let mut last_time = 0;
++    let mut previous_completed_signed_select = None;
++    for (&generation, present) in &inventory {
++        if generation != next {
++            return Err("WAKE_LEDGER_STALE_GENERATION".into());
+         }
+-        let root_id = root_info(self.root)?;
+-        let inventory = ledger_inventory(self.root)?;
+-        let mut next = 1;
+-        let mut last_time = 0;
+-        for (&generation, present) in &inventory {
+-            if generation != next {
+-                return Err("WAKE_LEDGER_STALE_GENERATION".into());
++        if is_v3_generation(root, generation)? {
++            let (binding, phase, _, original, envelope) =

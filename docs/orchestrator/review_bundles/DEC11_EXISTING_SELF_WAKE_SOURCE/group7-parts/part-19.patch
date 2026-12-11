@@ -1,0 +1,180 @@
++                    .as_str()
++                    .ok_or("WAKE_SAME_STATE_LOCAL_PREDECESSOR_INVALID")?;
++                let mut pins = Self::observe_with_mode(
++                    policy,
++                    admission,
++                    SameStateIntakeV3::Fixed,
++                    false,
++                    Some(id),
++                )?;
++                pins.local_user = true;
++                Ok(pins)
++            }
+             "SELECT_SAME_STATE_RELEASE" => Self::observe(policy, admission),
+             "ROLLBACK_SAME_STATE_RELEASE" => {
+-                Self::observe_with_mode(policy, admission, SameStateIntakeV3::Fixed, true)
++                let mut pins = Self::observe_with_mode(
++                    policy,
++                    admission,
++                    SameStateIntakeV3::Fixed,
++                    true,
++                    None,
++                )?;
++                pins.local_user = request["authorization"] == "LOCAL_USER_POLICY";
++                Ok(pins)
+             }
+             _ => Err("WAKE_SAME_STATE_OPERATION_INVALID".into()),
+         }
+@@ -309,13 +428,14 @@ impl SameStateReadPinsV3 {
+         admission: &SameStateLedgerAdmissionV3,
+         intake: SameStateIntakeV3,
+     ) -> Result<Self> {
+-        Self::observe_with_mode(policy, admission, intake, false)
++        Self::observe_with_mode(policy, admission, intake, false, None)
+     }
+     fn observe_with_mode(
+         policy: &BrokerProtectedPolicyV1,
+         admission: &SameStateLedgerAdmissionV3,
+         intake: SameStateIntakeV3,
+         rollback: bool,
++        local_previous: Option<&str>,
+     ) -> Result<Self> {
+         let configured = policy.same_state_resource_v2()?;
+         let root = PathBuf::from(&configured.path);
+@@ -370,7 +490,8 @@ impl SameStateReadPinsV3 {
+         } else {
+             match &intake {
+                 SameStateIntakeV3::Fixed => {
+-                    RuntimePackagePinsV3::fixed(RuntimeSourceRoleV3::Candidate)?
++                    RuntimePackagePinsV3::fixed(RuntimeSourceRoleV3::Candidate)
++                        .map_err(|_| "WAKE_SAME_STATE_CANDIDATE_INTAKE_UNAVAILABLE")?
+                 }
+                 #[cfg(test)]
+                 SameStateIntakeV3::Isolated(path) => {
+@@ -382,6 +503,18 @@ impl SameStateReadPinsV3 {
+             .map_err(|_| "WAKE_SAME_STATE_SELECTION_INVALID")?;
+         let previous = if let Some(target) = &target {
+             RuntimePackagePinsV3::installed(&root, install_id(&target.pointer)?)?
++        } else if let Some(id) = local_previous {
++            // A request can name only current or recorded previous on the
++            // escrowed original selection. It never supplies a source path.
++            let inspected = install_selection::inspect_install_selection(&original_raw)?;
++            let selection = &inspected["selection"];
++            if selection.is_null()
++                || (selection["current"]["pointer"]["directory"].as_str() != Some(id)
++                    && selection["previous"]["pointer"]["directory"].as_str() != Some(id))
++            {
++                return Err("WAKE_SAME_STATE_LOCAL_PREDECESSOR_INVALID".into());
++            }
++            RuntimePackagePinsV3::installed(&root, id)?
+         } else {
+             match &intake {
+                 #[cfg(test)]
+@@ -404,9 +537,7 @@ impl SameStateReadPinsV3 {
+             }
+         };
+         let receipt_root = match intake {
+-            SameStateIntakeV3::Fixed => {
+-                PathBuf::from(r"C:\ProgramData\CatDesk\WakeSubmissionV1\receipts")
+-            }
++            SameStateIntakeV3::Fixed => PathBuf::from(FIXED_REVIEW_INTAKE),
+             #[cfg(test)]
+             SameStateIntakeV3::Isolated(path) => path.join("receipts"),
+         };
+@@ -439,10 +570,11 @@ impl SameStateReadPinsV3 {
+             candidate,
+             previous,
+             planned: Vec::new(),
+-            receipts: Vec::new(),
+             resume,
+-            _receipt_directory: None,
+-            receipt_root,
++            review_intake: SameStateReviewIntakeV3::new(receipt_root),
++            local_user: false,
++            retained_rollback_review_sha256: None,
++            retained_predecessor_review_sha256: None,
+         })
+     }
+     #[cfg(test)]
+@@ -483,7 +615,25 @@ impl SameStateReadPinsV3 {
+         {
+             return Err("WAKE_SAME_STATE_PACKAGE_MISMATCH".into());
+         }
+-        self.pin_receipts(payload)?;
++        if self.local_user {
++            let key = policy.readback()?.approval_public_key_sha256;
++            if self.rollback {
++                self.retained_rollback_review_sha256 = retained_local_rollback_review_sha256(
++                    admission,
++                    &self.original_raw,
++                    payload,
++                    &key,
++                )?;
++            } else {
++                self.retained_predecessor_review_sha256 = retained_local_predecessor_review_sha256(
++                    admission,
++                    &self.original_raw,
++                    payload,
++                    &key,
++                )?;
++            }
++        }
++        self.verify_review_receipts(payload)?;
+         let candidate_qualification = digest(
+             &serde_json::to_vec(&payload.candidate)
+                 .map_err(|_| "WAKE_SAME_STATE_APPROVAL_INVALID")?,
+@@ -538,12 +688,27 @@ impl SameStateReadPinsV3 {
+                 .get("selection")
+                 .is_none()
+                 .then_some(previous_qualification.as_str());
+-            install_selection::propose_install_selection(
++            let mut release_before_working = previous_release.clone();
++            let original_qualification = if legacy.is_none()
++                && release_before_working.working_evidence.take().is_some()
++            {
++                Some(
++                    crate::install_broker_approval::same_state::same_state_release_qualification_sha256(
++                        &release_before_working,
++                    )?,
++                )
++            } else {
++                None
++            };
++            install_selection::propose_install_selection_with_working_current(
+                 &self.original_raw,
+                 &digest(&self.original_raw),
+                 &candidate,
+                 &candidate_qualification,
+                 legacy,
++                original_qualification
++                    .as_deref()
++                    .map(|original| (original, previous_qualification.as_str())),
+                 &verify,
+             )?
+         };
+@@ -576,76 +741,6 @@ impl SameStateReadPinsV3 {
+             },
+         })
+     }
+-    fn pin_receipts(&mut self, payload: &SameStateRootSelectionApprovalV3) -> Result<()> {
+-        let previous = payload.rollback_authority.release();
+-        let working = previous
+-            .working_evidence
+-            .as_ref()
+-            .ok_or("WAKE_SAME_STATE_WORKING_EVIDENCE_REQUIRED")?;
+-        let mut roles = vec![
+-            (
+-                "candidate-local.json",
+-                payload
+-                    .candidate
+-                    .local_qualification
+-                    .receipt_sha256
+-                    .as_str(),
+-            ),
+-            (
+-                "candidate-review.json",
+-                payload.candidate.independent_review.receipt_sha256.as_str(),
+-            ),
+-            (
+-                "previous-local.json",
+-                previous.local_qualification.receipt_sha256.as_str(),

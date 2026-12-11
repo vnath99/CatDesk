@@ -1,0 +1,180 @@
++            Some(code)
++        );
++        assert_eq!(
++            local_intake_refusal_code(wire.as_bytes(), &"b".repeat(64)),
++            None
++        );
++        let duplicate = wire.replacen(
++            r#""schemaVersion":3"#,
++            r#""schemaVersion":3,"schemaVersion":3"#,
++            1,
++        );
++        assert_ne!(duplicate, wire);
++        assert_eq!(local_intake_refusal_code(duplicate.as_bytes(), &hash), None);
++        for (field, value) in [
++            ("extra", serde_json::json!(true)),
++            ("phase", serde_json::json!("COMPLETE")),
++            ("authorization", serde_json::json!("SIGNED")),
++            ("errorCode", serde_json::json!("private fixture data")),
++        ] {
++            let mut changed = reply.clone();
++            changed[field] = value;
++            let bytes = serde_json::to_vec(&changed).unwrap();
++            assert_eq!(local_intake_refusal_code(&bytes, &hash), None, "{field}");
++        }
++    }
++
++    #[test]
++    fn same_state_resource_refusal_is_bound_and_never_completion_or_replay() {
++        let hash = "a".repeat(64);
++        for code in [
++            "HOST_INSTALL_ACCESS_DENIED",
++            "HOST_INSTALL_ALREADY_RUNNING",
++            "HOST_INSTALL_LEASE_UNAVAILABLE",
++        ] {
++            for authority in [
++                IntakeRefusalAuthority::Signed,
++                IntakeRefusalAuthority::LocalUser,
++            ] {
++                assert!(same_state_intake_refusal_reply(None, &hash, code).is_none());
++                let reply = same_state_intake_refusal_reply(Some(authority), &hash, code).unwrap();
++                assert_eq!(reply["phase"], "REFUSED_BEFORE_INTENT");
++                assert!(reply.get("replayAuthorized").is_none());
++                let wire = serde_json::to_vec(&reply).unwrap();
++                assert_eq!(
++                    same_state_intake_refusal_code(&wire, &hash, authority),
++                    Some(code)
++                );
++                assert_eq!(
++                    same_state_intake_refusal_code(&wire, &"b".repeat(64), authority),
++                    None
++                );
++                let mut later = reply.clone();
++                later["phase"] = "COMPLETE".into();
++                assert_eq!(
++                    same_state_intake_refusal_code(
++                        &serde_json::to_vec(&later).unwrap(),
++                        &hash,
++                        authority
++                    ),
++                    None
++                );
++                later = reply.clone();
++                later["replayAuthorized"] = true.into();
++                assert_eq!(
++                    same_state_intake_refusal_code(
++                        &serde_json::to_vec(&later).unwrap(),
++                        &hash,
++                        authority
++                    ),
++                    None
++                );
++            }
++        }
++        assert!(
++            same_state_intake_refusal_reply(
++                Some(IntakeRefusalAuthority::Signed),
++                &hash,
++                "private filesystem exception"
++            )
++            .is_none()
++        );
++    }
++
++    #[test]
++    fn signed_intake_refusal_requires_exact_request_mode_and_phase() {
++        let hash = "a".repeat(64);
++        let code = "WAKE_SAME_STATE_CANDIDATE_INTAKE_UNAVAILABLE";
++        let signed = IntakeRefusalAuthority::Signed;
++        let reply = same_state_intake_refusal_reply(Some(signed), &hash, code).unwrap();
++        let wire = serde_json::to_vec(&reply).unwrap();
++        assert_eq!(
++            same_state_intake_refusal_code(&wire, &hash, signed),
++            Some(code)
++        );
++        assert_eq!(local_intake_refusal_code(&wire, &hash), None);
++        assert_eq!(
++            same_state_intake_refusal_code(&wire, &"b".repeat(64), signed),
++            None
++        );
++        for (field, value) in [
++            ("authorization", serde_json::json!("LOCAL_USER_POLICY")),
++            ("phase", serde_json::json!("INCOMPLETE_NO_RETRY")),
++            ("errorCode", serde_json::json!("unreviewed internal error")),
++            ("replayAuthorized", serde_json::json!(true)),
++        ] {
++            let mut changed = reply.clone();
++            changed[field] = value;
++            let raw = serde_json::to_vec(&changed).unwrap();
++            assert_eq!(same_state_intake_refusal_code(&raw, &hash, signed), None);
++        }
++    }
++
+     #[test]
+     fn local_user_reply_requires_exact_mode_request_and_complete_stopped_readback() {
+         let payload = serde_json::json!({"operation":"SELECT_SAME_STATE_RELEASE",
+@@ -1559,16 +2739,19 @@ mod tests {
+         fn GetCurrentProcessId() -> u32;
+     }
+ 
+-    fn fixture_pipe() -> (String, OwnedHandle) {
++    fn fixture_pipe_name() -> String {
+         let suffix = NEXT.fetch_add(1, Ordering::Relaxed);
+-        let name = format!(
++        format!(
+             r"\\.\pipe\CatDeskBrokerClientFixture-{}-{suffix}",
+             std::process::id()
+-        );
+-        let server = owned(
++        )
++    }
++
++    fn fixture_server(name: &str) -> OwnedHandle {
++        owned(
+             unsafe {
+                 CreateNamedPipeW(
+-                    wide(&name).as_ptr(),
++                    wide(name).as_ptr(),
+                     PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+                     PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_REJECT_REMOTE_CLIENTS,
+                     1,
+@@ -1580,10 +2763,219 @@ mod tests {
+             },
+             "fixture create failed",
+         )
+-        .unwrap();
++        .unwrap()
++    }
++
++    fn fixture_pipe() -> (String, OwnedHandle) {
++        let name = fixture_pipe_name();
++        let server = fixture_server(&name);
+         (name, server)
+     }
+ 
++    #[test]
++    fn local_update_waits_for_an_absent_pipe_and_opens_it_once_without_writing() {
++        let name = fixture_pipe_name();
++        assert_eq!(
++            try_open_client_pipe(&name).unwrap_err().raw_os_error(),
++            Some(ERROR_FILE_NOT_FOUND)
++        );
++        let mut service_observations = 0;
++        let mut server = None;
++        let _pipe = wait_for_local_update_pipe(&name, Duration::from_secs(1), || {
++            service_observations += 1;
++            if service_observations == 2 {
++                server = Some(fixture_server(&name));
++            }
++            Ok(())
++        })
++        .unwrap();
++        assert_eq!(service_observations, 3);
++        let mut available = u32::MAX;
++        assert_ne!(
++            unsafe {
++                PeekNamedPipe(
++                    server.unwrap().as_raw_handle(),
++                    ptr::null_mut(),
++                    0,
++                    ptr::null_mut(),

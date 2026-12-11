@@ -1,0 +1,180 @@
++        // Keep the exact connected process handle through cleanup. Release the
++        // request pipe so an exiting service can observe client closure.
++        drop(self.pipe);
++        let owner_exit = observe_local_broker_exit(
++            &self.process,
++            self.server_pid,
++            LOCAL_BROKER_EXIT_WAIT,
++            || service_status(&self.service),
++        );
++        if let Some(code) = refusal {
++            if let Ok(bytes) = &raw
++                && self.policy.revalidate().is_ok()
++            {
++                // Failure to persist the proof keeps this generation fenced.
++                // Return the exact server error regardless of local bookkeeping.
++                let _ = attempt.record_refusal(&marker, bytes, owner_exit);
++            }
++            return Err(code.into());
++        }
++        drop((marker, attempt));
++        if let Some(mut reply) = reply {
++            reply["clientObservedBrokerExit"] = owner_exit.process_exited.into();
++            reply["clientObservedBrokerStopped"] = owner_exit.service_stopped.into();
++            return Ok(reply);
++        }
++        if owner_exit.service_stopped
++            && self.policy.revalidate().is_ok()
++            && let Ok(recorded) = crate::install_broker_ledger::inspect_fixed_same_state_result(
++                generation,
++                &request_sha256,
++            )
++            && let Some(recovered) =
++                recovered_local_update_result(recorded, &payload, &request_sha256, owner_exit)
++        {
++            return Ok(recovered);
++        }
++        Err("WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY".into())
+     }
+ }
+ 
+-fn local_user_request_payload(request: &[u8]) -> Result<serde_json::Value> {
++fn local_update_completion_matches(
++    record: &serde_json::Value,
++    payload: &serde_json::Value,
++    request_sha256: &str,
++) -> bool {
++    let Some(planned_selection) = payload["plannedSelectionSha256"].as_str() else {
++        return false;
++    };
++    record["action"] == "install_broker_result"
++        && record["state"] == "COMPLETE"
++        && record["latestPhase"] == crate::install_broker_ledger::InstallPhaseV1::Complete.name()
++        && payload["installGeneration"]
++            .as_u64()
++            .is_some_and(|generation| generation != 0)
++        && record["installGeneration"] == payload["installGeneration"]
++        && record["requestSha256"] == request_sha256
++        && record["plannedSelectionSha256"] == planned_selection
++        && record["replayAuthorized"] == false
++        && record["liveAcceptanceVerified"] == false
++        && record["lastRecordSha256"].as_str().is_some_and(|hash| {
++            hash.len() == 64
++                && hash
++                    .bytes()
++                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++        })
++}
++
++fn recovered_local_update_result(
++    record: serde_json::Value,
++    payload: &serde_json::Value,
++    request_sha256: &str,
++    owner_exit: LocalBrokerExit,
++) -> Option<serde_json::Value> {
++    if !owner_exit.process_exited
++        || !owner_exit.service_stopped
++        || !local_update_completion_matches(&record, payload, request_sha256)
++    {
++        return None;
++    }
++    Some(serde_json::json!({
++        "state":"WAKE_LOCAL_UPDATE_COMPLETE_RECOVERED_FROM_LEDGER",
++        "recordedResult":record,
++        "clientObservedBrokerExit":true,
++        "clientObservedBrokerStopped":true,
++        "replayAuthorized":false,
++        "liveAcceptanceVerified":false
++    }))
++}
++
++pub(crate) fn retained_local_update_result(
++    record: serde_json::Value,
++    payload: &serde_json::Value,
++    request_sha256: &str,
++) -> Option<serde_json::Value> {
++    local_update_completion_matches(&record, payload, request_sha256).then(|| {
++        serde_json::json!({
++            "state":"WAKE_LOCAL_UPDATE_COMPLETE_RECORDED_ONLY",
++            "recordedResult":record,
++            "clientObservedBrokerExit":false,
++            "clientObservedBrokerStopped":false,
++            "currentSelectionVerified":false,
++            "readOnly":true,
++            "serviceStarted":false,
++            "replayAuthorized":false,
++            "liveAcceptanceVerified":false
++        })
++    })
++}
++
++#[cfg(test)]
++pub(crate) fn recover_local_result_for_fixture(
++    record: serde_json::Value,
++    payload: &serde_json::Value,
++    request_sha256: &str,
++) -> Option<serde_json::Value> {
++    recovered_local_update_result(
++        record,
++        payload,
++        request_sha256,
++        LocalBrokerExit {
++            process_exited: true,
++            service_stopped: true,
++        },
++    )
++}
++
++#[derive(Clone, Copy)]
++pub(crate) enum IntakeRefusalAuthority {
++    LocalUser,
++    Signed,
++}
++
++impl IntakeRefusalAuthority {
++    fn wire_name(self) -> &'static str {
++        match self {
++            Self::LocalUser => "LOCAL_USER_POLICY",
++            Self::Signed => "SIGNED_V3",
++        }
++    }
++}
++
++fn allowed_same_state_intake_refusal(code: &str) -> Option<&'static str> {
++    const CODES: &[&str] = &[
++        "WAKE_SAME_STATE_CANDIDATE_INTAKE_UNAVAILABLE",
++        "WAKE_SAME_STATE_REVIEW_INTAKE_UNAVAILABLE",
++        "WAKE_SAME_STATE_REVIEW_INTAKE_UNTRUSTED",
++        "WAKE_SAME_STATE_RECEIPT_MISMATCH",
++        "WAKE_SAME_STATE_RECEIPT_SEMANTICS_INVALID",
++        "HOST_INSTALL_ACCESS_DENIED",
++        "HOST_INSTALL_ALREADY_RUNNING",
++        "HOST_INSTALL_LEASE_UNAVAILABLE",
++    ];
++    CODES.iter().copied().find(|&candidate| candidate == code)
++}
++
++pub(crate) fn same_state_intake_refusal_reply(
++    fresh_authority: Option<IntakeRefusalAuthority>,
++    request_sha256: &str,
++    error: &str,
++) -> Option<serde_json::Value> {
++    let authority = fresh_authority?;
++    let code = allowed_same_state_intake_refusal(error)?;
++    Some(serde_json::json!({
++        "schemaVersion": 3,
++        "authorization": authority.wire_name(),
++        "phase": "REFUSED_BEFORE_INTENT",
++        "requestSha256": request_sha256,
++        "errorCode": code,
++    }))
++}
++
++fn local_intake_refusal_code(raw: &[u8], request_sha256: &str) -> Option<&'static str> {
++    same_state_intake_refusal_code(raw, request_sha256, IntakeRefusalAuthority::LocalUser)
++}
++
++fn same_state_intake_refusal_code(
++    raw: &[u8],
++    request_sha256: &str,
++    authority: IntakeRefusalAuthority,

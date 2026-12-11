@@ -1,0 +1,180 @@
++) -> Result<IndependentSourceReviewVerdictV1, String> {
+     let unavailable = || "INDEPENDENT_SOURCE_REVIEW_UNAVAILABLE".to_string();
+     if safe_task_output_hash(policy, artifact_id)
+         .map_err(|_| unavailable())?
+@@ -4318,6 +4445,46 @@ fn require_passing_source_review(
+     {
+         return Err("INDEPENDENT_SOURCE_REVIEW_IDENTITY_INVALID".into());
+     }
++    Ok(report)
++}
++
++/// Check the existing producer's report format before completion freezes its
++/// hash. A finished FAIL or INCONCLUSIVE review is still a valid report; only
++/// the separate, unchanged producer admission may require a passing verdict.
++pub(super) fn validate_source_review_completion(
++    policy: &AutonomousPolicyEngineV1,
++    expected: Option<&crate::reviewed_source_snapshot::ReviewedSourceSnapshotExpectedV1>,
++) -> Result<(), String> {
++    if policy.contract().project_id != "catdesk"
++        || policy.contract().verification_policy.profile != INDEPENDENT_SOURCE_REVIEW_PROFILE
++    {
++        return Ok(());
++    }
++    let expected = expected.ok_or("INDEPENDENT_SOURCE_REVIEW_UNAVAILABLE")?;
++    if expected.project_id != policy.contract().project_id
++        || expected.approved_contract_hash != policy.contract_hash()
++        || expected.completion_artifact_ids.len() != 1
++        || expected.current_outputs.len() != 1
++        || expected.current_outputs[0].artifact_id != expected.completion_artifact_ids[0]
++    {
++        return Err("INDEPENDENT_SOURCE_REVIEW_AMBIGUOUS".into());
++    }
++    let output = &expected.current_outputs[0];
++    let report = read_source_review_verdict(policy, &output.artifact_id, &output.sha256)?;
++    if report.verdict_scope != "CUMULATIVE_BACKEND_SOURCE_REVIEW"
++        || !matches!(report.verdict.as_str(), "PASS" | "FAIL" | "INCONCLUSIVE")
++    {
++        return Err("INDEPENDENT_SOURCE_REVIEW_NOT_PASSING".into());
++    }
++    Ok(())
++}
++
++fn require_passing_source_review(
++    policy: &AutonomousPolicyEngineV1,
++    artifact_id: &str,
++    expected_sha256: &str,
++) -> Result<(), String> {
++    let report = read_source_review_verdict(policy, artifact_id, expected_sha256)?;
+     if report.verdict != "PASS"
+         || report.verdict_scope != "CUMULATIVE_BACKEND_SOURCE_REVIEW"
+         || !report.review_report_complete
+diff --git a/src/operator_web_cli.rs b/src/operator_web_cli.rs
+index 909e6ad..bc6a19b 100644
+--- a/src/operator_web_cli.rs
++++ b/src/operator_web_cli.rs
+@@ -61,6 +61,10 @@ pub(crate) enum WebAction {
+     BrowserInspect {
+         project_id: String,
+     },
++    BrowserLogin {
++        project_id: String,
++        preflight_only: bool,
++    },
+     InitializePrepare {
+         project_id: String,
+         intent_id: String,
+@@ -155,6 +159,10 @@ pub(crate) enum WebAction {
+         operation: String,
+         input_file: PathBuf,
+     },
++    ReviewRoutePreflight {
++        project_id: String,
++        request_id: String,
++    },
+     WorkRequest {
+         project_id: String,
+         input_file: PathBuf,
+@@ -163,11 +171,16 @@ pub(crate) enum WebAction {
+         project_id: String,
+         request_id: String,
+     },
++    WorkManualWakeDeliverNext {
++        project_id: String,
++    },
+     WorkManualWakeDeliver {
+         project_id: String,
+         request_id: String,
+         call_id: String,
+         event_id: String,
++        retire_expired: bool,
++        retry_startup_sha256: Option<String>,
+     },
+     WorkInspect {
+         project_id: String,
+@@ -191,11 +204,20 @@ pub(crate) enum WebAction {
+         project_id: String,
+         input_file: PathBuf,
+     },
++    WorkLane {
++        project_id: String,
++        request_id: String,
++        action: crate::web_work_state::execution_lane::Transition,
++    },
+     WorkAssociate {
+         project_id: String,
+         input_file: PathBuf,
+         assignment_file: PathBuf,
+     },
++    WorkAssignmentPreflight {
++        project_id: String,
++        assignment_file: PathBuf,
++    },
+     WorkResumePrepare {
+         project_id: String,
+         input_file: PathBuf,
+@@ -376,7 +398,36 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
+         return Err("WEB_USAGE: invalid project ID".into());
+     }
+     match (group, verb) {
+-        ("work", "manual-wake-deliver") => {
++        ("work", "lane-select" | "lane-yield" | "lane-pause" | "lane-resume") => {
++            use crate::web_work_state::execution_lane::Transition;
++            let action = match verb {
++                "lane-select" => Transition::Select,
++                "lane-yield" => Transition::Yield,
++                "lane-pause" => Transition::Pause,
++                _ => Transition::Resume,
++            };
++            let request_id = options
++                .remove("--request-id")
++                .filter(|id| id.len() <= 128 && catdesk_wake::protocol::valid_id(id))
++                .ok_or("WEB_USAGE: --request-id is required")?;
++            if !options.is_empty() {
++                return Err("WEB_USAGE: unexpected execution lane option".into());
++            }
++            Ok(WebAction::WorkLane {
++                project_id: project_id.into(),
++                request_id: request_id.into(),
++                action,
++            })
++        }
++        ("work", "manual-wake-deliver-next") if options.is_empty() => {
++            Ok(WebAction::WorkManualWakeDeliverNext {
++                project_id: project_id.into(),
++            })
++        }
++        (
++            "work",
++            "manual-wake-deliver" | "manual-wake-retire-expired" | "manual-wake-retry-startup",
++        ) => {
+             let mut id = |option| {
+                 options
+                     .remove(option)
+@@ -386,6 +437,22 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
+             let request_id = id("--request-id")?;
+             let call_id = id("--call-id")?;
+             let event_id = id("--event-id")?;
++            let retry_startup_sha256 = if verb == "manual-wake-retry-startup" {
++                Some(
++                    options
++                        .remove("--expected-delivery-sha256")
++                        .filter(|hash| {
++                            hash.len() == 64
++                                && hash.bytes().all(|byte| {
++                                    byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
++                                })
++                        })
++                        .ok_or("WEB_USAGE: --expected-delivery-sha256 is required")?
++                        .to_owned(),
++                )
++            } else {
++                None
++            };
+             if !options.is_empty() {
+                 return Err("WEB_USAGE: unexpected manual Wake delivery option".into());
+             }
+@@ -394,11 +461,19 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
+                 request_id: request_id.into(),
+                 call_id: call_id.into(),
+                 event_id: event_id.into(),

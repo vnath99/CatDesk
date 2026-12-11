@@ -1,0 +1,180 @@
+diff --git a/wake/src/development_foreground.rs b/wake/src/development_foreground.rs
+index 9e1efc4..69ead3f 100644
+--- a/wake/src/development_foreground.rs
++++ b/wake/src/development_foreground.rs
+@@ -91,11 +91,9 @@ pub(super) fn run_with_deadline(
+         }
+     });
+     // Normal host exit must not leave descendants behind either. Retain the
+-    // Job until accounting proves the exact owned tree empty.
+-    let cleanup = job.terminate_and_wait_empty(Duration::from_secs(10));
+-    let _ = child.kill();
+-    let _ = child.wait();
+-    cleanup.map_err(|_| "DEV_RUNTIME_FOREGROUND_EXIT_UNPROVEN")?;
++    // Job through handle-based exit proof for its exact owned tree.
++    job.terminate_and_wait_empty(Duration::from_secs(10))
++        .map_err(|_| "DEV_RUNTIME_FOREGROUND_EXIT_UNPROVEN")?;
+     result
+ }
+ 
+diff --git a/wake/src/development_login_recovery.rs b/wake/src/development_login_recovery.rs
+index 89ac774..fd3177e 100644
+--- a/wake/src/development_login_recovery.rs
++++ b/wake/src/development_login_recovery.rs
+@@ -2,31 +2,139 @@
+ //! delivery, draft, release selection or authentication state is edited here.
+ use super::*;
+ 
+-#[derive(Deserialize)]
++#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+ #[serde(rename_all = "camelCase", deny_unknown_fields)]
+-struct LoginMarker {
+-    schema_version: u32,
+-    purpose: String,
+-    target_sha256: String,
+-    started_utc: u64,
++pub struct InitialLogin {
++    project_id: String,
++    intent_id: String,
++    journal_sha256: String,
++    journal_identity: FullFileIdentityV2,
+ }
+ 
+-fn marker_target(path: &Path, expected: &str) -> Result<LoginMarker> {
+-    if expected.len() != 64
+-        || !expected
++fn sha256(value: &str) -> bool {
++    value.len() == 64
++        && value
+             .bytes()
+             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+-        || hash_file(path, 4096)? != expected
+-    {
++}
++
++impl InitialLogin {
++    /// Keep the existing Windows file pin while the project lease is held.
++    /// Recovery must reopen the same filesystem object and exact raw bytes.
++    pub fn pin(
++        project: &str,
++        intent: &str,
++        path: &Path,
++    ) -> Result<(Self, impl Fn() -> Result<()> + use<>)> {
++        if !protocol::valid_id(project) || !protocol::valid_id(intent) {
++            return Err("DEV_INITIAL_LOGIN_IDENTITY_INVALID".into());
++        }
++        let path = path.to_owned();
++        let mut pin = crate::install_broker_offline_pins::OfflineObjectPinV2::open(&path, false)?;
++        let bytes = pin.read_bounded(24 * 1024)?;
++        let proof = Self {
++            project_id: project.into(),
++            intent_id: intent.into(),
++            journal_sha256: format!("{:x}", Sha256::digest(bytes)),
++            journal_identity: pin.identity().full.clone(),
++        };
++        Ok((proof, move || pin.revalidate_path(&path)))
++    }
++
++    pub(super) fn marker(&self) -> Value {
++        json!({"schemaVersion":1, "purpose":"DEV_INITIAL_LOGIN_OWNED_BROWSER_V1",
++            "initialLogin":self, "startedUtc":now()})
++    }
++}
++
++#[derive(Deserialize)]
++#[serde(tag = "purpose", rename_all_fields = "camelCase", deny_unknown_fields)]
++enum LoginMarker {
++    #[serde(rename = "DEV_LOGIN_OWNED_BROWSER_V1")]
++    Paired {
++        schema_version: u32,
++        target_sha256: String,
++        started_utc: u64,
++    },
++    #[serde(rename = "DEV_INITIAL_LOGIN_OWNED_BROWSER_V1")]
++    Initial {
++        schema_version: u32,
++        initial_login: InitialLogin,
++        started_utc: u64,
++    },
++}
++
++#[derive(PartialEq, Eq)]
++pub(super) enum LoginEvidence {
++    Paired(protocol::Target),
++    Initial(InitialLogin),
++}
++
++impl LoginEvidence {
++    fn check(&self, marker: &LoginMarker, authority: &Authority) -> Result<()> {
++        match (self, marker) {
++            (Self::Paired(target), LoginMarker::Paired { target_sha256, .. })
++                if &target.digest == target_sha256 =>
++            {
++                target.validate()?;
++                validate_against_production(authority, &target.url)
++            }
++            (Self::Initial(proof), LoginMarker::Initial { initial_login, .. })
++                if proof == initial_login =>
++            {
++                validate_production_roots(authority, None)
++            }
++            _ => Err("DEV_LOGIN_RECOVERY_TARGET_CHANGED".into()),
++        }
++    }
++
++    fn add_receipt_fields(&self, value: &mut Value) {
++        match self {
++            Self::Paired(target) => {
++                value["targetSha256"] = json!(target.digest);
++                value["targetGeneration"] = json!(target.generation);
++            }
++            Self::Initial(proof) => value["initialLogin"] = json!(proof),
++        }
++    }
++}
++
++fn marker_target(path: &Path, expected: &str) -> Result<LoginMarker> {
++    if !sha256(expected) || hash_file(path, 4096)? != expected {
+         return Err("DEV_LOGIN_RECOVERY_MARKER_CHANGED".into());
+     }
+     let value: LoginMarker = read_json(path, 4096)?;
+-    if value.schema_version != 1
+-        || value.purpose != "DEV_LOGIN_OWNED_BROWSER_V1"
+-        || value.target_sha256.len() != 64
+-        || value.started_utc == 0
+-        || value.started_utc > now()
+-    {
++    let (version, started, valid) = match &value {
++        LoginMarker::Paired {
++            schema_version,
++            target_sha256,
++            started_utc,
++        } => (*schema_version, *started_utc, sha256(target_sha256)),
++        LoginMarker::Initial {
++            schema_version,
++            initial_login,
++            started_utc,
++        } => (
++            *schema_version,
++            *started_utc,
++            protocol::valid_id(&initial_login.project_id)
++                && protocol::valid_id(&initial_login.intent_id)
++                && sha256(&initial_login.journal_sha256)
++                && initial_login.journal_identity.volume_serial != 0
++                && initial_login.journal_identity.file_id_hex.len() == 32
++                && initial_login
++                    .journal_identity
++                    .file_id_hex
++                    .bytes()
++                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++                && initial_login
++                    .journal_identity
++                    .file_id_hex
++                    .bytes()
++                    .any(|b| b != b'0'),
++        ),
++    };
++    if version != 1 || !valid || started == 0 || started > now() {
+         return Err("DEV_LOGIN_RECOVERY_MARKER_UNSUPPORTED".into());
+     }
+     Ok(value)

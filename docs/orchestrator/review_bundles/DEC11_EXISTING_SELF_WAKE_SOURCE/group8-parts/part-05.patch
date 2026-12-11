@@ -1,0 +1,180 @@
++        return Err("WAKE_PROJECT_TARGET_CHANGED".into());
++    }
+     store.produce_expected_with_audit(
+         event_id,
+         project,
+diff --git a/src/web_development_tests.rs b/src/web_development_tests.rs
+index f07ab96..a20ee97 100644
+--- a/src/web_development_tests.rs
++++ b/src/web_development_tests.rs
+@@ -203,8 +203,29 @@ async fn scoped_review_preflight_preserves_runtime_and_keeps_projects_independen
+     let before_config = fs::read(wake_root.join("config.json")).unwrap();
+     let before_control = fs::read(wake_root.join("control.json")).unwrap();
+     let before_registry = fs::read(control.join(".catdesk/projects/projects.json")).unwrap();
++    assert_eq!(
++        crate::web_work::review_route_preflight(&control, "catdesk", "new-review").unwrap_err(),
++        "WEB_REVIEW_PAIRED_TARGET_REQUIRED"
++    );
+     let mut inputs = Vec::new();
+     for id in ["alpha", "beta"] {
++        let route = web_action(
++            &control,
++            &[
++                "operator",
++                "web",
++                "review",
++                "route-preflight",
++                "--project-id",
++                id,
++                "--request-id",
++                "routine-review",
++            ],
++        )
++        .await;
++        assert_eq!(route["status"], "REVIEW_ROUTE_PREFLIGHT_ONLY");
++        assert_eq!(route["reviewAuthorized"], false);
++        assert_eq!(route["connectorVerified"], false);
+         let target = Store::open(&wake_root).unwrap().config().unwrap().targets[id].clone();
+         let request = json!({"projectId":id,"requestId":"routine-review",
+             "expectedTargetGeneration":target.generation,"expectedTargetSha256":target.digest,
+@@ -253,12 +274,61 @@ async fn scoped_review_preflight_preserves_runtime_and_keeps_projects_independen
+         crate::web_work::review_action(&control, "preflight", changed).unwrap_err(),
+         "WEB_REVIEW_GRANT_SCOPE_CHANGED"
+     );
+-    assert!(
+-        Store::open(&wake_root)
+-            .unwrap()
+-            .events()
+-            .unwrap()
+-            .is_empty()
++    let store = Store::open(&wake_root).unwrap();
++    assert!(store.events().unwrap().is_empty());
++    let target = &store.config().unwrap().targets["beta"];
++    let published_event = format!(
++        "web-work-{}",
++        catdesk_wake::protocol::digest("beta\0existing-beta-send")
++    );
++    let previous = store
++        .produce_expected(
++            &published_event,
++            "beta",
++            "engineering_attention",
++            "Prior fixture work",
++            target,
++        )
++        .unwrap();
++    let owner = store.host_lock().unwrap();
++    store.claim(&previous, &owner).unwrap();
++    let unresolved = store
++        .transition(
++            &previous.event_id,
++            owner.owner(),
++            catdesk_wake::store::Phase::Submitting,
++            None,
++            None,
++        )
++        .unwrap();
++    drop(owner);
++    assert!(store.timer(&previous.event_id).unwrap().is_none());
++    assert_eq!(
++        crate::web_work::review_route_preflight(&control, "beta", "existing-beta-send")
++            .unwrap_err(),
++        "WEB_REVIEW_REQUEST_ALREADY_PUBLISHED"
++    );
++    assert_eq!(
++        crate::web_work::review_route_preflight(&control, "beta", "routine-review").unwrap_err(),
++        "SCOPED_PROJECT_SUBMISSION_UNRESOLVED"
++    );
++    assert_eq!(
++        crate::web_work::review_route_preflight(&control, "alpha", "routine-review").unwrap()["status"],
++        "REVIEW_ROUTE_PREFLIGHT_ONLY"
++    );
++    for operation in ["preflight", "run"] {
++        assert_eq!(
++            crate::web_work::review_action(&control, operation, inputs[1].clone()).unwrap_err(),
++            "SCOPED_PROJECT_SUBMISSION_UNRESOLVED"
++        );
++    }
++    assert_eq!(
++        store.events().unwrap().as_slice(),
++        std::slice::from_ref(&previous)
++    );
++    assert_eq!(
++        store.delivery(&previous.event_id).unwrap(),
++        Some(unresolved)
+     );
+     assert_eq!(
+         fs::read(wake_root.join("config.json")).unwrap(),
+diff --git a/wake/src/bin/CatDeskWakeHost.rs b/wake/src/bin/CatDeskWakeHost.rs
+index 5e40962..1149c49 100644
+--- a/wake/src/bin/CatDeskWakeHost.rs
++++ b/wake/src/bin/CatDeskWakeHost.rs
+@@ -10,6 +10,10 @@ use std::path::Path;
+ #[derive(Debug, Eq, PartialEq)]
+ enum InstallBrokerAction {
+     Preflight,
++    Result {
++        generation: u64,
++        request_sha256: String,
++    },
+     StartOnce,
+     StartLocalOnce,
+     Bootstrap {
+@@ -20,6 +24,11 @@ enum InstallBrokerAction {
+     },
+     Submit(std::path::PathBuf),
+     SubmitLocal(std::path::PathBuf),
++    PreflightSignedSelection(std::path::PathBuf),
++    PreflightSigningInput(std::path::PathBuf),
++    PreflightLocalIntake(std::path::PathBuf),
++    PreflightLocalUpdate(std::path::PathBuf),
++    UpdateLocalOnce(std::path::PathBuf),
+ }
+ 
+ #[cfg(windows)]
+@@ -29,6 +38,23 @@ fn parse_install_broker_action(args: &[String]) -> Result<Option<InstallBrokerAc
+     }
+     match args {
+         [_, action] if action == "preflight" => Ok(Some(InstallBrokerAction::Preflight)),
++        [_, action, generation, hash]
++            if action == "result"
++                && generation.bytes().all(|b| b.is_ascii_digit())
++                && hash.len() == 64
++                && hash
++                    .bytes()
++                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) =>
++        {
++            Ok(Some(InstallBrokerAction::Result {
++                generation: generation
++                    .parse::<u64>()
++                    .ok()
++                    .filter(|n| *n > 0)
++                    .ok_or("WAKE_INSTALL_BROKER_ARGUMENTS_INVALID")?,
++                request_sha256: hash.clone(),
++            }))
++        }
+         [_, action] if action == "start-once" => Ok(Some(InstallBrokerAction::StartOnce)),
+         [_, action] if action == "start-local-once" => {
+             Ok(Some(InstallBrokerAction::StartLocalOnce))
+@@ -64,33 +90,93 @@ fn parse_install_broker_action(args: &[String]) -> Result<Option<InstallBrokerAc
+             }))
+         }
+         [_, action, flag, path]
+-            if ((action == "submit" && flag == "--approval-file")
+-                || (action == "submit-local" && flag == "--request-file"))
++            if ((matches!(action.as_str(), "submit" | "preflight-signed-selection")
++                && flag == "--approval-file")
++                || (matches!(
++                    action.as_str(),
++                    "submit-local"
++                        | "preflight-local-intake"
++                        | "preflight-local-update"
++                        | "update-local-once"
++                ) && flag == "--request-file")
++                || (action == "preflight-signing-input" && flag == "--payload-file"))
+                 && !path.is_empty()
+                 && !path.chars().any(char::is_control)
+                 && Path::new(path).is_absolute() =>
+         {
+-            Ok(Some(if action == "submit-local" {
+-                InstallBrokerAction::SubmitLocal(path.into())

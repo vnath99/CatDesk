@@ -1,0 +1,180 @@
++            AdapterResponseBudget::SourceSnapshot,
++        ] {
++            assert_eq!(
++                read("SOURCE_SNAPSHOT", 70 * 1024, budget).unwrap_err(),
++                "BROWSER_ADAPTER_RESPONSE_TOO_LARGE"
++            );
++        }
++        for (stage, padding) in [
++            ("READY", 8192),
++            ("ATTENTION", 8192),
++            ("SOURCE_SNAPSHOT", SOURCE_REVIEW_SNAPSHOT_RESPONSE_BYTES),
++        ] {
++            assert_eq!(
++                read(stage, padding, AdapterResponseBudget::SourceReviewSnapshot).unwrap_err(),
++                "BROWSER_ADAPTER_RESPONSE_TOO_LARGE"
++            );
++        }
++    }
++
+     fn source() -> Target {
+         Target::new(7, "https://chatgpt.com/c/source-123".into()).expect("source")
+     }
+@@ -8184,6 +8260,7 @@ impl SubmissionAdapter for Adapter {
+ struct ScopedReviewGuard<'a> {
+     deadline: Instant,
+     review_event: bool,
++    manual_end_turn: bool,
+     before_submit: &'a mut dyn FnMut(&crate::protocol::Event, &Target) -> Result<()>,
+     keep_running: &'a dyn Fn() -> Result<()>,
+ }
+@@ -8224,6 +8301,11 @@ fn attempt_inner<A: SubmissionAdapter>(
+     {
+         return Err("SCOPED_REVIEW_EXPLICIT_GUARD_REQUIRED".into());
+     }
++    if d.event.requires_scoped_manual_wake()?
++        && !scoped.as_ref().is_some_and(|guard| guard.manual_end_turn)
++    {
++        return Err("SCOPED_MANUAL_WAKE_GUARD_REQUIRED".into());
++    }
+     if let Some(guard) = scoped.as_ref() {
+         guard.check()?;
+     }
+@@ -8397,17 +8479,33 @@ fn attempt_inner<A: SubmissionAdapter>(
+                     status.login = "READY".into();
+                 }
+                 Some(stage @ ("SENT" | "SENT_PENDING_RESPONSE")) => {
++                    let response_error = match value.get("responseError") {
++                        None => None,
++                        Some(serde_json::Value::String(code))
++                            if stage == "SENT_PENDING_RESPONSE"
++                                && code == "RESPONSE_LOAD_ERROR" =>
++                        {
++                            Some(code.as_str())
++                        }
++                        _ => return Err("BROWSER_ADAPTER_RESPONSE_INVALID".into()),
++                    };
+                     let receipt: Receipt = serde_json::from_value(
+                         value.get("receipt").ok_or("RECEIPT_MISSING")?.clone(),
+                     )
+                     .map_err(|_| "RECEIPT_MALFORMED")?;
+                     store.record_exact_receipt_timer(&d.event.event_id, &receipt)?;
++                    if response_error.is_some() {
++                        store.set_timer_response_state(
++                            &d.event.event_id,
++                            ResponseState::Attention,
++                        )?;
++                    }
+                     let delivery = store.transition(
+                         &d.event.event_id,
+                         lease.owner(),
+                         Phase::Sent,
+                         Some(receipt.clone()),
+-                        None,
++                        response_error.map(str::to_owned),
+                     )?;
+                     if delivery.phase != Phase::Sent {
+                         return Err("SUBMISSION_TRANSITION_INVALID".into());
+@@ -8417,10 +8515,15 @@ fn attempt_inner<A: SubmissionAdapter>(
+                     }
+                     status.last_success_utc = Some(now());
+                     status.last_receipt = Some(receipt);
+-                    status.browser = "READY".into();
++                    status.browser = if response_error.is_some() {
++                        "ATTENTION"
++                    } else {
++                        "READY"
++                    }
++                    .into();
+                     status.login = "READY".into();
+                     status.submission = stage.into();
+-                    status.attention = None;
++                    status.attention = response_error.map(str::to_owned);
+                     return Ok(());
+                 }
+                 Some("ATTENTION") => {
+@@ -8579,6 +8682,78 @@ mod reviewed_install_transaction_tests {
+         .expect("expected hashes")
+     }
+ 
++    #[test]
++    fn install_lease_open_errors_are_fixed_categories() {
++        for (kind, expected) in [
++            (
++                std::io::ErrorKind::PermissionDenied,
++                "HOST_INSTALL_ACCESS_DENIED",
++            ),
++            (
++                std::io::ErrorKind::WouldBlock,
++                "HOST_INSTALL_ALREADY_RUNNING",
++            ),
++            (std::io::ErrorKind::Other, "HOST_INSTALL_LEASE_UNAVAILABLE"),
++        ] {
++            let error =
++                std::io::Error::new(kind, "private fixture path and operating-system detail");
++            assert_eq!(reviewed_install_lease_open_error(error), expected);
++        }
++        #[cfg(windows)]
++        for code in [32, 33] {
++            assert_eq!(
++                reviewed_install_lease_open_error(std::io::Error::from_raw_os_error(code)),
++                "HOST_INSTALL_ALREADY_RUNNING"
++            );
++        }
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn install_lease_distinguishes_windows_access_denied_from_busy() {
++        let (root, store) = fixture();
++        let path = root.join("install.lock");
++        std::fs::write(&path, b"").unwrap();
++        let before = std::fs::read(root.join("current.json")).ok();
++        let original_permissions = std::fs::metadata(&path).unwrap().permissions();
++        let mut denied_permissions = original_permissions.clone();
++        denied_permissions.set_readonly(true);
++        std::fs::set_permissions(&path, denied_permissions).unwrap();
++        let denied = reviewed_install_lease(&store)
++            .map(|lease| {
++                drop(lease);
++                "UNEXPECTED_SUCCESS".to_string()
++            })
++            .unwrap_or_else(|error| error);
++        std::fs::set_permissions(&path, original_permissions).unwrap();
++        let owner = reviewed_install_lease(&store).unwrap();
++        let busy = reviewed_install_lease(&store)
++            .map(|lease| {
++                drop(lease);
++                "UNEXPECTED_SUCCESS".to_string()
++            })
++            .unwrap_or_else(|error| error);
++        drop(owner);
++        let preserved = std::fs::read(root.join("current.json")).ok() == before;
++        let base = root.parent().unwrap();
++        assert_eq!(root.file_name().unwrap(), "wake");
++        assert!(
++            base.file_name()
++                .unwrap()
++                .to_string_lossy()
++                .starts_with("catdesk-wake-reviewed-install-")
++        );
++        assert_eq!(
++            base.parent().unwrap().canonicalize().unwrap(),
++            std::env::temp_dir().canonicalize().unwrap()
++        );
++        std::fs::remove_dir_all(&root).unwrap();
++        std::fs::remove_dir(base).unwrap();
++        assert_eq!(denied, "HOST_INSTALL_ACCESS_DENIED");
++        assert_eq!(busy, "HOST_INSTALL_ALREADY_RUNNING");
++        assert!(preserved);
++    }
++
+     #[test]
+     fn caller_supplied_script_hashes_must_match_compiled_host_sources() {
+         let unrelated = ReviewedInstallExpectedHashes::new(
+diff --git a/wake/src/runtime_install_selection.rs b/wake/src/runtime_install_selection.rs
+index 8519b91..f8bc048 100644
+--- a/wake/src/runtime_install_selection.rs
++++ b/wake/src/runtime_install_selection.rs
+@@ -184,6 +184,29 @@ pub fn propose_install_selection(
+     candidate_qualification: &str,

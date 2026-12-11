@@ -1,0 +1,128 @@
++            .unwrap();
++            let mut held_host = Some(host);
++            if case != "host" {
++                drop(held_host.take());
++            }
++            let mut target = store.config().unwrap().targets["alpha"].clone();
++            let expected = match case {
++                "running" => {
++                    atomic(
++                        &store.root().join("control.json"),
++                        &Control {
++                            schema_version: 1,
++                            desired: "RUNNING".into(),
++                        },
++                    )
++                    .unwrap();
++                    "READINESS_REQUIRES_STOPPED_WAKE"
++                }
++                "target" => {
++                    target = Target::new(target.generation + 1, target.url.clone()).unwrap();
++                    "READINESS_REGISTERED_TARGET_CHANGED"
++                }
++                "host" => "HOST_ALREADY_RUNNING",
++                "browser" => "BROWSER_SESSION_BUSY",
++                _ => "FIXTURE_PAIR_CHANGED",
++            };
++            let browser = (case == "browser").then(|| acquire_browser_quiescence(&store).unwrap());
++            let config_before = std::fs::read(store.root().join("config.json")).unwrap();
++            let control_before = std::fs::read(store.root().join("control.json")).unwrap();
++            let checks = Cell::new(0);
++            let guard = || {
++                checks.set(checks.get() + 1);
++                if case == "guard" || (case == "second-guard" && checks.get() == 2) {
++                    Err("FIXTURE_PAIR_CHANGED".into())
++                } else {
++                    Ok(())
++                }
++            };
++            assert_eq!(
++                login_registered_profile(&store, "alpha", &target, false, &guard).unwrap_err(),
++                expected,
++                "{case}"
++            );
++            assert!(!store.root().join("logs/profile-login-active.json").exists());
++            assert!(!store.root().join("runtime").exists());
++            assert_eq!(
++                std::fs::read(store.root().join("config.json")).unwrap(),
++                config_before
++            );
++            assert_eq!(
++                std::fs::read(store.root().join("control.json")).unwrap(),
++                control_before
++            );
++            if case == "second-guard" {
++                assert_eq!(checks.get(), 2);
++            }
++            drop(held_host);
++            drop(browser);
++            drop(store.host_lock().unwrap());
++            drop(acquire_browser_quiescence(&store).unwrap());
++            let event = store
++                .produce(
++                    "independent-login-beta",
++                    "beta",
++                    "review_ready",
++                    "Fixture work",
++                )
++                .unwrap();
++            assert_eq!(event.project_id, "beta");
++            let resolved = root.canonicalize().unwrap();
++            assert!(resolved.starts_with(std::env::temp_dir().canonicalize().unwrap()));
++            assert!(
++                resolved
++                    .file_name()
++                    .unwrap()
++                    .to_string_lossy()
++                    .starts_with("catdesk-cooperative-login-admission-")
++            );
++            std::fs::remove_dir_all(resolved).unwrap();
++        }
++    }
++
+     #[cfg(windows)]
+     #[test]
+     fn readiness_cleanup_unproved_exit_retains_browser_lane_without_blocking_project_metadata() {
+@@ -1033,6 +1277,42 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn task_manual_wake_receipt_probe_requires_an_exact_submission_witness() {
++        let (store, lease) = super::super::scheduler::tests::fixture("manual-wake-receipt-probe");
++        let target = store.config().unwrap().targets["alpha"].clone();
++        let event = store
++            .produce_expected_wake(
++                "alpha",
++                "Continue the fixture",
++                &target,
++                crate::store::WakeIntent {
++                    purpose: crate::protocol::WakePurpose::ManualEndTurn,
++                    source_event_id: &format!("web-work-{}", "a".repeat(64)),
++                    source_turn_id: "fixture-turn",
++                    priority: 0,
++                    ttl_seconds: 600,
++                },
++            )
++            .unwrap();
++        let claimed = store.claim(&event, &lease).unwrap();
++        assert!(require_receipt_selection(&store, &claimed).is_err());
++        let submitting = store
++            .transition(
++                &event.event_id,
++                lease.owner(),
++                Phase::Submitting,
++                None,
++                None,
++            )
++            .unwrap();
++        require_receipt_selection(&store, &submitting).unwrap();
++        require_delivery(&store, "alpha", &target, &submitting, Mode::Receipt).unwrap();
++        assert!(require_delivery(&store, "beta", &target, &submitting, Mode::Receipt).is_err());
++        assert!(require_delivery(&store, "alpha", &target, &submitting, Mode::Advisory).is_err());
++        assert_eq!(store.delivery(&event.event_id).unwrap(), Some(submitting));
++    }
++
+     #[test]
+     fn sent_continuation_inspection_requires_exact_semantic_receipt_without_retry_or_mutation() {
+         let (store, lease) = super::super::scheduler::tests::fixture("sent-continuation-inspect");

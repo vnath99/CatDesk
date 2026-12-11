@@ -1,0 +1,180 @@
++        "operation":payload.operation,
++        "requestSha256":request_sha256,
++        "installGeneration":payload.install_generation,
++        "readOnly":true,
++        "serviceStarted":false,
++        "ledgerAdmissionPerformed":false,
++        "installationAuthorized":false
++    });
++    if inspect_fresh_state {
++        result["state"] = "WAKE_LOCAL_UPDATE_PREFLIGHT_ONLY".into();
++        result["freshProtectedGenerationObserved"] = true.into();
++        result["replayAuthorized"] = false.into();
++    }
++    Ok(result)
++}
++
++const LOCAL_ATTEMPT_HISTORY_LIMIT: usize = 32;
++const LOCAL_ATTEMPT_RECORD_LIMIT: usize = 4096;
++const LOCAL_ATTEMPT_FENCED: &str = "WAKE_LOCAL_UPDATE_ATTEMPT_EXISTS_NO_RETRY";
++
++#[derive(serde::Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct LocalAttemptMarker {
++    schema_version: u64,
++    state: String,
++    install_generation: u64,
++    request_sha256: String,
++}
++
++#[derive(serde::Deserialize, serde::Serialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct LocalAttemptRefusal {
++    schema_version: u64,
++    attempt_sha256: String,
++    broker_exited_and_stopped: bool,
++    broker_reply: String,
++}
++
++impl LocalAttemptRefusal {
++    fn validates(&self, attempt_bytes: &[u8], request_sha256: &str) -> bool {
++        self.schema_version == 1
++            && self.broker_exited_and_stopped
++            && self.attempt_sha256 == format!("{:x}", Sha256::digest(attempt_bytes))
++            && local_intake_refusal_code(self.broker_reply.as_bytes(), request_sha256).is_some()
++    }
++}
++
++/// Local records can prevent replay but cannot authorize installation. The
++/// protected broker still independently verifies review, state and admission.
++struct LocalUpdateAttempt {
++    root_pins: Vec<OfflineObjectPinV2>,
++    history_pins: Vec<(PathBuf, OfflineObjectPinV2)>,
++    path: PathBuf,
++    record_bytes: Vec<u8>,
++    request_sha256: String,
++}
++
++impl LocalUpdateAttempt {
++    fn for_policy(
++        policy: &BrokerProtectedPolicyV1,
++        generation: u64,
++        request_sha256: &str,
++    ) -> Result<Self> {
++        let root = policy.same_state_resource_v2()?;
++        Self::prepare(
++            Path::new(&root.path),
++            &root.identity,
++            generation,
++            request_sha256,
++        )
++    }
++
++    fn prepare(
++        root: &Path,
++        expected_identity: &FullFileIdentityV2,
++        generation: u64,
++        request_sha256: &str,
++    ) -> Result<Self> {
++        let root_pins = root
++            .ancestors()
++            .collect::<Vec<_>>()
++            .into_iter()
++            .rev()
++            .map(OfflineObjectPinV2::same_state_directory)
++            .collect::<Result<Vec<_>>>()?;
++        if root_pins.last().map(|pin| &pin.identity().full) != Some(expected_identity) {
++            return Err("WAKE_SAME_STATE_ROOT_MISMATCH".into());
++        }
++        let mut history_pins = Vec::new();
++        // Keep the original ordinal-zero path so a pre-upgrade attempt still
++        // fences the generation. Each successor requires a closed predecessor.
++        let stem = format!("broker-local-update-attempt-v1-{generation:020}");
++        let path = (0..LOCAL_ATTEMPT_HISTORY_LIMIT)
++            .find_map(|ordinal| {
++                let path = if ordinal == 0 {
++                    root.join(format!("{stem}.json"))
++                } else {
++                    root.join(format!("{stem}-{ordinal:02}.json"))
++                };
++                match Self::is_absent(&path) {
++                    Ok(true) => Some(Self::require_unused(&path).map(|()| path)),
++                    Ok(false) => match Self::retain_refused(
++                        &path,
++                        generation,
++                        request_sha256,
++                        &mut history_pins,
++                    ) {
++                        Ok(()) => None,
++                        Err(error) => Some(Err(error)),
++                    },
++                    Err(error) => Some(Err(error)),
++                }
++            })
++            .ok_or("WAKE_LOCAL_UPDATE_ATTEMPT_HISTORY_LIMIT_NO_SEND")??;
++        Ok(Self {
++            root_pins,
++            history_pins,
++            path,
++            record_bytes: serde_json::to_vec(&serde_json::json!({
++                "schemaVersion":1,
++                "state":"SUBMISSION_MAY_HAVE_STARTED",
++                "installGeneration":generation,
++                "requestSha256":request_sha256
++            }))
++            .map_err(|_| "WAKE_LOCAL_UPDATE_ATTEMPT_RECORD_FAILED_NO_SEND")?,
++            request_sha256: request_sha256.into(),
++        })
++    }
++
++    fn is_absent(path: &Path) -> Result<bool> {
++        match std::fs::symlink_metadata(path) {
++            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
++            Ok(_) => Ok(false),
++            Err(_) => Err("WAKE_LOCAL_UPDATE_ATTEMPT_UNREADABLE_NO_SEND".into()),
++        }
++    }
++
++    fn require_unused(path: &Path) -> Result<()> {
++        if !Self::is_absent(path)? || !Self::is_absent(&path.with_extension("refused.json"))? {
++            return Err(LOCAL_ATTEMPT_FENCED.into());
++        }
++        Ok(())
++    }
++
++    fn retain_refused(
++        path: &Path,
++        generation: u64,
++        next_request_sha256: &str,
++        history_pins: &mut Vec<(PathBuf, OfflineObjectPinV2)>,
++    ) -> Result<()> {
++        let fenced = |_| LOCAL_ATTEMPT_FENCED.to_string();
++        let mut marker = OfflineObjectPinV2::open(path, false).map_err(fenced)?;
++        let marker_bytes = marker
++            .read_bounded(LOCAL_ATTEMPT_RECORD_LIMIT)
++            .map_err(fenced)?;
++        let attempt: LocalAttemptMarker =
++            serde_json::from_slice(&marker_bytes).map_err(|_| LOCAL_ATTEMPT_FENCED)?;
++        if attempt.schema_version != 1
++            || attempt.state != "SUBMISSION_MAY_HAVE_STARTED"
++            || attempt.install_generation != generation
++            || attempt.request_sha256 == next_request_sha256
++            || attempt.request_sha256.len() != 64
++            || !attempt
++                .request_sha256
++                .bytes()
++                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
++        {
++            return Err(LOCAL_ATTEMPT_FENCED.into());
++        }
++        let refusal_path = path.with_extension("refused.json");
++        let mut refusal = OfflineObjectPinV2::open(&refusal_path, false).map_err(fenced)?;
++        let refusal_bytes = refusal
++            .read_bounded(LOCAL_ATTEMPT_RECORD_LIMIT)
++            .map_err(fenced)?;
++        let typed: LocalAttemptRefusal =
++            serde_json::from_slice(&refusal_bytes).map_err(|_| LOCAL_ATTEMPT_FENCED)?;
++        if !typed.validates(&marker_bytes, &attempt.request_sha256) {
++            return Err(LOCAL_ATTEMPT_FENCED.into());
++        }
++        history_pins.push((path.to_path_buf(), marker));

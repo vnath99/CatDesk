@@ -1,0 +1,180 @@
++            &|| Ok(()),
++            &automatic_manual_wake_pending_fixture(),
++            |guard| {
++                meter.bind_observed_target(
++                    ConversationKey {
++                        target_generation: 2,
++                        conversation_url: "https://chatgpt.com/c/next".into(),
++                        ..key.clone()
++                    },
++                    Some(&key),
++                )?;
++                guard()?;
++                panic!("target drift must stop before native input")
++            },
++        );
++        assert_eq!(outcome.unwrap_err(), "WEB_AUTO_MANUAL_WAKE_DISABLED");
++    }
++
++    #[test]
++    fn automatic_manual_wake_revocation_is_checked_at_sender_boundary() {
++        let (root, meter, key) = automatic_manual_wake_fixture(true);
++        let result = run_automatic_manual_wake_with(
++            &root,
++            &key,
++            &|| Ok(()),
++            &automatic_manual_wake_pending_fixture(),
++            |guard| {
++                meter.configure_policy("alpha", Default::default())?;
++                guard()?;
++                panic!("revoked policy must stop before native input")
++            },
++        );
++        assert_eq!(result.unwrap_err(), "WEB_AUTO_MANUAL_WAKE_DISABLED");
++    }
++
++    #[test]
++    fn automatic_manual_wake_stopped_owner_cannot_start_or_continue_sender() {
++        let (root, _, key) = automatic_manual_wake_fixture(true);
++        let cancel = AtomicBool::new(true);
++        let keep = || require_scheduler_running(&cancel);
++        assert_eq!(
++            run_automatic_manual_wake_with(
++                &root,
++                &key,
++                &keep,
++                &automatic_manual_wake_pending_fixture(),
++                |_| panic!("stopped owner must not dispatch")
++            )
++            .unwrap_err(),
++            "WEB_AUTO_OWNER_STOPPED"
++        );
++        cancel.store(false, Ordering::Release);
++        let result = run_automatic_manual_wake_with(
++            &root,
++            &key,
++            &keep,
++            &automatic_manual_wake_pending_fixture(),
++            |guard| {
++                cancel.store(true, Ordering::Release);
++                guard()?;
++                panic!("cancelled owner must stop before native input")
++            },
++        );
++        assert_eq!(result.unwrap_err(), "WEB_AUTO_OWNER_STOPPED");
++    }
++
++    #[test]
++    fn automatic_manual_wake_unknown_is_not_retried_and_sibling_can_progress() {
++        let (root, meter, key) = automatic_manual_wake_fixture(true);
++        let beta = ConversationKey {
++            project_id: "beta".into(),
++            conversation_url: "https://chatgpt.com/c/beta".into(),
++            ..key.clone()
++        };
++        meter.bind_observed_target(beta.clone(), None).unwrap();
++        meter
++            .configure_policy(
++                "beta",
++                crate::web_conversation_context::ContextPressurePolicy {
++                    automatic_manual_wake_enabled: true,
++                    ..Default::default()
++                },
++            )
++            .unwrap();
++        for reason in [
++            "WEB_TASK_MANUAL_WAKE_DELIVERY_HELD",
++            "WEB_TASK_OUTCOME_UNKNOWN_NO_REPLAY",
++            "WEB_TASK_GRANT_INVALID",
++        ] {
++            let count = std::cell::Cell::new(0);
++            let result = run_automatic_manual_wake_with(
++                &root,
++                &key,
++                &|| Ok(()),
++                &automatic_manual_wake_pending_fixture(),
++                |guard| {
++                    guard()?;
++                    count.set(count.get() + 1);
++                    Err(reason.into())
++                },
++            );
++            assert_eq!(result.unwrap_err(), reason);
++            assert_eq!(count.get(), 1);
++        }
++        assert_eq!(
++            run_automatic_manual_wake_with(
++                &root,
++                &key,
++                &|| Ok(()),
++                &automatic_manual_wake_pending_fixture(),
++                |_| Err("WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT".into())
++            )
++            .unwrap(),
++            None
++        );
++        assert!(
++            run_automatic_manual_wake_with(
++                &root,
++                &beta,
++                &|| Ok(()),
++                &automatic_manual_wake_pending_fixture(),
++                |guard| {
++                    guard()?;
++                    Ok(json!({"state":"TEST_SIBLING_PROGRESS_NO_BROWSER"}))
++                }
++            )
++            .unwrap()
++            .is_some()
++        );
++    }
++
+     fn lifecycle_fixture() -> SharedState {
+         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+             .join("target")
+diff --git a/src/operator_web_rollover.rs b/src/operator_web_rollover.rs
+index 9476d8e..5e2ba0f 100644
+--- a/src/operator_web_rollover.rs
++++ b/src/operator_web_rollover.rs
+@@ -4590,6 +4590,35 @@ mod tests {
+         assert!(project.handoff_request().unwrap().is_none());
+         assert!(!control.join(".catdesk/web-context").exists());
+     }
++
++    #[cfg(windows)]
++    #[test]
++    fn review_run_with_busy_host_does_not_reserve_or_publish() {
++        use crate::web_work::{review_action, review_fixture};
++
++        let (parent, control, dev_root, alpha, _) = paired_handoff_fixture();
++        let wake = Store::open(&dev_root).unwrap();
++        let owned = wake.host_lock().unwrap();
++        let request = review_fixture(&control, &alpha);
++        let ledger = control.join(".catdesk/web-work/alpha.json");
++        let before = fs::read(&ledger).unwrap();
++        // Live publication is admitted only after the target's creation second.
++        std::thread::sleep(std::time::Duration::from_millis(1100));
++        let preflight_busy = review_action(&control, "preflight", request.clone());
++        let refused = review_action(&control, "run", request.clone());
++        drop(owned);
++        let preflight_idle = review_action(&control, "preflight", request);
++        let unchanged = fs::read(&ledger).unwrap() == before;
++        let empty = wake.events().unwrap().is_empty()
++            && wake.timers_for_project("alpha").unwrap().is_empty();
++        drop(wake);
++        fs::remove_dir_all(parent).unwrap();
++        assert_eq!(preflight_busy.unwrap_err(), "HOST_ALREADY_RUNNING");
++        assert_eq!(preflight_idle.unwrap()["status"], "ELIGIBLE");
++        assert_eq!(refused.unwrap_err(), "HOST_ALREADY_RUNNING");
++        assert!(unchanged, "host contention consumed the review grant");
++        assert!(empty, "host contention published an event or a timer");
++    }
+     #[cfg(windows)]
+     #[test]
+     fn handoff_target_config_writer_contention_preserves_code_and_recovers_without_actions() {
+diff --git a/src/web_context_control.rs b/src/web_context_control.rs
+index 2f47ce5..4c71ef5 100644
+--- a/src/web_context_control.rs
++++ b/src/web_context_control.rs
+@@ -325,6 +325,8 @@ struct PolicyInput {
+     warning_threshold_tokens: Option<u64>,

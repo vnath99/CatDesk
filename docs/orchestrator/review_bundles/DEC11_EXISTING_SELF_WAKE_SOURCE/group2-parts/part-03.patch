@@ -1,0 +1,179 @@
++        assert!(task.journal.load_tool_calls(&run).unwrap().is_empty());
+         let outcome = task
+             .execute(call("broad-diff", "diff.actual", json!({"paths":["src"]})))
+             .await;
+@@ -3776,6 +3929,94 @@ pub(crate) mod tests {
+         fs::remove_dir_all(cleanup).unwrap();
+     }
+ 
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn project_task_locked_patch_preserves_unknown_fence_while_peer_progresses() {
++        use std::os::windows::fs::OpenOptionsExt;
++        let (a_scope, a_root, a_assignment) = fixture("alpha");
++        let (b_scope, b_root, b_assignment) = fixture("beta");
++        let a = ProjectTask::open(&a_scope, &a_assignment).unwrap();
++        let b = ProjectTask::open(&b_scope, &b_assignment).unwrap();
++        a.execute(preview("preview-locked")).await.unwrap();
++        b.execute(preview("preview-peer")).await.unwrap();
++        let target = a_root.join("src/lib.rs");
++        let before = fs::read(&target).unwrap();
++        // Permit readers, but make the real Windows rename fail until released.
++        let held = fs::OpenOptions::new()
++            .read(true)
++            .share_mode(1)
++            .open(&target)
++            .unwrap();
++        let apply = call(
++            "apply-locked",
++            "patch.apply",
++            json!({"patchId":"patch-fixture"}),
++        );
++        let (failed, peer) = tokio::join!(
++            a.execute(apply.clone()),
++            b.execute(call(
++                "apply-peer",
++                "patch.apply",
++                json!({"patchId":"patch-fixture"})
++            ))
++        );
++        assert_eq!(
++            failed.unwrap_err(),
++            "PROJECT_TASK_TOOL_REJECTED_SEE_DURABLE_JOURNAL_NO_BLIND_RETRY"
++        );
++        peer.unwrap();
++        assert_eq!(fs::read(&target).unwrap(), before);
++        assert!(!fs::read_dir(a_root.join("src")).unwrap().any(|entry| {
++            entry
++                .unwrap()
++                .file_name()
++                .to_string_lossy()
++                .starts_with(".catdesk-patch-")
++        }));
++        let run = RunId::new("task-fixture").unwrap();
++        let journal = a.journal.run_dir(&run).unwrap().join("tool_calls.json");
++        let retained = fs::read(&journal).unwrap();
++        assert_eq!(
++            a.journal.load_tool_calls(&run).unwrap()["apply-locked"].status,
++            ToolCallStatus::OutcomeUnknown
++        );
++        drop(held);
++        assert_eq!(
++            a.execute(apply).await.unwrap_err(),
++            "PROJECT_TASK_RECOVERY_REQUIRED"
++        );
++        assert_eq!(fs::read(&journal).unwrap(), retained);
++        assert_eq!(fs::read(&target).unwrap(), before);
++        assert!(
++            fs::read_to_string(b_root.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 2 }")
++        );
++        assert!(
++            fs::read_to_string(a_scope.project.workspace.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 1 }")
++        );
++        assert!(
++            fs::read_to_string(b_scope.project.workspace.join("src/lib.rs"))
++                .unwrap()
++                .contains("{ 1 }")
++        );
++        assert_eq!(
++            a.close().await.unwrap_err(),
++            "PROJECT_TASK_UNCERTAIN_MARKER_RETAINED"
++        );
++        b.close().await.unwrap();
++        drop(a);
++        drop(b);
++        // Only the two disposable namespaces are removed, after all handles exit.
++        let temporary = std::env::temp_dir().canonicalize().unwrap();
++        for root in [a_root, b_root] {
++            let parent = root.parent().unwrap().canonicalize().unwrap();
++            assert_eq!(parent.parent(), Some(temporary.as_path()));
++            fs::remove_dir_all(parent).unwrap();
++        }
++    }
++
+     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+     async fn project_task_two_worktrees_patch_independently_and_resume_without_duplicate() {
+         let (a_scope, a_root, a_assignment) = fixture("alpha");
+diff --git a/src/project_task_context.rs b/src/project_task_context.rs
+index 81e31de..f508ee7 100644
+--- a/src/project_task_context.rs
++++ b/src/project_task_context.rs
+@@ -6,6 +6,8 @@ use catdesk_wake::{
+     runtime::{TaskContextOperation, TaskContextSubmission},
+     store::{Receipt, atomic},
+ };
++#[path = "project_task_context_checkpoint.rs"]
++mod checkpoint;
+ #[path = "project_task_context_identity.rs"]
+ mod identity;
+ 
+@@ -456,6 +458,11 @@ fn with_context_accounting(
+     target: &Target,
+     store: &catdesk_wake::store::Store,
+ ) -> Value {
++    // The CLI uses the exact timeout schema to return exit 2. Accounting
++    // fields would invalidate that signal after an uncertain submission.
++    if catdesk_wake::runtime::is_scoped_work_timeout(&output) {
++        return output;
++    }
+     let selected = output["eventId"].as_str().map(str::to_owned);
+     output["contextAccounting"] =
+         account_sent_context(scope, record, target, store, selected.as_deref()).unwrap_or_else(
+@@ -476,14 +483,17 @@ fn initial_context_message(
+     request: &str,
+     target: &Target,
+ ) -> Result<String, String> {
+-    let render = |context: &Value, project: &str, request: &str| -> Result<String, String> {
+-        Ok(format!(
+-            "CatDesk private assigned-task context. Project: {}. Request: {}.\n{}\nKeep executionKey private. Do not echo it, log it, write it into project files or disclose it to another conversation. Acknowledge receipt only; wait for the separate exact CatDesk assigned-task continuation event before making tool calls. Preserve current native work and completed/unknown call IDs. This context grants only the existing task scope; it grants no new permissions.",
+-            project,
+-            request,
+-            serde_json::to_string(context).map_err(|_| "WEB_TASK_CONTEXT_INVALID")?
+-        ))
++    let instructions = if context.get("nativeQueue").is_none() {
++        format!(
++            "Never echo, log, store or share executionKey. Acknowledge only. Await the exact CatDesk task continuation before tool calls. Preserve task scope, native work and completed/unknown call IDs. {SCOPED_DIFF_ARGUMENTS}"
++        )
++    } else {
++        "Keep executionKey private. Do not echo it, log it, write it into project files or disclose it to another conversation. Acknowledge receipt only; wait for the separate exact CatDesk assigned-task continuation event before making tool calls. Preserve current native work and completed/unknown call IDs. This context grants only the existing task scope; it grants no new permissions.".to_owned()
+     };
++    let message = format!(
++        "CatDesk private assigned-task context. Project: {project}. Request: {request}.\n{}\n{instructions}",
++        serde_json::to_string(context).map_err(|_| "WEB_TASK_CONTEXT_INVALID")?
++    );
+     let validate = |message: &str| {
+         let event_id = format!("task-context-{}", "0".repeat(64));
+         for operation in [
+@@ -502,7 +512,6 @@ fn initial_context_message(
+         }
+         Ok::<(), String>(())
+     };
+-    let message = render(context, project, request)?;
+     if message.len() > 16 * 1024 {
+         return Err("WEB_TASK_CONTEXT_TOO_LARGE".into());
+     }
+@@ -1147,7 +1156,7 @@ mod tests {
+             evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
+         }
+     }
+-    fn sent(
++    pub(super) fn sent(
+         scope: &ResolvedProjectScopeV1,
+         record: &crate::web_work_state::WorkRecord,
+         store: &Store,
+@@ -1182,6 +1191,15 @@ mod tests {
+         let (reference, payload, root) = load(&scope, &record, &record.target).unwrap();
+         let key = payload.context["executionKey"].as_str().unwrap();
+         assert!(payload.message.contains(key));
++        let arguments = "/inputSchema/properties/arguments/description";
++        for schema in [
++            super::schema(vec!["diff.actual"]),
++            crate::web_task_dispatch::schema(),
++        ] {
++            let hint = schema.pointer(arguments).and_then(Value::as_str).unwrap();
++            assert!(hint.contains(r#"{"paths":["FILE"]}"#));
++            assert!(payload.message.contains(hint));
++        }

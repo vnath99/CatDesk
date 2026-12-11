@@ -1,0 +1,180 @@
++        let nested = location(
++            &format!("review/target/reviewed-builds/{id}/catdesk.exe"),
++            true,
++        )
++        .unwrap();
++        assert_eq!(nested.parents, ["review"]);
++        assert_eq!(nested.candidate, same.candidate);
++        assert!(
++            location("build/candidate.exe", false)
++                .unwrap()
++                .parents
++                .is_empty()
++        );
++        assert!(
++            location(
++                &format!("review/target/reviewed-builds/{id}/catdesk.exe"),
++                false
++            )
++            .is_err()
++        );
++    }
++
++    #[test]
++    fn producer_path_refuses_traversal_aliases_malformed_suffix_and_unbounded_descent() {
++        let suffix = format!("target/reviewed-builds/{}/catdesk.exe", "a".repeat(32));
++        for path in [
++            format!("../{suffix}"),
++            format!("./{suffix}"),
++            format!("review//{suffix}"),
++            format!("review\\{suffix}"),
++            format!(".catdesk/{suffix}"),
++            format!("wake/{suffix}"),
++            format!("TARGET/{suffix}"),
++            format!("{}/{suffix}", ["x"; 9].join("/")),
++            format!("review/{suffix}/extra.exe"),
++            format!(
++                "review/target/reviewed-builds/{}/catdesk.exe",
++                "A".repeat(32)
++            ),
++            format!("review/target/reviewed-builds/{}/other.exe", "a".repeat(32)),
++        ] {
++            assert!(location(&path, true).is_err(), "{path}");
++        }
++    }
++
++    #[test]
++    fn real_producer_directory_is_pinned_and_no_missing_root_is_created() {
++        let (root, relative) = fixture();
++        {
++            let binding = for_candidate(&root, Path::new(&relative), true).unwrap();
++            assert_eq!(
++                binding.workspace().canonicalize().unwrap(),
++                root.join("review").canonicalize().unwrap()
++            );
++            assert!(binding.is_nested());
++            assert!(binding.pin_existing_review_store().is_err());
++            assert!(
++                !root.join("review/.catdesk").exists(),
++                "inspection cannot create review authority"
++            );
++            assert!(for_candidate(&root, &root.join(&relative), true).is_err());
++            assert!(for_relative(&root, &relative.replace("review/", "missing/"), true).is_err());
++            assert!(!root.join("missing").exists());
++            binding.guard.assert_stable(INVALID).unwrap();
++        }
++        fs::remove_dir_all(root).unwrap();
++    }
++
++    #[cfg(windows)]
++    #[test]
++    fn real_windows_producer_pin_prevents_rebinding_until_release() {
++        let (root, relative) = fixture();
++        let binding = for_candidate(&root, Path::new(&relative), true).unwrap();
++        assert!(fs::rename(root.join("review"), root.join("renamed")).is_err());
++        binding.guard.assert_stable(INVALID).unwrap();
++        drop(binding);
++        fs::rename(root.join("review"), root.join("renamed")).unwrap();
++        fs::remove_dir_all(root).unwrap();
++    }
++}
+diff --git a/src/promotion_retirement.rs b/src/promotion_retirement.rs
+index 8841b90..fe95c23 100644
+--- a/src/promotion_retirement.rs
++++ b/src/promotion_retirement.rs
+@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
+ 
+ const LABEL: &str = "stopped promotion retirement";
+ const JOURNAL: &str = "promotion-retirement.json";
++const RECEIPT_PREFIX: &str = "promotion-retirement-receipt-";
++const MAX_HISTORY_DIRECTORY_ENTRIES: usize = 2048;
+ const RECORDS: [&str; 6] = [
+     "authorization.json",
+     "claim.json",
+@@ -40,16 +42,64 @@ struct Plan {
+     trusted_release_evidence_sha256: String,
+     #[serde(default, skip_serializing_if = "is_false")]
+     completed_promotion: bool,
++    #[serde(default, skip_serializing_if = "Option::is_none")]
++    rollback_escrow: Option<RollbackEscrowBinding>,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct RollbackEscrowBinding {
++    pointer_sha256: String,
++    selected: RollbackSlotBinding,
++    displaced: RollbackSlotBinding,
++}
++
++#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "camelCase", deny_unknown_fields)]
++struct RollbackSlotBinding {
++    slot: String,
++    generation: u64,
++    metadata_sha256: String,
++    fingerprint_sha256: String,
++}
++
++impl RollbackEscrowBinding {
++    fn valid(&self) -> bool {
++        let valid_slot = |slot: &RollbackSlotBinding| {
++            matches!(slot.slot.as_str(), "slot-a" | "slot-b")
++                && slot.generation > 0
++                && valid_digest(&slot.metadata_sha256)
++                && valid_digest(&slot.fingerprint_sha256)
++        };
++        valid_digest(&self.pointer_sha256)
++            && valid_slot(&self.selected)
++            && valid_slot(&self.displaced)
++            && self.selected.slot != self.displaced.slot
++            && self.selected.generation < self.displaced.generation
++    }
+ }
+ 
+ impl Plan {
+     fn canonical_sha256(&self) -> &str {
+-        if self.completed_promotion {
++        if self.completed_promotion && self.rollback_escrow.is_none() {
+             &self.candidate_sha256
+         } else {
+             &self.prior_sha256
+         }
+     }
++    fn valid_mode(&self) -> bool {
++        match (
++            self.schema_version,
++            self.completed_promotion,
++            &self.rollback_escrow,
++        ) {
++            (1, false, None) | (2, true, None) => true,
++            (3, true, Some(rollback)) => {
++                self.historical_handoff_sha256.is_some() && rollback.valid()
++            }
++            _ => false,
++        }
++    }
+ }
+ 
+ #[derive(Debug, Deserialize)]
+@@ -190,14 +240,17 @@ fn journal(parent: &Guard) -> Result<Option<Journal>, String> {
+     let Some(raw) = read_optional_relative_regular(parent, JOURNAL, 65536, LABEL)? else {
+         return Ok(None);
+     };
++    decode_journal(&raw).map(Some)
++}
++
++fn decode_journal(raw: &[u8]) -> Result<Journal, String> {
+     let value: Journal =
+-        serde_json::from_slice(&raw).map_err(|_| format!("{LABEL} journal invalid"))?;
++        serde_json::from_slice(raw).map_err(|_| format!("{LABEL} journal invalid"))?;
+     if value.schema_version != 1
+-        || !matches!(
+-            (value.plan.schema_version, value.plan.completed_promotion),
+-            (1, false) | (2, true)
+-        )
++        || !value.plan.valid_mode()
+         || !valid_id(&value.plan.transaction_id)
++        || !valid_digest(&value.plan.prior_sha256)
++        || !valid_digest(&value.plan.candidate_sha256)
+         || !valid_digest(&value.evidence_sha256)
