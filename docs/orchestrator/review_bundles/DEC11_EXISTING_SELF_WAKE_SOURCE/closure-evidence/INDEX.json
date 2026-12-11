@@ -110,7 +110,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group1-part01-read-report.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group1-part01-read-report.json",
+      "reportGitBlobSha1": "bf97c44c5908dcaa77c3aba3e4c62e4fb3e1f292"
     },
     {
       "id": "group1-remaining-body-batches-report-1",
@@ -208,7 +209,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group1-remaining-body-batches-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group1-remaining-body-batches-report-1.json",
+      "reportGitBlobSha1": "a9f4fb61773419406b68b1aa5d3315721cc7b26f"
     },
     {
       "id": "group1-remaining-body-batches-report-2",
@@ -343,7 +345,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group1-remaining-body-batches-report-2.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group1-remaining-body-batches-report-2.json",
+      "reportGitBlobSha1": "89cd72756b4135d33383767b6955d473fb335bbe"
     },
     {
       "id": "group1-remaining-body-batches-report-3",
@@ -505,7 +508,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group1-remaining-body-batches-report-3.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group1-remaining-body-batches-report-3.json",
+      "reportGitBlobSha1": "323ee699f205ad2bd5950992e53b41a1f401581d"
     },
     {
       "id": "group2-body-batches-report-1",
@@ -640,7 +644,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group2-body-batches-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group2-body-batches-report-1.json",
+      "reportGitBlobSha1": "22500f6bd2aab1d670b531b874467ab5982d0b9d"
     },
     {
       "id": "group2-body-batches-report-2",
@@ -786,7 +791,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group2-body-batches-report-2.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group2-body-batches-report-2.json",
+      "reportGitBlobSha1": "a331152d2de8e89c70906f9ca987fd28a5e1f21d"
     },
     {
       "id": "group2-body-batches-report-3",
@@ -897,7 +903,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group2-body-batches-report-3.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group2-body-batches-report-3.json",
+      "reportGitBlobSha1": "5ae9fade29a533f46366beb340f9aa2e3c4a3101"
     },
     {
       "id": "group2-body-batches-report-4",
@@ -1004,7 +1011,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group2-body-batches-report-4.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group2-body-batches-report-4.json",
+      "reportGitBlobSha1": "e7eb75cd999e5acaf66601dadc8e3b1c4ce93c07"
     },
     {
       "id": "group3-body-batches-report-1",
@@ -1146,7 +1154,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group3-body-batches-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group3-body-batches-report-1.json",
+      "reportGitBlobSha1": "05ac1a9299a7f8361bd229abfd48bd417a937c4d"
     },
     {
       "id": "group3-body-batches-report-2",
@@ -1288,7 +1297,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group3-body-batches-report-2.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group3-body-batches-report-2.json",
+      "reportGitBlobSha1": "9652d39a9f87ebfafe0391fa786eff1a9c84f99b"
     },
     {
       "id": "group3-body-batches-report-3",
@@ -1395,7 +1405,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group3-body-batches-report-3.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group3-body-batches-report-3.json",
+      "reportGitBlobSha1": "6ad27d1009f1418a778eaefdb0a4b249cde1e981"
     },
     {
       "id": "group4-body-batches-report-1",
@@ -1538,7 +1549,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group4-body-batches-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group4-body-batches-report-1.json",
+      "reportGitBlobSha1": "7e1fa80250fcb98a068d46a578f9859bc1c02f70"
     },
     {
       "id": "group4-body-batches-report-2",
@@ -1678,7 +1690,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group4-body-batches-report-2.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group4-body-batches-report-2.json",
+      "reportGitBlobSha1": "b3f7142dc0365dec94394f6392b003a96629a1a3"
     },
     {
       "id": "group4-body-batches-report-3",
@@ -1792,7 +1805,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group4-body-batches-report-3.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group4-body-batches-report-3.json",
+      "reportGitBlobSha1": "47fac6e1eb564914886880ecc8b744b4181bff75"
     },
     {
       "id": "group4-body-batches-report-4",
@@ -1920,7 +1934,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group4-body-batches-report-4.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group4-body-batches-report-4.json",
+      "reportGitBlobSha1": "65bfd789d35175de51d7f6e146bbb1dcf2bdffc6"
     },
     {
       "id": "group4-body-batches-report-5",
@@ -2068,7 +2083,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group4-body-batches-report-5.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group4-body-batches-report-5.json",
+      "reportGitBlobSha1": "67493dd07906512c1a872a4a33f031ba76bb361c"
     },
     {
       "id": "group5-body-batches-report-1",
@@ -2184,7 +2200,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group5-body-batches-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group5-body-batches-report-1.json",
+      "reportGitBlobSha1": "3be7044d62b517a2f1b61fb4907c313ab5d5e9d6"
     },
     {
       "id": "group5-body-batches-report-2",
@@ -2292,7 +2309,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group5-body-batches-report-2.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group5-body-batches-report-2.json",
+      "reportGitBlobSha1": "40181a4be40a7fd3677dd32defef0c1bf9443158"
     },
     {
       "id": "group5-body-batches-report-3",
@@ -2410,7 +2428,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group5-body-batches-report-3.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group5-body-batches-report-3.json",
+      "reportGitBlobSha1": "0e0dff796e3f06adabe1fcdd12f0a686d6eeccdb"
     },
     {
       "id": "group6-body-batches-report-1",
@@ -2556,7 +2575,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group6-body-batches-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group6-body-batches-report-1.json",
+      "reportGitBlobSha1": "9bf5fde6c22bc22c8799d19de7633a3ef71273e5"
     },
     {
       "id": "group6-body-batches-report-2",
@@ -2674,7 +2694,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group6-body-batches-report-2.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group6-body-batches-report-2.json",
+      "reportGitBlobSha1": "084aeb9d7f76edaffbe130e64d44c7bbb7390d3e"
     },
     {
       "id": "group6-body-batches-report-3",
@@ -2799,7 +2820,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group6-body-batches-report-3.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group6-body-batches-report-3.json",
+      "reportGitBlobSha1": "b79e202f97989fe46c45b03ea147d493642622d1"
     },
     {
       "id": "group6-body-batches-report-4",
@@ -2895,7 +2917,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group6-body-batches-report-4.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group6-body-batches-report-4.json",
+      "reportGitBlobSha1": "387667356340973ac1d87b6fcce62981f3ef0fba"
     },
     {
       "id": "group7-body-batches-report-1",
@@ -3020,7 +3043,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-1.json",
+      "reportGitBlobSha1": "075ba3ef9a53b313304daf9312ac1383dbc4f545"
     },
     {
       "id": "group7-body-batches-report-2",
@@ -3135,7 +3159,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-2.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-2.json",
+      "reportGitBlobSha1": "c4277ef7d487648ac0a01eeb6d4fe5394d456740"
     },
     {
       "id": "group7-body-batches-report-3",
@@ -3268,7 +3293,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-3.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-3.json",
+      "reportGitBlobSha1": "7ce14fe02294472ada6fe42198086d1f6ddaef18"
     },
     {
       "id": "group7-body-batches-report-4",
@@ -3425,7 +3451,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-4.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-4.json",
+      "reportGitBlobSha1": "b5b0264e176576e42e2f55c98a5e01f18b771e0d"
     },
     {
       "id": "group7-body-batches-report-5",
@@ -3554,7 +3581,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-5.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-5.json",
+      "reportGitBlobSha1": "d0a5c1f8f585e52912b1480968c187a02a915669"
     },
     {
       "id": "group7-body-batches-report-6",
@@ -3647,7 +3675,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-6.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group7-body-batches-report-6.json",
+      "reportGitBlobSha1": "b514c057068f4805b7ca0663e2b1600a18de8653"
     },
     {
       "id": "group8-body-batches-report-1",
@@ -3746,7 +3775,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group8-body-batches-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group8-body-batches-report-1.json",
+      "reportGitBlobSha1": "bf4118c47da7350c8f095522a34b8e799a6b4d3c"
     },
     {
       "id": "group8-body-batches-report-2",
@@ -3880,7 +3910,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group8-body-batches-report-2.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group8-body-batches-report-2.json",
+      "reportGitBlobSha1": "77e661655590cb6ade7d05fcdf569a7b3a16013a"
     },
     {
       "id": "group8-body-batches-report-3",
@@ -3979,7 +4010,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group8-body-batches-report-3.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group8-body-batches-report-3.json",
+      "reportGitBlobSha1": "2f0dc2bb7fea902a23360022424cda84b7419d0b"
     },
     {
       "id": "group8-body-batches-report-4",
@@ -4077,7 +4109,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group8-body-batches-report-4.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/group8-body-batches-report-4.json",
+      "reportGitBlobSha1": "ea364c3119d0368ce0bd3db6a6de5cc05c133690"
     },
     {
       "id": "extra-inputs-body-review-report-1",
@@ -4238,7 +4271,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/extra-inputs-body-review-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/extra-inputs-body-review-report-1.json",
+      "reportGitBlobSha1": "192ee821cff43268b677edfc1cd8de5c148ee743"
     },
     {
       "id": "daemon-core-range-read-report-1",
@@ -4302,7 +4336,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/daemon-core-range-read-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/daemon-core-range-read-report-1.json",
+      "reportGitBlobSha1": "5135c8e8ce4b1468ef23ad565c06b0d021bfecee"
     },
     {
       "id": "prior-review-reuse-assessment-report-1",
@@ -4482,7 +4517,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/prior-review-reuse-assessment-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/prior-review-reuse-assessment-report-1.json",
+      "reportGitBlobSha1": "1560cfe73f6bb24e635151a1152f9875b3014e58"
     },
     {
       "id": "successor-task-lane-integration-read-report-1",
@@ -4539,7 +4575,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/successor-task-lane-integration-read-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/successor-task-lane-integration-read-report-1.json",
+      "reportGitBlobSha1": "ca0d3ef137221074981b2ad5fc3efea804506319"
     },
     {
       "id": "successor-production-caller-read-report-1",
@@ -4590,7 +4627,8 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/successor-production-caller-read-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/successor-production-caller-read-report-1.json",
+      "reportGitBlobSha1": "876e650dbf25c98285a8086fac530c5c8a850d86"
     },
     {
       "id": "expired-preflight-maintenance-review-corrected-report-1",
@@ -4673,7 +4711,9 @@
           "fullDigestDeclared": true
         }
       ],
-      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/expired-preflight-maintenance-review-corrected-report-1.json"
+      "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/expired-preflight-maintenance-review-corrected-report-1.json",
+      "reportGitBlobSha1": "f1d7119b618f8e3d8bcafb4fa473c6d4361b170e"
     }
-  ]
+  ],
+  "gitByteCustody": "Directory-local Git attributes preserve immutable report and manifest bytes; initial normalized publication is superseded before review use."
 }

@@ -1,0 +1,2 @@
+# Immutable native review payloads retain their original Windows bytes.
+*.json -text whitespace=cr-at-eol
