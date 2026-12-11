@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T16:16:11.125220+00:00",
+  "scope": "EXACT_REPORT_ONLY_CUMULATIVE_REVIEW_ADMISSION_NOT_RELEASE_OR_INSTALLED_ACCEPTANCE",
+  "sourceCommit": "cf7486995e895be4b04c595af440ab3b16471c89",
+  "evidencePublicationCommits": [
+    "a800d6a5a9e762197c187061f77e06c15e76f095",
+    "5598f82febc019925b07be69a153dc8ffa42695d"
+  ],
+  "priorEvidence": {
+    "reportCount": 39,
+    "rawBytesAndNativeClosureVerified": true,
+    "indexRawSha256": "b30e2aeb543b52877e8768971ac3a2c3bd5fc20b88c9f2d197cb27dae4ce8e94",
+    "summaryRawSha256": "15bfef2e07b68f10a63be0d99418f1ebec9a00afc634f664709c64f9d56986b7",
+    "historicalJudgmentsPreserved": true
+  },
+  "currentIndependentAssessment": {
+    "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/current-cumulative-assessment.json",
+    "sha256": "e656e1b8fd9cd0dc1e290e1dfd102121b606eaede939e86c60d28d0e39f7068a",
+    "verdict": "INCONCLUSIVE",
+    "findings": [],
+    "remainingMaterialReads": 18,
+    "remainingSourceLines": 3477
+  },
+  "nativeContract": {
+    "id": "dec11-cf74869-cumulative-backend-review",
+    "hash": "fnv1a64:acd20d7ed67f04d2",
+    "fileSha256": "bbbb409436b53e760c9441c33326c9e442dd3addd266b2e982c309d1b41a4a4c",
+    "startApprovalRequired": true,
+    "actualUserDecision": "Authorize this exact report-only native review start",
+    "exactDecisionConsumed": true,
+    "state": "WAITING_FOR_CHATGPT",
+    "stateVersion": 4,
+    "providerTurnCount": 1,
+    "finalized": false,
+    "maxElapsedSeconds": 7200,
+    "maxProviderTurns": 8,
+    "maxToolCalls": 64,
+    "isolatedReviewPolicy": "MANUAL_OFF generation1; fresh isolated source store only",
+    "productionWakePolicyChanged": false
+  },
+  "policyLayerReconciliation": {
+    "earlierStandingSubstitutionRefusal": "Codex command-runner automatic approval review before execution",
+    "workaroundUsed": false,
+    "laterAuthority": "Actual exact user decision, verified hash, existing native approve/claim CAS",
+    "isolatedDefaultPolicyRefusal": "New isolated native store default INDEFINITE/gen0 was not ready; initialized only that fresh review store through supported wake-policy API before claim"
+  },
+  "remainingFollowups": {
+    "manifest": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/closure-evidence/INTEGRATION_READS.json",
+    "sha256": "1f1126c78c7db1bb6f494f2385fc9ae9dd11c5930489596f220afaedaed05344",
+    "messages": 6,
+    "maxSecondsPerMessage": 180,
+    "existingVerifiedReviewer": true,
+    "anotherConnectionCreated": false,
+    "sendRetriesAuthorized": false
+  },
+  "formatter": {
+    "producerState": "BUILD_ATTESTED",
+    "candidateSha256": "46d925bfefbe7bbdee74311aa8b4bd1cb7e1c14375ee9aae1fe1a441b697b979",
+    "producerRepeatRequired": false,
+    "maintenanceControllerSha256": "ebfa411090d3aa7829ea61560938a46cb41cef5ed02afbd9904e46d43d1d8df3",
+    "productionNativeRetirementExecuted": false,
+    "remainingPresentationDependency": "Existing Binagotchy display-only console exit; do not stop WakeHost or backend"
+  },
+  "installedAcceptance": {
+    "consecutiveUninterruptedCycles": 0,
+    "required": 3,
+    "recoveredDecember3EvidencePreserved": true,
+    "nativeModelCallsThisReview": 0,
+    "sourceReviewIsInstalledAcceptance": false
+  },
+  "productionMutationThisAdmission": false,
+  "completedTestsRepeated": false,
+  "originalUnknownSubmissionsReplayed": false
+}
