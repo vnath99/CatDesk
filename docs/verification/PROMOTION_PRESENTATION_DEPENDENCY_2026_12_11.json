@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T15:27:45.356452+00:00",
+  "scope": "EXISTING_PROMOTION_DEPENDENCY_TRACE_NOT_LIVE_ACCEPTANCE",
+  "sourceContracts": [
+    {
+      "path": "src/promotion_source_bridge.rs",
+      "ref": "aedc5a2dd554381664f3ee28c80111ab8eb9c4b2",
+      "blobSha": "3cca47f794e9de1d71a3b43f12d5c90c1bc5cf66",
+      "tracedContracts": [
+        "prepare_local_source",
+        "with_promotion_lifecycle",
+        "inspect_source_listener"
+      ]
+    },
+    {
+      "path": "src/daemon_reload.rs",
+      "ref": "aedc5a2dd554381664f3ee28c80111ab8eb9c4b2",
+      "blobSha": "23f2e0fe4a26fe913be6887b5d9c5802f39bf78e",
+      "tracedContracts": [
+        "run_reviewed_promotion_worker"
+      ]
+    },
+    {
+      "path": "scripts/promote-reviewed-catdesk-build.ps1",
+      "ref": "aedc5a2dd554381664f3ee28c80111ab8eb9c4b2",
+      "blobSha": "7023452f83bce3f98cc5a570db11bf3f48c52c91",
+      "tracedContracts": [
+        "Invoke-PromotionRestartHandoff"
+      ]
+    },
+    {
+      "path": "scripts/restart_catdesk_daemon_worker.ps1",
+      "ref": "aedc5a2dd554381664f3ee28c80111ab8eb9c4b2",
+      "blobSha": "6b9bbc1836929cfea2fd7088bfcc3566db4b5e8a",
+      "tracedContracts": [
+        "exact old-process stop and BackendOnly replacement"
+      ]
+    },
+    {
+      "path": "src/binagotchy_cli.rs",
+      "ref": "aedc5a2dd554381664f3ee28c80111ab8eb9c4b2",
+      "blobSha": "42379568517c856b01962d9dcf96a72a5ef5f566",
+      "tracedContracts": [
+        "parse_repl_command",
+        "execute_command",
+        "run_cli"
+      ]
+    }
+  ],
+  "findings": [
+    "The existing local promotion source bridge admits a verified current canonical listener without requiring backend-only command mode.",
+    "The existing authorized promotion propagates BackendOnly to its exact-process restart worker; it is distinct from the standalone handoff-backend-only action.",
+    "The retirement refusal is specifically the separately running canonical Binagotchy CLI image. The installed source78 command exit returns from its presentation loop; it does not execute Wake stop or daemon stop.",
+    "The standalone handoff refusal remains intact and is not bypassed. It is not assumed to be a mandatory predecessor to the already supported promotion transaction."
+  ],
+  "nextOperation": "After the existing presentation console exits, perform one fresh native inspect-completed-promotion; only native ELIGIBLE evidence may authorize its existing evidence-bound retirement. Then continue formatter preflight.",
+  "manualStep": "Enter exit in the existing CatDesk Binagotchy console, not a shell prompt.",
+  "whyManual": "Installed console lacks an external close-only command; the Windows computer-use skill disallows terminal-application automation.",
+  "noNewSigningOrReleaseApprovalRequested": true,
+  "preparedExecutorSha256": "bced8685b6760d6c5101d55436c62ffdbfb9214ab59f1fa5f97cafdd7f873ba1",
+  "preparedExecutorExecuted": false,
+  "coreAndWakeStops": 0,
+  "tunnelChanges": 0,
+  "uncertainSubmissionsReplayed": 0,
+  "installedAcceptanceInferred": false
+}
