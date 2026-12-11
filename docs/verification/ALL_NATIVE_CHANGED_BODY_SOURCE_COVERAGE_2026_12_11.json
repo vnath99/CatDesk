@@ -1,0 +1,1117 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-11T07:33:55.224171+00:00",
+  "state": "ALL_EIGHT_NATIVE_CHANGED_BODY_GROUPS_READ_INTEGRATION_SUBMISSION_UNRESOLVED",
+  "sourceCommit": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+  "installedSourceCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+  "inputDataCommit": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+  "groups": [
+    {
+      "group": 7,
+      "parts": 22,
+      "patchLines": 3950,
+      "batches": [
+        {
+          "batch": 1,
+          "reportSha256": "ac39f30589e66935ff654ed07436d146ecda762b87dc21d2202cf284314b4bb0",
+          "independentVerdict": "INCONCLUSIVE",
+          "partCoverage": [
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-01.patch",
+              "firstPatchLine": 1,
+              "lastPatchLine": 180,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-02.patch",
+              "firstPatchLine": 181,
+              "lastPatchLine": 360,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-03.patch",
+              "firstPatchLine": 361,
+              "lastPatchLine": 540,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-04.patch",
+              "firstPatchLine": 541,
+              "lastPatchLine": 720,
+              "substantiveBodyRead": true
+            }
+          ],
+          "verifiedCitations": [
+            {
+              "path": "wake/src/install_broker_bootstrap_files.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "6032e32c01d9fb7f808f830d015a351038715a00",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_bootstrap_scm.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "667ab8a5e69c252d1807247a1a9911fe2781d2fe",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_client.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/INDEX.json",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "c172de9e421a2920ee7eacba64c478e3b130b651",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-01.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "d615fdbec2ec38ba8429e7f2fd217ef76a0635e0",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-02.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "c3176ee9b6f0e7ac72b6af9fab62edbac9bde561",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-03.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "372ee0c5ba88843fa9cdc7684879dae384e14918",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-04.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "2968f1ca499ab62509e424668515962ff420018d",
+              "matches": true
+            }
+          ],
+          "oneOriginalSubmission": true,
+          "messageResent": false,
+          "readOnlyTimeoutReconciliationUsed": false,
+          "automaticallyObservedReadAndClosed": true
+        },
+        {
+          "batch": 2,
+          "reportSha256": "99aec5555e93a46f7141df8c04e01f39e10ce4a0ccbb9546e1f5781725b92b89",
+          "independentVerdict": "INCONCLUSIVE",
+          "partCoverage": [
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-05.patch",
+              "firstPatchLine": 721,
+              "lastPatchLine": 900,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-06.patch",
+              "firstPatchLine": 901,
+              "lastPatchLine": 1080,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-07.patch",
+              "firstPatchLine": 1081,
+              "lastPatchLine": 1260,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-08.patch",
+              "firstPatchLine": 1261,
+              "lastPatchLine": 1440,
+              "substantiveBodyRead": true
+            }
+          ],
+          "verifiedCitations": [
+            {
+              "path": "wake/src/install_broker_client.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/INDEX.json",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "c172de9e421a2920ee7eacba64c478e3b130b651",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-05.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "8646e04d1dafd391d1aba169ddd52ce43befa73d",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-06.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "6abf55025b3fa342cc9f020f2a82a3b7a7777d75",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-07.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "1c8d138ec16ddb42debb0eecb1165884d201df1d",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-08.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "bf7f9207e4bde9dbff63f608376406672c3fce31",
+              "matches": true
+            }
+          ],
+          "oneOriginalSubmission": true,
+          "messageResent": false,
+          "readOnlyTimeoutReconciliationUsed": false,
+          "automaticallyObservedReadAndClosed": true
+        },
+        {
+          "batch": 3,
+          "reportSha256": "81d84e16a36421520b6f4a5433cf592b81bb0bd8abe522a39499b8c69ea1dabc",
+          "independentVerdict": "INCONCLUSIVE",
+          "partCoverage": [
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-09.patch",
+              "firstPatchLine": 1441,
+              "lastPatchLine": 1620,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-10.patch",
+              "firstPatchLine": 1621,
+              "lastPatchLine": 1800,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-11.patch",
+              "firstPatchLine": 1801,
+              "lastPatchLine": 1980,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-12.patch",
+              "firstPatchLine": 1981,
+              "lastPatchLine": 2160,
+              "substantiveBodyRead": true
+            }
+          ],
+          "verifiedCitations": [
+            {
+              "path": "wake/src/install_broker_client.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "9aec77214a6c13e1438b20625ccbfdfb7b1c0a29",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_ledger.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "ed9d422ef857d7e3b676fe0efcc2ff600771796b",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_ledger_same_state.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "37fc8114a09cf8526d9ef7164564dd39e1a99e25",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/INDEX.json",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "c172de9e421a2920ee7eacba64c478e3b130b651",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-09.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "eb0a31be727453adfa914c2276725950de58e118",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-10.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "bd6e352ce0e304a54b7a09f7130d45d7d8758c2e",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-11.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "d36d64fd6dac500af2875745013f56b8ffc7fa65",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-12.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "d5a63cdad57b7231accc56b7904bc28509f60686",
+              "matches": true
+            }
+          ],
+          "oneOriginalSubmission": true,
+          "messageResent": false,
+          "readOnlyTimeoutReconciliationUsed": false,
+          "automaticallyObservedReadAndClosed": true
+        },
+        {
+          "batch": 4,
+          "reportSha256": "a4c8f690fec89b9b8f4c4e799ab5870e47471b5c50b54672fdd48dfce739d42d",
+          "independentVerdict": "INCONCLUSIVE",
+          "partCoverage": [
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-13.patch",
+              "firstPatchLine": 2161,
+              "lastPatchLine": 2340,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-14.patch",
+              "firstPatchLine": 2341,
+              "lastPatchLine": 2520,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-15.patch",
+              "firstPatchLine": 2521,
+              "lastPatchLine": 2700,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-16.patch",
+              "firstPatchLine": 2701,
+              "lastPatchLine": 2880,
+              "substantiveBodyRead": true
+            }
+          ],
+          "verifiedCitations": [
+            {
+              "path": "wake/src/install_broker_ledger_same_state.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "37fc8114a09cf8526d9ef7164564dd39e1a99e25",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_legacy_owner.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "124d9efb7ff912765d563c5111212eb69852680d",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_offline_pins.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "e48e1096e6a883b4599009845f6773933d46f18b",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_policy.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "b67a1c2e11c8469e2fa13c425955e5811b5d8685",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_same_state_approval.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "c6f3ab289d756164f1ec368c77ec8af3abc1e3e2",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_service_runtime.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "68d912cc4dca7356ff0e7edad7a72593a7b9355f",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_source.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "e1e7ddc9e4b0bcdf3abbe7b0c5471faac91ed048",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/INDEX.json",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "c172de9e421a2920ee7eacba64c478e3b130b651",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-13.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "ba3fa49492e65aaa6ff84345ee412a0ad614b175",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-14.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "10eda97bae979c98f2549ffe74a3dfe226818d9a",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-15.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "0d5d63f0656f46c3f91a37157f9076a3527669f4",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-16.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "acf280b75072721ee44fe51ab71730c48138a5f2",
+              "matches": true
+            }
+          ],
+          "oneOriginalSubmission": true,
+          "messageResent": false,
+          "readOnlyTimeoutReconciliationUsed": false,
+          "automaticallyObservedReadAndClosed": true
+        },
+        {
+          "batch": 5,
+          "reportSha256": "d3096f50d3fffe0aa5de099c5dac650d2d1b0335bdfdfd6fea816e9f7791c97c",
+          "independentVerdict": "INCONCLUSIVE",
+          "partCoverage": [
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-17.patch",
+              "firstPatchLine": 2881,
+              "lastPatchLine": 3060,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-18.patch",
+              "firstPatchLine": 3061,
+              "lastPatchLine": 3240,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-19.patch",
+              "firstPatchLine": 3241,
+              "lastPatchLine": 3420,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-20.patch",
+              "firstPatchLine": 3421,
+              "lastPatchLine": 3600,
+              "substantiveBodyRead": true
+            }
+          ],
+          "verifiedCitations": [
+            {
+              "path": "wake/src/install_broker_source.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "e1e7ddc9e4b0bcdf3abbe7b0c5471faac91ed048",
+              "matches": true
+            },
+            {
+              "path": "wake/src/install_broker_source_runtime.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "deca15885cb16b81a79197b3b28a2b922ddb4358",
+              "matches": true
+            },
+            {
+              "path": "wake/src/runtime_same_state_install.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/INDEX.json",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "c172de9e421a2920ee7eacba64c478e3b130b651",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-17.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "b375cceacc834d03c50c103be338b2a1b4506dfe",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-18.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "31a7f3d47cee27767cd24bf838e4419b482ac4c3",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-19.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "7eb7cb649b971bc1047d5662607fc3216a1fc0ea",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-20.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "e4ca101c514b72a8c442724af5923fe6c00526ec",
+              "matches": true
+            }
+          ],
+          "oneOriginalSubmission": true,
+          "messageResent": false,
+          "readOnlyTimeoutReconciliationUsed": false,
+          "automaticallyObservedReadAndClosed": true
+        },
+        {
+          "batch": 6,
+          "reportSha256": "e600f81b501f6d85a6f75df1726085efec862e86e0471637aa2f501039c5afff",
+          "independentVerdict": "INCONCLUSIVE",
+          "partCoverage": [
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-21.patch",
+              "firstPatchLine": 3601,
+              "lastPatchLine": 3779,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-22.patch",
+              "firstPatchLine": 3780,
+              "lastPatchLine": 3950,
+              "substantiveBodyRead": true
+            }
+          ],
+          "verifiedCitations": [
+            {
+              "path": "wake/src/runtime_same_state_install.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "0ce4c4e2e0f656a0e85eb953eaa6f9433b694b51",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/INDEX.json",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "c172de9e421a2920ee7eacba64c478e3b130b651",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-21.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "df9838c5bbe9f3b629916271a75cb79e018c26cc",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group7-parts/part-22.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "357eaceb8715a6ebed1d480354964b90c89f3000",
+              "matches": true
+            }
+          ],
+          "oneOriginalSubmission": true,
+          "messageResent": false,
+          "readOnlyTimeoutReconciliationUsed": false,
+          "automaticallyObservedReadAndClosed": true
+        }
+      ]
+    },
+    {
+      "group": 8,
+      "parts": 13,
+      "patchLines": 2266,
+      "batches": [
+        {
+          "batch": 1,
+          "reportSha256": "bc77f19f9248a0ff6f1e34df252055eeb726fadf7b7af05a6dd247388be8d1e0",
+          "independentVerdict": "INCONCLUSIVE",
+          "partCoverage": [
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-01.patch",
+              "firstPatchLine": 1,
+              "lastPatchLine": 180,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-02.patch",
+              "firstPatchLine": 181,
+              "lastPatchLine": 360,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-03.patch",
+              "firstPatchLine": 361,
+              "lastPatchLine": 540,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-04.patch",
+              "firstPatchLine": 541,
+              "lastPatchLine": 720,
+              "substantiveBodyRead": true
+            }
+          ],
+          "verifiedCitations": [
+            {
+              "path": "src/operator_wake_broker.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "f29886292726c0548634b74a7c10a9864f3e8465",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/INDEX.json",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "9dd72fab838fdc15a284560fce01d38107eb929b",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-01.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "d8c34c8ff1068be5a635e7757ac7511eea8276e4",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-02.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "0777d029872617e6eee1300658e634dd9bbaee37",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-03.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "f7b583c28cc084eb8a00d656843fdf96047b3b48",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-04.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "31d904f043644070924769b121e658c44c63d322",
+              "matches": true
+            }
+          ],
+          "oneOriginalSubmission": true,
+          "messageResent": false,
+          "readOnlyTimeoutReconciliationUsed": false,
+          "automaticallyObservedReadAndClosed": true
+        },
+        {
+          "batch": 2,
+          "reportSha256": "517b32529198dee7592ca3bfbba5bb5b106d5d80b3a26b0db91d5ef68d2efab2",
+          "independentVerdict": "INCONCLUSIVE",
+          "partCoverage": [
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-05.patch",
+              "firstPatchLine": 721,
+              "lastPatchLine": 900,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-06.patch",
+              "firstPatchLine": 901,
+              "lastPatchLine": 1080,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-07.patch",
+              "firstPatchLine": 1081,
+              "lastPatchLine": 1260,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-08.patch",
+              "firstPatchLine": 1261,
+              "lastPatchLine": 1440,
+              "substantiveBodyRead": true
+            }
+          ],
+          "verifiedCitations": [
+            {
+              "path": "src/wake_protocol_client.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "4371af7742088d4675bf254b479f3712c72379b4",
+              "matches": true
+            },
+            {
+              "path": "src/web_development_tests.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "a20ee97f84bca836975f91d7d83fef8f983bced5",
+              "matches": true
+            },
+            {
+              "path": "wake/src/bin/CatDeskWakeHost.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "1149c49e0f67abd97f67f39abaa13fa5fe5dad0e",
+              "matches": true
+            },
+            {
+              "path": "wake/src/lib.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "7aad4bcf3f35df2a776b7d80f405a27b091dbc41",
+              "matches": true
+            },
+            {
+              "path": "wake/src/runtime_same_state_install_tests.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "6ae6188ef3891543dc4a6f849fd8dcdbd8d75aff",
+              "matches": true
+            },
+            {
+              "path": "src/operator_web_onboarding.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "b0e7b8c1673283c5c70388dfa11e76612b0fb09a",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/INDEX.json",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "9dd72fab838fdc15a284560fce01d38107eb929b",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-05.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "484cfec9c73c148514c0b8279145a4ea6628456d",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-06.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "ac35b4916f15a2571298bb60f94c69c4f3a5addd",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-07.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "ae57b811a109d1c3a78cfc98f5c256ef7eda3611",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-08.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "9a05eceaf5554aabff2d5b153aab1339c64e16d5",
+              "matches": true
+            }
+          ],
+          "oneOriginalSubmission": true,
+          "messageResent": false,
+          "readOnlyTimeoutReconciliationUsed": false,
+          "automaticallyObservedReadAndClosed": true
+        },
+        {
+          "batch": 3,
+          "reportSha256": "153a29dcc5d704d2147f5cd4870c18e582134b3da40afb778d1a9e3cbc7e4c3d",
+          "independentVerdict": "INCONCLUSIVE",
+          "partCoverage": [
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-09.patch",
+              "firstPatchLine": 1441,
+              "lastPatchLine": 1620,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-10.patch",
+              "firstPatchLine": 1621,
+              "lastPatchLine": 1800,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-11.patch",
+              "firstPatchLine": 1801,
+              "lastPatchLine": 1969,
+              "substantiveBodyRead": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-12.patch",
+              "firstPatchLine": 1970,
+              "lastPatchLine": 2149,
+              "substantiveBodyRead": true
+            }
+          ],
+          "verifiedCitations": [
+            {
+              "path": "wake/src/runtime_same_state_install_tests.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "6ae6188ef3891543dc4a6f849fd8dcdbd8d75aff",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/INDEX.json",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "9dd72fab838fdc15a284560fce01d38107eb929b",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-09.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "0d4841bd1a1ef460a2f730fbb48cd0ec07edd1d8",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-10.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "35b899bbb98d14e462545b02c50b1f9a3c374386",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-11.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "b1ab26b295f86cbb796388ef9d327ade970d1ae9",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-12.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "20b356869cb5e37f1416aadd2e08340c2b3c20e4",
+              "matches": true
+            }
+          ],
+          "oneOriginalSubmission": true,
+          "messageResent": false,
+          "readOnlyTimeoutReconciliationUsed": false,
+          "automaticallyObservedReadAndClosed": true
+        },
+        {
+          "batch": 4,
+          "reportSha256": "5534f1fa10c1091af443cbe1ad601a7fbdb35400dccb6d4362a304f550ca2a55",
+          "independentVerdict": "INCONCLUSIVE",
+          "partCoverage": [
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-13.patch",
+              "firstPatchLine": 2150,
+              "lastPatchLine": 2266,
+              "substantiveBodyRead": true
+            }
+          ],
+          "verifiedCitations": [
+            {
+              "path": "wake/src/runtime_same_state_install_tests.rs",
+              "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+              "blobSha": "6ae6188ef3891543dc4a6f849fd8dcdbd8d75aff",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/INDEX.json",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "9dd72fab838fdc15a284560fce01d38107eb929b",
+              "matches": true
+            },
+            {
+              "path": "docs/orchestrator/review_bundles/DEC11_EXISTING_SELF_WAKE_SOURCE/group8-parts/part-13.patch",
+              "ref": "8072eea859753b9f16c4bf39a623c19aff3d7151",
+              "blobSha": "2b0d2fd6d3614118ba2b67a860ee96593c66fe16",
+              "matches": true
+            }
+          ],
+          "oneOriginalSubmission": true,
+          "messageResent": false,
+          "readOnlyTimeoutReconciliationUsed": false,
+          "automaticallyObservedReadAndClosed": true
+        }
+      ]
+    }
+  ],
+  "priorCoverageEvidence": [
+    {
+      "path": "docs/verification/EXACT_SELF_WAKE_SOURCE_COVERAGE_2026_12_11.json",
+      "sha256": "9875c830106f931f51bb1466fec33cf6e12bf4192f67830ecf3ed59eeb563d61",
+      "unchangedPriorEvidenceReused": true
+    },
+    {
+      "path": "docs/verification/TASK_LANE_AND_LITERAL_INPUT_COVERAGE_2026_12_11.json",
+      "sha256": "b7522caf625b66190aa2d48d287a0abd399083287627bab3ffb61e959746a2dd",
+      "unchangedPriorEvidenceReused": true
+    },
+    {
+      "path": "docs/verification/SIX_LITERAL_INPUT_SOURCE_REVIEW_2026_12_11.json",
+      "sha256": "f1a4724441c691080c585af88da4701fa92ce478569ce07fe20a86487df7b173",
+      "unchangedPriorEvidenceReused": true
+    },
+    {
+      "path": "docs/verification/BROWSER_RUNTIME_SOURCE_COVERAGE_2026_12_11.json",
+      "sha256": "4ba2217c9a8f434c72bcb8b72220eecd622513ff8bf48ace3dac89f09e6b2b85",
+      "unchangedPriorEvidenceReused": true
+    }
+  ],
+  "changedNativeBodyGroupsComplete": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+  ],
+  "changedNativeBodyGroupsRemaining": [],
+  "nativeChangedPatchLinesRead": 23465,
+  "sixChangedLiteralInputsAlreadyRead": true,
+  "literalInputPatchLinesRead": 788,
+  "findings": [],
+  "aggregateReviewStatus": "INCONCLUSIVE_PENDING_SPECIFIC_INTEGRATION_CLOSURE",
+  "reviewReportComplete": false,
+  "substantiveCoverageComplete": false,
+  "independentReviewPassed": false,
+  "latestRemainingCriticalReads": [
+    {
+      "path": "Cumulative review group 8",
+      "reason": "Complete the final native changed-body group, including operator broker maintenance, prepared initial-login onboarding, Wake protocol client composition, development integration tests, native Host entrypoints and same-state installation regressions."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install_tests.rs",
+      "reason": "Inspect Group 8 regressions covering retained signed-review reuse, exact working-current qualification advancement, protected receipt-intake requirements, exclusive installed executable handles, stopped ownership and interrupted transaction recovery."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "reason": "All cumulative changed bodies are now inspected. Complete applicable surrounding grant acquisition, stopped-state validation, original selection interpretation, retained package identity, verify_package, require_handoff and protected ledger phase-transition contracts. Confirm that resource acquisition before INTENT cannot mutate selection or publish installation effects."
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "reason": "Reconcile completed changed-body coverage with the retained installed-predecessor publication path. Verify that exclusive executable handles and exact package namespace identities remain continuously retained through staging, publication, selection switch and terminal settlement."
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "reason": "Complete applicable original retained-object identity, regular-file and directory admission, bounded raw-byte reads, sharing exclusions and pathname revalidation. These remain dependencies of protected review intake, client attempt history and prepared initial-login journal identity."
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_files.rs",
+      "reason": "Complete the original trusted ACL descriptor parsing and dangerous access-mask semantics. Reconcile immediate intake-parent protection, permissible outer ancestor rights and mandatory protected receipt-file admission with retained filesystem identity."
+    },
+    {
+      "path": "wake/src/install_broker_policy.rs",
+      "reason": "Complete applicable policy-owned grant revalidation and protected local-user intake enforcement. Confirm the retained signed-review exceptions remain restricted to exact authorized release evidence, while newly required working and candidate review receipts retain mandatory protection."
+    },
+    {
+      "path": "wake/src/install_broker_service_runtime.rs",
+      "reason": "Reconcile the previously inspected REFUSED_BEFORE_INTENT branch with the complete acquisition and durable transaction boundary. A classified refusal may follow lock-file creation but must not follow protected INTENT, package publication or selection mutation."
+    },
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "reason": "Complete applicable historical binding, envelope escrow and record-chain validation relied upon by retained immediately preceding signed-selection evidence. Preserve exact generation continuity and prohibit treating retained completion as fresh execution authority."
+    },
+    {
+      "path": "wake/src/runtime_install_selection.rs",
+      "reason": "The changed monotonic working-current qualification caller and retained predecessor path are now substantively covered. Complete the original verifier and release-qualification contracts establishing exact immutable package identity and admissible additional working evidence."
+    },
+    {
+      "path": "wake/src/install_broker_source.rs",
+      "reason": "Complete applicable surrounding NT-relative open, sharing, component admission and metadata-only handle contracts supporting exact exclusive executable identity reacquisition."
+    },
+    {
+      "path": "Previously recorded Groups 1\u20136 and supplemental source dependencies",
+      "reason": "Preserve all unresolved fresh-read and changed-contract reconciliation requirements, including promotion/recovery scripts, producer-root identity, interpreter binding, protected storage, project/task ownership, exact receipt settlement, prepared initial-login authority and selected installed package identity. Completed changed-body groups and daemon core ranges remain complete."
+    },
+    {
+      "path": "wake/src/runtime_same_state_install.rs",
+      "reason": "Complete applicable original resource-acquisition, stopped-state ownership, qualification verifier, retained installed-predecessor, require_handoff and durable transaction-phase contracts. All cumulative changed bodies and associated changed regression bodies are now inspected."
+    },
+    {
+      "path": "wake/src/install_broker_offline_pins.rs",
+      "reason": "Complete original retained-object identity, bounded byte measurement, regular-file and directory admission, sharing exclusion and pathname revalidation contracts supporting protected review intake, local attempt fencing and prepared initial-login journal identity."
+    },
+    {
+      "path": "wake/src/install_broker_bootstrap_files.rs",
+      "reason": "Complete applicable original trusted-owner, ACL descriptor parsing, dangerous access-mask interpretation and retained relative-file admission contracts. Reconcile protected review-intake directory and receipt authority with the production local-user update path."
+    },
+    {
+      "path": "wake/src/install_broker_ledger_same_state.rs",
+      "reason": "Complete original protected history-chain validation, exact envelope escrow, immediately preceding signed-selection binding, durable admission and terminal transaction record verification."
+    },
+    {
+      "path": "wake/src/install_broker_service_runtime.rs",
+      "reason": "Complete surrounding authenticated transport, protected ledger ownership, resource acquisition and durable INTENT publication. Establish that the newly classified REFUSED_BEFORE_INTENT branch cannot follow protected transaction or selection mutation."
+    },
+    {
+      "path": "wake/src/install_broker_policy.rs",
+      "reason": "Complete applicable original protected policy, verification-key, enrolled updater, signature verification and policy-owned grant construction contracts. Preserve the strict production boundary around newly required candidate and working receipts."
+    },
+    {
+      "path": "wake/src/install_broker_source_runtime.rs",
+      "reason": "Reconcile original package verification and publication helpers with retained exclusive predecessor executable handles. Confirm continuous exact package identity and applicable launch exclusion through selection and terminal settlement."
+    },
+    {
+      "path": "wake/src/runtime_install_selection.rs",
+      "reason": "Complete applicable original release verifier and qualification-digest semantics. The changed working-current promotion caller and regression assertions are fully covered, but their underlying verifier remains a dependency."
+    },
+    {
+      "path": "src/operator_web_onboarding.rs",
+      "reason": "Complete applicable original ProjectStore ownership, immutable journal loading and registered-project resolution contracts supporting the already inspected prepared initial-login implementation."
+    },
+    {
+      "path": "src/wake_protocol_client.rs",
+      "reason": "Complete applicable original registered publication context and exact target-authority contracts supporting the already inspected supplied-Store scoped review publication."
+    },
+    {
+      "path": "wake/src/store.rs",
+      "reason": "Complete applicable original delivery validation, submission-witness, exact receipt-timer, scoped claim, recovery CAS, stale retirement and retained HostLease contracts. Preserve the complete Group 6 changed-body assessment."
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "reason": "Complete surrounding receipt-bound private review snapshot admission, exact USER/assistant attribution and enlarged response-budget authority without expanding ordinary observation limits."
+    },
+    {
+      "path": "src/daemon.rs and promotion-related native modules",
+      "reason": "Preserve completed daemon core ranges. Complete the previously identified surrounding canonical file and interpreter identity helpers, bounded JSON and atomic evidence publication, retirement mutation leases, producer-root authority and retained owner settlement contracts."
+    },
+    {
+      "path": "scripts/catdesk-release-recovery.ps1 and scripts/promote-reviewed-catdesk-build.ps1",
+      "reason": "Preserve completed supplemental changed-body inspection. Complete applicable original recovery-slot selection, retained predecessor authority, interrupted promotion transaction settlement, protected interpreter invocation and pointer-publication recovery contracts."
+    },
+    {
+      "path": "Previously recorded dependency requirements from Groups 1\u20138 and supplemental source review",
+      "reason": "Retain all unresolved applicable dependency reads and changed-contract reconciliation requirements from the prior reports. Consolidate exact previously accepted witnesses to avoid redundant inspection. No outstanding indexed native changed-body fragment remains."
+    }
+  ],
+  "priorSpecificIntegrationReadsRemainApplicable": true,
+  "currentRecognizedInputComparison": {
+    "source": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+    "current": "04cc42b017663b9cab0616c0a4e3f9800d6ab623",
+    "recognizedInputCount": 265,
+    "allMatch": true,
+    "compilerOrProducerAttestation": false
+  },
+  "finalBodyRequestAccounting": {
+    "confirmedOriginalDeliveries": 10,
+    "completedReadAndClosed": 10,
+    "newCallerIntegrationOriginalAttempt": 1,
+    "uncertainCallerIntegrationAttempts": 1,
+    "originalMessagesResent": 0
+  },
+  "integrationSubmission": {
+    "state": "ORIGINAL_SUBMISSION_OUTCOME_UNRESOLVED_NO_RETRY",
+    "attemptCount": 1,
+    "errorCode": "RESPONSE_EXPECTED_USER_NOT_FOUND",
+    "deliveryPhase": "SUBMITTING",
+    "submissionStartWitnessPresent": true,
+    "durableDeliveryReceiptPresent": false,
+    "timerState": "ATTENTION",
+    "diagnosticCoverage": "VISIBLE_BOUNDED_ONLY",
+    "expectedUserCount": 0,
+    "diagnosticReceiptCreated": false,
+    "retryAuthorized": false,
+    "replayed": false,
+    "messageResent": false,
+    "coveredSourceRanges": [],
+    "retainedJournalHashes": {
+      "delivery": "79aa2b3e3075b90f29f9195eb00ae24f6bbdaf03344ca89d0c3be46855c88d67",
+      "submissionStart": "a6b2c44d3c74908619093d8c6ea1d9cbe6bd906138aaf72944410e38b5fde806",
+      "timer": "62f9de64d2b719a27187f1c86145909169b27e6c15aedaecaeb850c10b6cddcb"
+    },
+    "providerFallback": {
+      "latestSelectedTurnIsPriorGroup8": true,
+      "laterExpectedRequestInSelectedTurn": false,
+      "globalAbsenceProved": false,
+      "nativeReceiptCreated": false
+    },
+    "fencePreserved": true
+  },
+  "existingAlternateReviewRoute": {
+    "noSendCheckCompleted": true,
+    "errorCode": "WEB_REVIEW_PROJECT_BUSY",
+    "projectAppropriated": false,
+    "registryChanged": false
+  },
+  "newReviewDestinationProposal": {
+    "state": "INERT_NEW_REVIEW_DESTINATION_PROPOSAL_REQUIRES_OPERATOR_AUTHORIZATION",
+    "proposalSha256": "b4e48b9c5dbc08987a32e894954719336e178a39bc6aa1cf9d297914d994b432",
+    "contextSha256": "5f31ee4ed694d10399b0d197921d23d0805bee4ae0defedfffabe10c7f4ed092",
+    "authorizationGranted": false,
+    "executed": false,
+    "existingQualifiedProfileAndCanonicalConnection": true,
+    "newProfileTunnelPluginOrService": false,
+    "sourceWorkspaceCarrierDoesNotSupplyNativeCandidateBinding": true,
+    "requiredDecision": "Authorize only the frozen new review-only actor setup and one context initialization; original unknown request stays fenced."
+  },
+  "formatterReviewStart": {
+    "contractId": "dec10-ca74181-producer-format-review",
+    "nativeHash": "fnv1a64:7e78410b5f124063",
+    "contractFileSha256": "9be20515d53999cd6c47a1da751a2af54c3a097ad9178fbc7c797c530f6242fb",
+    "genuineTypedReportSha256": "3f6580ae668b9c89e04638b490490a46e2c72b1ea869b1528420c6248f47155f",
+    "genuineCumulativePassPresent": true,
+    "nativeStartApprovalRequired": true,
+    "nativeCallsMade": 0,
+    "platformAutomaticApprovalReviewRejectedStandingSubstitution": true,
+    "rejectedCommandExecuted": false,
+    "qualifiedOriginalLauncherUnchanged": true,
+    "operatorDecisionRemainsRequired": true,
+    "approvalFromDifferentContractTransferred": false
+  },
+  "installedAcceptancePreparation": {
+    "state": "EXISTING_INSTALLED_ACCEPTANCE_ACTIVATION_PATH_SOURCE_RECONCILED_NOT_EXECUTED",
+    "observedUtc": "2026-12-11T06:17:29.480248+00:00",
+    "sourcePins": [
+      {
+        "path": "src/operator_web_auto.rs",
+        "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+        "blobSha": "893f71233250a70416b5bb4dbf7276572fd87c2e"
+      },
+      {
+        "path": "src/web_context_control.rs",
+        "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+        "blobSha": "4c71ef5b265c5992850f113b96340a4759673830"
+      },
+      {
+        "path": "src/web_work.rs",
+        "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+        "blobSha": "c19c5e6991ff94f111c4ca4af60d8e4eb8d650ed"
+      },
+      {
+        "path": "src/operator_web_cli.rs",
+        "ref": "afe98a1e068a60d96666d062052bbbaf1ff244b9",
+        "blobSha": "bc6a19b86f72933f8fbc92bfacbdffda87910b05"
+      }
+    ],
+    "assignments": [
+      {
+        "file": "a1-assignment.frozen.private.json",
+        "sha256": "a787736aa4b968d131ff3cac16c3ebe0ba1f94996b9d2b63e90c4f0f15041479",
+        "projectId": "catdesk-web-reconstructed-nov22",
+        "assignmentChanged": false
+      },
+      {
+        "file": "b1-assignment.frozen.private.json",
+        "sha256": "ed63a3bad988a45447c0869e1c9f875ffc6a3c4cbd4ac1b494e0e1d6346e7110",
+        "projectId": "catdesk-web-acceptance-b-dec10",
+        "assignmentChanged": false
+      }
+    ],
+    "findings": {
+      "automaticManualWakeEnabledIsExactProjectTargetContextPolicyNotFrozenAssignmentField": true,
+      "legacyAbsentFlagDefaultsFalse": true,
+      "configureValidatesCurrentProjectGenerationDigestAndStartsNoBrowserOrHost": true,
+      "manualWakeBranchRunsBeforeOrdinaryWakeRunningGate": true,
+      "separateWakeHostStartNotRequiredByThatManualBranch": true,
+      "senderStillRequiresExactAssignmentJournalLaneCheckpointTargetLeaseAndExpiry": true,
+      "existingNormalOrScopedBackendDriverRequired": true,
+      "initialLaneSelectionRevalidatesAllExistingOpenAssignedTasksAsUnstarted": true
+    },
+    "afterQualifiedServingTransition": [
+      "Freshly verify serving release identity and actual normal or scoped driver activation through the existing lifecycle.",
+      "Read exact current context policy and approved actual paired generation/digest for only the two acceptance projects. Preserve other fields, enable automaticManualWakeEnabled through the existing installed local context-configure route, and verify pair/policy readback before task admission; existing MCP configuration is an alternative only if that Web client exposes the optional field.",
+      "Use original frozen assignments and their original fresh-task identities. Perform current grant, association and source admission; do not rewrite frozen bytes or reuse historical grants.",
+      "For two-project serialization, use existing select/yield/pause/resume transitions and honor initial unstarted-task admission; never reset a lane fence.",
+      "Verify actual edit, independent verification, scoped checkpoint, exact durable USER self-Wake receipt, completed response, next-turn acknowledgement and work closure. Bind B2 only to the actual successful B1 checkpoint."
+    ],
+    "prohibitedInferences": [
+      "This is source preparation, not proof of installed sender/package compatibility or live browser acceptance.",
+      "No requirement for a new signature, broker bootstrap or new tunnel follows from the inspected manual branch. Actual supported admission may still identify a concrete dependency.",
+      "A disabled policy or backend-only daemon does not constitute automatic self-Wake acceptance."
+    ],
+    "newPolicyWrites": 0,
+    "newTaskGrants": 0,
+    "newBrowserSubmissions": 0,
+    "newRuntimeActions": 0,
+    "installedUninterruptedCycles": 0,
+    "approvalSupplied": false,
+    "priorMapSha256": "cc13b13f1a0058aaa9a6a76479fc4f64d7e8e3a45eb49bafb5b278ea023196f8",
+    "localPolicyRoute": {
+      "commandShape": "operator web context configure --project-id PROJECT --input-file POLICY_JSON",
+      "inputShape": "ContextPressurePolicy object only, not full project/target ConfigureRequest",
+      "targetAdmission": "Native paired_key followed by with_current_project_web_target; verify the approved actual project pair before and after the operation. Task send remains separately exact-target-bound.",
+      "requiresQualifiedInstalledCandidateFirst": true,
+      "browserOrHostStarted": false,
+      "clientCatalogFreshnessNotEstablished": true,
+      "avoidsRequiringNewOptionalFieldInCachedClientSchema": true,
+      "newPluginTunnelOrConnectionRequired": false,
+      "executed": false
+    }
+  },
+  "preservation": {
+    "originalBackendTunnelAndStandardMonitorPreserved": true,
+    "originalProductionBytePins": 4,
+    "newRuntimeActions": 0,
+    "newConnectorHealthPolls": 0,
+    "newApplicationBuilds": 0,
+    "newApplicationRegressionRuns": 0,
+    "newProjectAssignmentsOrGrants": 0,
+    "oldUnknownDeliveriesReplayed": false,
+    "nativeReviewStartApprovalSupplied": false
+  },
+  "installedUninterruptedCodingCycles": 0,
+  "requiredUninterruptedCodingCycles": 3,
+  "normalRestartLogonQualified": false,
+  "goalComplete": false,
+  "nextExecutableOperation": "Obtain the existing exact typed formatter-contract start decision and the separate frozen new review-destination setup decision. Use the unchanged qualified native workflow for formatter production; preserve the unresolved original integration request. After supported new-route initialization and exact target verification, finish the specific independent integration reads and genuine cumulative review. Release and installed coding acceptance remain separately qualified."
+}
