@@ -514,8 +514,21 @@ def continuation_inventory(control, wake, project_id, task_id):
             raise ValueError('CONTINUATION_EXCHANGE_UNPROVEN')
         created = uint(event['createdUtc']); sent = uint(receipt['sentUtc'])
         started = uint(timer['startedUtc']); completed = uint(timer['completedUtc'])
-        if sent < created or started < created or completed < max(sent, started):
+        if not created <= started <= sent <= completed:
             raise ValueError('CONTINUATION_TIME_ORDER_INVALID')
+        # Match Store::sent_response_scope. A reconciled receipt can follow
+        # SUBMISSION_ACCEPTED, but only within this exact submission window.
+        if started < sent:
+            try:
+                fence = record(wake / 'logs' / ('submission-start-' + event_id + '.json'))
+            except FileNotFoundError as exc:
+                raise ValueError('CONTINUATION_SUBMISSION_WITNESS_MISSING') from exc
+            if (type(fence.get('schemaVersion')) is not int or fence['schemaVersion'] != 1
+                    or fence.get('eventId') != event_id
+                    or uint(fence.get('targetGeneration')) != generation
+                    or fence.get('targetDigest') != target_digest
+                    or not created <= uint(fence.get('startedUtc')) <= started):
+                raise ValueError('CONTINUATION_SUBMISSION_WITNESS_INVALID')
         return event, message_digest, sent
 
     _, original_digest, _ = exchange(source_event)

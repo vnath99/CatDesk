@@ -344,6 +344,9 @@ class ContinuationEvidenceTests(unittest.TestCase):
             'schemaVersion': 1, 'eventId': event, 'projectId': 'project', 'targetGeneration': 1,
             'targetDigest': self.target['digest'], 'startedUtc': created + 1,
             'completedUtc': created + 5, 'responseState': 'COMPLETE'})
+        self.f.save(self.wake / 'logs' / ('submission-start-' + event + '.json'), {
+            'schemaVersion': 1, 'eventId': event, 'targetGeneration': 1,
+            'targetDigest': self.target['digest'], 'startedUtc': created})
         return {'schemaVersion': 1, 'phase': 'SENT', 'target': self.target, 'messageDigest': value,
                 'event': {'schemaVersion': 1, 'eventId': event, 'projectId': 'project',
                           'eventType': 'engineering_attention', 'createdUtc': created, 'message': message,
@@ -372,6 +375,33 @@ class ContinuationEvidenceTests(unittest.TestCase):
         self.assertEqual(0, result['nativeCodexToolCallsRecorded'])
         self.assertNotIn('PRIVATE', json.dumps(result))
         self.assertNotIn(str(self.f.control), json.dumps(result))
+
+    def test_reconciled_clocks_require_original_submission_window(self):
+        for event, created in [(self.source, 900), (self.event, 1000)]:
+            path = self.wake / 'logs' / ('submission-start-' + event + '.json')
+            original = json.loads(path.read_bytes())
+            path.unlink()
+            self.assertEqual('FAIL', self.inspect()['status'])
+            for key, value in [('schemaVersion', True), ('eventId', 'other'),
+                               ('targetGeneration', True), ('targetGeneration', 2),
+                               ('targetDigest', 'a' * 64), ('startedUtc', created - 1),
+                               ('startedUtc', created + 2)]:
+                with self.subTest(event=event, field=key, value=value):
+                    self.f.save(path, dict(original, **{key: value}))
+                    self.assertEqual('FAIL', self.inspect()['status'])
+            self.f.save(path, original)
+        self.assertEqual('PASS', self.inspect()['status'])
+
+    def test_equal_clocks_need_no_legacy_witness_and_late_timer_refuses(self):
+        for event, created in [(self.source, 900), (self.event, 1000)]:
+            (self.wake / 'logs' / ('submission-start-' + event + '.json')).unlink()
+            path = self.wake / 'turns' / (event + '.json')
+            timer = json.loads(path.read_bytes())
+            self.f.save(path, dict(timer, startedUtc=created + 2))
+            self.assertEqual('PASS', self.inspect()['status'])
+            self.f.save(path, dict(timer, startedUtc=created + 3))
+            self.assertEqual('FAIL', self.inspect()['status'])
+            self.f.save(path, dict(timer, startedUtc=created + 2))
 
     def test_unknown_missing_or_incomplete_delivery_refuses(self):
         import copy
