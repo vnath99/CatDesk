@@ -1,0 +1,209 @@
+{
+  "observedUtc": "2026-12-13T21:15:33Z",
+  "source": "a4b1b3fe41c8c2f567372c8241ae00c91be0e0de",
+  "installedBackendSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+  "maintenanceOnly": true,
+  "maintenanceControllerSha256": "07dd008ff7d2ec0390ffcf65e1e7a2f0d5bb8520c9f9b8b1b16a3e863df35690",
+  "independentReview": {
+    "scope": "Unexpired task manual Wake with exact original pre-fence pairing refusal only. No release authorization.",
+    "verdict": "PASS",
+    "reportSha256": "fa4d085417b0e9585c47909818fceb41e29164682ddba7655b8f9a87a1c93b9b",
+    "ranges": {
+      "src/web_work_manual_delivery.rs": [
+        {
+          "startLine": 1,
+          "endLine": 129
+        },
+        {
+          "startLine": 130,
+          "endLine": 172
+        },
+        {
+          "startLine": 173,
+          "endLine": 217
+        },
+        {
+          "startLine": 218,
+          "endLine": 358
+        },
+        {
+          "startLine": 359,
+          "endLine": 366
+        }
+      ],
+      "wake/src/store.rs": [
+        {
+          "startLine": 445,
+          "endLine": 497
+        },
+        {
+          "startLine": 511,
+          "endLine": 536
+        },
+        {
+          "startLine": 1878,
+          "endLine": 2039
+        },
+        {
+          "startLine": 2040,
+          "endLine": 2079
+        },
+        {
+          "startLine": 2080,
+          "endLine": 2125
+        },
+        {
+          "startLine": 2509,
+          "endLine": 2524
+        },
+        {
+          "startLine": 2564,
+          "endLine": 2753
+        },
+        {
+          "startLine": 2754,
+          "endLine": 2755
+        },
+        {
+          "startLine": 3971,
+          "endLine": 4070
+        }
+      ],
+      "src/mcp.rs": [
+        {
+          "startLine": 3984,
+          "endLine": 4111
+        },
+        {
+          "startLine": 4260,
+          "endLine": 4320
+        }
+      ],
+      "src/operator_web_cli.rs": [
+        {
+          "startLine": 429,
+          "endLine": 475
+        },
+        {
+          "startLine": 2390,
+          "endLine": 2409
+        }
+      ],
+      "wake/adapter.py": [
+        {
+          "startLine": 128,
+          "endLine": 158
+        }
+      ]
+    },
+    "submissionRecoveredWithoutSend": true
+  },
+  "checks": {
+    "backend": 31,
+    "wake": 6,
+    "strictClippy": "PASS",
+    "excluded": "Existing separately qualified native Windows command sandbox fixture was not run.",
+    "logHashes": {
+      "pairing-rc": "aab1555536fb2e92134870691849b934d94c10d3a7f4a990ed505a7b3f7b483a",
+      "pairing-wake": "b99c6ac1bd0b142fead5cc81f76954191c073f5ca8220cae83ada32b9f8e2b05",
+      "pairing-wake-strict": "15dbe750f4b075fa38c05bd7e195f68ffea1a765ab01262a6857ef7d97f1de74",
+      "pairing-strict": "02baaf94bd4eb8901ad4c3e7d79c3a0f55918f3ccc95c44fe9ef333c09032302",
+      "pairing-build": "d4743d09d8fd78d0b05123c4e42827dc6ea90da03d22de75f0e6790c5e93e99c"
+    }
+  },
+  "observed": {
+    "reason": "WEB_CONTEXT_PAIRED_TARGET_REQUIRED",
+    "checkpoint": "c556489bc8d2b442a84c82c80ce86b775d09e196",
+    "privateContextAttempts": 2,
+    "submissionWitness": false,
+    "receipt": false,
+    "timer": false,
+    "archive": false,
+    "preEditRefusal": false,
+    "queuePreserved": true,
+    "originalDeliverySha256": "6eed6c76de71ac34c45b457d8b4ace70aa9a351c773281b7f934fe174deadc8a",
+    "preservationRecordSha256": "d9c44efc4434a407d3617b8361dfb8c5775e428ed21832344e9e483305efbaa1",
+    "verifiedUnchangedAtRecovery": 12,
+    "phaseAfterOperator": "CLAIMED",
+    "operatorSent": false
+  },
+  "diagnosis": "The installed guard maps missing pairing, shared configuration read failure and registry mismatch to one code. The retained error does not prove which occurred. Current target, original task, matching queue and checkpoint were verified. The new shared lock check re-reads only contention before a callback and never repeats the callback.",
+  "uninterrupted": false,
+  "secondRefusal": {
+    "reason": "CONFIG_LOCK_BUSY",
+    "source": "f01628430bd65238a7d4e3cadf0ef7c083bb9335",
+    "maintenanceControllerSha256": "3a82d9799cdc68e479f12cdc241951f5e5df7f8370fdf89deec561eac05606d8",
+    "checks": {
+      "backend": 3,
+      "strictClippy": "PASS",
+      "logHashes": {
+        "busy-pairing-rc": "f9273f8a863d832f98e12fadc0bea666ab5bd64531dc042fd27b54691287e56b",
+        "busy-pairing-wake-strict": "0c50b703be90ee6e72eb2faae4d0b9111df393034d5072eed3c3e1a706820625",
+        "busy-pairing-strict": "2f4bd06d8567c7bd0bc31d5ebe2311f816151391e6f270d0043e31ebe437257c",
+        "busy-pairing-build": "2be0d3d1ccb77c0d40509b00598f6703f81ae5988a400f92638360790a62b277"
+      }
+    },
+    "independentReview": {
+      "verdict": "PASS",
+      "scope": "Two-file change adding only pre-submit config contention reasons to the existing pairing recovery. No release approval.",
+      "reportSha256": "dca51d2ececa8a93f584682616a863e70f6282be8f977d5394bdbed15ea07829",
+      "ranges": {
+        "wake/src/store.rs": [
+          {
+            "startLine": 2634,
+            "endLine": 2647
+          },
+          {
+            "startLine": 2648,
+            "endLine": 2757
+          },
+          {
+            "startLine": 2758,
+            "endLine": 2764
+          }
+        ],
+        "src/web_work_manual_delivery.rs": [
+          {
+            "startLine": 130,
+            "endLine": 172
+          },
+          {
+            "startLine": 435,
+            "endLine": 467
+          }
+        ]
+      },
+      "submissionRecoveredWithoutSend": true
+    },
+    "originalDeliverySha256": "45772480826325ebc78d5c1b166e7f119c3ebd230fca320c3c7b73b92c240c62",
+    "preservationRecordSha256": "f2b9ddebd09ed187ddd53fa797365b57b511cfd2fb7b9730a84cc3f09e781ec5",
+    "previousRecordPreserved": true,
+    "verifiedUnchangedAtRecovery": 13,
+    "phaseAfterOperator": "CLAIMED",
+    "operatorSent": false,
+    "nextScheduledSecondsAfterExpiry": 241,
+    "installedDeliveryInvocation": "2026-12-13T21:05:01.990426+00:00"
+  },
+  "actualInstalledDelivery": {
+    "timedOut": true,
+    "receiptRecoveredWithoutSend": true,
+    "phase": "SENT",
+    "receipt": "EXACT_USER_MESSAGE_APPENDED",
+    "deliverySha256": "ca121acbee45eedcef27869771c248b260f6fce7b404649f01cf65bd82bea54e",
+    "clockLeadSeconds": 175,
+    "timer": "OBSERVING",
+    "lastBoundedObservation": "ASSISTANT_NOT_MOUNTED",
+    "snapshot": "SOURCE_REVIEW_ASSISTANT_NOT_MOUNTED",
+    "observedUtc": "2026-12-13T21:12:19.243390+00:00",
+    "manualWakeCalls": 1,
+    "nativeCodexToolCalls": 0,
+    "verifiedCheckpoint": "c556489bc8d2b442a84c82c80ce86b775d09e196",
+    "acknowledgementVerified": false,
+    "closed": false
+  },
+  "inventoryCheck": {
+    "commit": "fa267716a6c2e49efba505505764482532502dc8",
+    "tests": 13,
+    "earlierTimerRequiresBoundFence": true
+  }
+}

@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-13 21:15 UTC** For a timed-out task Wake, preserve its exact event. Use no-send review reconcile-submission only while SUBMITTING. Once SENT, review reobserve can check completion. ASSISTANT_NOT_MOUNTED leaves the exchange unresolved. Never resubmit to obtain a response. [Delivery evidence](docs/verification/WEB_PAIRING_MAINTENANCE_2026_12_13.json)
+
 **2026-12-13 20:19 UTC** For `WEB_TARGET_WAKE_CONFIG_BUSY` on a read, check the target again before observing the same receipt. Never retry a send based on this code. Preserve the scheduler deadline. [Installed evidence](docs/verification/WEB_INSTALLED_TWO_PROJECT_CONTINUATION_2026_12_13.json)
 
 **2026-12-13 19:46 UTC** Use `assignment-preflight` against the registered common Git directory. Use one target per `patch.preview` and separate `patch.apply` calls. See the [guide](docs/CATDESK_USER_GUIDE.md). [Installed evidence](docs/verification/WEB_INSTALLED_RECOVERY_AND_PROJECT_BOUNDARIES_2026_12_13.json)

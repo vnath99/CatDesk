@@ -1,5 +1,7 @@
 # CatDesk project handoff
 
+**2026-12-13 21:15 UTC** B4 reached c556489bc8d2 with zero native calls. Two independently reviewed pre-submit repairs preserved both refusals. The installed sender timed out. No-send reconciliation proved exact delivery. No assistant acknowledgement was visible, so B4 remains open. Preserve the B4 receipt without another submission. Continue on separate Project A. Qualify the development scheduling and lock fixes before counting uninterrupted cycles. [Delivery evidence](docs/verification/WEB_PAIRING_MAINTENANCE_2026_12_13.json)
+
 **2026-12-13 20:19 UTC** Installed A2 and B3 closed with verified full checkpoint acknowledgements after both Wakes were queued. A2 needed no-send recovery. B3 needed pre-submit recovery. Explicit lane yield, the clean streak, restart and rollback remain open. [Installed evidence](docs/verification/WEB_INSTALLED_TWO_PROJECT_CONTINUATION_2026_12_13.json)
 
 **2026-12-13 19:46 UTC** Installed B1 completed with recovery. Nine tool receipts, two changed files, one self-Wake, full commit acknowledgement and closure passed. A1 and B2 were retired without writes. [Installed evidence](docs/verification/WEB_INSTALLED_RECOVERY_AND_PROJECT_BOUNDARIES_2026_12_13.json)
@@ -775,5 +777,5 @@ Without a connector: clone GitHub, check out the canonical development branch, i
 The machine `source_sha` identifies the qualified integration checkpoint, not the self-referential publication SHA of this document. Read actual checkout HEAD and remote refs before work.
 
 ```json
-{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"0df7a0ef1ce4abe793179973d1c00aecadf97c89","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"CORRECTED_SOURCE_CUMULATIVE_REVIEW_AND_DISPLAY_EXIT_BEFORE_PROMOTION","next_action":"Qualify three consecutive clean cycles. Preserve handoff and timer failures, exact checkpoint proofs and existing rollback."}
+{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"0df7a0ef1ce4abe793179973d1c00aecadf97c89","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"CORRECTED_SOURCE_CUMULATIVE_REVIEW_AND_DISPLAY_EXIT_BEFORE_PROMOTION","next_action":"Preserve the B4 receipt without another submission. Continue on separate Project A. Qualify the development scheduling and lock fixes before counting uninterrupted cycles."}
 ```
