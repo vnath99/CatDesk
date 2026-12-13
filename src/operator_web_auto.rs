@@ -345,7 +345,10 @@ fn reconcile_fresh_manual_timeout(
             // reacquire paired_key here or invoke the sender's target guard.
             consent()?;
             let record = record.ok_or("WEB_REVIEW_TASK_BINDING_REQUIRED")?;
-            let timer = wake.timer(id)?.ok_or("TIMER_EVENT_MISSING")?;
+            // A writer racing this proof must not stall browser cancellation
+            // or the short registration lock. The final CAS owns its own lock.
+            let view = Store::open_read_only(wake.root())?;
+            let timer = view.timer(id)?.ok_or("TIMER_EVENT_MISSING")?;
             if delivery.event.event_id != id
                 || delivery.event.project_id != project
                 || !delivery.event.wake_metadata()?.is_some_and(|meta| {
@@ -361,7 +364,7 @@ fn reconcile_fresh_manual_timeout(
                 || timer.target_digest != target.digest
                 || timer.response_state != ResponseState::Observing
                 || timer.completed_utc.is_some()
-                || timer.started_utc < wake.require_submitting_witness(delivery)?
+                || timer.started_utc < view.require_submitting_witness(delivery)?
                 || record.phase != "OPEN"
                 || record.task_assignment.is_none()
                 || work["active"]["eventId"] != record.event_id
@@ -1382,6 +1385,22 @@ mod tests {
                 .is_none()
             );
             policy(true, true, false);
+            let contended = std::cell::Cell::new(false);
+            assert!(
+                attempt(&frame, &work, &|store, _, _, _, guard| {
+                    let writer = std::fs::OpenOptions::new()
+                        .read(true)
+                        .write(true)
+                        .open(store.root().join("transaction.lock"))
+                        .unwrap();
+                    writer.lock().unwrap();
+                    assert_eq!(guard().unwrap_err(), "CONFIG_LOCK_BUSY");
+                    contended.set(true);
+                    Err("BROWSER_SESSION_BUSY".into())
+                })
+                .is_none()
+            );
+            assert!(contended.get());
             let stopped = std::cell::Cell::new(false);
             assert!(
                 reconcile_fresh_manual_timeout(

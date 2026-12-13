@@ -1548,6 +1548,15 @@ fn inspect_review_response_with(
     verify_manual_receipt()?;
     let guard = || {
         authorize(&wake, &delivery, task_record.as_ref())?;
+        if mode == TaskObservation::ReconcileSubmission {
+            // A new browser owner must recheck isolation even when the URL
+            // still matches the original send and both local target records.
+            catdesk_wake::development_runtime::validate_selected_target_isolation(
+                workspace,
+                wake.root(),
+                &target.url,
+            )?;
+        }
         prepared
             .revalidate_registration()
             .map_err(|_| "WEB_REVIEW_PROJECT_CHANGED")?;
