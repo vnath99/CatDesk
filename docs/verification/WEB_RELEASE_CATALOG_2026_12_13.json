@@ -1,0 +1,55 @@
+{
+  "startedUtc": "2026-12-13T17:00:02.906741+00:00",
+  "candidateSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+  "endpoint": "ISOLATED_LOOPBACK_PORT_ZERO",
+  "maximumSeconds": 15,
+  "productionConfigurationRead": false,
+  "browserActions": 0,
+  "projectToolCalls": 0,
+  "modelCalls": 0,
+  "scope": "Only initialize and tools/list in the existing headless controller. No v5 or installation acceptance.",
+  "workspaceIdentityVerified": true,
+  "config_pathIdentityVerified": true,
+  "schedulerEnabled": false,
+  "unauthenticatedListStatus": 401,
+  "protocolVersion": "2025-03-26",
+  "toolCount": 102,
+  "uniqueNames": 102,
+  "pagination": false,
+  "catalogNamesSha256": "0a40928d00c90662ec0848c4092fb94a2b606fd17de015e17e429d096bb624e4",
+  "missing": [],
+  "missingOperations": [],
+  "scopedActivationSupported": true,
+  "cachedCommandRequiredFields": [
+    "command"
+  ],
+  "state": "ATTESTED_LOCAL_CATALOG_VERIFIED",
+  "finishedUtc": "2026-12-13T17:00:17.960078+00:00",
+  "naturalExit": true,
+  "exitCode": 0,
+  "stderrBytes": 0,
+  "imageUnchanged": true,
+  "toolChecks": [
+    "catdesk_web_task_tool",
+    "run_command",
+    "catdesk_web_context_configure",
+    "catdesk_web_work_request",
+    "catdesk_web_work_resolve",
+    "catdesk_web_review_read"
+  ],
+  "taskOperationChecks": [
+    "read",
+    "patch.preview",
+    "patch.apply",
+    "diff.actual",
+    "verify.command",
+    "git.checkpoint",
+    "wake.manual_end_turn"
+  ],
+  "firstHarness": "A literal Windows path comparison stopped the first probe before any RPC. The corrected check verified exact native path spelling and file identity for both workspace and config.",
+  "limits": [
+    "The local catalog is specific to the authenticated computer multi-tools mode. It cannot establish what either Web conversation sees.",
+    "The current Codex v5 schema omits the named dispatcher and the new context flag. The existing scoped adapter retains all task guards. No task call was made.",
+    "Use the existing full lifecycle monitor after promotion. A bounded backend-only handoff does not start the Web scheduler. Both project policies remain unchanged."
+  ]
+}
