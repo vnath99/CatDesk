@@ -47,11 +47,36 @@ pub fn reobserve_sent_response_guarded<F>(
 where
     F: FnOnce(&mut dyn FnMut() -> Result<bool>) -> Result<bool>,
 {
-    reobserve_with_observer(
+    reobserve_task_response_guarded(
         store,
         project,
         target,
         event,
+        None,
+        keep_running,
+        commit_guard,
+    )
+}
+
+/// Only the operator's checked task journal can supply a waiting manual event.
+/// The ordinary reader and all snapshot and rollover callers retain strict exclusion.
+pub fn reobserve_task_response_guarded<F>(
+    store: &Store,
+    project: &str,
+    target: &Target,
+    event: &str,
+    pending_manual: Option<&crate::protocol::Event>,
+    keep_running: &dyn Fn() -> Result<()>,
+    commit_guard: F,
+) -> Result<Value>
+where
+    F: FnOnce(&mut dyn FnMut() -> Result<bool>) -> Result<bool>,
+{
+    reobserve_with_observer(
+        store,
+        project,
+        target,
+        (event, pending_manual),
         keep_running,
         commit_guard,
         |delivery, deadline, guard| {
@@ -85,7 +110,7 @@ fn reobserve_with_observer<F, O>(
     store: &Store,
     project: &str,
     target: &Target,
-    event: &str,
+    (event, pending_manual): (&str, Option<&crate::protocol::Event>),
     keep_running: &dyn Fn() -> Result<()>,
     commit_guard: F,
     observer: O,
@@ -121,14 +146,23 @@ where
         Err(reason) if reason == "RESPONSE_REOBSERVE_TIMER_REQUIRED" => true,
         Err(reason) => return Err(reason),
     };
-    ensure_source_snapshot_available(store, project, target, Some(event))?;
+    if let Some(pending) = pending_manual {
+        let (delivery, _) = store.sent_response_scope(project, target, event)?;
+        if !uses_readiness_reader(&delivery.event)? {
+            return Err("BOOTSTRAP_SOURCE_QUEUE_PENDING".into());
+        }
+        store.check_waiting_manual(&delivery, pending)?;
+    } else {
+        ensure_source_snapshot_available(store, project, target, Some(event))?;
+    }
     let timer_restored = if missing_timer {
         guard()?;
         store.restore_missing_sent_response_timer(project, target, event)?
     } else {
         false
     };
-    let attempt = store.begin_response_reobservation(project, target, event)?;
+    let mut attempt = store.begin_response_reobservation(project, target, event)?;
+    attempt.pending_manual = pending_manual.cloned();
     let result: Result<Value> = (|| {
         guard()?;
         let witness = observer(&attempt.delivery, deadline, &guard)?;
@@ -207,6 +241,118 @@ mod tests {
         json!({"stage":stage,"eventId":delivery.event.event_id,
             "targetGeneration":delivery.target.generation,"targetDigest":delivery.target.digest,
             "messageDigest":delivery.message_digest})
+    }
+
+    #[test]
+    fn reobserve_coding_turn_allows_only_its_untouched_manual_wake_and_rechecks_at_commit() {
+        use crate::{protocol::WakePurpose, store::WakeIntent};
+        let (store, host) = fixture("coding-turn-before-manual");
+        let target = store.config().unwrap().targets["alpha"].clone();
+        for id in ["alpha-1", "alpha-2"] {
+            sent(&store, &host, id);
+            store.complete_timer(id).unwrap();
+        }
+        let source = format!("web-work-{}", "a".repeat(64));
+        let publish = |purpose, source_event_id: &str, source_turn_id: &str| {
+            store
+                .produce_expected_wake(
+                    "alpha",
+                    "fixture",
+                    &target,
+                    WakeIntent {
+                        purpose,
+                        source_event_id,
+                        source_turn_id,
+                        priority: 0,
+                        ttl_seconds: 600,
+                    },
+                )
+                .unwrap()
+        };
+        let coding = publish(
+            WakePurpose::NewTask,
+            &source,
+            &format!("initial-context-{}", "b".repeat(64)),
+        );
+        let prior = sent(&store, &host, &coding.event_id);
+        let next = publish(WakePurpose::ManualEndTurn, &source, "turn-b");
+        drop(host);
+        atomic(
+            &store.root().join("control.json"),
+            &json!({"schemaVersion":1,"desired":"STOPPED"}),
+        )
+        .unwrap();
+        let queue = store.root().join(format!("queue/{}.json", next.event_id));
+        let original = std::fs::read(&queue).unwrap();
+        let observe = |allowed: Option<&crate::protocol::Event>, race: bool| {
+            reobserve_with_observer(
+                &store,
+                "alpha",
+                &target,
+                (&coding.event_id, allowed),
+                &|| Ok(()),
+                |commit| {
+                    if race {
+                        let mut changed = next.clone();
+                        changed.message = "changed".into();
+                        atomic(&queue, &changed)?;
+                    }
+                    commit()
+                },
+                |d, _, _| {
+                    assert_eq!(d, &prior);
+                    Ok(witness(d, "RESPONSE_COMPLETE"))
+                },
+            )
+        };
+        assert_eq!(
+            observe(None, false).unwrap_err(),
+            "BOOTSTRAP_SOURCE_QUEUE_PENDING"
+        );
+        assert_eq!(
+            observe(Some(&next), true).unwrap_err(),
+            "BOOTSTRAP_SOURCE_QUEUE_PENDING"
+        );
+        assert_ne!(
+            store
+                .timer(&coding.event_id)
+                .unwrap()
+                .unwrap()
+                .response_state,
+            ResponseState::Complete
+        );
+        std::fs::write(&queue, &original).unwrap();
+        let foreign = publish(
+            WakePurpose::ManualEndTurn,
+            &format!("web-work-{}", "d".repeat(64)),
+            "other-turn",
+        );
+        assert_eq!(
+            observe(Some(&next), false).unwrap_err(),
+            "BOOTSTRAP_SOURCE_QUEUE_PENDING"
+        );
+        std::fs::remove_file(
+            store
+                .root()
+                .join(format!("queue/{}.json", foreign.event_id)),
+        )
+        .unwrap();
+        let witness_file = store
+            .root()
+            .join(format!("logs/submission-start-{}.json", next.event_id));
+        std::fs::write(&witness_file, b"unknown").unwrap();
+        assert_eq!(
+            observe(Some(&next), false).unwrap_err(),
+            "BOOTSTRAP_SOURCE_QUEUE_PENDING"
+        );
+        std::fs::remove_file(witness_file).unwrap();
+        let out = observe(Some(&next), false).unwrap();
+        assert_eq!(out["responseState"], "COMPLETE");
+        assert_eq!(out["sendAttempted"], false);
+        assert_eq!(std::fs::read(queue).unwrap(), original);
+        assert_eq!(store.delivery(&coding.event_id).unwrap(), Some(prior));
+        assert!(store.delivery(&next.event_id).unwrap().is_none());
+        assert!(store.timer(&next.event_id).unwrap().is_none());
     }
 
     fn timer_bytes(store: &Store) -> Vec<u8> {
@@ -435,7 +581,7 @@ mod tests {
             &store,
             "alpha",
             &delivery.target,
-            event,
+            (event, None),
             &|| Ok(()),
             |_| panic!("missing witness cannot commit"),
             |_, _, _| panic!("missing witness cannot open a browser"),
@@ -452,7 +598,7 @@ mod tests {
             &store,
             "alpha",
             &delivery.target,
-            event,
+            (event, None),
             &|| Ok(()),
             |commit| commit(),
             |current, _, _| {
@@ -481,7 +627,7 @@ mod tests {
             &store,
             "alpha",
             &delivery.target,
-            "alpha-1",
+            ("alpha-1", None),
             &|| Ok(()),
             |commit| commit(),
             |current, _, _| {
@@ -548,7 +694,7 @@ mod tests {
                 &store,
                 "alpha",
                 &delivery.target,
-                "alpha-1",
+                ("alpha-1", None),
                 &|| Ok(()),
                 |_| panic!("failed assistant must not commit completion"),
                 |_, _, _| Err(reason.into()),
@@ -766,7 +912,7 @@ mod tests {
             &store,
             "alpha",
             &delivery.target,
-            "alpha-1",
+            ("alpha-1", None),
             &|| {
                 assert!(
                     !registry_locked.get(),
@@ -816,7 +962,7 @@ mod tests {
                 &store,
                 "alpha",
                 &delivery.target,
-                "alpha-1",
+                ("alpha-1", None),
                 &|| {
                     if cancelled.get() {
                         Err(reason.into())
@@ -880,7 +1026,7 @@ mod tests {
             &store,
             "alpha",
             &delivery.target,
-            "alpha-1",
+            ("alpha-1", None),
             &|| Ok(()),
             |_| Err("WEB_REVIEW_TARGET_CHANGED".into()),
             |current, _, _| Ok(witness(current, "RESPONSE_COMPLETE")),

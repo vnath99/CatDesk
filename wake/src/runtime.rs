@@ -32,7 +32,7 @@ pub use install_selection::{
 };
 #[path = "runtime_response.rs"]
 mod response;
-pub use reobserve::reobserve_sent_response_guarded;
+pub use reobserve::{reobserve_sent_response_guarded, reobserve_task_response_guarded};
 #[path = "runtime_readiness.rs"]
 mod readiness;
 #[path = "runtime_review_reconcile.rs"]

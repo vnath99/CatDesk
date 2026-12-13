@@ -427,6 +427,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(wake["deliveryProved"], false);
+        let id = prior["eventId"].as_str().unwrap();
+        let waiting =
+            super::super::waiting_self_wake(&scope, &record, &record.target, &store, id).unwrap();
+        assert_eq!(waiting.event_id, wake["eventId"].as_str().unwrap());
+        assert!(
+            super::super::waiting_self_wake(&scope, &record, &record.target, &store, "foreign")
+                .is_err()
+        );
+        assert!(super::super::waiting_self_wake(&scope, &record, &wrong, &store, id).is_err());
         assert_eq!(
             queue(&scope, &record, &record.target, &store).unwrap_err(),
             "WEB_TASK_CHECKPOINT_WAKE_ALREADY_RECORDED"

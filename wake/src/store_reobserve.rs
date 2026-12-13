@@ -6,6 +6,7 @@ pub(crate) struct ResponseReobservation {
     pub delivery: Delivery,
     pub timer: TurnTimer,
     journal_id: String,
+    pub pending_manual: Option<Event>,
 }
 
 impl Store {
@@ -140,7 +141,58 @@ impl Store {
             delivery,
             timer,
             journal_id,
+            pending_manual: None,
         })
+    }
+
+    // A verified self-Wake can be queued while its own coding turn is still
+    // observed. It must remain unclaimed through the timer CAS. Do not admit
+    // sibling events, another source, or partial submission evidence.
+    pub(crate) fn check_waiting_manual(&self, prior: &Delivery, pending: &Event) -> Result<()> {
+        let _lock = self.read_lock()?;
+        self.check_waiting_manual_locked(prior, pending)
+    }
+
+    fn check_waiting_manual_locked(&self, prior: &Delivery, pending: &Event) -> Result<()> {
+        let project = &prior.event.project_id;
+        let target = &prior.target;
+        let metadata = prior
+            .event
+            .wake_metadata()?
+            .ok_or("BOOTSTRAP_SOURCE_QUEUE_PENDING")?;
+        if metadata.purpose != crate::protocol::WakePurpose::NewTask
+            || !metadata.source_turn_id.starts_with("initial-context-")
+            || pending.is_expired_at(now())?
+            || pending
+                .wake_metadata()?
+                .is_none_or(|next| next.source_event_id != metadata.source_event_id)
+            || self
+                .unclaimed_task_manual_wake_locked(&pending.event_id, project, target)?
+                .as_ref()
+                != Some(pending)
+        {
+            return Err("BOOTSTRAP_SOURCE_QUEUE_PENDING".into());
+        }
+        for other in self.events_locked()? {
+            if other.project_id == *project
+                && other.target_generation == target.generation
+                && other != *pending
+                && !self
+                    .read_delivery(&other.event_id)?
+                    .is_some_and(|d| matches!(d.phase, Phase::Sent | Phase::Stale))
+            {
+                return Err("BOOTSTRAP_SOURCE_QUEUE_PENDING".into());
+            }
+        }
+        if self.read_timers_locked(Some(project))?.iter().any(|timer| {
+            timer.target_generation == target.generation
+                && timer.target_digest == target.digest
+                && timer.event_id != prior.event.event_id
+                && timer.response_state != ResponseState::Complete
+        }) {
+            return Err("BOOTSTRAP_SOURCE_TURN_PENDING".into());
+        }
+        Ok(())
     }
 
     pub(crate) fn finish_response_reobservation(
@@ -156,6 +208,9 @@ impl Store {
         )?;
         if delivery != attempt.delivery || timer != attempt.timer {
             return Err("RESPONSE_REOBSERVE_RECORD_CHANGED".into());
+        }
+        if let Some(pending) = &attempt.pending_manual {
+            self.check_waiting_manual_locked(&delivery, pending)?;
         }
         let complete = crate::runtime::validate_response_observation(&delivery, witness)?;
         // The witness is durable before the timer changes. It is not itself a

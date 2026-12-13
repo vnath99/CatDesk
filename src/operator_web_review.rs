@@ -251,13 +251,62 @@ pub(super) fn reobserve(workspace: &Path, project: &str, event: &str) -> Result<
         }
         lease.check_target(&target)
     };
-    let result = catdesk_wake::runtime::reobserve_sent_response_guarded(
+    // A pending self-Wake cannot be delivered until its coding turn completes.
+    // Resolve only that dependency under this project's existing exclusive lease.
+    let waiting = || -> Result<_, String> {
+        let Some(prior) = store.delivery(event)? else {
+            return Ok(None);
+        };
+        let Some(meta) = prior.event.wake_metadata()? else {
+            return Ok(None);
+        };
+        if meta.purpose != catdesk_wake::protocol::WakePurpose::NewTask
+            || !meta.source_turn_id.starts_with("initial-context-")
+            || prior.target != target
+            || prior.event.project_id != project
+        {
+            return Ok(None);
+        }
+        let mut matched = false;
+        for queued in store.events()? {
+            if queued.project_id == project
+                && queued.target_generation == target.generation
+                && queued.wake_metadata()?.is_some_and(|m| {
+                    m.purpose == catdesk_wake::protocol::WakePurpose::ManualEndTurn
+                        && m.source_event_id == meta.source_event_id
+                })
+                && store.delivery(&queued.event_id)?.is_none()
+            {
+                matched = true;
+                break;
+            }
+        }
+        if !matched {
+            return Ok(None);
+        }
+        let record = crate::web_work_state::WorkLedger::record_for_event(
+            workspace,
+            project,
+            &meta.source_event_id,
+        )?
+        .ok_or("WEB_REVIEW_TASK_BINDING_REQUIRED")?;
+        let scope = resolve_registered_project_from_control_root(workspace, project)
+            .map_err(|_| "WEB_REVIEW_PROJECT_UNAVAILABLE")?;
+        crate::project_mcp_task::waiting_self_wake(&scope, &record, &target, &store, event)
+            .map(Some)
+    };
+    let pending = waiting()?;
+    let result = catdesk_wake::runtime::reobserve_task_response_guarded(
         &store,
         project,
         &target,
         event,
+        pending.as_ref(),
         &check_pair,
         |commit| {
+            if pending.is_some() && waiting()? != pending {
+                return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
+            }
             registry.with_registration_lock(|| {
                 // Binding takes this registration lock before its Wake CAS. Do not
                 // reacquire the global paired-target mutex while holding it.

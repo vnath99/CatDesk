@@ -36,7 +36,7 @@ pub(crate) use manual_delivery::{
 mod recovery;
 pub(crate) use context_delivery::{
     InitialContextAction, prepare_initial_context, retry_initial_context,
-    run_initial_context_handoff,
+    run_initial_context_handoff, waiting_self_wake,
 };
 
 #[path = "project_task_git.rs"]

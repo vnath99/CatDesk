@@ -813,6 +813,34 @@ fn continuation_message(
     )
 }
 
+/// Read-only proof for the exact original coding turn that queued its own
+/// continuation. Never publish, move, retire, or submit the waiting event.
+pub(crate) fn waiting_self_wake(
+    scope: &ResolvedProjectScopeV1,
+    record: &crate::web_work_state::WorkRecord,
+    target: &Target,
+    store: &catdesk_wake::store::Store,
+    event_id: &str,
+) -> Result<catdesk_wake::protocol::Event, String> {
+    let (reference, payload, root) = load(scope, record, target)?;
+    if record.target != *target
+        || payload.context.get("nativeQueue").is_some()
+        || state(&root, &reference)?.phase != "SENT"
+        || continuation_identity(&reference, record)? != event_id
+    {
+        return Err("WEB_TASK_CONTEXT_CONTINUATION_CHANGED".into());
+    }
+    crate::web_work::require_assignment_source(
+        &scope.control_workspace,
+        &scope.project.project_id,
+        record,
+        true,
+    )?;
+    let (_, pending) = next_manual_wake(scope, record, target, store)?;
+    require_manual_wake_checkpoint(scope, record)?;
+    Ok(pending)
+}
+
 fn queue_continuation(
     scope: &ResolvedProjectScopeV1,
     record: &crate::web_work_state::WorkRecord,

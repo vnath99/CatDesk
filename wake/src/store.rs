@@ -1627,6 +1627,9 @@ impl Store {
     }
     fn read_timers(&self, project: Option<&str>) -> Result<Vec<TurnTimer>> {
         let _lock = self.read_lock()?;
+        self.read_timers_locked(project)
+    }
+    fn read_timers_locked(&self, project: Option<&str>) -> Result<Vec<TurnTimer>> {
         let mut timers = Vec::new();
         for entry in fs::read_dir(self.root.join("turns")).map_err(|_| "TURN_TIMER_UNAVAILABLE")? {
             let path = entry.map_err(|_| "TURN_TIMER_UNAVAILABLE")?.path();
@@ -1749,6 +1752,9 @@ impl Store {
 
     pub fn events(&self) -> Result<Vec<Event>> {
         let _lock = self.read_lock()?;
+        self.events_locked()
+    }
+    fn events_locked(&self) -> Result<Vec<Event>> {
         let mut events = Vec::new();
         for entry in fs::read_dir(self.root.join("queue")).map_err(|_| "QUEUE_UNAVAILABLE")? {
             let path = entry.map_err(|_| "QUEUE_UNAVAILABLE")?.path();
