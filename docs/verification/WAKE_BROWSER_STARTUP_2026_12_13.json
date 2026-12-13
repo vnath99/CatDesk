@@ -1,0 +1,52 @@
+{
+  "observedUtc": "2026-12-13T17:59:07.300186+00:00",
+  "source": "e4a6812b8cfcd18f9c3a00f3391e75cc568aef5a",
+  "classification": "DEVELOPMENT_WINDOWS_FIXTURE",
+  "finding": "Browser startup inherited the caller directory. SeleniumBase derives its download folder and driver locks from that directory. The adapter labelled every PermissionError as a profile failure.",
+  "change": "Pin the child working directory to the existing Wake root like login and readiness. Classify only a single unambiguous path under the profile or download folder. Other permission errors retain a generic startup diagnosis.",
+  "gitBlobs": {
+    "src/operator_web_review.rs": "48c354835dffe4e2a95ca85773369f5431b1f44c",
+    "wake/adapter.py": "c59172b54a8f47a1a68a98fbbff76508691bf8ad",
+    "wake/src/runtime.rs": "e599df323e3581814c31e88e913862c93c73395a",
+    "wake/src/runtime_snapshot.rs": "d8e5c90cb83216b32d5705adb7aebca7918c5b22",
+    "wake/tests/test_adapter.py": "f2f020e9deba82bca06b0aca712b1fd95a153051"
+  },
+  "windowsRustTests": [
+    "runtime::browser_process_root_tests::adapter_pins_child_directory_without_changing_artifact_or_browser_arguments",
+    "runtime::browser_process_root_tests::non_local_verbatim_root_is_refused_at_browser_boundary",
+    "runtime::browser_process_root_tests::ordinary_absolute_drive_root_is_preserved",
+    "runtime::browser_process_root_tests::verbatim_local_drive_root_is_normalized_only_for_browser_processes",
+    "runtime::snapshot::tests::snapshot_diagnostic_error_vocabulary_matches_bounded_component_codes"
+  ],
+  "adapter": {
+    "python": "3.12.10",
+    "adapterSha256": "ccb2db2dbacf645a38969f7d0b2314f38ebb2ab859a6acaac9a782cb2d2fb9e4",
+    "childWorkingDirectoryCases": {
+      "ordinary": "BROWSER_DOWNLOADS_ACCESS_DENIED",
+      "verbatim": "BROWSER_DOWNLOADS_ACCESS_DENIED",
+      "foreign": "BROWSER_STARTUP_ACCESS_DENIED"
+    },
+    "tests": [
+      "test_startup_reason_attributes_only_unambiguous_permission_paths",
+      "test_startup_reason_emits_only_redacted_attention_before_ready",
+      "test_startup_reason_handles_verbatim_drive_downloads_only_under_root",
+      "test_startup_reason_is_fixed_and_non_sensitive"
+    ]
+  },
+  "operatorDiagnosticCodesChecked": [
+    "BROWSER_PROFILE_ACCESS_DENIED",
+    "BROWSER_STARTUP_ACCESS_DENIED",
+    "BROWSER_DOWNLOADS_ACCESS_DENIED"
+  ],
+  "changedRustFilesFormat": "PASS",
+  "checksumsSha256": {
+    "cargo-1.private.txt": "6ef8d99a00e8aea2a556f3c18d043361f029cec76cda83ae383fb159374ae271",
+    "adapter-diagnostics.private.json": "e601c9f12b95275a4aebd33c7866e22de74caa748cd6549da3d121c703c2f48d"
+  },
+  "limits": [
+    "The installed error has no path evidence. The actual denied resource remains unknown.",
+    "Synthetic permission failures and real Windows child directories. No browser, production control or submission.",
+    "Operator diagnostic vocabulary checked statically. No backend build or installation. No new retry authority."
+  ],
+  "uninterruptedInstalledCycles": 0
+}

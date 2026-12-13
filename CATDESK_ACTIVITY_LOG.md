@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 17:59 UTC** Wake inherited its caller directory and labelled every permission failure as a profile denial. The development fix pins the Wake directory and distinguishes profile, download and unspecified startup failures. Five Windows Rust checks, four adapter tests and three child directory cases passed. The actual installed denial remains unattributed. [Startup evidence](docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json)
+
 **2026-12-13 17:51 UTC** Full recovery used explicit start and could override a saved stop or pause. The corrected launcher calls the existing lease-protected conditional start through WakeHost. The Windows CLI, six launcher cases per shell, four integrated intent cases, two install conflict refusals and the bootstrap suite passed. This is development evidence only. Installed Web acceptance remains 0 of 3. [Wake recovery evidence](docs/verification/WAKE_RECOVERY_INTENT_2026_12_13.json)
 
 **December 13, 17:43 UTC.** **Archived the authorized predecessor and promoted the combined release.** The original seven records and handoff still match. The launcher initially rejected a 100 ns timestamp precision difference before native preflight. Pinning both observations allowed one confirmation. The monitor restored serving. v5 verified the installed hash. The first invitation remains queued after scoped owner refusal. No model delegation, service restart command or historical resend occurred. [Promotion and delivery evidence](docs/verification/WEB_BACKEND_PROMOTED_2026_12_13.json)
@@ -1920,3 +1922,11 @@ Evidence: [docs/verification/WEB_BACKEND_PROMOTED_2026_12_13.json](docs/verifica
 Agent: Codex. Source: 24a5278a16f08f14edf5f8ae3496cc2a9569a9b0. Outcome: partial. Full recovery used explicit start and could override a saved stop or pause. The corrected launcher calls the existing lease-protected conditional start through WakeHost. The Windows CLI, six launcher cases per shell, four integrated intent cases, two install conflict refusals and the bootstrap suite passed. This is development evidence only. Installed Web acceptance remains 0 of 3. Next: Resolve the current general WakeHost ownership decision before A1. Preserve the original request and October submission. For restart qualification, release the compatible WakeHost before the new launcher and verify persisted intent after real logon.
 
 Evidence: [docs/verification/WAKE_RECOVERY_INTENT_2026_12_13.json](docs/verification/WAKE_RECOVERY_INTENT_2026_12_13.json); command: Offline manual_cli test, real bounded launcher and fixture WakeHost, lock and pending handoff refusals, PowerShell bootstrap tests; exit 0; SHA-256 4e772a95cdfa2e127d8b8382e22ee4dbb7d8bfe7d5b894bafe67cd082da58c46.
+
+<!-- catdesk-activity:dec13-wake-adapter-startup sha256:07cb0f34f8887dbf3132bd4ab5c0b13793cf97004c7844d3225d9f3441bc0960 -->
+
+## 2026-12-13T17:59:07.300186+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: e4a6812b8cfcd18f9c3a00f3391e75cc568aef5a. Outcome: partial. Wake inherited its caller directory and labelled every permission failure as a profile denial. The development fix pins the Wake directory and distinguishes profile, download and unspecified startup failures. Five Windows Rust checks, four adapter tests and three child directory cases passed. The actual installed denial remains unattributed. Next: Keep the queued A1 request and the unrelated October submission intact. Resolve the specific general WakeHost stop decision before first scoped delivery. Qualify the diagnostic correction with a future compatible release.
+
+Evidence: [docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json](docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json); command: Offline Wake library startup and diagnostic filters, adapter startup_reason tests and isolated Windows child path checks; exit 0; SHA-256 89cd5fe1f5734b321c557b90a95269b4cce9d40c54e5f8a976d0f5e77eaac220.
