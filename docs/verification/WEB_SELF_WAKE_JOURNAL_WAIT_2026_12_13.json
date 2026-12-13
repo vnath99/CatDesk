@@ -1,0 +1,58 @@
+{
+  "observedUtc": "2026-12-13T18:19:34.004675+00:00",
+  "developmentSource": "4ca9635f407d850afdbf83f899f3eda4813392bf",
+  "installedSource": "706e88b6b01c7280d534d0efb89879f922c106ee",
+  "classification": "LIVE_SCHEDULER_OBSERVATION_AND_OFFLINE_WINDOWS_REGRESSION",
+  "priorReadiness": "WEB_A1_INSTALLED_READINESS_2026_12_13.json",
+  "observations": [
+    {
+      "tickUtc": "2026-12-13T17:55:06+00:00",
+      "project": "A1",
+      "stage": "ATTENTION",
+      "reason": "WEB_WORK_SOURCE_SENT_REQUIRED",
+      "retryAfterSeconds": 1200,
+      "consecutiveFailures": 3
+    },
+    {
+      "tickUtc": "2026-12-13T18:15:06+00:00",
+      "project": "A1",
+      "stage": "ATTENTION",
+      "reason": "PROJECT_TASK_ARCHIVE_UNAVAILABLE",
+      "consecutiveFailures": 4,
+      "retryAfterSeconds": 1800,
+      "sourceRecordSha256": "d8291c9c908e732737ce004cbbd4be061b4f71268d86995def4caf67d81e1d8d"
+    },
+    {
+      "tickUtc": "2026-12-13T18:15:06+00:00",
+      "project": "B1",
+      "stage": "MANUAL_WAKE_IDLE",
+      "pendingWork": false
+    }
+  ],
+  "cause": "Opt-in automatic delivery attempted ordinary source and journal admission as soon as an assignment existed. The queued source had no receipt. After delivery, a prepared assignment with no first tool call had no journal directory. Both states fed the failure delay.",
+  "correction": "Only the automatic selector can defer an intact association awaiting its journal. It verifies the archive and scope, checks revocation and source publication, and requires the normal source receipt for an existing current-target delivery. No browser runs in this wait. The existing sender remains authoritative for any journal. A proved manual Wake send resets the retry counter and retains prior failure information.",
+  "checks": [
+    "operator_facade::web::auto::tests::automatic_manual_wake_current_target_and_project_are_required",
+    "operator_facade::web::auto::tests::automatic_manual_wake_idle_and_corrupt_work_never_invent_tasks",
+    "operator_facade::web::auto::tests::automatic_manual_wake_legacy_is_inert_even_with_observation_enabled",
+    "operator_facade::web::auto::tests::automatic_manual_wake_opt_in_delegates_once_without_requiring_global_host",
+    "operator_facade::web::auto::tests::automatic_manual_wake_revocation_is_checked_at_sender_boundary",
+    "operator_facade::web::auto::tests::automatic_manual_wake_stopped_owner_cannot_start_or_continue_sender",
+    "operator_facade::web::auto::tests::automatic_manual_wake_tick_retains_timeout_instead_of_claiming_delivery",
+    "operator_facade::web::auto::tests::automatic_manual_wake_tick_uses_opted_sender_before_global_host_gate",
+    "operator_facade::web::auto::tests::automatic_manual_wake_unknown_is_not_retried_and_sibling_can_progress",
+    "operator_facade::web::auto::tests::automatic_manual_wake_waits_for_first_call_without_backoff_or_replay",
+    "operator_facade::web::rollover::tests::automatic_retry_is_durable_bounded_and_scoped_without_extending_on_wait",
+    "web_context_control::tests::automatic_manual_wake_policy_is_optional_explicit_and_legacy_wire_stable",
+    "web_work::manual_delivery::tests::automatic_manual_wake_guard_stops_before_scope_state_or_browser",
+    "web_work::manual_delivery::tests::manual_wake_delivery_retains_lease_until_fence_then_allows_scoped_task_progress"
+  ],
+  "checkLogSha256": "79b32238a11338285770a5c0afcd5c2dd35f6f07188b246f35227e1c2863c48b",
+  "formatting": "PASS",
+  "limits": [
+    "Production unchanged. Do not clear installed retries or send another invitation.",
+    "An idle second project does not prove two-project execution. A missing journal never authorizes a new call or replay.",
+    "The one-time private handoff still requires specific operator consent. No handoff or task call occurred."
+  ],
+  "uninterruptedInstalledCycles": 0
+}

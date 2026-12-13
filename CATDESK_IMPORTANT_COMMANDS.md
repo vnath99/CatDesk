@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-13 18:19 UTC** Check the per-project automation stage and nextAttemptUtc before diagnosing a delayed self-Wake. On development 4ca9635, AWAITING_TASK_JOURNAL is a passive wait. It grants no retry or replay. Never reset the delay or submit a second Wake to force progress. [Scheduler evidence](docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json)
+
 **2026-12-13 18:11 UTC** For the existing A1 assignment, work deliver has already succeeded. Do not repeat it. After explicit private handoff consent, use the installed operator web work context-send with the original association pins only if still PREPARED and unsent. Keep private inputs and keys out of logs and Git. [Installed Web readiness](docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json)
 
 **2026-12-13 17:59 UTC** On installed dev.85, BROWSER_PROFILE_ACCESS_DENIED can mean any startup permission refusal. Do not reset the profile or change ACLs on that signal alone. After a compatible upgrade, BROWSER_DOWNLOADS_ACCESS_DENIED identifies the downloads area and BROWSER_STARTUP_ACCESS_DENIED leaves the resource unspecified. [Startup evidence](docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json)

@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 18:19 UTC** The installed scheduler penalized A1 before its first tool call. Queued and delivered invitation states produced 20 and 30 minute delays. B1 remained idle. The automatic sender now waits for the first task journal in development. All 14 focused Windows tests passed. [Scheduler evidence](docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json)
+
 **2026-12-13 18:11 UTC** The original WakeHost exited through normal stop. The October fence stayed intact. A1 reached SENT and COMPLETE with exact USER proof. The registered Web chat confirmed serving parity and cached v5 transport. The task grant is local and the prepared private handoff has zero attempts. [Installed Web readiness](docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json)
 
 **2026-12-13 17:59 UTC** Wake inherited its caller directory and labelled every permission failure as a profile denial. The development fix pins the Wake directory and distinguishes profile, download and unspecified startup failures. Five Windows Rust checks, four adapter tests and three child directory cases passed. The actual installed denial remains unattributed. [Startup evidence](docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json)
@@ -1940,3 +1942,11 @@ Evidence: [docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json](docs/verifica
 Agent: Codex. Source: b8b63e641118f4c7b86f84c1bf6bf8a98073c417. Outcome: partial. The original WakeHost exited through normal stop. The October fence stayed intact. A1 reached SENT and COMPLETE with exact USER proof. The registered Web chat confirmed serving parity and cached v5 transport. The task grant is local and the prepared private handoff has zero attempts. Next: Obtain specific consent for the existing task key and context to the paired A1 destination. Revalidate the original grant, target, clean base and unsent state before one scoped handoff. Never repeat the invitation.
 
 Evidence: [docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json](docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json); command: Installed WakeHost stop, operator web work deliver, operator web review read, paired grant and local preparation, delivery and turn verification; exit 0; SHA-256 43c3294b70c60dd31ab2e5ce0adc20360049e840d3a5b14ccadf95a088a6ae2e.
+
+<!-- catdesk-activity:dec13-manual-wake-awaits-task-journal sha256:80e697abc32dfc4782a65691209bf6019ecec630116cc2322f4e16e795fbbd4a -->
+
+## 2026-12-13T18:19:34.004675+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 4ca9635f407d850afdbf83f899f3eda4813392bf. Outcome: partial. The installed scheduler penalized A1 before its first tool call. Queued and delivered invitation states produced 20 and 30 minute delays. B1 remained idle. The automatic sender now waits for the first task journal in development. All 14 focused Windows tests passed. Next: Preserve the installed retry schedule and pending A1 context. Obtain specific private handoff consent. Measure the real checkpoint to self-Wake interval and retain both timer receipts. Qualify 4ca9635 with the next compatible backend.
+
+Evidence: [docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json](docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json); command: Offline Windows catdesk tests for automatic manual Wake, delayed retries and leased delivery through the submission fence; exit 0; SHA-256 dd700fa0e408b7da4868ab9addf37ca0bd06b89241d72c468e80b7e1f5798410.
