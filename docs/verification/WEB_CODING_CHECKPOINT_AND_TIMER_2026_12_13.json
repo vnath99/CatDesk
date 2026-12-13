@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-13T19:07:43Z",
+  "installedSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+  "sourceCommit": "cc09cda0d90ddefa61f638a41e59b9ac593fa22a",
+  "A1": {
+    "assignment": "NEW_FILES",
+    "readbackVerified": true,
+    "result": "READ_OF_ABSENT_ASSIGNED_PATH",
+    "edits": 0,
+    "replayed": false,
+    "taskRetained": true
+  },
+  "B1": {
+    "transport": "Existing installed v5",
+    "assignment": "NEW_FILES",
+    "preSubmitRefusal": "WEB_WORK_TARGET_CHANGED",
+    "originalReadFailure": "NOT_RETAINED",
+    "preSubmitProof": "ATTENTION_PRE_SUBMIT, no submission fence or receipt. Same assignment and target revalidated before guarded preparation.",
+    "privateSubmissions": 1,
+    "native": {
+      "status": "PASS",
+      "toolCalls": 8,
+      "verificationCalls": 1,
+      "checkpoint": "dd55425ed4eaab9c05555f66da54251ecb11ca26",
+      "changedFiles": 2,
+      "nativeCodexToolCallsRecorded": 0,
+      "verificationModelCallsRecorded": 0,
+      "manualWakeCalls": 1
+    },
+    "base": "ca74181eab1ef3f703b3fe4c216687d2c4c7b097",
+    "paths": [
+      "examples/csv_totals.py",
+      "examples/test_csv_totals.py"
+    ],
+    "clean": true,
+    "codingDelivery": {
+      "timeout": {
+        "beforeSubmitCalls": 1,
+        "beforeSubmitMaxMs": 121,
+        "elapsedMs": 180113,
+        "guardCheckCalls": 116,
+        "guardCheckMaxMs": 144,
+        "lastAdapterStage": "GENERATION_ACTIVE",
+        "maximumSeconds": 180,
+        "schemaVersion": 1,
+        "timingCapped": false
+      },
+      "initialPhase": "SUBMITTING",
+      "reconciliation": "COMMITTED",
+      "evidence": "EXACT_USER_MESSAGE_APPENDED",
+      "receiptRecordSha256": "e247d8aeaada7d77ffaa3e20e58baf4ac8c8de3d78d0d5875914841154e3c2a3",
+      "replayed": false,
+      "maintenanceReobservation": "COMPLETE",
+      "completionObservedUtc": 1797188839,
+      "timerAfterSha256": "88481819d0098b3cd651c2fe102b44cbd8832d0035e99594b896c13f5ff497d2",
+      "timerBeforeSha256": "3dc052fc812fa3ceca915727d1a831be6ab8915d61655722443790c40dc47b2d",
+      "sendAttempted": false,
+      "originalDeliveryAndWaitingWakePreserved": true
+    },
+    "circularWait": [
+      "SCOPED_REVIEW_PROJECT_BUSY",
+      "BOOTSTRAP_SOURCE_QUEUE_PENDING"
+    ],
+    "uninterrupted": false,
+    "selfWake": "QUEUED_NOT_YET_DELIVERED"
+  },
+  "recoveryController": {
+    "sourceCommit": "fe5a957266db083d3e59b4aaf20bfc5f30bbdb02",
+    "sha256": "bb90e74f916e83287afc5f2dd7606d74ca4bf09eaa6dd4919b4600001a187176",
+    "length": 79089664,
+    "installed": false,
+    "purpose": "SINGLE_NO_SEND_CODING_TIMER_OBSERVATION",
+    "lockfiles": {
+      "Cargo.lock": "2533e7de0170581cb7f1f7eb740540feb20d14ed1de7b3a877952ff31af3f6bb",
+      "wake/Cargo.lock": "b5111ee182d8233b2d026ad51c7e0232ef669784dcd634234785ee54c191034b"
+    },
+    "logs": {
+      "wake1": "cae91cd33d2096109a92663c47e98ebc787cb87de226b85013f2b86a45cfde30",
+      "task1": "41d3eea69755bb9c3a13b556eb0388580e3f244295940ef5397650ba35e181c4",
+      "lint-task": "35484af02bb0649228e4a69b418567a8c62a43f8729ae778e3710b4f68a45d98",
+      "lint-wake": "42724ce03d2c3b4d3ef900a222ab915291c19bbe7bdeff5ea6af510248387a03",
+      "build": "78df6e75fc2a220fce60c434b3ce3d415a6d629bbd724ce9fe925c1b6241ba47"
+    },
+    "independentSourceAssessmentAtObservation": "ORIGINAL_REVIEW_SENT_GENERATION_ACTIVE"
+  },
+  "tests": {
+    "wakeReobservation": 18,
+    "backendHandoff": 3,
+    "changedBusyReadFixture": 1,
+    "strictClippy": [
+      "wake",
+      "catdesk"
+    ],
+    "busyReadLogSha256": "bf6923dce2235edd9977b46236ec505bb41cb343b793e86b6f9638b9f592690f"
+  },
+  "B2": {
+    "preflight": "FRESH_ASSIGNMENT_VALIDATED",
+    "base": "dd55425ed4eaab9c05555f66da54251ecb11ca26",
+    "isolated": true,
+    "executionGranted": false
+  },
+  "consecutiveUninterrupted": 0,
+  "productionChanged": false,
+  "releaseApprovalClaimed": false
+}

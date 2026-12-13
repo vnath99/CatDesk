@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 19:07 UTC** Installed B1 Web coding completed two edits, independent verification and a scoped Git checkpoint. Recovered the original receipt and timer without a resend while preserving the exact waiting self-Wake. A1 retained a failed absent-file read. [B1 evidence](docs/verification/WEB_CODING_CHECKPOINT_AND_TIMER_2026_12_13.json)
+
 **2026-12-13 18:27 UTC** Installed operator web status confirmed both paired targets. Development doctor now directs registry and queue checks to status and separates installed browser preflight from development inspection. Both PowerShell hosts passed 226 assertions each. [Doctor evidence](docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json)
 
 **2026-12-13 18:19 UTC** The installed scheduler penalized A1 before its first tool call. Queued and delivered invitation states produced 20 and 30 minute delays. B1 remained idle. The automatic sender now waits for the first task journal in development. All 14 focused Windows tests passed. [Scheduler evidence](docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json)
@@ -1960,3 +1962,11 @@ Evidence: [docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json](docs/ve
 Agent: Codex. Source: bee8523d2b8c653076da57a97e892509f363b701. Outcome: partial. Installed operator web status confirmed both paired targets. Development doctor now directs registry and queue checks to status and separates installed browser preflight from development inspection. Both PowerShell hosts passed 226 assertions each. Next: Keep the A1 assignment prepared. Check its original bindings and delivery state before a specifically authorized private handoff. Preserve the existing invitation, journal and pending retry schedule.
 
 Evidence: [docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json](docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json); command: Installed operator web status and development scripts/test-catdesk-doctor.ps1 on PowerShell 7 and Windows PowerShell; exit 0; SHA-256 936809b90363f4787a112412df795aa7e150ef618442eb5c30f5ac7dead2f379.
+
+<!-- catdesk-activity:dec13-b1-web-checkpoint-timer sha256:b31f1e8bf55a6938e8f8b8e4a9ab6796d9d4de8d65d665884c52a11a5027b9bd -->
+
+## 2026-12-13T19:07:43Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: cc09cda0d90ddefa61f638a41e59b9ac593fa22a. Outcome: partial. Installed B1 Web coding completed two edits, independent verification and a scoped Git checkpoint. Recovered the original receipt and timer without a resend while preserving the exact waiting self-Wake. A1 retained a failed absent-file read. Next: Observe the original B1 automated Wake and verify the next response against the same commit before closure. Preserve A1 and release gates. B2 passed isolated assignment preflight only.
+
+Evidence: [docs/verification/WEB_CODING_CHECKPOINT_AND_TIMER_2026_12_13.json](docs/verification/WEB_CODING_CHECKPOINT_AND_TIMER_2026_12_13.json); command: Installed B1 task_inventory, receipt reconciliation and scoped reobserve. Windows Wake and handoff regressions with strict Clippy; exit 0; SHA-256 df3ec5751a70ee9efdf06540d5f35e11e4e2d8ae4572bec323a97ab7dcf97307.

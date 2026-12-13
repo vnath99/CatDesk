@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-13 19:07 UTC** When a confirmed coding receipt is waiting on its own queued self-Wake, use the qualified maintenance controller containing fe5a957 from the installed control root with `operator web review reobserve --project-id PROJECT --event-id CODING_EVENT`. Verify the original receipt, checkpoint and unclaimed Wake first. Never run this against the waiting Wake ID or resubmit a timed-out send. Only a COMPLETE timer clears this wait. [B1 evidence](docs/verification/WEB_CODING_CHECKPOINT_AND_TIMER_2026_12_13.json)
+
 **2026-12-13 18:27 UTC** Use the verified controller from the serving root with `operator web status`. Keep raw output local. Older doctor advice points to a missing projects command or a development profile. Follow the [guide](docs/CATDESK_USER_GUIDE.md) for scope, ownership and recovery. [Doctor evidence](docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json)
 
 **2026-12-13 18:19 UTC** Check the per-project automation stage and nextAttemptUtc before diagnosing a delayed self-Wake. On development 4ca9635, AWAITING_TASK_JOURNAL is a passive wait. It grants no retry or replay. Never reset the delay or submit a second Wake to force progress. [Scheduler evidence](docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json)
