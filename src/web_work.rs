@@ -199,12 +199,23 @@ fn context_action_using(
     )?;
     let held = std::cell::RefCell::new(Some(lease));
     let check = || {
-        prepared
-            .revalidate_registration()
-            .map_err(|_| "WEB_WORK_PROJECT_REGISTRATION_CHANGED")?;
-        let paired = mcp::operator_read_project_web_target(&workspace, &request.project_id)
-            .map_err(|_| "WEB_WORK_TARGET_CHANGED")?
-            .ok_or("WEB_WORK_TARGET_CHANGED")?;
+        // Only a busy read can be repeated. Never retry the sender, its
+        // submission callback, a missing target or a changed registration.
+        let mut retries = 2;
+        let paired = loop {
+            prepared
+                .revalidate_registration()
+                .map_err(|_| "WEB_WORK_PROJECT_REGISTRATION_CHANGED")?;
+            match mcp::operator_read_project_web_target_diagnosed(&workspace, &request.project_id) {
+                Ok(Some(paired)) => break paired,
+                Ok(None) => return Err("WEB_TARGET_UNBOUND".into()),
+                Err(failure) if failure.code == "WEB_TARGET_WAKE_CONFIG_BUSY" && retries > 0 => {
+                    retries -= 1;
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(failure) => return Err(failure.code.to_owned()),
+            }
+        };
         if paired.generation != target.generation
             || paired.url != target.url
             || protocol::digest(&paired.url) != target.digest
@@ -1915,6 +1926,19 @@ pub(crate) mod tests {
             |_, _, expected, _, check, handoff| {
                 lease_is_busy();
                 check()?;
+                if operation == "context-deliver-continuation" {
+                    let lock = std::fs::OpenOptions::new()
+                        .read(true)
+                        .write(true)
+                        .open(wake.root().join("transaction.lock"))
+                        .unwrap();
+                    lock.lock().unwrap();
+                    let result = check();
+                    drop(lock);
+                    assert_eq!(result.unwrap_err(), "WEB_TARGET_WAKE_CONFIG_BUSY");
+                    lease_is_busy();
+                    check()?;
+                }
                 assert!(handoff(&continuation, expected).is_err()); // CLAIMED is too early.
                 lease_is_busy();
                 wake.transition(
