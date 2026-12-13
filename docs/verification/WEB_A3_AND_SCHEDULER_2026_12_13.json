@@ -1,0 +1,1674 @@
+{
+  "priorRelease": "706e88b6b01c7280d534d0efb89879f922c106ee",
+  "scope": "Development evidence only. No producer or installation authority.",
+  "sourceCommit": "cf65f819150a16ef51cdec036e4ff1be487fae4a",
+  "tests": {
+    "total": 7,
+    "wake": 2,
+    "scopedDelivery": 4,
+    "publicError": 1,
+    "strictClippy": "PASS",
+    "logHashes": {
+      "invitation-cli-strict": "bd9475d43bf3e7b3981b4052f025c65e4c9b128b6b0aa7505b37bd373091cbb9",
+      "invitation-cli": "72ebdbc2b949e798f7576c0ae3f8c4b948cde3b0bcf2eff57832140fc8f88e21",
+      "invitation-rc": "a6f2b54903895f813c7677a79fc2d2335497066bde2917886870bedbc8efcf34",
+      "invitation-strict": "3437dc53ad6def4794bb560136d9851a329043eb82722ae2966b4577289634fc",
+      "invitation-wake-strict": "0976fb9a64cbc3760c6746ea582c681b16d115eaf0ad96cbaab975286389f607",
+      "invitation-wake": "188ea2010c76e20257cfad0b9eae95d8d2bfc4cbced8db441cef98171d51fa7c"
+    }
+  },
+  "invitationTimeout": {
+    "beforeSubmitCalls": 1,
+    "beforeSubmitMaxMs": 115,
+    "elapsedMs": 120126,
+    "guardCheckCalls": 116,
+    "guardCheckMaxMs": 190,
+    "lastAdapterStage": "GENERATION_ACTIVE",
+    "maximumSeconds": 120,
+    "schemaVersion": 1,
+    "timingCapped": false
+  },
+  "invitationChange": "Use existing 180-second limit for an ordinary invitation. No change to the manual Wake limit or number of sends.",
+  "manualCheck": "An exact delivered manual Wake now directs passive diagnostics to review reobserve. Existing response reader and receipt gates stay in place.",
+  "installedBackendSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+  "priorNativeReportSha256": "5dd8aece0e28ab7d0d2162bb09b23d77e917e4741f4af6dcb7fbbe3059f9dafd",
+  "reviewedSourceRanges": [
+    {
+      "review": "source",
+      "reviewedSource": "fe5a957266db083d3e59b4aaf20bfc5f30bbdb02",
+      "reportSha256": "6d3e051eff4c3c07472b33477895f5fb973763724f322f437cc23d0bd2f10659",
+      "scope": "Scoped independent assessment only. Whole-blob equality does not extend reviewed ranges.",
+      "citations": [
+        {
+          "path": "src/operator_web_review.rs",
+          "ranges": [
+            {
+              "startLine": 231,
+              "endLine": 330
+            }
+          ],
+          "blobSha": "b76e7ad779f5cadb8f1a1281f8dac1b75eef5fd1",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/project_task_context.rs",
+          "ranges": [
+            {
+              "startLine": 148,
+              "endLine": 284
+            },
+            {
+              "startLine": 331,
+              "endLine": 344
+            },
+            {
+              "startLine": 816,
+              "endLine": 843
+            }
+          ],
+          "blobSha": "b89122bc6375a46748ca9c44ba9467ac745c1c24",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/project_task_manual_wake.rs",
+          "ranges": [
+            {
+              "startLine": 1,
+              "endLine": 129
+            },
+            {
+              "startLine": 319,
+              "endLine": 432
+            },
+            {
+              "startLine": 433,
+              "endLine": 435
+            }
+          ],
+          "blobSha": "2150b1dbd96f6acd86ed9af588b851f228188747",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/runtime_reobserve.rs",
+          "ranges": [
+            {
+              "startLine": 1,
+              "endLine": 200
+            }
+          ],
+          "blobSha": "4d6fd78aebe138664ff1928dc6131935dfbca4b5",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/store_reobserve.rs",
+          "ranges": [
+            {
+              "startLine": 55,
+              "endLine": 230
+            },
+            {
+              "startLine": 231,
+              "endLine": 274
+            }
+          ],
+          "blobSha": "38f4e73521bdc1cd1f4e5659d1c88cd6bf183785",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/store.rs",
+          "ranges": [
+            {
+              "startLine": 1628,
+              "endLine": 1653
+            },
+            {
+              "startLine": 1753,
+              "endLine": 1811
+            },
+            {
+              "startLine": 1812,
+              "endLine": 1854
+            }
+          ],
+          "blobSha": "00b4088a6fdbb54820c00100fff47f400ee1c51e",
+          "unchangedWholeBlob": false
+        }
+      ]
+    },
+    {
+      "review": "pairing",
+      "reviewedSource": "a4b1b3fe41c8c2f567372c8241ae00c91be0e0de",
+      "reportSha256": "fa4d085417b0e9585c47909818fceb41e29164682ddba7655b8f9a87a1c93b9b",
+      "scope": "Scoped independent assessment only. Whole-blob equality does not extend reviewed ranges.",
+      "citations": [
+        {
+          "path": "src/web_work_manual_delivery.rs",
+          "ranges": [
+            {
+              "startLine": 1,
+              "endLine": 129
+            },
+            {
+              "startLine": 130,
+              "endLine": 172
+            },
+            {
+              "startLine": 173,
+              "endLine": 217
+            },
+            {
+              "startLine": 218,
+              "endLine": 358
+            },
+            {
+              "startLine": 359,
+              "endLine": 366
+            }
+          ],
+          "blobSha": "ff76207693f7718d1a91f2e152fdb6252cf3a6ac",
+          "unchangedWholeBlob": false
+        },
+        {
+          "path": "wake/src/store.rs",
+          "ranges": [
+            {
+              "startLine": 445,
+              "endLine": 497
+            },
+            {
+              "startLine": 511,
+              "endLine": 536
+            },
+            {
+              "startLine": 1878,
+              "endLine": 2039
+            },
+            {
+              "startLine": 2040,
+              "endLine": 2079
+            },
+            {
+              "startLine": 2080,
+              "endLine": 2125
+            },
+            {
+              "startLine": 2509,
+              "endLine": 2524
+            },
+            {
+              "startLine": 2564,
+              "endLine": 2753
+            },
+            {
+              "startLine": 2754,
+              "endLine": 2755
+            },
+            {
+              "startLine": 3971,
+              "endLine": 4070
+            }
+          ],
+          "blobSha": "5852550cdfc6e06a0d0cc8d58744ba9b700a686b",
+          "unchangedWholeBlob": false
+        },
+        {
+          "path": "src/mcp.rs",
+          "ranges": [
+            {
+              "startLine": 3984,
+              "endLine": 4111
+            },
+            {
+              "startLine": 4260,
+              "endLine": 4320
+            }
+          ],
+          "blobSha": "db23329b77fb39dfe28d832684809b55960a0dc7",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/operator_web_cli.rs",
+          "ranges": [
+            {
+              "startLine": 429,
+              "endLine": 475
+            },
+            {
+              "startLine": 2390,
+              "endLine": 2409
+            }
+          ],
+          "blobSha": "05bc1a4acb536c27af49767b8cfb54b65887c3d4",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/adapter.py",
+          "ranges": [
+            {
+              "startLine": 128,
+              "endLine": 158
+            }
+          ],
+          "blobSha": "c59172b54a8f47a1a68a98fbbff76508691bf8ad",
+          "unchangedWholeBlob": true
+        }
+      ]
+    },
+    {
+      "review": "contention",
+      "reviewedSource": "f01628430bd65238a7d4e3cadf0ef7c083bb9335",
+      "reportSha256": "dca51d2ececa8a93f584682616a863e70f6282be8f977d5394bdbed15ea07829",
+      "scope": "Scoped independent assessment only. Whole-blob equality does not extend reviewed ranges.",
+      "citations": [
+        {
+          "path": "wake/src/store.rs",
+          "ranges": [
+            {
+              "startLine": 2634,
+              "endLine": 2647
+            },
+            {
+              "startLine": 2648,
+              "endLine": 2757
+            },
+            {
+              "startLine": 2758,
+              "endLine": 2764
+            }
+          ],
+          "blobSha": "1fbbd6aafee3f5fe0d9d8a6c01abd36217f3ac4d",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/web_work_manual_delivery.rs",
+          "ranges": [
+            {
+              "startLine": 130,
+              "endLine": 172
+            },
+            {
+              "startLine": 435,
+              "endLine": 467
+            }
+          ],
+          "blobSha": "b44e6bf0c0e3b58ec52fd8cca2bbb20d64d0492e",
+          "unchangedWholeBlob": true
+        }
+      ]
+    },
+    {
+      "review": "scheduler",
+      "reviewedSource": "cf65f819150a16ef51cdec036e4ff1be487fae4a",
+      "reportSha256": "013602d58debb3fb3b2327ecd83b8d15f0883bfbc24a610c64f8a34194fa0d94",
+      "scope": "Scoped independent assessment only. Whole-blob equality does not extend reviewed ranges.",
+      "citations": [
+        {
+          "path": "src/operator_web_auto.rs",
+          "ranges": [
+            {
+              "startLine": 250,
+              "endLine": 310
+            },
+            {
+              "startLine": 355,
+              "endLine": 381
+            },
+            {
+              "startLine": 530,
+              "endLine": 629
+            },
+            {
+              "startLine": 630,
+              "endLine": 714
+            },
+            {
+              "startLine": 719,
+              "endLine": 791
+            }
+          ],
+          "blobSha": "7ab2ba7e8cfa4a0095090dad0a71aabc2843e53d",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/operator_web_rollover.rs",
+          "ranges": [
+            {
+              "startLine": 1717,
+              "endLine": 1747
+            },
+            {
+              "startLine": 1748,
+              "endLine": 1807
+            },
+            {
+              "startLine": 1808,
+              "endLine": 1890
+            }
+          ],
+          "blobSha": "baf086e1868e3edc8b14f44c34fcf3e0f6ea48c7",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/project_mcp_task.rs",
+          "ranges": [
+            {
+              "startLine": 389,
+              "endLine": 421
+            },
+            {
+              "startLine": 422,
+              "endLine": 462
+            },
+            {
+              "startLine": 463,
+              "endLine": 494
+            }
+          ],
+          "blobSha": "cf26c9a1a41640c97eb20408bb6c8f4d942472b6",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/web_work_manual_delivery.rs",
+          "ranges": [
+            {
+              "startLine": 231,
+              "endLine": 321
+            }
+          ],
+          "blobSha": "b44e6bf0c0e3b58ec52fd8cca2bbb20d64d0492e",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/web_work_delivery.rs",
+          "ranges": [
+            {
+              "startLine": 328,
+              "endLine": 368
+            }
+          ],
+          "blobSha": "fdb46b40eb761c1668da849195748c202e856c9d",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/project_task_context_checkpoint.rs",
+          "ranges": [
+            {
+              "startLine": 414,
+              "endLine": 450
+            }
+          ],
+          "blobSha": "81a7d17161cbb075c65faba7cdd919a3a2a6fe0d",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/web_work.rs",
+          "ranges": [
+            {
+              "startLine": 175,
+              "endLine": 225
+            },
+            {
+              "startLine": 226,
+              "endLine": 282
+            }
+          ],
+          "blobSha": "c39bc859389c20b97f94661de9f65dcfe975584a",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/mcp.rs",
+          "ranges": [
+            {
+              "startLine": 4116,
+              "endLine": 4152
+            },
+            {
+              "startLine": 4153,
+              "endLine": 4260
+            }
+          ],
+          "blobSha": "db23329b77fb39dfe28d832684809b55960a0dc7",
+          "unchangedWholeBlob": true
+        }
+      ]
+    },
+    {
+      "review": "reader",
+      "reviewedSource": "cf65f819150a16ef51cdec036e4ff1be487fae4a",
+      "reportSha256": "b2846186075d292981c5d1093658161a1895599f77f0f88f3142b8711b2538e3",
+      "scope": "Scoped independent assessment only. Whole-blob equality does not extend reviewed ranges.",
+      "citations": [
+        {
+          "path": "src/main.rs",
+          "ranges": [
+            {
+              "startLine": 2850,
+              "endLine": 2877
+            }
+          ],
+          "blobSha": "7ae1a3e434a677a52297ec3e52b9f42cd3ebe3f9",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/operator_web_cli.rs",
+          "ranges": [
+            {
+              "startLine": 1646,
+              "endLine": 1725
+            },
+            {
+              "startLine": 1726,
+              "endLine": 1787
+            },
+            {
+              "startLine": 1788,
+              "endLine": 1816
+            }
+          ],
+          "blobSha": "05bc1a4acb536c27af49767b8cfb54b65887c3d4",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/operator_web_review.rs",
+          "ranges": [
+            {
+              "startLine": 125,
+              "endLine": 172
+            },
+            {
+              "startLine": 173,
+              "endLine": 198
+            },
+            {
+              "startLine": 199,
+              "endLine": 230
+            }
+          ],
+          "blobSha": "b76e7ad779f5cadb8f1a1281f8dac1b75eef5fd1",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/runtime.rs",
+          "ranges": [
+            {
+              "startLine": 453,
+              "endLine": 487
+            },
+            {
+              "startLine": 607,
+              "endLine": 665
+            },
+            {
+              "startLine": 914,
+              "endLine": 934
+            },
+            {
+              "startLine": 935,
+              "endLine": 967
+            },
+            {
+              "startLine": 1043,
+              "endLine": 1130
+            },
+            {
+              "startLine": 1172,
+              "endLine": 1264
+            },
+            {
+              "startLine": 1985,
+              "endLine": 2015
+            },
+            {
+              "startLine": 2016,
+              "endLine": 2056
+            },
+            {
+              "startLine": 2816,
+              "endLine": 2910
+            }
+          ],
+          "blobSha": "7d4942ce5062236cbc1d348478a849775c69c024",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/runtime_readiness.rs",
+          "ranges": [
+            {
+              "startLine": 525,
+              "endLine": 615
+            }
+          ],
+          "blobSha": "353a187cbcd1a9d7c22ce2a8b46e7e19f431c936",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/runtime_snapshot.rs",
+          "ranges": [
+            {
+              "startLine": 46,
+              "endLine": 75
+            },
+            {
+              "startLine": 76,
+              "endLine": 105
+            },
+            {
+              "startLine": 106,
+              "endLine": 235
+            }
+          ],
+          "blobSha": "d8e5c90cb83216b32d5705adb7aebca7918c5b22",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/runtime_task_context.rs",
+          "ranges": [
+            {
+              "startLine": 1,
+              "endLine": 74
+            },
+            {
+              "startLine": 119,
+              "endLine": 259
+            },
+            {
+              "startLine": 260,
+              "endLine": 328
+            }
+          ],
+          "blobSha": "5275b19f1f97e8304da25546f4a7a426e9383295",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/adapter.py",
+          "ranges": [
+            {
+              "startLine": 1244,
+              "endLine": 1282
+            }
+          ],
+          "blobSha": "c59172b54a8f47a1a68a98fbbff76508691bf8ad",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/bin/CatDeskWakeHost.rs",
+          "ranges": [
+            {
+              "startLine": 504,
+              "endLine": 531
+            }
+          ],
+          "blobSha": "baf26747ea5e790620879b4b4044d2f220148532",
+          "unchangedWholeBlob": true
+        }
+      ]
+    },
+    {
+      "review": "integration",
+      "reviewedSource": "cf65f819150a16ef51cdec036e4ff1be487fae4a",
+      "reportSha256": "9c591d3e2d79553e749a4c2543bd5580c9a363aded2d4c32fac12a1535aaf0b9",
+      "scope": "Scoped independent assessment only. Whole-blob equality does not extend reviewed ranges.",
+      "citations": [
+        {
+          "path": "src/web_work.rs",
+          "ranges": [
+            {
+              "startLine": 31,
+              "endLine": 42
+            }
+          ],
+          "blobSha": "c39bc859389c20b97f94661de9f65dcfe975584a",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/operator_web_cli.rs",
+          "ranges": [
+            {
+              "startLine": 174,
+              "endLine": 190
+            }
+          ],
+          "blobSha": "05bc1a4acb536c27af49767b8cfb54b65887c3d4",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/project_mcp_task.rs",
+          "ranges": [
+            {
+              "startLine": 32,
+              "endLine": 43
+            }
+          ],
+          "blobSha": "cf26c9a1a41640c97eb20408bb6c8f4d942472b6",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/store.rs",
+          "ranges": [
+            {
+              "startLine": 163,
+              "endLine": 177
+            },
+            {
+              "startLine": 500,
+              "endLine": 541
+            },
+            {
+              "startLine": 1650,
+              "endLine": 1673
+            },
+            {
+              "startLine": 1674,
+              "endLine": 1685
+            },
+            {
+              "startLine": 1780,
+              "endLine": 1799
+            },
+            {
+              "startLine": 1800,
+              "endLine": 1808
+            },
+            {
+              "startLine": 2510,
+              "endLine": 2605
+            }
+          ],
+          "blobSha": "1fbbd6aafee3f5fe0d9d8a6c01abd36217f3ac4d",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/runtime.rs",
+          "ranges": [
+            {
+              "startLine": 29,
+              "endLine": 38
+            }
+          ],
+          "blobSha": "7d4942ce5062236cbc1d348478a849775c69c024",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "wake/src/store_reobserve.rs",
+          "ranges": [
+            {
+              "startLine": 1,
+              "endLine": 13
+            },
+            {
+              "startLine": 121,
+              "endLine": 229
+            }
+          ],
+          "blobSha": "38f4e73521bdc1cd1f4e5659d1c88cd6bf183785",
+          "unchangedWholeBlob": true
+        },
+        {
+          "path": "src/web_work_manual_delivery.rs",
+          "ranges": [
+            {
+              "startLine": 1,
+              "endLine": 51
+            },
+            {
+              "startLine": 126,
+              "endLine": 173
+            }
+          ],
+          "blobSha": "b44e6bf0c0e3b58ec52fd8cca2bbb20d64d0492e",
+          "unchangedWholeBlob": true
+        }
+      ]
+    }
+  ],
+  "codeDelta": [
+    {
+      "path": "src/main.rs",
+      "blobSha": "7ae1a3e434a677a52297ec3e52b9f42cd3ebe3f9",
+      "hunks": [
+        {
+          "start": 2863,
+          "end": 2863,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 2871,
+          "end": 2874,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 4441,
+          "end": 4441,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 4468,
+          "end": 4471,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "src/mcp.rs",
+      "blobSha": "db23329b77fb39dfe28d832684809b55960a0dc7",
+      "hunks": [
+        {
+          "start": 4128,
+          "end": 4149,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        },
+        {
+          "start": 4278,
+          "end": 4283,
+          "alreadyReadAtIdenticalBlob": [
+            "pairing"
+          ]
+        },
+        {
+          "start": 4291,
+          "end": 4291,
+          "alreadyReadAtIdenticalBlob": [
+            "pairing"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "src/operator_web_auto.rs",
+      "blobSha": "7ab2ba7e8cfa4a0095090dad0a71aabc2843e53d",
+      "hunks": [
+        {
+          "start": 367,
+          "end": 371,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        },
+        {
+          "start": 649,
+          "end": 651,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        },
+        {
+          "start": 945,
+          "end": 951,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 963,
+          "end": 1041,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 1066,
+          "end": 1111,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "src/operator_web_cli.rs",
+      "blobSha": "05bc1a4acb536c27af49767b8cfb54b65887c3d4",
+      "hunks": [
+        {
+          "start": 183,
+          "end": 183,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 429,
+          "end": 432,
+          "alreadyReadAtIdenticalBlob": [
+            "pairing"
+          ]
+        },
+        {
+          "start": 443,
+          "end": 460,
+          "alreadyReadAtIdenticalBlob": [
+            "pairing"
+          ]
+        },
+        {
+          "start": 473,
+          "end": 473,
+          "alreadyReadAtIdenticalBlob": [
+            "pairing"
+          ]
+        },
+        {
+          "start": 1729,
+          "end": 1737,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 1776,
+          "end": 1776,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 2394,
+          "end": 2394,
+          "alreadyReadAtIdenticalBlob": [
+            "pairing"
+          ]
+        },
+        {
+          "start": 2396,
+          "end": 2397,
+          "alreadyReadAtIdenticalBlob": [
+            "pairing"
+          ]
+        },
+        {
+          "start": 2403,
+          "end": 2403,
+          "alreadyReadAtIdenticalBlob": [
+            "pairing"
+          ]
+        },
+        {
+          "start": 3181,
+          "end": 3204,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 3210,
+          "end": 3216,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 4335,
+          "end": 4335,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 4346,
+          "end": 4352,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 4355,
+          "end": 4357,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "src/operator_web_review.rs",
+      "blobSha": "b76e7ad779f5cadb8f1a1281f8dac1b75eef5fd1",
+      "hunks": [
+        {
+          "start": 184,
+          "end": 185,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 254,
+          "end": 299,
+          "alreadyReadAtIdenticalBlob": [
+            "source"
+          ]
+        },
+        {
+          "start": 304,
+          "end": 304,
+          "alreadyReadAtIdenticalBlob": [
+            "source"
+          ]
+        },
+        {
+          "start": 307,
+          "end": 309,
+          "alreadyReadAtIdenticalBlob": [
+            "source"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "src/operator_web_rollover.rs",
+      "blobSha": "baf086e1868e3edc8b14f44c34fcf3e0f6ea48c7",
+      "hunks": [
+        {
+          "start": 1775,
+          "end": 1775,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        },
+        {
+          "start": 6396,
+          "end": 6423,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "blobSha": "cf26c9a1a41640c97eb20408bb6c8f4d942472b6",
+      "hunks": [
+        {
+          "start": 39,
+          "end": 39,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 427,
+          "end": 459,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "src/project_task_context.rs",
+      "blobSha": "b89122bc6375a46748ca9c44ba9467ac745c1c24",
+      "hunks": [
+        {
+          "start": 816,
+          "end": 843,
+          "alreadyReadAtIdenticalBlob": [
+            "source"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "src/project_task_context_checkpoint.rs",
+      "blobSha": "81a7d17161cbb075c65faba7cdd919a3a2a6fe0d",
+      "hunks": [
+        {
+          "start": 430,
+          "end": 438,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "src/web_work.rs",
+      "blobSha": "c39bc859389c20b97f94661de9f65dcfe975584a",
+      "hunks": [
+        {
+          "start": 38,
+          "end": 38,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 39,
+          "end": 39,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 202,
+          "end": 206,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        },
+        {
+          "start": 1917,
+          "end": 1929,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "src/web_work_delivery.rs",
+      "blobSha": "fdb46b40eb761c1668da849195748c202e856c9d",
+      "hunks": [
+        {
+          "start": 365,
+          "end": 367,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "src/web_work_manual_delivery.rs",
+      "blobSha": "b44e6bf0c0e3b58ec52fd8cca2bbb20d64d0492e",
+      "hunks": [
+        {
+          "start": 6,
+          "end": 6,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 17,
+          "end": 17,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 49,
+          "end": 49,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 128,
+          "end": 128,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 130,
+          "end": 130,
+          "alreadyReadAtIdenticalBlob": [
+            "contention",
+            "integration"
+          ]
+        },
+        {
+          "start": 136,
+          "end": 136,
+          "alreadyReadAtIdenticalBlob": [
+            "contention",
+            "integration"
+          ]
+        },
+        {
+          "start": 157,
+          "end": 167,
+          "alreadyReadAtIdenticalBlob": [
+            "contention",
+            "integration"
+          ]
+        },
+        {
+          "start": 170,
+          "end": 170,
+          "alreadyReadAtIdenticalBlob": [
+            "contention",
+            "integration"
+          ]
+        },
+        {
+          "start": 245,
+          "end": 245,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        },
+        {
+          "start": 255,
+          "end": 266,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        },
+        {
+          "start": 282,
+          "end": 282,
+          "alreadyReadAtIdenticalBlob": [
+            "scheduler"
+          ]
+        },
+        {
+          "start": 437,
+          "end": 465,
+          "alreadyReadAtIdenticalBlob": [
+            "contention"
+          ]
+        },
+        {
+          "start": 505,
+          "end": 507,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 663,
+          "end": 671,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 682,
+          "end": 682,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 689,
+          "end": 700,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 737,
+          "end": 737,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 749,
+          "end": 749,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "wake/adapter.py",
+      "blobSha": "c59172b54a8f47a1a68a98fbbff76508691bf8ad",
+      "hunks": [
+        {
+          "start": 1254,
+          "end": 1270,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 1272,
+          "end": 1272,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "wake/src/bin/CatDeskWakeHost.rs",
+      "blobSha": "baf26747ea5e790620879b4b4044d2f220148532",
+      "hunks": [
+        {
+          "start": 516,
+          "end": 526,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "blobSha": "7d4942ce5062236cbc1d348478a849775c69c024",
+      "hunks": [
+        {
+          "start": 35,
+          "end": 35,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 954,
+          "end": 966,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 979,
+          "end": 997,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 2002,
+          "end": 2002,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 2003,
+          "end": 2003,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "wake/src/runtime_readiness.rs",
+      "blobSha": "353a187cbcd1a9d7c22ce2a8b46e7e19f431c936",
+      "hunks": [
+        {
+          "start": 590,
+          "end": 594,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 1319,
+          "end": 1349,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "wake/src/runtime_reobserve.rs",
+      "blobSha": "4d6fd78aebe138664ff1928dc6131935dfbca4b5",
+      "hunks": [
+        {
+          "start": 50,
+          "end": 50,
+          "alreadyReadAtIdenticalBlob": [
+            "source"
+          ]
+        },
+        {
+          "start": 55,
+          "end": 79,
+          "alreadyReadAtIdenticalBlob": [
+            "source"
+          ]
+        },
+        {
+          "start": 113,
+          "end": 113,
+          "alreadyReadAtIdenticalBlob": [
+            "source"
+          ]
+        },
+        {
+          "start": 149,
+          "end": 157,
+          "alreadyReadAtIdenticalBlob": [
+            "source"
+          ]
+        },
+        {
+          "start": 164,
+          "end": 165,
+          "alreadyReadAtIdenticalBlob": [
+            "source"
+          ]
+        },
+        {
+          "start": 246,
+          "end": 357,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 584,
+          "end": 584,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 601,
+          "end": 601,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 630,
+          "end": 630,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 697,
+          "end": 697,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 915,
+          "end": 915,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 965,
+          "end": 965,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 1029,
+          "end": 1029,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "wake/src/runtime_scoped_review.rs",
+      "blobSha": "74279bfacc591ff351a016c6faeaf7f99eeafd92",
+      "hunks": [
+        {
+          "start": 1504,
+          "end": 1504,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 1517,
+          "end": 1519,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 1534,
+          "end": 1534,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "wake/src/runtime_snapshot.rs",
+      "blobSha": "d8e5c90cb83216b32d5705adb7aebca7918c5b22",
+      "hunks": [
+        {
+          "start": 92,
+          "end": 93,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 755,
+          "end": 757,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "wake/src/runtime_task_context.rs",
+      "blobSha": "5275b19f1f97e8304da25546f4a7a426e9383295",
+      "hunks": [
+        {
+          "start": 297,
+          "end": 314,
+          "alreadyReadAtIdenticalBlob": [
+            "reader"
+          ]
+        },
+        {
+          "start": 640,
+          "end": 701,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "wake/src/store.rs",
+      "blobSha": "1fbbd6aafee3f5fe0d9d8a6c01abd36217f3ac4d",
+      "hunks": [
+        {
+          "start": 168,
+          "end": 173,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 509,
+          "end": 534,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 1662,
+          "end": 1664,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 1787,
+          "end": 1789,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 2526,
+          "end": 2526,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 2539,
+          "end": 2539,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 2558,
+          "end": 2558,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 2573,
+          "end": 2588,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 2597,
+          "end": 2597,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 2651,
+          "end": 2651,
+          "alreadyReadAtIdenticalBlob": [
+            "contention"
+          ]
+        },
+        {
+          "start": 2657,
+          "end": 2670,
+          "alreadyReadAtIdenticalBlob": [
+            "contention"
+          ]
+        },
+        {
+          "start": 2674,
+          "end": 2678,
+          "alreadyReadAtIdenticalBlob": [
+            "contention"
+          ]
+        },
+        {
+          "start": 2718,
+          "end": 2718,
+          "alreadyReadAtIdenticalBlob": [
+            "contention"
+          ]
+        },
+        {
+          "start": 2721,
+          "end": 2721,
+          "alreadyReadAtIdenticalBlob": [
+            "contention"
+          ]
+        },
+        {
+          "start": 2731,
+          "end": 2736,
+          "alreadyReadAtIdenticalBlob": [
+            "contention"
+          ]
+        },
+        {
+          "start": 4692,
+          "end": 4698,
+          "alreadyReadAtIdenticalBlob": []
+        },
+        {
+          "start": 4700,
+          "end": 4706,
+          "alreadyReadAtIdenticalBlob": []
+        }
+      ]
+    },
+    {
+      "path": "wake/src/store_reobserve.rs",
+      "blobSha": "38f4e73521bdc1cd1f4e5659d1c88cd6bf183785",
+      "hunks": [
+        {
+          "start": 9,
+          "end": 9,
+          "alreadyReadAtIdenticalBlob": [
+            "integration"
+          ]
+        },
+        {
+          "start": 144,
+          "end": 144,
+          "alreadyReadAtIdenticalBlob": [
+            "source",
+            "integration"
+          ]
+        },
+        {
+          "start": 148,
+          "end": 197,
+          "alreadyReadAtIdenticalBlob": [
+            "source",
+            "integration"
+          ]
+        },
+        {
+          "start": 212,
+          "end": 214,
+          "alreadyReadAtIdenticalBlob": [
+            "source",
+            "integration"
+          ]
+        }
+      ]
+    }
+  ],
+  "sourceObservationUtc": "2026-12-13T21:37:50.368952+00:00",
+  "observedUtc": "2026-12-13T22:05:42Z",
+  "developmentScope": "Production hunks in src, wake/src and wake/adapter.py. Uncovered hunks are test code. No claim of review for test bodies or separate physical installation of Wake or startup scripts.",
+  "scopedReviews": "Six independently returned PASS assessments with exact Git blob and line references. The cumulative source decision remains separate.",
+  "installedProjectA": {
+    "checkpoint": "3462f7db30f12dfba1090ef1de3d556373d9b4fa",
+    "parent": "7f10d596837d7d5eb3848b30aaa9e10463e11f3e",
+    "paths": [
+      "examples/key_counts.py"
+    ],
+    "verification": "PASS",
+    "nativeModelCalls": 0,
+    "taskCalls": 7,
+    "selfWakeIntents": 1,
+    "taskAttribution": "Independent assigned workspace and registered target. Project B delivery SHA-256 unchanged.",
+    "codingTurn": "COMPLETE",
+    "privateHandoffAttempts": 1,
+    "invitation": "Timeout during generation. Exact receipt reconciled without sending. Registered response confirmed transport and parity.",
+    "invitationTimerLeadSeconds": 119,
+    "automaticStart": "ATTENTION",
+    "automaticReason": "PROJECT_TASK_ARCHIVE_UNAVAILABLE",
+    "initialRetryUtc": 1797198666,
+    "uninterrupted": false,
+    "projectBReceiptPreserved": true,
+    "observedUtc": "2026-12-13T21:57:33.549852+00:00",
+    "preSubmitRefusals": [
+      {
+        "at": "2026-12-13T21:51:46.588923+00:00",
+        "prior": "1db79b460d90d47f5b0769d7fd9eef3bc22e7124dfd223c9f6c4f66d67fdef30",
+        "reason": "WEB_CONTEXT_PAIRED_TARGET_REQUIRED",
+        "retainedEvidence": "ea01df8179f106ce9c9ca3089c35998fe31dc48ef0fcf546390ac5552998e0ee",
+        "pins": 13,
+        "phase": "CLAIMED",
+        "operatorSubmitted": false
+      },
+      {
+        "at": "2026-12-13T21:56:34.822104+00:00",
+        "prior": "be59329634ad522305429ce327b7e86ba821b45b0ca40f7be08aea71e8418831",
+        "reason": "WEB_CONTEXT_PAIRED_TARGET_REQUIRED",
+        "retainedEvidence": "cd8503bf8a84fbbcab176f6dedf7c75befb5026f9729526bc1e74a2b50395245",
+        "pins": 13,
+        "phase": "CLAIMED",
+        "operatorSubmitted": false
+      }
+    ],
+    "deliveryPhase": "CLAIMED",
+    "eventExpiryUtc": 1797200614,
+    "schedulerTickUtc": 1797200469,
+    "taskPhase": "OPEN",
+    "selfWakeDelivered": false,
+    "acknowledgementVerified": false
+  },
+  "worktreeCustody": {
+    "observedUtc": "2026-12-13T21:47:13.205266+00:00",
+    "causeOfEarlierRemoval": "UNKNOWN",
+    "retained": {
+      "a2-registered": {
+        "checkpoint": "7f10d596837d7d5eb3848b30aaa9e10463e11f3e",
+        "sourceBranch": "codex/web-cycle-a2-dec13",
+        "locked": true,
+        "nativeTaskInventory": "PASS",
+        "originalDirectoryRecreated": false,
+        "identityTransferred": false
+      },
+      "a3": {
+        "checkpoint": "3462f7db30f12dfba1090ef1de3d556373d9b4fa",
+        "sourceBranch": "codex/web-cycle-a3-dec13",
+        "locked": true,
+        "nativeTaskInventory": "PASS",
+        "originalDirectoryRecreated": false,
+        "identityTransferred": false
+      },
+      "b3": {
+        "checkpoint": "34a82569743d84df09cc72cf7c533328b15ba220",
+        "sourceBranch": "codex/web-cycle-b3-dec13",
+        "locked": true,
+        "nativeTaskInventory": "PASS",
+        "originalDirectoryRecreated": true,
+        "identityTransferred": false
+      },
+      "b4": {
+        "checkpoint": "c556489bc8d2b442a84c82c80ce86b775d09e196",
+        "sourceBranch": "codex/web-cycle-b4-dec13",
+        "locked": true,
+        "nativeTaskInventory": "PASS",
+        "originalDirectoryRecreated": true,
+        "identityTransferred": false
+      },
+      "a2-inactive": {
+        "branchRetained": "codex/web-cycle-a2-dec13",
+        "checkpoint": "ca74181eab1ef3f703b3fe4c216687d2c4c7b097",
+        "checkoutAbsent": true
+      },
+      "b2-inactive": {
+        "branchRetained": "codex/web-cycle-b2-dec13",
+        "checkpoint": "dd55425ed4eaab9c05555f66da54251ecb11ca26",
+        "checkoutAbsent": true
+      }
+    },
+    "protectedFilesRechecked": 12,
+    "originalIdentityClaimed": false,
+    "taskOrGrantReplay": false
+  },
+  "priorReleaseScope": "The earlier cumulative review is valid at the baseline. Only unchanged bodies are reusable. The earlier inconclusive assessments remain preserved.",
+  "knownLimits": [
+    "Two pre-submit pairing refusals have no specific cause recorded. The installed reader collapses contention and other read failures into one diagnostic. Both current pairing checks passed.",
+    "A3 remains open pending the original automatic tick. B4 remains delivered without an observed acknowledgement. Preserve both original identities.",
+    "The three-cycle uninterrupted acceptance streak remains zero."
+  ]
+}

@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 22:05 UTC** A3 verified examples/key_counts.py at 3462f7db30f1. All seven calls completed with zero native model calls. Two Wake attempts stopped before submission. Both refusal records were preserved and the original event returned to CLAIMED for its scheduled tick. A3 needed no-send reconciliation for its readiness invitation. Development cf65f81 increased the ordinary invitation window to 180 seconds and corrected the manual-Wake observation diagnostic. Seven focused tests and both strict Clippy checks passed. B3 and B4 checkouts were restored from intact branches without transferring grants. All four active checkpoint inventories passed. [Verification](docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json)
+
 **2026-12-13 21:15 UTC** B4 reached c556489bc8d2 with zero native calls. Two independently reviewed pre-submit repairs preserved both refusals. The installed sender timed out. No-send reconciliation proved exact delivery. No assistant acknowledgement was visible, so B4 remains open. The offline checker now requires an event-bound submission witness for a timer predating a reconciled receipt. All 13 continuation tests passed. [Delivery evidence](docs/verification/WEB_PAIRING_MAINTENANCE_2026_12_13.json)
 
 **2026-12-13 20:19 UTC** Two registered Web conversations edited and verified separate worktrees, checkpointed and acknowledged their own commits after automatic self-Wakes. Both inventories passed with zero native Codex calls. [Installed evidence](docs/verification/WEB_INSTALLED_TWO_PROJECT_CONTINUATION_2026_12_13.json)
@@ -2010,3 +2012,11 @@ Evidence: [docs/verification/WEB_INSTALLED_TWO_PROJECT_CONTINUATION_2026_12_13.j
 Agent: Codex. Source: fa267716a6c2e49efba505505764482532502dc8. Outcome: partial. B4 reached c556489bc8d2 with zero native calls. Two independently reviewed pre-submit repairs preserved both refusals. The installed sender timed out. No-send reconciliation proved exact delivery. No assistant acknowledgement was visible, so B4 remains open.. Next: Preserve the B4 receipt without another submission. Continue on separate Project A. Qualify the development scheduling and lock fixes before counting uninterrupted cycles..
 
 Evidence: [docs/verification/WEB_PAIRING_MAINTENANCE_2026_12_13.json](docs/verification/WEB_PAIRING_MAINTENANCE_2026_12_13.json); command: Bounded journal and timer correlation, exact receipt reconciliation and fresh no-send observation; exit 0; SHA-256 202353a82f113f0e12ba4c27141bdfbfb635f244330864d61838a8af9fc51c81.
+
+<!-- catdesk-activity:dec13-a3-scheduler-coverage sha256:1938bd90a560efa928e5bc57b3b0de5565dcb4d0fe9160821f1245961fae5f2b -->
+
+## 2026-12-13T22:05:42Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: cf65f819150a16ef51cdec036e4ff1be487fae4a. Outcome: partial. A3 verified examples/key_counts.py at 3462f7db30f1. All seven calls completed with zero native model calls. Two Wake attempts stopped before submission. Both refusal records were preserved and the original event returned to CLAIMED for its scheduled tick.. Next: Check A3 after the original tick at 22:21:09 UTC. Preserve the B4 receipt without resending. Obtain the cumulative review before producing a new backend. The uninterrupted streak remains zero..
+
+Evidence: [docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json](docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json); command: Verify the original A3 task journal, git checkpoint, preserved refusals and source review citations; exit 0; SHA-256 53658cb80d8a5d79d0deae03778906f090b22c139a7d5adec2d4b57d062f10bd.

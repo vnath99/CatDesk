@@ -62,6 +62,8 @@ For new files, verify absence at the assigned clean base. Use create-only patch 
 
 For a second project, keep the queued request intact until the existing owner yields or finishes. Verify each project against its own target, Git branch, files and receipts. Never transfer a task key between projects.
 
+Keep linked checkouts locked during assigned work and receipt verification. If a directory disappears, preserve the original branch and record its checkpoint. A recreated checkout can establish Git contents. It cannot establish the old filesystem identity or inherit a task grant. Verify the original journal and registered workspace separately.
+
 ## Recover the affected layer
 
 | Observation | Next action |
