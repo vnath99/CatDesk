@@ -294,6 +294,24 @@ fn run_with_adapter<A: SubmissionAdapter>(
             | "EDITOR_SELECTOR"
             | "WEB_TASK_GRANT_REVOKED"
             | "WEB_TASK_GRANT_SCOPE_MISMATCH"
+            // Only exact, content-free guard failures can cross this boundary.
+            // A fenced or observational operation returned above, even if a
+            // later guard reports one of these same codes.
+            | "WEB_WORK_TARGET_CHANGED"
+            | "WEB_WORK_ASSIGNMENT_CONFLICT"
+            | "WEB_WORK_REQUEST_MISSING"
+            | "WEB_TARGET_UNBOUND"
+            | "WEB_TARGET_REGISTRY_UNAVAILABLE"
+            | "WEB_TARGET_REGISTRY_WAKE_MISMATCH"
+            | "WEB_TARGET_PROJECT_NOT_REGISTERED"
+            | "WEB_TARGET_WAKE_ROOT_CHANGED"
+            | "WEB_TARGET_WAKE_ROOT_UNAVAILABLE"
+            | "WEB_TARGET_WAKE_STORE_UNAVAILABLE"
+            | "WEB_TARGET_WAKE_CONFIG_BUSY"
+            | "WEB_TARGET_WAKE_CONFIG_UNAVAILABLE"
+            | "WEB_TARGET_COORDINATION_UNAVAILABLE"
+            | "WEB_TARGET_CONTROL_ROOT_UNAVAILABLE"
+            | "WEB_TARGET_RUNTIME_NOT_SELECTED"
             | "WEB_WORK_PROJECT_REGISTRATION_CHANGED"
             | "WEB_TASK_CONTEXT_SOURCE_CHANGED" => reason,
             _ => "TASK_CONTEXT_PRE_SUBMIT_UNPROVEN".into(),
@@ -619,6 +637,68 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn context_route_diagnostics_are_exact_and_only_before_the_fence() {
+        let (store, target) = fixture("context-route-refusal");
+        let request = request(&target);
+        for (reason, expected) in [
+            ("WEB_TARGET_WAKE_CONFIG_BUSY", "WEB_TARGET_WAKE_CONFIG_BUSY"),
+            ("WEB_WORK_TARGET_CHANGED", "WEB_WORK_TARGET_CHANGED"),
+            ("WEB_TARGET_UNBOUND", "WEB_TARGET_UNBOUND"),
+            (
+                "WEB_TARGET_REGISTRY_WAKE_MISMATCH",
+                "WEB_TARGET_REGISTRY_WAKE_MISMATCH",
+            ),
+            (
+                "WEB_TARGET_WAKE_CONFIG_BUSY: private",
+                "TASK_CONTEXT_PRE_SUBMIT_UNPROVEN",
+            ),
+            ("WEB_TARGET_UNKNOWN", "TASK_CONTEXT_PRE_SUBMIT_UNPROVEN"),
+        ] {
+            let adapter = fake(vec![json!({"stage":"BEFORE_SUBMIT"})]);
+            let sent = adapter.sent.clone();
+            let error = run_with_adapter(
+                &store,
+                &request,
+                &mut || Err(reason.into()),
+                &|| Ok(()),
+                |_, _| Ok(adapter),
+            )
+            .unwrap_err();
+            assert_eq!(error, expected);
+            assert_eq!(acknowledgments(&sent), 0);
+        }
+    }
+
+    #[test]
+    fn context_busy_after_durable_fence_cannot_become_a_pre_submit_refusal() {
+        let (store, target) = fixture("context-busy-fenced");
+        let request = request(&target);
+        let adapter = fake(vec![json!({"stage":"BEFORE_SUBMIT"})]);
+        let sent = adapter.sent.clone();
+        let fenced = Cell::new(false);
+        let error = run_with_adapter(
+            &store,
+            &request,
+            &mut || {
+                assert!(!fenced.replace(true));
+                Ok(())
+            },
+            &|| {
+                if fenced.get() {
+                    Err("WEB_TARGET_WAKE_CONFIG_BUSY".into())
+                } else {
+                    Ok(())
+                }
+            },
+            |_, _| Ok(adapter),
+        )
+        .unwrap_err();
+        assert!(fenced.get());
+        assert_eq!(error, "TASK_CONTEXT_OUTCOME_UNKNOWN");
+        assert_eq!(acknowledgments(&sent), 0);
+    }
+
     #[test]
     fn context_caller_revocation_before_write_sends_no_ack_or_private_error() {
         let (store, target) = fixture("context-revoked");
