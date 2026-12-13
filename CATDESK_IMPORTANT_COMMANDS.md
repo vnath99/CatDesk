@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-13 19:13 UTC** Use `operator web review reconcile` for the original independent review and `operator web review reconcile-submission` only for a matching assigned submission. Both require original evidence. See the [user guide](docs/CATDESK_USER_GUIDE.md). [Timer review](docs/verification/WEB_TIMERS_AND_SCOPED_REVIEW_2026_12_13.json)
+
 **2026-12-13 19:07 UTC** When a confirmed coding receipt is waiting on its own queued self-Wake, use the qualified maintenance controller containing fe5a957 from the installed control root with `operator web review reobserve --project-id PROJECT --event-id CODING_EVENT`. Verify the original receipt, checkpoint and unclaimed Wake first. Never run this against the waiting Wake ID or resubmit a timed-out send. Only a COMPLETE timer clears this wait. [B1 evidence](docs/verification/WEB_CODING_CHECKPOINT_AND_TIMER_2026_12_13.json)
 
 **2026-12-13 18:27 UTC** Use the verified controller from the serving root with `operator web status`. Keep raw output local. Older doctor advice points to a missing projects command or a development profile. Follow the [guide](docs/CATDESK_USER_GUIDE.md) for scope, ownership and recovery. [Doctor evidence](docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json)

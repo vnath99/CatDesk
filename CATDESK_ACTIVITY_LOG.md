@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 19:13 UTC** Independent source review passed for fe5a957 with all six cited blobs verified. Development scheduler records prior timer contention as a wait. Original timeout and replay fences remain in force. [Timer review](docs/verification/WEB_TIMERS_AND_SCOPED_REVIEW_2026_12_13.json)
+
 **2026-12-13 19:07 UTC** Installed B1 Web coding completed two edits, independent verification and a scoped Git checkpoint. Recovered the original receipt and timer without a resend while preserving the exact waiting self-Wake. A1 retained a failed absent-file read. [B1 evidence](docs/verification/WEB_CODING_CHECKPOINT_AND_TIMER_2026_12_13.json)
 
 **2026-12-13 18:27 UTC** Installed operator web status confirmed both paired targets. Development doctor now directs registry and queue checks to status and separates installed browser preflight from development inspection. Both PowerShell hosts passed 226 assertions each. [Doctor evidence](docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json)
@@ -1970,3 +1972,11 @@ Evidence: [docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json](docs/verification
 Agent: Codex. Source: cc09cda0d90ddefa61f638a41e59b9ac593fa22a. Outcome: partial. Installed B1 Web coding completed two edits, independent verification and a scoped Git checkpoint. Recovered the original receipt and timer without a resend while preserving the exact waiting self-Wake. A1 retained a failed absent-file read. Next: Observe the original B1 automated Wake and verify the next response against the same commit before closure. Preserve A1 and release gates. B2 passed isolated assignment preflight only.
 
 Evidence: [docs/verification/WEB_CODING_CHECKPOINT_AND_TIMER_2026_12_13.json](docs/verification/WEB_CODING_CHECKPOINT_AND_TIMER_2026_12_13.json); command: Installed B1 task_inventory, receipt reconciliation and scoped reobserve. Windows Wake and handoff regressions with strict Clippy; exit 0; SHA-256 df3ec5751a70ee9efdf06540d5f35e11e4e2d8ae4572bec323a97ab7dcf97307.
+
+<!-- catdesk-activity:dec13-scheduler-prior-timer sha256:e2ba3d6b57e85430aca80a1c38ff539a38ebd1cf7dda0692a83f838737ac9016 -->
+
+## 2026-12-13T19:13:15Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: b3d9560e685f0504c881940816e1877ae3b256c8. Outcome: partial. Independent source review passed for fe5a957 with all six cited blobs verified. Development scheduler records prior timer contention as a wait. Original timeout and replay fences remain in force. Next: Let the installed owner honor its original retry deadline. Check the actual self-Wake receipt, acknowledgement and task closure separately. Preserve failed A1 and all historical deliveries.
+
+Evidence: [docs/verification/WEB_TIMERS_AND_SCOPED_REVIEW_2026_12_13.json](docs/verification/WEB_TIMERS_AND_SCOPED_REVIEW_2026_12_13.json); command: Independent public-source assessment and cited Git blobs, four Windows scheduler tests and strict Clippy; exit 0; SHA-256 987b06cd0ba04cf54c878cb988f64a11d22d545f60e73825ee0f25e14e328184.

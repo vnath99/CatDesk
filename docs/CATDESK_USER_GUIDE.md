@@ -56,6 +56,8 @@ After checking the prepared destination and submission authority, use `operator 
 4. Let the assigned chat apply the edit, run the approved checks, record a scoped Git checkpoint and request its self-Wake using the supplied calls. Keep the general WakeHost stopped during exclusive scoped delivery. Leave the owned browser open through generation, completion and guarded refresh.
 5. Check the native file receipts, test result, commit, changed paths and final file hashes. Require `EXACT_USER_MESSAGE_APPENDED`, `SENT` and a completed response timer for the self-Wake. Confirm the next turn acknowledges the same checkpoint and closes the original task. A local checkpoint does not publish to GitHub.
 
+For new files, verify absence at the assigned clean base. Use create-only patch previews with an empty old value and stop on drift. A failed read alone cannot establish that a path is safe to create.
+
 For a second project, keep the queued request intact until the existing owner yields or finishes. Verify each project against its own target, Git branch, files and receipts. Never transfer a task key between projects.
 
 ## Recover the affected layer
@@ -66,6 +68,7 @@ For a second project, keep the queued request intact until the existing owner yi
 | Web call fails while the daemon is healthy | Retain the exact error and check the existing tunnel owner and authentication. Avoid restarting a healthy service or creating a new connection. |
 | Browser needs attention | Verify ownership and pairing first. For the installed profile use `operator web browser inspect --project-id <id>` when eligible. For confirmed authentication expiry use `operator web browser login-preflight --project-id <id>` before the bounded `login` procedure. Sign in only in the browser. |
 | Self-Wake appears delayed | Check the task journal, stage, reason and retry time. The installed scheduler can report `PROJECT_TASK_ARCHIVE_UNAVAILABLE` before the first call. The [development correction](verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json) waits with `AWAITING_TASK_JOURNAL`. Keep the original schedule intact. |
+| Prior turn blocks a queued self-Wake | For [this verified case](verification/WEB_TIMERS_AND_SCOPED_REVIEW_2026_12_13.json), first distinguish the coding event from the queued Wake. A scoped assigned submission stuck at `SUBMITTING` needs exact no-send `review reconcile-submission`. Independent reviews use `review reconcile`. Only after `SENT`, use the qualified `operator web review reobserve` command on the coding event. Preserve any active generation, ambiguous evidence or mismatched target. Leave delivery to the existing scheduler. |
 | Unknown delivery or failed response | Preserve the event, request, draft and receipts. Use no-send reconciliation and the exact response observer. Never resend a delivered USER message to repair an assistant failure. |
 
 Full-stack `start` or `recover` can start the general Wake owner. Use them only when that transition is intended and no exclusive work is pending. Keep signing, installation and rollback on the existing reviewed release path.

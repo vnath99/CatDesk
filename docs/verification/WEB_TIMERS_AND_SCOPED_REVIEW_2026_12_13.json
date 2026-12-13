@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-13T19:13:15Z",
+  "maintenanceSource": "fe5a957266db083d3e59b4aaf20bfc5f30bbdb02",
+  "maintenanceReview": {
+    "scope": "One receipt-only coding response reobservation behind its own pending unclaimed Wake",
+    "verdict": "PASS",
+    "findings": 0,
+    "verifiedUtc": "2026-12-13T19:09:08.307513+00:00",
+    "reportSha256": "6d3e051eff4c3c07472b33477895f5fb973763724f322f437cc23d0bd2f10659",
+    "citations": [
+      {
+        "path": "src/operator_web_review.rs",
+        "blobSha": "b76e7ad779f5cadb8f1a1281f8dac1b75eef5fd1",
+        "ranges": [
+          {
+            "startLine": 231,
+            "endLine": 330
+          }
+        ]
+      },
+      {
+        "path": "src/project_task_context.rs",
+        "blobSha": "b89122bc6375a46748ca9c44ba9467ac745c1c24",
+        "ranges": [
+          {
+            "startLine": 148,
+            "endLine": 284
+          },
+          {
+            "startLine": 331,
+            "endLine": 344
+          },
+          {
+            "startLine": 816,
+            "endLine": 843
+          }
+        ]
+      },
+      {
+        "path": "src/project_task_manual_wake.rs",
+        "blobSha": "2150b1dbd96f6acd86ed9af588b851f228188747",
+        "ranges": [
+          {
+            "startLine": 1,
+            "endLine": 129
+          },
+          {
+            "startLine": 319,
+            "endLine": 432
+          },
+          {
+            "startLine": 433,
+            "endLine": 435
+          }
+        ]
+      },
+      {
+        "path": "wake/src/runtime_reobserve.rs",
+        "blobSha": "4d6fd78aebe138664ff1928dc6131935dfbca4b5",
+        "ranges": [
+          {
+            "startLine": 1,
+            "endLine": 200
+          }
+        ]
+      },
+      {
+        "path": "wake/src/store_reobserve.rs",
+        "blobSha": "38f4e73521bdc1cd1f4e5659d1c88cd6bf183785",
+        "ranges": [
+          {
+            "startLine": 55,
+            "endLine": 230
+          },
+          {
+            "startLine": 231,
+            "endLine": 274
+          }
+        ]
+      },
+      {
+        "path": "wake/src/store.rs",
+        "blobSha": "00b4088a6fdbb54820c00100fff47f400ee1c51e",
+        "ranges": [
+          {
+            "startLine": 1628,
+            "endLine": 1653
+          },
+          {
+            "startLine": 1753,
+            "endLine": 1811
+          },
+          {
+            "startLine": 1812,
+            "endLine": 1854
+          }
+        ]
+      }
+    ],
+    "userSubmissions": 1,
+    "initialOutcome": "SCOPED_REVIEW_TIMEOUT",
+    "recovery": "The task-only reconciliation command refused WEB_REVIEW_TASK_BINDING_REQUIRED. Review reconciliation recovered the original exact USER receipt. Generation ended, the response was read and its durable timer completed. The review request closed.",
+    "reviewState": "CLOSED",
+    "timing": "Live no-send observation completed before independent review returned. No production replacement or release approval.",
+    "releaseAuthority": false
+  },
+  "scheduler": {
+    "sourceCommit": "b3d9560e685f0504c881940816e1877ae3b256c8",
+    "previousStage": "ATTENTION",
+    "reason": "SCOPED_REVIEW_PROJECT_BUSY",
+    "observedDelaysSeconds": [
+      600,
+      1200
+    ],
+    "developmentStage": "AWAITING_QUIESCENCE",
+    "changedDeliveryAuthority": false,
+    "installed": false,
+    "focusedTests": 4,
+    "strictClippy": "PASS",
+    "logSha256": "3e522b628c7bf391cb6c597b0887b2fbb747d1e37c0b74fef330ca65a526064c",
+    "limitations": "The installed retry deadline remains unchanged. Only actual receipt and completion evidence establish delivery. No automatic timer reset or replay."
+  },
+  "uninterruptedCycles": 0
+}
