@@ -89,6 +89,8 @@ pub fn snapshot_diagnostic_code(reason: &str) -> String {
         | "BROWSER_ADAPTER_EXITED"
         | "BROWSER_SESSION_START_TIMEOUT"
         | "BROWSER_PROFILE_ACCESS_DENIED"
+        | "BROWSER_DOWNLOADS_ACCESS_DENIED"
+        | "BROWSER_STARTUP_ACCESS_DENIED"
         | "BROWSER_BINARY_OR_DRIVER_MISSING"
         | "BROWSER_SESSION_NOT_CREATED"
         | "BROWSER_DRIVER_START_FAILED"
@@ -750,6 +752,9 @@ mod tests {
             "SOURCE_REVIEW_ASSISTANT_NOT_MOUNTED",
             "SOURCE_REVIEW_SEQUENCE_DRIFT",
             "CHATGPT_NOT_IDLE",
+            "BROWSER_PROFILE_ACCESS_DENIED",
+            "BROWSER_DOWNLOADS_ACCESS_DENIED",
+            "BROWSER_STARTUP_ACCESS_DENIED",
             "SELENIUMBASE_IMPORT_FAILED",
         ] {
             assert_eq!(snapshot_diagnostic_code(reason), reason);

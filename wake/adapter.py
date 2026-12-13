@@ -1251,9 +1251,25 @@ def observe_response(bridge, sb, request):
 
 def startup_reason(error):
     """Map browser-start failures to a fixed, non-sensitive vocabulary."""
+    if isinstance(error, PermissionError):
+        # Only label a single, unambiguous local path. Never resolve links,
+        # probe the filesystem or export a filename or exception message.
+        if isinstance(error.filename, str) and error.filename2 is None:
+            filename = error.filename
+            # Windows can retain the verbatim prefix in os.getcwd(), while
+            # the browser receives the ordinary drive form of this same root.
+            if (os.name == "nt" and len(ROOT.drive) == 2 and
+                    filename.startswith("\\\\?\\" + ROOT.anchor)):
+                filename = filename[4:]
+            path = Path(filename)
+            if path.is_absolute() and ".." not in path.parts:
+                if path.is_relative_to(ROOT / "browser-profile"):
+                    return "BROWSER_PROFILE_ACCESS_DENIED"
+                if path.is_relative_to(ROOT / "downloaded_files"):
+                    return "BROWSER_DOWNLOADS_ACCESS_DENIED"
+        return "BROWSER_STARTUP_ACCESS_DENIED"
     name = type(error).__name__
     return {
-        "PermissionError": "BROWSER_PROFILE_ACCESS_DENIED",
         "FileNotFoundError": "BROWSER_BINARY_OR_DRIVER_MISSING",
         "SessionNotCreatedException": "BROWSER_SESSION_NOT_CREATED",
         "WebDriverException": "BROWSER_DRIVER_START_FAILED",

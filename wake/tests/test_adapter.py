@@ -1347,10 +1347,53 @@ class AdapterTests(unittest.TestCase):
                 (0, 0, True, True),
             )
 
+    def test_startup_reason_attributes_only_unambiguous_permission_paths(self):
+        profile = adapter.ROOT / "browser-profile"
+        downloads = adapter.ROOT / "downloaded_files"
+        for filename, expected in [
+            (profile, "BROWSER_PROFILE_ACCESS_DENIED"),
+            (profile / "secret", "BROWSER_PROFILE_ACCESS_DENIED"),
+            (downloads / "secret.lock", "BROWSER_DOWNLOADS_ACCESS_DENIED"),
+            (adapter.ROOT / "browser-profile-copy", "BROWSER_STARTUP_ACCESS_DENIED"),
+            (profile / ".." / "secret", "BROWSER_STARTUP_ACCESS_DENIED"),
+            (Path("browser-profile/secret"), "BROWSER_STARTUP_ACCESS_DENIED"),
+            (adapter.ROOT.parent / "browser-profile", "BROWSER_STARTUP_ACCESS_DENIED"),
+        ]:
+            with self.subTest(filename=filename):
+                error = PermissionError(13, "private details", str(filename))
+                self.assertEqual(adapter.startup_reason(error), expected)
+        error = PermissionError(13, "private details", str(profile))
+        error.filename2 = str(downloads)
+        self.assertEqual(adapter.startup_reason(error), "BROWSER_STARTUP_ACCESS_DENIED")
+
+    @unittest.skipUnless(sys.platform == "win32", "Win32 verbatim path")
+    def test_startup_reason_handles_verbatim_drive_downloads_only_under_root(self):
+        for root, expected in [
+            (adapter.ROOT, "BROWSER_DOWNLOADS_ACCESS_DENIED"),
+            (adapter.ROOT.parent, "BROWSER_STARTUP_ACCESS_DENIED"),
+        ]:
+            filename = "\\\\?\\" + str(root / "downloaded_files" / "private.lock")
+            self.assertEqual(adapter.startup_reason(PermissionError(13, "private", filename)), expected)
+
+    def test_startup_reason_emits_only_redacted_attention_before_ready(self):
+        def denied(**kwargs):
+            raise PermissionError(13, "private error", str(adapter.ROOT / "downloaded_files" / "private.lock"))
+
+        channel = io.StringIO()
+        with patch.object(adapter, "CHANNEL", channel), patch.object(adapter, "load_primitives"), \
+                patch.object(adapter, "read_request", return_value={"initialize": True}), \
+                patch.dict(sys.modules, {"seleniumbase": types.SimpleNamespace(SB=denied)}), \
+                patch.object(adapter, "read_job_request") as read_job:
+            adapter.main()
+            read_job.assert_not_called()
+        self.assertEqual(json.loads(channel.getvalue()), {
+            "stage": "ATTENTION", "reason": "BROWSER_DOWNLOADS_ACCESS_DENIED",
+        })
+
     def test_startup_reason_is_fixed_and_non_sensitive(self):
         session_not_created = type("SessionNotCreatedException", (Exception,), {})
         webdriver_error = type("WebDriverException", (Exception,), {})
-        self.assertEqual(adapter.startup_reason(PermissionError("secret path")), "BROWSER_PROFILE_ACCESS_DENIED")
+        self.assertEqual(adapter.startup_reason(PermissionError("secret path")), "BROWSER_STARTUP_ACCESS_DENIED")
         self.assertEqual(adapter.startup_reason(FileNotFoundError("secret path")), "BROWSER_BINARY_OR_DRIVER_MISSING")
         self.assertEqual(adapter.startup_reason(session_not_created("secret browser detail")), "BROWSER_SESSION_NOT_CREATED")
         self.assertEqual(adapter.startup_reason(webdriver_error("secret browser detail")), "BROWSER_DRIVER_START_FAILED")

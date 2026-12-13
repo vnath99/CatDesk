@@ -181,6 +181,8 @@ fn inspect_submitting(
                     | "SCOPED_DIAGNOSE_UNAVAILABLE"
                     | "BROWSER_SESSION_START_TIMEOUT"
                     | "BROWSER_PROFILE_ACCESS_DENIED"
+                    | "BROWSER_DOWNLOADS_ACCESS_DENIED"
+                    | "BROWSER_STARTUP_ACCESS_DENIED"
                     | "BROWSER_BINARY_OR_DRIVER_MISSING"
                     | "BROWSER_SESSION_NOT_CREATED"
                     | "BROWSER_DRIVER_START_FAILED"

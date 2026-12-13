@@ -951,6 +951,19 @@ fn browser_process_root(root: &Path) -> Result<PathBuf> {
     Ok(root.to_path_buf())
 }
 
+fn browser_adapter_command(interpreter: &Path, adapter: &Path, root: &Path) -> Result<Command> {
+    let browser_root = browser_process_root(root)?;
+    let mut command = Command::new(interpreter);
+    // SeleniumBase derives downloads and driver locks from the working directory
+    // at import time. Match login/readiness regardless of the caller's directory.
+    command
+        .current_dir(root)
+        .arg("-I")
+        .arg(adapter)
+        .arg(browser_root);
+    Ok(command)
+}
+
 #[cfg(all(test, windows))]
 mod browser_process_root_tests {
     use super::*;
@@ -961,6 +974,25 @@ mod browser_process_root_tests {
         let browser = browser_process_root(canonical).expect("browser-compatible root");
         assert_eq!(browser, PathBuf::from(r"C:\fixture-root\CatDeskWake"));
         assert!(!browser.to_string_lossy().starts_with(r"\\?\"));
+    }
+
+    #[test]
+    fn adapter_pins_child_directory_without_changing_artifact_or_browser_arguments() {
+        let root = Path::new(r"\\?\C:\fixture root\CatDeskWake");
+        let python = root.join("runtime/python.exe");
+        let adapter = root.join("versions/selected/adapter.py");
+        let command = browser_adapter_command(&python, &adapter, root).unwrap();
+        assert_eq!(command.get_current_dir(), Some(root));
+        assert_eq!(command.get_program(), python);
+        let args: Vec<_> = command.get_args().collect();
+        assert_eq!(args.len(), 3);
+        assert_eq!(args[0], "-I");
+        assert_eq!(args[1], adapter);
+        assert_eq!(args[2], r"C:\fixture root\CatDeskWake");
+        assert_eq!(
+            browser_adapter_command(&python, &adapter, Path::new("relative")).unwrap_err(),
+            "BROWSER_PROFILE_PATH_UNSUPPORTED"
+        );
     }
 
     #[test]
@@ -1967,12 +1999,8 @@ impl Adapter {
         if !interpreter.is_file() {
             return Err("BROWSER_RUNTIME_NOT_INSTALLED".into());
         }
-        let browser_root = browser_process_root(root)?;
-        let mut command = Command::new(interpreter);
+        let mut command = browser_adapter_command(&interpreter, &adapter_path, root)?;
         command
-            .arg("-I")
-            .arg(adapter_path)
-            .arg(&browser_root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(
