@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-13 22:50 UTC** Preserve the exact delivery bytes for QUEUE_EVENT_EXPIRED after claim. Do not use the untouched-event command on a claim. The follow-up development command accepts the additional --expected-delivery-sha256 option only for the exact refusal. Keep the host stopped and the task open. Never reuse that call or treat retirement as delivery. [Verification](docs/verification/WEB_EXPIRY_BOUNDARY_2026_12_13.json)
+
 **2026-12-13 22:05 UTC** Treat a pairing refusal as a reason to inspect the exact delivery and target. Preserve the queue, original receipt and submission witnesses. Only the reviewed manual-wake-recover-pairing path can restore a qualifying unsubmitted event. Leave the original scheduler in control. Do not use this on SUBMITTING or SENT. [Verification](docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json)
 
 **2026-12-13 21:15 UTC** For a timed-out task Wake, preserve its exact event. Use no-send review reconcile-submission only while SUBMITTING. Once SENT, review reobserve can check completion. ASSISTANT_NOT_MOUNTED leaves the exchange unresolved. Never resubmit to obtain a response. [Delivery evidence](docs/verification/WEB_PAIRING_MAINTENANCE_2026_12_13.json)

@@ -1,0 +1,163 @@
+{
+  "observedUtc": "2026-12-13T22:50:14.299434+00:00",
+  "sourceCommit": "0ad5f147f19663d4afa81c3a57cf502e4ccfda1d",
+  "frozenCandidate": {
+    "sourceCommit": "b84cbc62f28e7bb326680e893b484e22246c44d6",
+    "reviewVerdict": "PASS",
+    "reviewReportSha256": "94338b16b22cb048282d12307de4f1e0fe381bc6674b9b75aff3c88c762dc3ce",
+    "citations": 28,
+    "rangeEntries": 74,
+    "findings": 0,
+    "remainingCriticalReads": 0,
+    "nativeState": "DRAFT",
+    "nativeStart": "APPROVAL_REQUIRED",
+    "newAttestation": false
+  },
+  "installedSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+  "priorAttestedProducerRecordsVerified": 5,
+  "installedA3": {
+    "observedUtc": "2026-12-13T22:30:45.865062+00:00",
+    "checkpoint": "3462f7db30f12dfba1090ef1de3d556373d9b4fa",
+    "nativeModelCalls": 0,
+    "selfWakeIntents": 1,
+    "originalDeliverySha256": "7cdcd7a3cc59a32607b4af670d0542546a4dc49f605d041e633e660cabce1650",
+    "reason": "QUEUE_EVENT_EXPIRED",
+    "deliveryPhase": "ATTENTION",
+    "receipt": false,
+    "submissionStart": false,
+    "timer": false,
+    "archive": false,
+    "originalQueueMatches": true,
+    "scheduleSecondsBeforeExpiry": 145,
+    "attentionSecondsAfterExpiry": 18,
+    "retirementInvoked": false,
+    "taskPhase": "OPEN",
+    "preservedB4": true,
+    "uninterruptedCompletions": 0
+  },
+  "developmentValidation": [
+    {
+      "check": "fence-wake",
+      "sha256": "e03f62073e10984dbbce565eae52fba2b03b6dc8338635d9843fb969c05411cf",
+      "exitStatus": 0,
+      "tests": 5
+    },
+    {
+      "check": "fence-task",
+      "sha256": "37941cc546f8b0fea69f02fb1a3b5f5b1f752c9fc83c5cd557c7eca614387c51",
+      "exitStatus": 0,
+      "tests": 5
+    },
+    {
+      "check": "wake-lint",
+      "sha256": "d134652040a217e955c33a684c111ebe8015316562b9a8a46b8bdceab9525b07",
+      "exitStatus": 0,
+      "tests": 0
+    },
+    {
+      "check": "backend-lint",
+      "sha256": "07b670f3cd1d88dd4766a523effb4a1b2120179915d398e39a593284389fafe5",
+      "exitStatus": 0,
+      "tests": 0
+    }
+  ],
+  "scope": "Isolated source tests on a follow-up branch. The earlier cumulative verdict covers only the frozen parent. No installed expiry recovery, delivery or closure is claimed.",
+  "releaseHolds": [
+    "A3 remains ATTENTION with no submission evidence. B4 has a receipt but lacks assistant acknowledgement. No replay.",
+    "Exact review start and new producer attestation precede promotion. Preserve the previous completed promotion, installed binary and rollback.",
+    "Three uninterrupted cycles, explicit lane yield, restart after logon and guarded rollback remain open."
+  ],
+  "maintenance": {
+    "source": "0ad5f147f19663d4afa81c3a57cf502e4ccfda1d",
+    "binarySha256": "6d2ea9e3c8c115657df0492585eb5c2e0f05451e55ed6480d0b1ee542b9b377e",
+    "logSha256": "3df3b5c25ea1d6d5a70fb0b40ada6fbcb46c91f0c8874d7080c4e0c848c7f2ac",
+    "review": "PASS",
+    "scope": "Only the expiry-retirement delta",
+    "reviewReportSha256": "79cc4f1fce3e37b12255d829cf98783d506a79301e0e518189e3004b854c229f",
+    "ranges": {
+      "wake/src/store.rs": [
+        {
+          "startLine": 269,
+          "endLine": 337
+        },
+        {
+          "startLine": 445,
+          "endLine": 476
+        },
+        {
+          "startLine": 1912,
+          "endLine": 1949
+        },
+        {
+          "startLine": 2924,
+          "endLine": 2964
+        },
+        {
+          "startLine": 2965,
+          "endLine": 3154
+        },
+        {
+          "startLine": 3156,
+          "endLine": 3319
+        },
+        {
+          "startLine": 3344,
+          "endLine": 3368
+        },
+        {
+          "startLine": 4076,
+          "endLine": 4094
+        },
+        {
+          "startLine": 4096,
+          "endLine": 4195
+        }
+      ],
+      "src/operator_web_cli.rs": [
+        {
+          "startLine": 177,
+          "endLine": 186
+        },
+        {
+          "startLine": 427,
+          "endLine": 481
+        },
+        {
+          "startLine": 2391,
+          "endLine": 2434
+        }
+      ],
+      "src/web_work_manual_delivery.rs": [
+        {
+          "startLine": 52,
+          "endLine": 140
+        }
+      ],
+      "src/web_work.rs": [
+        {
+          "startLine": 36,
+          "endLine": 42
+        },
+        {
+          "startLine": 1024,
+          "endLine": 1069
+        }
+      ]
+    },
+    "installed": false,
+    "applied": false,
+    "compatibleConsumerRequired": "The old installed and frozen parent readers only accept operator-retire. Proof-bound expiry records require an upgraded reader. Do not relabel them as untouched.",
+    "verification": {
+      "observedUtc": "2026-12-13T22:50:04.728558+00:00",
+      "image": "6d2ea9e3c8c115657df0492585eb5c2e0f05451e55ed6480d0b1ee542b9b377e",
+      "developmentSource": "0ad5f147f19663d4afa81c3a57cf502e4ccfda1d",
+      "mode": "TARGET_READ_ONLY",
+      "generation": 1,
+      "targetMatches": true,
+      "pinsVerified": 13,
+      "deliveryUnchanged": true,
+      "retirementInvoked": false,
+      "reason": "PREVIOUS_CONSUMERS_REQUIRE_UNTOUCHED_MARKER"
+    }
+  }
+}

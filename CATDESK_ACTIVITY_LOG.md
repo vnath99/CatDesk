@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 22:50 UTC** A3 retains checkpoint 3462f7db30f1, one Wake intent and no submission marker or timer. Both prior pairing refusals remain recorded. Ten focused tests and two strict Clippy checks passed in the isolated follow-up worktree. B4 evidence and the five attested predecessor records were preserved. No live retirement, installation or service change occurred. [Verification](docs/verification/WEB_EXPIRY_BOUNDARY_2026_12_13.json)
+
 **2026-12-13 22:05 UTC** A3 verified examples/key_counts.py at 3462f7db30f1. All seven calls completed with zero native model calls. Two Wake attempts stopped before submission. Both refusal records were preserved and the original event returned to CLAIMED for its scheduled tick. A3 needed no-send reconciliation for its readiness invitation. Development cf65f81 increased the ordinary invitation window to 180 seconds and corrected the manual-Wake observation diagnostic. Seven focused tests and both strict Clippy checks passed. B3 and B4 checkouts were restored from intact branches without transferring grants. All four active checkpoint inventories passed. [Verification](docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json)
 
 **2026-12-13 21:15 UTC** B4 reached c556489bc8d2 with zero native calls. Two independently reviewed pre-submit repairs preserved both refusals. The installed sender timed out. No-send reconciliation proved exact delivery. No assistant acknowledgement was visible, so B4 remains open. The offline checker now requires an event-bound submission witness for a timer predating a reconciled receipt. All 13 continuation tests passed. [Delivery evidence](docs/verification/WEB_PAIRING_MAINTENANCE_2026_12_13.json)
@@ -2020,3 +2022,11 @@ Evidence: [docs/verification/WEB_PAIRING_MAINTENANCE_2026_12_13.json](docs/verif
 Agent: Codex. Source: cf65f819150a16ef51cdec036e4ff1be487fae4a. Outcome: partial. A3 verified examples/key_counts.py at 3462f7db30f1. All seven calls completed with zero native model calls. Two Wake attempts stopped before submission. Both refusal records were preserved and the original event returned to CLAIMED for its scheduled tick.. Next: Check A3 after the original tick at 22:21:09 UTC. Preserve the B4 receipt without resending. Obtain the cumulative review before producing a new backend. The uninterrupted streak remains zero..
 
 Evidence: [docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json](docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json); command: Verify the original A3 task journal, git checkpoint, preserved refusals and source review citations; exit 0; SHA-256 53658cb80d8a5d79d0deae03778906f090b22c139a7d5adec2d4b57d062f10bd.
+
+<!-- catdesk-activity:dec13-a3-expired-before-submit sha256:1d859d1a6efaf8d2b9db9a30bb2ef147269c9d3c8167939602d3fe9d62db65f5 -->
+
+## 2026-12-13T22:50:14Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 0ad5f147f19663d4afa81c3a57cf502e4ccfda1d. Outcome: partial. The cumulative Web handoff assessment passed for b84cbc6 with 28 verified Git citations. Native review bookkeeping remains DRAFT. A3 stopped at QUEUE_EVENT_EXPIRED with the original checkpoint intact, zero native calls and no proof of delivery. Follow-up 0ad5f14 passed its own scoped review and tests. The installed and frozen parent readers do not recognize the new proof-bound marker.. Next: Keep A3 and B4 open. Preserve b84cbc6 for the exact native start and producer. Require separate qualification before using the follow-up expiry path on real task state..
+
+Evidence: [docs/verification/WEB_EXPIRY_BOUNDARY_2026_12_13.json](docs/verification/WEB_EXPIRY_BOUNDARY_2026_12_13.json); command: Check cumulative review citations, installed expiry evidence and scoped manual Wake retirement fixtures; exit 0; SHA-256 145452c7da1f0745207fb0a9fb07dfe5d3a8c90e93c36e97cdf520d64886d196.
