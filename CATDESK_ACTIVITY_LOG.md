@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 23:54 UTC** The installed B4 read returned PENDING with ASSISTANT_NOT_MOUNTED. Its timer and delivery hashes stayed unchanged. f8628fe passed six Windows tests and strict Clippy, including cancellation before the browser opened, consent revocation and wrong-project rejection. The fixture simulated a pending response. No release or registration change. [Verification](docs/verification/WEB_QUEUED_WAKE_TIMER_2026_12_13.json)
+
 **2026-12-13 23:42 UTC** 76c9e91 passed 18 Windows checks. Independent review of 76c9e91 returned PASS with 0 findings. e4ff20a adds development target isolation on receipt reads and nonblocking witness checks. Four targeted Windows checks passed on this revision, including real transaction lock contention. Strict Clippy passed on each revision. No Web coding task, grant or production change occurred. [Verification](docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json)
 
 **2026-12-13 23:15 UTC** b19c703 passed six focused tests and strict Clippy. One independent public review reached the generation deadline. No-send reconciliation proved the exact USER receipt. Reobservation returned COMPLETE and the verified response passed with zero findings. All eight requested ranges and four Git blobs matched. The review closed without replay or native delegation. [Verification](docs/verification/WEB_MANUAL_WAKE_ADMISSION_2026_12_13.json)
@@ -2060,3 +2062,11 @@ Evidence: [docs/verification/WEB_MANUAL_WAKE_ADMISSION_2026_12_13.json](docs/ver
 Agent: Codex. Source: e4ff20afe8946213e9d1e43acf1101a622e0a29c. Outcome: partial. Development commit e4ff20a can confirm delivery after a fresh self-Wake generation timeout. Both manual Wake and observation must be enabled for the same conversation. The reader never submits. Independent review of 76c9e91 returned PASS with 0 findings. The later isolation and contention checks have source tests only. Production remains unchanged. Clean streak 0 of 3.. Next: Preserve the exact b84cbc6 native review gate. Qualify later corrections together before promotion. Keep A3 and B4 open and never resend either delivery..
 
 Evidence: [docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json](docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json); command: Verify the Windows timeout and contention fixtures, strict Clippy, Git source hashes and independent parent report; exit 0; SHA-256 350e326bc19a1b34a274a457682091d5f6ce55eb92e5f50b3a4652f66860d396.
+
+<!-- catdesk-activity:dec13-queued-wake-coding-timer sha256:0397ecc9841e999866839d46e996a511865a32fce08db558ec879a99777e7b7d -->
+
+## 2026-12-13T23:54:17Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: f8628fe5db3e4f9276a734e245d2a5bd2783d322. Outcome: partial. f8628fe adds read-only observation when the prior coding TurnTimer blocks a queued self-Wake. Six focused tests and strict Clippy passed. No installed change. B4 remains pending after an extended no-send observation. Clean streak 0 of 3.. Next: Keep the existing b84cbc6 review gate separate. Qualify the cumulative recovery changes before release. Preserve A3 and B4 without resends or lane changes..
+
+Evidence: [docs/verification/WEB_QUEUED_WAKE_TIMER_2026_12_13.json](docs/verification/WEB_QUEUED_WAKE_TIMER_2026_12_13.json); command: Verify queued coding timer tests, strict Clippy, Git source and retained no-send result; exit 0; SHA-256 048e2d5bb82095a24aa1e68e9b2dea0a68df635cdaaca3e09212d3416170801b.

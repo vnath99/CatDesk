@@ -1,0 +1,62 @@
+{
+  "recordedUtc": "2026-12-13T23:54:17Z",
+  "sourceCommit": "f8628fe5db3e4f9276a734e245d2a5bd2783d322",
+  "qualification": "SOURCE_TESTED",
+  "branch": "codex/wake-expired-fence-dec13",
+  "defect": "A scheduled scoped self-Wake could wait indefinitely for its preceding coding timer. The generic observer requires a running host, while the scoped owner uses a stopped host.",
+  "change": "Only after the scoped sender reports project busy before claim, use the existing leased reader for the exact prior SENT coding turn. Check manual Wake and observation consent, original timer age, registration, journal, checkpoint, lane and waiting event. Return to the scheduler for new admission before delivery.",
+  "scope": "Tested a real local edit/check/checkpoint and waiting event. Canceled the guarded path before browser access. Simulated the PENDING result. No live delivery or installed success is implied.",
+  "checks": [
+    {
+      "name": "timer-wait",
+      "source": "f8628fe5db3e4f9276a734e245d2a5bd2783d322",
+      "sha256": "64cad8d4159e276594e20f5ec5cfb85a2221121e877742ffdf330f81866a74f1",
+      "passed": [
+        "operator_facade::web::auto::tests::automatic_manual_wake_generation_timeout_requires_fresh_bound_receipt",
+        "operator_facade::web::auto::tests::automatic_manual_wake_observes_only_the_queued_tasks_coding_timer",
+        "operator_facade::web::auto::tests::automatic_manual_wake_unknown_is_not_retried_and_sibling_can_progress",
+        "operator_facade::web::auto::tests::automatic_manual_wake_waits_for_prior_timer_without_penalizing_or_retrying",
+        "operator_facade::web::tests::review_reobserve_accepts_only_one_project_and_existing_event",
+        "project_mcp_task::context_delivery::checkpoint::tests::checkpoint_notice_refuses_recorded_wake_and_changed_target"
+      ],
+      "exitStatus": 0
+    },
+    {
+      "name": "timer-wait-lint",
+      "source": "f8628fe5db3e4f9276a734e245d2a5bd2783d322",
+      "sha256": "9eb0fa12f30ade13be326ffcbf234a3d95891e2ba85a72558c2acdf22d6dd9d5",
+      "passed": [],
+      "exitStatus": 0
+    }
+  ],
+  "sourceComparison": "All five tested file hashes matched the working files. Git blobs matched after CRLF normalization in project_mcp_task.rs and project_task_context.rs. Other files matched byte for byte.",
+  "installedEvidence": {
+    "observedUtc": "2026-12-13T23:46:24.732157+00:00",
+    "releaseControllerSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+    "case": "B4",
+    "observation": "PENDING",
+    "reason": "ASSISTANT_NOT_MOUNTED",
+    "sendAttempted": false,
+    "deliveryHashUnchanged": true,
+    "timerHashUnchanged": true,
+    "taskClosed": false,
+    "scope": "Late read of an earlier installed self-Wake. No new operation on this delivery. No determination about unmounted content."
+  },
+  "lane": {
+    "mode": "NOT_ENABLED",
+    "registeredProjects": 9,
+    "openAssignments": 7,
+    "withJournal": 2,
+    "expectedRefusal": "WEB_WORK_LANE_EXISTING_TASK_ACTIVITY",
+    "selectionAttempted": false,
+    "source": "src/project_mcp_task.rs require_unstarted_lane_task",
+    "preserve": "Do not reset existing project journals or use a new request to bypass pending work."
+  },
+  "acceptance": {
+    "installedCleanStreak": 0,
+    "required": 3,
+    "productionChanged": false,
+    "independentReviewOfThisCommit": false,
+    "release": "Review and producer qualification required. Earlier review evidence does not cover this change."
+  }
+}

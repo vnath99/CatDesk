@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-13 23:54 UTC** Use operator web status to distinguish AWAITING_QUIESCENCE from a delivery receipt. With automaticManualWakeEnabled and automaticObservationEnabled the development scheduler can check the same coding turn under its lease. Even a COMPLETE observation must wait for fresh delivery admission. Never resubmit an unproven Wake or reset its timer. [Verification](docs/verification/WEB_QUEUED_WAKE_TIMER_2026_12_13.json)
+
 **2026-12-13 23:42 UTC** Read operator web status before any recovery. In development both automaticManualWakeEnabled and automaticObservationEnabled are required for the one-time receipt check. Rollover alone is insufficient. A committed receipt proves only delivery. Preserve an unproven submission and never use timeout as permission to resend. [Verification](docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json)
 
 **2026-12-13 23:15 UTC** Use operator web status to inspect the project stage. In development, AWAITING_TARGET with WEB_TARGET_WAKE_CONFIG_BUSY permits the existing scheduler to check again before claim. Leave the target and browser alone. A missing or invalid binding still needs reconciliation. Never treat this wait as permission to retry a delivery. [Verification](docs/verification/WEB_MANUAL_WAKE_ADMISSION_2026_12_13.json)
