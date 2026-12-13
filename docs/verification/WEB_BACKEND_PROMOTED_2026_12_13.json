@@ -1,0 +1,92 @@
+{
+  "observedUtc": "2026-12-13T17:43:15.779791+00:00",
+  "retirement": {
+    "state": "EXACT_COMPLETED_PREDECESSOR_RETIRED_AUDIT_BYTES_PRESERVED",
+    "transactionId": "e841c8492adf485993a5a08c71e6b8e1",
+    "nativeEvidenceSha256": "17e6caa7b8f26603d8e48c7267b3430c4b0f662d24eb3df0cbf6254c88a3c2f3",
+    "preservedControlRecords": 7,
+    "expiredPreflightsPreserved": 2,
+    "productionBinaryChanged": false,
+    "backendStopCalls": 0,
+    "tunnelActions": 0,
+    "wakeActions": 0,
+    "signingActions": 0,
+    "unknownDeliveriesReplayed": 0
+  },
+  "retiredControlsSha256": {
+    "authorization.json": "a81fd2ba3d4ba4ffc42816040aaa46d09ddba8f3d398c54c5fb69645b8a0d0a7",
+    "claim.json": "3581a1ffa02a2513561bb079dd0b625619d4dd6f95c86ab90d76c0c7903e9ddf",
+    "expired-preflight-4aa1ac7a2bc0b005c3eef575ad971f82c1b01cfdfb672eb65ba010a30922e3ab.json": "4aa1ac7a2bc0b005c3eef575ad971f82c1b01cfdfb672eb65ba010a30922e3ab",
+    "expired-preflight-e370a7bb503f8338c39e8b0ee286e1268eb222aae21d60bca8a395238184777d.json": "e370a7bb503f8338c39e8b0ee286e1268eb222aae21d60bca8a395238184777d",
+    "preflight.json": "e9859acc236eb779ad9e0cc8600ab6ad50caef82ad7281d6520379947a8c08c3",
+    "result.json": "1e8e1c15b0799648fc8e4b64f8ef73c4268908292b9dbf1fe7c90d8372116931",
+    "worker-owner": "412b7ec92bdd6e4ecbfe7799317d373845a9496ea82dcdc6b6965bd5de6b5586"
+  },
+  "retiredHandoffSha256": "b52bbca3d5b55bd6a306f893617857627cbe0e844d86655cfe605604b5ef0556",
+  "installed": {
+    "sourceCommit": "706e88b6b01c7280d534d0efb89879f922c106ee",
+    "candidateSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+    "state": "PROMOTION_COMPLETED",
+    "confirmationRequests": 1,
+    "productionCredentialSettingChanged": false,
+    "nativeModelCalls": 0,
+    "transactionId": "2928390a314a4cbd8294d8ee7f89ce46",
+    "servingState": "STOPPED_AFTER_BOUNDED_OWNER",
+    "installedPairVerified": true,
+    "controllerExited": true,
+    "controllerListenerClosed": true,
+    "controllerExitCode": 0,
+    "independentOwnerStillAlive": true
+  },
+  "stage": "CANONICAL_HANDOFF_PROVEN",
+  "rollbackSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+  "rollbackExecuted": false,
+  "ownerComparison": "First launcher stopped before its execution marker. Native process time and CIM time differed by 100 ns. Both values pinned independently before one native confirmation.",
+  "recovery": {
+    "initial": "LOCAL_MCP_LISTENER_MISSING",
+    "persistentOwner": "Windows logon monitor",
+    "restoredFullListener": true,
+    "originalTunnelOwnerPreserved": true,
+    "diagnose": "HEALTHY",
+    "controlledWindowsRestart": false
+  },
+  "connectorOrigin": "Codex v5 transport status. Server reports 102 tools. A Web conversation call remains unverified.",
+  "v5": {
+    "checked": "unix:1797183335",
+    "transportHealth": "CONNECTED_VERIFIED",
+    "localMcpAuth": "BEARER_REQUIRED",
+    "servingSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+    "canonicalSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+    "parity": "MATCH",
+    "serverDispatcherListed": true,
+    "clientCatalogVerified": false
+  },
+  "policy": {
+    "installedTargetPairs": 2,
+    "onlyChange": "automaticManualWakeEnabled",
+    "generation": 1,
+    "readbackMatched": true
+  },
+  "firstCycle": {
+    "firstAssociation": "Unbound preflight file refused before association. Retained the original and added only the explicit webWork request and event to a bound copy.",
+    "status": "ASSOCIATED_ONLY",
+    "invitation": "QUEUED",
+    "senderError": "SCOPED_REVIEW_HOST_NOT_STOPPED",
+    "executionGrant": false,
+    "deliveryRecord": false,
+    "turnTimer": false,
+    "hostDesired": "RUNNING",
+    "hostAttention": "BROWSER_PROFILE_ACCESS_DENIED",
+    "historicalSubmission": "Separate October test remained SUBMITTING. No receipt inferred or retry attempted.",
+    "stop": "Automatic approval review refused intentional WakeHost stop before execution because of submission uncertainty.",
+    "profileDiagnosis": "The startup label maps PermissionError and does not establish a profile ACL defect."
+  },
+  "diagnostic": {
+    "source": "a8f9a83bcca346a36819e82a99893ba48585d5c3",
+    "command": "python -B -m unittest discover -s tests -p test_catdesk_acceptance_inventory.py",
+    "passed": 13,
+    "liveReadOnlyIntent": "BLOCKED"
+  },
+  "uninterruptedCycles": 0,
+  "nativeCodexCallsForCycle": 0
+}
