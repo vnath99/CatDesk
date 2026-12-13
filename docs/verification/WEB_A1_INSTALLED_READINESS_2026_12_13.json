@@ -1,0 +1,57 @@
+{
+  "observedUtc": "2026-12-13T18:11:46.176690+00:00",
+  "installedSource": "706e88b6b01c7280d534d0efb89879f922c106ee",
+  "stage": "INSTALLED_WEB_READINESS_CONFIRMED",
+  "ownerTransition": {
+    "method": "Selected WakeHost intentional stop between adapters",
+    "exited": true,
+    "control": "STOPPED",
+    "unchangedPins": 5,
+    "backendOwnerPreserved": true,
+    "tunnelOwnerPreserved": true,
+    "octoberSubmission": "SUBMITTING retained without replay"
+  },
+  "invitation": {
+    "task": "web-dec10-coding-cycle-a1",
+    "delivery": "SENT",
+    "evidence": "EXACT_USER_MESSAGE_APPENDED",
+    "sentUtc": 1797185185,
+    "responseState": "COMPLETE",
+    "completedUtc": 1797185228,
+    "targetGeneration": 1,
+    "verifiedRead": true,
+    "deliveryRecordSha256": "027d0fdeb06d610efd47955a862a81ff1fd00c5b8a83b5a1085ebc3128d753dd",
+    "turnRecordSha256": "a4414727706a5bab2a40292a172d243aa5aca247b5c71ba2deb361ebbbd17157"
+  },
+  "readiness": {
+    "basis": "Exact registered Web response to one readiness invitation. The independent Codex v5 status check also confirmed parity and authenticated transport.",
+    "servingCanonicalParity": "MATCH",
+    "transportHealth": "CONNECTED_VERIFIED",
+    "cachedRunCommandTransport": "AVAILABLE",
+    "directDispatcherListedInWebChat": false,
+    "toolExecutionReceipt": "No coding tool claim from a readiness response"
+  },
+  "permissions": {
+    "localCheckpoint": true,
+    "manualWake": true,
+    "gitSync": false,
+    "nativeQueue": false,
+    "allowedPaths": [
+      "examples/key_normalization.py",
+      "examples/test_key_normalization.py"
+    ],
+    "verificationProfiles": [
+      "verify-contract"
+    ]
+  },
+  "privateHandoff": {
+    "phase": "PREPARED",
+    "attempts": 0,
+    "fenced": false,
+    "receipt": false,
+    "reason": "Automatic approval review rejected the transfer before launch. The exact conversation and the private task key require specific operator consent."
+  },
+  "uninterruptedCycles": 0,
+  "nativeCodexCallsForCycle": 0,
+  "gitWorktreeUnchanged": true
+}

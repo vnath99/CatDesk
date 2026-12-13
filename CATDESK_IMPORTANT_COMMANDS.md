@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-13 18:11 UTC** For the existing A1 assignment, work deliver has already succeeded. Do not repeat it. After explicit private handoff consent, use the installed operator web work context-send with the original association pins only if still PREPARED and unsent. Keep private inputs and keys out of logs and Git. [Installed Web readiness](docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json)
+
 **2026-12-13 17:59 UTC** On installed dev.85, BROWSER_PROFILE_ACCESS_DENIED can mean any startup permission refusal. Do not reset the profile or change ACLs on that signal alone. After a compatible upgrade, BROWSER_DOWNLOADS_ACCESS_DENIED identifies the downloads area and BROWSER_STARTUP_ACCESS_DENIED leaves the resource unspecified. [Startup evidence](docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json)
 
 **2026-12-13 17:51 UTC** Development only. The full-stack launcher now calls the selected WakeHost with `recover-if-running`. A false runningRequested means intent was preserved. A true value does not establish liveness. An unsupported command leaves Wake pending. Never substitute explicit start on failure. Keep the installed launcher paired with its qualified host. [Wake recovery evidence](docs/verification/WAKE_RECOVERY_INTENT_2026_12_13.json)

@@ -1,5 +1,7 @@
 # CatDesk project handoff
 
+**2026-12-13 18:11 UTC** The owner transition is complete. A1 received its original invitation and reported working cached v5 transport. The private task context remains PREPARED with zero sends. Automatic approval review requires consent for that specific transfer. Preserve the assigned checkout, October uncertainty and original invitation. [Installed Web readiness](docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json)
+
 **2026-12-13 17:59 UTC** Development e4a6812 pins the browser adapter working directory. The installed dev.85 diagnostic cannot identify the denied path. The separate October SUBMITTING event still has no proven outcome. Preserve it and the queued A1 request until the specific owner decision. [Startup evidence](docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json)
 
 **2026-12-13 17:51 UTC** The installed backend remains 706e88b. A1 has an existing invitation and association. The requested owner transition still requires the specific operator decision after automatic review refused it. Never replay the October event. Development 24a5278 addresses the next logon, leaving the current process untouched. [Wake recovery evidence](docs/verification/WAKE_RECOVERY_INTENT_2026_12_13.json)
@@ -761,5 +763,5 @@ Without a connector: clone GitHub, check out the canonical development branch, i
 The machine `source_sha` identifies the qualified integration checkpoint, not the self-referential publication SHA of this document. Read actual checkout HEAD and remote refs before work.
 
 ```json
-{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"0df7a0ef1ce4abe793179973d1c00aecadf97c89","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"CORRECTED_SOURCE_CUMULATIVE_REVIEW_AND_DISPLAY_EXIT_BEFORE_PROMOTION","next_action":"Keep the queued A1 request and the unrelated October submission intact. Resolve the specific general WakeHost stop decision before first scoped delivery. Qualify the diagnostic correction with a future compatible release"}
+{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"0df7a0ef1ce4abe793179973d1c00aecadf97c89","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"CORRECTED_SOURCE_CUMULATIVE_REVIEW_AND_DISPLAY_EXIT_BEFORE_PROMOTION","next_action":"Obtain specific consent for the existing task key and context to the paired A1 destination. Revalidate the original grant, target, clean base and unsent state before one scoped handoff. Never repeat the invitation"}
 ```

@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 18:11 UTC** The original WakeHost exited through normal stop. The October fence stayed intact. A1 reached SENT and COMPLETE with exact USER proof. The registered Web chat confirmed serving parity and cached v5 transport. The task grant is local and the prepared private handoff has zero attempts. [Installed Web readiness](docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json)
+
 **2026-12-13 17:59 UTC** Wake inherited its caller directory and labelled every permission failure as a profile denial. The development fix pins the Wake directory and distinguishes profile, download and unspecified startup failures. Five Windows Rust checks, four adapter tests and three child directory cases passed. The actual installed denial remains unattributed. [Startup evidence](docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json)
 
 **2026-12-13 17:51 UTC** Full recovery used explicit start and could override a saved stop or pause. The corrected launcher calls the existing lease-protected conditional start through WakeHost. The Windows CLI, six launcher cases per shell, four integrated intent cases, two install conflict refusals and the bootstrap suite passed. This is development evidence only. Installed Web acceptance remains 0 of 3. [Wake recovery evidence](docs/verification/WAKE_RECOVERY_INTENT_2026_12_13.json)
@@ -1930,3 +1932,11 @@ Evidence: [docs/verification/WAKE_RECOVERY_INTENT_2026_12_13.json](docs/verifica
 Agent: Codex. Source: e4a6812b8cfcd18f9c3a00f3391e75cc568aef5a. Outcome: partial. Wake inherited its caller directory and labelled every permission failure as a profile denial. The development fix pins the Wake directory and distinguishes profile, download and unspecified startup failures. Five Windows Rust checks, four adapter tests and three child directory cases passed. The actual installed denial remains unattributed. Next: Keep the queued A1 request and the unrelated October submission intact. Resolve the specific general WakeHost stop decision before first scoped delivery. Qualify the diagnostic correction with a future compatible release.
 
 Evidence: [docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json](docs/verification/WAKE_BROWSER_STARTUP_2026_12_13.json); command: Offline Wake library startup and diagnostic filters, adapter startup_reason tests and isolated Windows child path checks; exit 0; SHA-256 89cd5fe1f5734b321c557b90a95269b4cce9d40c54e5f8a976d0f5e77eaac220.
+
+<!-- catdesk-activity:dec13-installed-a1-readiness sha256:656bd6ed022ba86e537e58e872680377f46c7ebd06e982043db1ea165538ddfd -->
+
+## 2026-12-13T18:11:46.176690+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: b8b63e641118f4c7b86f84c1bf6bf8a98073c417. Outcome: partial. The original WakeHost exited through normal stop. The October fence stayed intact. A1 reached SENT and COMPLETE with exact USER proof. The registered Web chat confirmed serving parity and cached v5 transport. The task grant is local and the prepared private handoff has zero attempts. Next: Obtain specific consent for the existing task key and context to the paired A1 destination. Revalidate the original grant, target, clean base and unsent state before one scoped handoff. Never repeat the invitation.
+
+Evidence: [docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json](docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json); command: Installed WakeHost stop, operator web work deliver, operator web review read, paired grant and local preparation, delivery and turn verification; exit 0; SHA-256 43c3294b70c60dd31ab2e5ce0adc20360049e840d3a5b14ccadf95a088a6ae2e.
