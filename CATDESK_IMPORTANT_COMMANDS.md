@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-13 23:15 UTC** Use operator web status to inspect the project stage. In development, AWAITING_TARGET with WEB_TARGET_WAKE_CONFIG_BUSY permits the existing scheduler to check again before claim. Leave the target and browser alone. A missing or invalid binding still needs reconciliation. Never treat this wait as permission to retry a delivery. [Verification](docs/verification/WEB_MANUAL_WAKE_ADMISSION_2026_12_13.json)
+
 **2026-12-13 22:58 UTC** For a read-only recovery plan from the installed root, use the command below. Omit -Execute. LOCAL_BACKEND_READY covers backend readiness only. Preserve stopped Wake and any pending or uncertain delivery. Never swap installed slot files by hand. [Verification](docs/verification/WEB_RECOVERY_SLOTS_2026_12_13.json)
 
 ```powershell

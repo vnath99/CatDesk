@@ -1,0 +1,150 @@
+{
+  "recordedUtc": "2026-12-13T23:15:23Z",
+  "sourceCommit": "b19c7036459de421e00a5d8b73e961bc0ba4b8d5",
+  "parentCommit": "81f48bff00825b663704dcf415fc1714f69def48",
+  "scope": "Development checkout only. No release, automatic grant or live task closure.",
+  "change": "Preserve WEB_TARGET_WAKE_CONFIG_BUSY during the second automatic read. Other failures keep WEB_WORK_PAIRED_TARGET_REQUIRED. No deadline, owner, retry budget, grant, sender or submission fence changes.",
+  "fixture": {
+    "boundary": "Exclusive transaction.lock acquired after scheduler pairing and before the shared delivery read.",
+    "stage": "AWAITING_TARGET",
+    "waits": 1,
+    "rechecks": 1,
+    "afterRelease": "AWAITING_TASK_JOURNAL",
+    "claims": 0,
+    "sends": 0,
+    "configPreserved": true,
+    "invalidConfig": {
+      "stage": "ATTENTION",
+      "reason": "WEB_WORK_PAIRED_TARGET_REQUIRED",
+      "localRetry": false,
+      "claims": 0,
+      "sends": 0
+    }
+  },
+  "checks": [
+    {
+      "name": "admission-race",
+      "sha256": "0f57c0c70f269e7f098bd02cba04dfd4975ea0e5908a3eeb6ebc83a7dca3ffb4",
+      "passed": [
+        "operator_facade::web::auto::tests::automatic_manual_wake_current_target_and_project_are_required",
+        "operator_facade::web::auto::tests::automatic_manual_wake_second_target_read_waits_without_failure_or_send",
+        "operator_facade::web::auto::tests::automatic_manual_wake_waits_for_first_call_without_backoff_or_replay",
+        "operator_facade::web::auto::tests::automatic_manual_wake_waits_for_prior_timer_without_penalizing_or_retrying",
+        "operator_facade::web::auto::tests::target_transaction_contention_retries_without_retrying_invalid_authority",
+        "web_work::manual_delivery::tests::automatic_manual_wake_guard_stops_before_scope_state_or_browser"
+      ],
+      "exitStatus": 0
+    },
+    {
+      "name": "admission-race-lint",
+      "sha256": "0b0d1907391ff3559b6b3c6c2646f9243f7d18fb33324ff10423076fdf53ba52",
+      "passed": [],
+      "exitStatus": 0
+    }
+  ],
+  "assessment": {
+    "sourceCommit": "b19c7036459de421e00a5d8b73e961bc0ba4b8d5",
+    "verdict": "PASS",
+    "coverage": {
+      "src/web_work_manual_delivery.rs": [
+        [
+          1,
+          51
+        ],
+        [
+          233,
+          283
+        ],
+        [
+          284,
+          391
+        ]
+      ],
+      "src/operator_web_auto.rs": [
+        [
+          37,
+          43
+        ],
+        [
+          250,
+          310
+        ],
+        [
+          347,
+          369
+        ],
+        [
+          370,
+          381
+        ],
+        [
+          530,
+          637
+        ],
+        [
+          638,
+          663
+        ],
+        [
+          702,
+          714
+        ],
+        [
+          715,
+          745
+        ],
+        [
+          746,
+          772
+        ],
+        [
+          773,
+          779
+        ],
+        [
+          880,
+          907
+        ],
+        [
+          1066,
+          1067
+        ],
+        [
+          1068,
+          1140
+        ]
+      ],
+      "src/mcp.rs": [
+        [
+          4113,
+          4127
+        ],
+        [
+          4183,
+          4192
+        ]
+      ],
+      "src/operator_web_rollover.rs": [
+        [
+          1717,
+          1890
+        ]
+      ]
+    },
+    "findings": 0,
+    "reviewBodySha256": "6cdee07314aae09bd7acd12a3e8f017ef35bd4ea823b20bfbbda31662d2ba680",
+    "readOnlyVerified": true,
+    "reviewRequestCount": 1,
+    "reviewRunLastStage": "GENERATION_ACTIVE",
+    "reviewTimeoutSeconds": 180,
+    "receipt": "EXACT_USER_MESSAGE_APPENDED",
+    "sendRetries": 0,
+    "closure": "CLOSED",
+    "nativeApprovalIssued": false
+  },
+  "limits": [
+    "No finding about which specific read failed during A3. Its expiry and B4 delivery remain preserved.",
+    "The independent cumulative assessment for b84cbc6 excludes later commits. The producer requires its exact native start.",
+    "A review delivery is separate from the installed Web coding streak. No additional uninterrupted cycles."
+  ]
+}
