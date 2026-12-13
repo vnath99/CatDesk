@@ -3921,6 +3921,15 @@ pub(crate) mod tests {
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn expired_task_manual_wake_preserves_original_and_allows_fresh_continuation() {
+        expired_wake_case(false).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn expired_task_manual_wake_after_claim_requires_exact_fence_refusal() {
+        expired_wake_case(true).await;
+    }
+
+    async fn expired_wake_case(expired_at_fence: bool) {
         use crate::web_work_state::{WorkLedger, execution_lane::Transition};
         let f = fixture_with_manual_wake("alpha", true);
         let wake = ready_manual_wake(&f);
@@ -3990,7 +3999,7 @@ pub(crate) mod tests {
         assert_eq!(fs::read(&path).unwrap(), original_bytes);
         assert!(!delivery_path.exists());
         fs::remove_file(&witness).unwrap();
-        let args = [
+        let mut args = [
             "operator",
             "web",
             "work",
@@ -4004,7 +4013,56 @@ pub(crate) mod tests {
             "--event-id",
             id,
         ]
-        .map(str::to_string);
+        .map(str::to_string)
+        .to_vec();
+        let mut sha = None;
+        if expired_at_fence {
+            use catdesk_wake::store::Phase;
+            catdesk_wake::runtime::control(&wake, "STOPPED").unwrap();
+            let lease = wake.host_lock().unwrap();
+            let event = serde_json::from_slice(&original_bytes).unwrap();
+            wake.claim(&event, &lease).unwrap();
+            assert_eq!(
+                wake.transition(id, lease.owner(), Phase::Submitting, None, None)
+                    .unwrap_err(),
+                "QUEUE_EVENT_EXPIRED"
+            );
+            wake.transition(
+                id,
+                lease.owner(),
+                Phase::Attention,
+                None,
+                Some("QUEUE_EVENT_EXPIRED".into()),
+            )
+            .unwrap();
+            drop(lease);
+            let raw = fs::read_to_string(&delivery_path).unwrap();
+            let hash = catdesk_wake::protocol::digest(&raw);
+            assert!(
+                crate::web_work::retire_expired_manual_wake(
+                    root,
+                    "alpha",
+                    "request-a",
+                    "wake-expiring",
+                    id
+                )
+                .is_err()
+            );
+            assert!(
+                crate::web_work::retire_manual_wake_refusal(
+                    root,
+                    "alpha",
+                    "request-a",
+                    "other-call",
+                    id,
+                    Some(&hash)
+                )
+                .is_err()
+            );
+            assert_eq!(fs::read_to_string(&delivery_path).unwrap(), raw);
+            args.extend(["--expected-delivery-sha256".into(), hash.clone()]);
+            sha = Some(hash);
+        }
         let action = crate::operator_facade::parse_operator_action(args)
             .unwrap()
             .unwrap();
@@ -4023,12 +4081,13 @@ pub(crate) mod tests {
         fs::rename(&archive, &path).unwrap();
         assert!(!wake.expired_task_manual_wake_archived(&evidence).unwrap());
         assert_eq!(
-            crate::web_work::retire_expired_manual_wake(
+            crate::web_work::retire_manual_wake_refusal(
                 root,
                 "alpha",
                 "request-a",
                 "wake-expiring",
-                id
+                id,
+                sha.as_deref()
             )
             .unwrap(),
             retired

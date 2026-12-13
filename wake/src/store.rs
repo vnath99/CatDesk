@@ -2983,6 +2983,7 @@ impl Store {
         match self.read_delivery(id)? {
             Some(prior)
                 if prior.event == *event
+                    && prior.owner == "operator-retire"
                     && prior.target == *target
                     && self.expired_task_manual_wake_locked(&prior)? => {}
             None if self
@@ -2998,20 +2999,131 @@ impl Store {
         )
     }
 
+    /// A claimed event may expire at the final pre-submit fence. Require
+    /// the exact refusal bytes as well as the normal task and target checks.
+    /// Never convert a claim, timeout, partial submission or send into expiry.
+    pub fn retire_refused_task_expiry(
+        &self,
+        event: &Event,
+        target: &Target,
+        sha: &str,
+    ) -> Result<()> {
+        event.validate()?;
+        target.validate()?;
+        let _host = self.host_lock()?;
+        let _lock = self.lock()?;
+        let control: crate::runtime::Control = read(&self.root.join("control.json"))?;
+        let id = &event.event_id;
+        let fail = "TASK_MANUAL_WAKE_RETIREMENT_UNPROVEN";
+        if control.schema_version != 1
+            || control.desired != "STOPPED"
+            || !event.is_expired_at(now())?
+            || !event.requires_scoped_manual_wake()?
+            || self.read_config()?.targets.get(&event.project_id) != Some(target)
+            || self.unresolved_scoped_submission_locked(&event.project_id, target, id)?
+        {
+            return Err(fail.into());
+        }
+        let raw = bounded_record_bytes(&self.delivery_path(id))?;
+        let mut prior: Delivery = serde_json::from_slice(&raw).map_err(|_| fail)?;
+        prior.validate()?;
+        if prior.event != *event || prior.target != *target || !prior.exact_task_manual_wake()? {
+            return Err(fail.into());
+        }
+        let owner = format!("operator-retire-{sha}");
+        if prior.phase == Phase::Stale {
+            if prior.owner != owner || !self.expired_task_manual_wake_locked(&prior)? {
+                return Err(fail.into());
+            }
+        } else {
+            self.check_expiry_refusal(&prior, &raw, sha)?;
+            if read::<Event>(&self.event_path(id))? != *event {
+                return Err(fail.into());
+            }
+            match fs::symlink_metadata(self.archive_path(id)) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                _ => return Err(fail.into()),
+            }
+            let proof = self.expiry_refusal_path(sha);
+            match fs::symlink_metadata(&proof) {
+                Ok(_) if bounded_record_bytes(&proof)? == raw => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => atomic_bytes(&proof, &raw)?,
+                _ => return Err(fail.into()),
+            }
+            prior.owner = owner;
+            prior.phase = Phase::Stale;
+            prior.reason = Some(STALE_EXPIRED_TASK_WAKE.into());
+            prior.updated_utc = now();
+            prior.validate()?;
+            if !self.expired_task_manual_wake_locked(&prior)?
+                || bounded_record_bytes(&self.delivery_path(id))? != raw
+            {
+                return Err(fail.into());
+            }
+            atomic(&self.delivery_path(id), &prior)?;
+        }
+        self.retire_stale_locked(
+            id,
+            Some((&event.project_id, target, &digest(&event.message))),
+            STALE_EXPIRED_TASK_WAKE,
+        )
+    }
+
+    fn expiry_refusal_path(&self, sha: &str) -> PathBuf {
+        self.root
+            .join("logs")
+            .join(format!("expired-before-submit-{sha}.json"))
+    }
+
+    fn check_expiry_refusal(&self, prior: &Delivery, raw: &[u8], sha: &str) -> Result<()> {
+        use sha2::{Digest, Sha256};
+        prior.validate()?;
+        if prior.phase != Phase::Attention
+            || prior.receipt.is_some()
+            || prior.reason.as_deref() != Some("QUEUE_EVENT_EXPIRED")
+            || !prior.owner.starts_with("host-")
+            || !prior.exact_task_manual_wake()?
+            || !prior.event.is_expired_at(prior.updated_utc)?
+            || prior.updated_utc > now()
+            || format!("{:x}", Sha256::digest(raw)) != sha
+            || !self.no_expiry_witness_locked(&prior.event.event_id)?
+        {
+            return Err("TASK_MANUAL_WAKE_RETIREMENT_UNPROVEN".into());
+        }
+        Ok(())
+    }
+
     fn expired_task_manual_wake_locked(&self, delivery: &Delivery) -> Result<bool> {
         if delivery.phase != Phase::Stale
             || delivery.receipt.is_some()
-            || delivery.owner != "operator-retire"
             || delivery.reason.as_deref() != Some(STALE_EXPIRED_TASK_WAKE)
             || !delivery.event.requires_scoped_manual_wake()?
             || !delivery.event.is_expired_at(delivery.updated_utc)?
         {
             return Ok(false);
         }
+        if delivery.owner == "operator-retire" {
+            return self.no_expiry_witness_locked(&delivery.event.event_id);
+        }
+        let Some(sha) = delivery.owner.strip_prefix("operator-retire-") else {
+            return Ok(false);
+        };
+        if sha.len() != 64 || !sha.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Ok(false);
+        }
+        let raw = bounded_record_bytes(&self.expiry_refusal_path(sha))?;
+        let prior: Delivery = serde_json::from_slice(&raw).map_err(|_| "STATE_MALFORMED")?;
+        self.check_expiry_refusal(&prior, &raw, sha)?;
+        Ok(prior.event == delivery.event
+            && prior.target == delivery.target
+            && prior.updated_utc <= delivery.updated_utc)
+    }
+
+    fn no_expiry_witness_locked(&self, id: &str) -> Result<bool> {
         for witness in [
-            self.submission_start_path(&delivery.event.event_id),
-            self.timer_path(&delivery.event.event_id),
-            self.pre_edit_refusal_path(&delivery.event.event_id),
+            self.submission_start_path(id),
+            self.timer_path(id),
+            self.pre_edit_refusal_path(id),
         ] {
             match fs::symlink_metadata(witness) {
                 Ok(_) => return Ok(false),
@@ -3962,6 +4074,10 @@ mod ordinary_retry_cas_tests {
 }
 
 pub fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    serde_json::from_slice(&bounded_record_bytes(path)?).map_err(|_| "STATE_MALFORMED".into())
+}
+
+fn bounded_record_bytes(path: &Path) -> Result<Vec<u8>> {
     reject_link(path)?;
     let file = File::open(path).map_err(|_| "STATE_UNAVAILABLE")?;
     if !file.metadata().map_err(|_| "STATE_UNAVAILABLE")?.is_file() {
@@ -3974,7 +4090,7 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
     if bytes.len() as u64 > MAX_FILE {
         return Err("STATE_TOO_LARGE".into());
     }
-    serde_json::from_slice(&bytes).map_err(|_| "STATE_MALFORMED".into())
+    Ok(bytes)
 }
 
 pub fn atomic<T: Serialize>(path: &Path, value: &T) -> Result<()> {
@@ -6010,6 +6126,122 @@ mod wake_metadata_tests {
         assert!(!store.submission_start_path(&event.event_id).exists());
         assert!(!store.archive_path(&event.event_id).exists());
         drop(lease);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn expired_manual_fence_requires_stopped_owner_exact_refusal_and_durable_evidence() {
+        use sha2::{Digest, Sha256};
+        let (base, store, target) = fixture();
+        let mut event = expired_event(&target);
+        let mut meta = metadata(event.created_utc + 60);
+        meta.source_event_id = format!("web-work-{}", "a".repeat(64));
+        event.event_id = WakeIntent {
+            purpose: meta.purpose,
+            source_event_id: &meta.source_event_id,
+            source_turn_id: &meta.source_turn_id,
+            priority: meta.priority,
+            ttl_seconds: 60,
+        }
+        .event_id("alpha")
+        .unwrap();
+        event.audit_references = meta.audit_references(event.created_utc).unwrap();
+        store.publish(&event).unwrap();
+        let id = &event.event_id;
+        let lease = store.host_lock().unwrap();
+        store.claim_scoped(&event, &lease).unwrap();
+        assert_eq!(
+            store
+                .transition(id, lease.owner(), Phase::Submitting, None, None)
+                .unwrap_err(),
+            "QUEUE_EVENT_EXPIRED"
+        );
+        let prior = store
+            .transition(
+                id,
+                lease.owner(),
+                Phase::Attention,
+                None,
+                Some("QUEUE_EVENT_EXPIRED".into()),
+            )
+            .unwrap();
+        let raw = fs::read(store.delivery_path(id)).unwrap();
+        let sha = format!("{:x}", Sha256::digest(&raw));
+        let retire = || store.retire_refused_task_expiry(&event, &target, &sha);
+        assert_eq!(retire().unwrap_err(), "HOST_ALREADY_RUNNING");
+        drop(lease);
+        let set = |desired: &str| {
+            atomic(
+                &store.root.join("control.json"),
+                &crate::runtime::Control {
+                    schema_version: 1,
+                    desired: desired.to_owned(),
+                },
+            )
+            .unwrap()
+        };
+        set("RUNNING");
+        assert!(retire().is_err());
+        set("STOPPED");
+        assert!(
+            store
+                .retire_expired_task_manual_wake(&event, &target)
+                .is_err()
+        );
+        assert!(
+            store
+                .retire_refused_task_expiry(&event, &target, &"c".repeat(64))
+                .is_err()
+        );
+        for witness in [
+            store.submission_start_path(id),
+            store.timer_path(id),
+            store.pre_edit_refusal_path(id),
+            store.archive_path(id),
+            store.expiry_refusal_path(&sha),
+        ] {
+            fs::write(&witness, b"partial").unwrap();
+            assert!(retire().is_err());
+            assert_eq!(fs::read(&witness).unwrap(), b"partial");
+            fs::remove_file(&witness).unwrap();
+        }
+        assert_eq!(store.delivery(id).unwrap().unwrap(), prior);
+        for phase in [Phase::Claimed, Phase::Submitting, Phase::Attention] {
+            let mut different = prior.clone();
+            different.phase = phase;
+            different.reason = Some("SCOPED_REVIEW_TIMEOUT".into());
+            atomic(&store.delivery_path(id), &different).unwrap();
+            let other = format!(
+                "{:x}",
+                Sha256::digest(fs::read(store.delivery_path(id)).unwrap())
+            );
+            assert!(
+                store
+                    .retire_refused_task_expiry(&event, &target, &other)
+                    .is_err()
+            );
+        }
+        atomic(&store.delivery_path(id), &prior).unwrap();
+        assert!(!store.expiry_refusal_path(&sha).exists());
+        retire().unwrap();
+        let settled = store.delivery(id).unwrap().unwrap();
+        assert!(store.expired_task_manual_wake_archived(&settled).unwrap());
+        assert_eq!(fs::read(store.expiry_refusal_path(&sha)).unwrap(), raw);
+        assert_eq!(settled.phase, Phase::Stale);
+        assert!(settled.receipt.is_none() && !store.has_submission_witness_locked(id).unwrap());
+        fs::rename(store.archive_path(id), store.event_path(id)).unwrap();
+        assert!(!store.expired_task_manual_wake_archived(&settled).unwrap());
+        assert!(
+            store
+                .retire_expired_task_manual_wake(&event, &target)
+                .is_err()
+        );
+        retire().unwrap();
+        assert_eq!(store.delivery(id).unwrap().unwrap(), settled);
+        assert!(store.expired_task_manual_wake_archived(&settled).unwrap());
+        fs::write(store.expiry_refusal_path(&sha), b"broken").unwrap();
+        assert!(store.expired_task_manual_wake_archived(&settled).is_err());
+        assert!(retire().is_err());
         fs::remove_dir_all(base).unwrap();
     }
 

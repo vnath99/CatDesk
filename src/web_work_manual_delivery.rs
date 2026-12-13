@@ -56,6 +56,17 @@ pub(crate) fn retire_expired(
     call_id: &str,
     event_id: &str,
 ) -> Result<Value, String> {
+    retire_with_refusal(workspace, project, request_id, call_id, event_id, None)
+}
+
+pub(crate) fn retire_with_refusal(
+    workspace: &Path,
+    project: &str,
+    request_id: &str,
+    call_id: &str,
+    event_id: &str,
+    expected: Option<&str>,
+) -> Result<Value, String> {
     if ![project, request_id, call_id, event_id]
         .into_iter()
         .all(protocol::valid_id)
@@ -110,7 +121,11 @@ pub(crate) fn retire_expired(
             return Err("WEB_WORK_DELIVERY_SELECTION_CHANGED".into());
         }
         lease.check_source_task(&record.target, &target, &record.event_id)?;
-        wake.retire_expired_task_manual_wake(&event, &target)?;
+        if let Some(hash) = expected {
+            wake.retire_refused_task_expiry(&event, &target, hash)?;
+        } else {
+            wake.retire_expired_task_manual_wake(&event, &target)?;
+        }
         let delivery = wake
             .delivery(event_id)?
             .ok_or("TASK_MANUAL_WAKE_RETIREMENT_UNPROVEN")?;

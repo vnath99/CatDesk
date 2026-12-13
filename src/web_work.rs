@@ -37,6 +37,7 @@ pub(crate) use manual_delivery::deliver_next_guarded as deliver_next_manual_wake
 pub(crate) use manual_delivery::fixture_manual_submission_fence;
 pub(crate) use manual_delivery::recover_pre_submit as recover_manual_wake;
 pub(crate) use manual_delivery::retire_expired as retire_expired_manual_wake;
+pub(crate) use manual_delivery::retire_with_refusal as retire_manual_wake_refusal;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

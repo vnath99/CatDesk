@@ -180,6 +180,7 @@ pub(crate) enum WebAction {
         call_id: String,
         event_id: String,
         retire_expired: bool,
+        expiry_refusal_sha256: Option<String>,
         recovery: Option<(catdesk_wake::store::ManualWakeRecovery, String)>,
     },
     WorkInspect {
@@ -446,7 +447,9 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
                 "manual-wake-recover-pairing" => Some(ManualWakeRecovery::Pairing),
                 _ => None,
             };
-            let recovery = if let Some(kind) = kind {
+            let expiry = verb == "manual-wake-retire-expired"
+                && options.contains_key("--expected-delivery-sha256");
+            let hash = if kind.is_some() || expiry {
                 let hash = options
                     .remove("--expected-delivery-sha256")
                     .filter(|hash| {
@@ -457,7 +460,7 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
                     })
                     .ok_or("WEB_USAGE: --expected-delivery-sha256 is required")?
                     .to_owned();
-                Some((kind, hash))
+                Some(hash)
             } else {
                 None
             };
@@ -470,7 +473,8 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
                 call_id: call_id.into(),
                 event_id: event_id.into(),
                 retire_expired: verb == "manual-wake-retire-expired",
-                recovery,
+                expiry_refusal_sha256: if expiry { hash.clone() } else { None },
+                recovery: kind.zip(hash),
             })
         }
         ("browser", "inspect") if options.is_empty() => Ok(WebAction::BrowserInspect {
@@ -2391,8 +2395,22 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
             call_id,
             event_id,
             retire_expired,
+            expiry_refusal_sha256,
             recovery,
         } => {
+            if let Some(sha) = expiry_refusal_sha256 {
+                if !retire_expired || recovery.is_some() {
+                    return Err("WEB_WORK_ARGUMENTS_INVALID".into());
+                }
+                return crate::web_work::retire_manual_wake_refusal(
+                    &workspace,
+                    &project_id,
+                    &request_id,
+                    &call_id,
+                    &event_id,
+                    Some(&sha),
+                );
+            }
             if let Some((kind, hash)) = recovery {
                 return crate::web_work::recover_manual_wake(
                     &workspace,
@@ -4332,6 +4350,7 @@ mod tests {
                 call_id: "wake-one".into(),
                 event_id: "wake-intent-one".into(),
                 retire_expired: false,
+                expiry_refusal_sha256: None,
                 recovery: None,
             }
         );
@@ -4346,6 +4365,14 @@ mod tests {
             retire_expired: false, recovery: Some((catdesk_wake::store::ManualWakeRecovery::Startup,hash)), ..
         } if hash == "a".repeat(64))
         );
+        retry[3] = "manual-wake-retire-expired".into();
+        assert!(
+            matches!(parse(&retry).unwrap(), WebAction::WorkManualWakeDeliver {
+            retire_expired: true, recovery: None, expiry_refusal_sha256:Some(hash), ..
+        } if hash=="a".repeat(64))
+        );
+        retry[3] = "manual-wake-deliver".into();
+        assert!(parse(&retry).is_err());
         retry[3] = "manual-wake-recover-pairing".into();
         assert!(
             matches!(parse(&retry).unwrap(), WebAction::WorkManualWakeDeliver {
