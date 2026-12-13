@@ -1718,8 +1718,15 @@ where
         }
         Ok(())
     };
-    keep_running()?;
-    let key = paired_key(workspace, project)?;
+    let read_key = || {
+        let target = mcp::read_web_target_guarded(workspace, project, keep_running)?;
+        Ok::<_, String>(ConversationKey {
+            project_id: project.into(),
+            conversation_url: target.url,
+            target_generation: target.generation,
+        })
+    };
+    let key = read_key()?;
     if expected.is_some_and(|(generation, digest)| {
         key.target_generation != generation || key.target_sha256() != digest
     }) {
@@ -1758,7 +1765,7 @@ where
     let task_attribution = manual_wake_response_attribution(workspace, &delivery)?;
     keep_running()?;
     let report = snapshotter(&wake, project, &target, event_id, &keep_running);
-    if paired_key(workspace, project)? != key {
+    if read_key()? != key {
         return Err("WEB_REVIEW_TARGET_CHANGED".into());
     }
     if wake.delivery(event_id)?.as_ref() != Some(&delivery) {
@@ -3162,12 +3169,42 @@ mod tests {
             control.join(".catdesk/web-work/alpha.json"),
         ];
         let before: Vec<_> = paths.iter().map(|p| std::fs::read(p).unwrap()).collect();
+        // Reproduce contention before browser startup. A held lock
+        // consumes only the two local rechecks and never starts a reader.
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(wake.root().join("transaction.lock"))
+            .unwrap();
+        lock.lock().unwrap();
+        let checks = std::cell::Cell::new(0);
+        let busy = read_review_using(
+            &control,
+            "alpha",
+            &event.event_id,
+            None,
+            &|| {
+                checks.set(checks.get() + 1);
+                Ok(())
+            },
+            |_, _, _, _, _| panic!("busy target must not start a browser"),
+        );
+        assert_eq!(busy.unwrap_err(), "WEB_TARGET_WAKE_CONFIG_BUSY");
+        assert_eq!(checks.get(), 3);
+        let held = std::cell::RefCell::new(Some(lock));
+        checks.set(0);
         let result = read_review_using(
             &control,
             "alpha",
             &event.event_id,
             None,
-            &|| Ok(()),
+            &|| {
+                checks.set(checks.get() + 1);
+                if checks.get() == 2 {
+                    drop(held.borrow_mut().take());
+                }
+                Ok(())
+            },
             |_, project, target, id, guard| {
                 assert_eq!(project, "alpha");
                 assert_eq!(id, event.event_id);

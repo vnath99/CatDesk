@@ -4125,6 +4125,28 @@ pub(crate) fn operator_read_project_web_target_diagnosed(
     diagnosed_target_with_preparation(control_workspace, project_id, || {})
 }
 
+/// Re-read only a contended shared config, releasing all target locks
+/// between probes. Never repeat a sender, browser snapshot or submission.
+pub(crate) fn read_web_target_guarded(
+    workspace: &Path,
+    project: &str,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<ProjectWebTargetV1, String> {
+    let mut retries = 2;
+    loop {
+        check()?;
+        match operator_read_project_web_target_diagnosed(workspace, project) {
+            Ok(Some(target)) => return Ok(target),
+            Ok(None) => return Err("WEB_TARGET_UNBOUND".into()),
+            Err(failure) if failure.code == "WEB_TARGET_WAKE_CONFIG_BUSY" && retries > 0 => {
+                retries -= 1;
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(failure) => return Err(failure.code.to_owned()),
+        }
+    }
+}
+
 pub(crate) fn diagnosed_target_with_preparation(
     control_workspace: &Path,
     project_id: &str,
