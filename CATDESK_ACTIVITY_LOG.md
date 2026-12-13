@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 23:42 UTC** 76c9e91 passed 18 Windows checks. Independent review of 76c9e91 returned PASS with 0 findings. e4ff20a adds development target isolation on receipt reads and nonblocking witness checks. Four targeted Windows checks passed on this revision, including real transaction lock contention. Strict Clippy passed on each revision. No Web coding task, grant or production change occurred. [Verification](docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json)
+
 **2026-12-13 23:15 UTC** b19c703 passed six focused tests and strict Clippy. One independent public review reached the generation deadline. No-send reconciliation proved the exact USER receipt. Reobservation returned COMPLETE and the verified response passed with zero findings. All eight requested ranges and four Git blobs matched. The review closed without replay or native delegation. [Verification](docs/verification/WEB_MANUAL_WAKE_ADMISSION_2026_12_13.json)
 
 **2026-12-13 22:58 UTC** The recovery plan reported LOCAL_BACKEND_READY. Four original process identities and ten installed file hashes matched across two isolated exercises. The development helper confirmed the restored predecessor under its exclusive lease. All 19 disposable files and 15 temporary directories were retired after verification. No runtime was started or stopped. [Verification](docs/verification/WEB_RECOVERY_SLOTS_2026_12_13.json)
@@ -2050,3 +2052,11 @@ Evidence: [docs/verification/WEB_RECOVERY_SLOTS_2026_12_13.json](docs/verificati
 Agent: Codex. Source: b19c7036459de421e00a5d8b73e961bc0ba4b8d5. Outcome: partial. The second automatic target read can encounter a busy Wake configuration after initial pairing. b19c703 preserves AWAITING_TARGET at this boundary. Six focused Windows tests, strict Clippy and an independent delta review passed. Production remains unchanged. A3 and B4 remain open. Clean streak 0 of 3.. Next: Preserve the exact b84cbc6 native start gate. Keep subsequent changes 0ad5f14 and b19c703 separate from that review and qualify them together before installation. Do not replay A3 or B4..
 
 Evidence: [docs/verification/WEB_MANUAL_WAKE_ADMISSION_2026_12_13.json](docs/verification/WEB_MANUAL_WAKE_ADMISSION_2026_12_13.json); command: Run six offline Windows delivery checks and strict Clippy, then verify the independent report against the four cited Git blobs; exit 0; SHA-256 d60257c4b5a242107c582b8489f8f92573c80272dc6b836b125c92be22a4eb61.
+
+<!-- catdesk-activity:dec13-automatic-wake-timeout-receipt sha256:7658579ac6cbc9246d61e18755f5cfe15248e4108f74986c0dee8f44052f3ef8 -->
+
+## 2026-12-13T23:42:29Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: e4ff20afe8946213e9d1e43acf1101a622e0a29c. Outcome: partial. Development commit e4ff20a can confirm delivery after a fresh self-Wake generation timeout. Both manual Wake and observation must be enabled for the same conversation. The reader never submits. Independent review of 76c9e91 returned PASS with 0 findings. The later isolation and contention checks have source tests only. Production remains unchanged. Clean streak 0 of 3.. Next: Preserve the exact b84cbc6 native review gate. Qualify later corrections together before promotion. Keep A3 and B4 open and never resend either delivery..
+
+Evidence: [docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json](docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json); command: Verify the Windows timeout and contention fixtures, strict Clippy, Git source hashes and independent parent report; exit 0; SHA-256 350e326bc19a1b34a274a457682091d5f6ce55eb92e5f50b3a4652f66860d396.

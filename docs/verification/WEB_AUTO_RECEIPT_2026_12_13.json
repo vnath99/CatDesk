@@ -1,0 +1,251 @@
+{
+  "recordedUtc": "2026-12-13T23:42:29Z",
+  "sourceCommit": "e4ff20afe8946213e9d1e43acf1101a622e0a29c",
+  "parentCommit": "76c9e91981707754778a5460a09d4725d5d1b47e",
+  "scope": "Development branch only. Production, assignment, rollover, owner and retry policy preserved.",
+  "change": "One optional receipt-only observation after a fresh automatic self-Wake returns a strict GENERATION_ACTIVE timeout. Reuse the registered reader, task journal, immutable fence and exact receipt commit. Browser deadline unchanged. No historical scan or replay.",
+  "conditions": [
+    "Both automaticManualWakeEnabled and automaticObservationEnabled on the same active conversation. Rollover alone does not qualify.",
+    "One sender return at 180 seconds with one before-submit callback, no receipt and no retry authority.",
+    "Exact original event, message, target, active assigned ordinary work, project lease, lane, submission witness and observing timer. Revalidate through observation and before receipt commit."
+  ],
+  "fixture": {
+    "platform": "Windows",
+    "real": "Local task, journal, grant, submission fence, timer, browser locks and durable receipt commit under isolated disposable state.",
+    "simulated": "Timeout frame and browser proof reader. No live browser used by the tests.",
+    "refusals": [
+      "wrong project, event, task, target or digest",
+      "missing proof, wrong receipt or busy reader",
+      "revoked consent or stopped owner",
+      "ineligible stage or timeout body",
+      "exclusive transaction lock",
+      "repeat after commit"
+    ],
+    "success": {
+      "phase": "SENT",
+      "timer": "OBSERVING",
+      "work": "OPEN",
+      "retryAuthorized": false
+    }
+  },
+  "checks": [
+    {
+      "name": "receipt-auto",
+      "source": "76c9e91981707754778a5460a09d4725d5d1b47e",
+      "sha256": "bb7dfea508d50538ed043b2495a77bc5f658ca89a29b952fb00f4db82a66cc27",
+      "passed": [
+        "operator_facade::web::auto::tests::automatic_manual_wake_current_target_and_project_are_required",
+        "operator_facade::web::auto::tests::automatic_manual_wake_generation_timeout_requires_fresh_bound_receipt",
+        "operator_facade::web::auto::tests::automatic_manual_wake_idle_and_corrupt_work_never_invent_tasks",
+        "operator_facade::web::auto::tests::automatic_manual_wake_legacy_is_inert_even_with_observation_enabled",
+        "operator_facade::web::auto::tests::automatic_manual_wake_opt_in_delegates_once_without_requiring_global_host",
+        "operator_facade::web::auto::tests::automatic_manual_wake_revocation_is_checked_at_sender_boundary",
+        "operator_facade::web::auto::tests::automatic_manual_wake_second_target_read_waits_without_failure_or_send",
+        "operator_facade::web::auto::tests::automatic_manual_wake_stopped_owner_cannot_start_or_continue_sender",
+        "operator_facade::web::auto::tests::automatic_manual_wake_tick_retains_timeout_instead_of_claiming_delivery",
+        "operator_facade::web::auto::tests::automatic_manual_wake_tick_uses_opted_sender_before_global_host_gate",
+        "operator_facade::web::auto::tests::automatic_manual_wake_unknown_is_not_retried_and_sibling_can_progress",
+        "operator_facade::web::auto::tests::automatic_manual_wake_waits_for_first_call_without_backoff_or_replay",
+        "operator_facade::web::auto::tests::automatic_manual_wake_waits_for_prior_timer_without_penalizing_or_retrying",
+        "operator_facade::web::tests::receipt_only_reconciliation_accepts_no_payload_route_or_browser_overrides",
+        "operator_facade::web::tests::review_read_attributes_exact_manual_wake_and_refuses_receipt_or_assignment_drift",
+        "web_context_control::tests::automatic_manual_wake_policy_is_optional_explicit_and_legacy_wire_stable",
+        "web_work::manual_delivery::tests::automatic_manual_wake_guard_stops_before_scope_state_or_browser",
+        "web_work::manual_delivery::tests::manual_wake_delivery_retains_lease_until_fence_then_allows_scoped_task_progress"
+      ],
+      "exitStatus": 0
+    },
+    {
+      "name": "receipt-auto-lint",
+      "source": "76c9e91981707754778a5460a09d4725d5d1b47e",
+      "sha256": "5736def4951d83952647cdca5ed4234fe3ddebc84140bca781577fba700793b2",
+      "passed": [],
+      "exitStatus": 0
+    },
+    {
+      "name": "receipt-isolation",
+      "source": "e4ff20afe8946213e9d1e43acf1101a622e0a29c",
+      "sha256": "1c106ae0ab872a0cea09a875f726da32ee3bf3ff1ee827b40b6b771cabbb3ee8",
+      "passed": [
+        "operator_facade::web::auto::tests::automatic_manual_wake_generation_timeout_requires_fresh_bound_receipt",
+        "operator_facade::web::auto::tests::automatic_manual_wake_unknown_is_not_retried_and_sibling_can_progress",
+        "operator_facade::web::tests::receipt_only_reconciliation_accepts_no_payload_route_or_browser_overrides",
+        "operator_facade::web::tests::review_reobserve_accepts_only_one_project_and_existing_event"
+      ],
+      "exitStatus": 0
+    },
+    {
+      "name": "receipt-isolation-lint",
+      "source": "e4ff20afe8946213e9d1e43acf1101a622e0a29c",
+      "sha256": "6c120aae2f429c28bbb0d4ac4fd1b85b6301d76234093577a91e998456f8f56e",
+      "passed": [],
+      "exitStatus": 0
+    }
+  ],
+  "assessment": {
+    "sourceCommit": "76c9e91981707754778a5460a09d4725d5d1b47e",
+    "verdict": "PASS",
+    "coverage": {
+      "src/operator_web_auto.rs": [
+        [
+          298,
+          388
+        ],
+        [
+          622,
+          649
+        ],
+        [
+          1290,
+          1431
+        ]
+      ],
+      "src/operator_web_cli.rs": [
+        [
+          1445,
+          1650
+        ],
+        [
+          1651,
+          1679
+        ]
+      ],
+      "src/web_task_dispatch.rs": [
+        [
+          570,
+          588
+        ]
+      ],
+      "wake/src/store.rs": [
+        [
+          2184,
+          2195
+        ],
+        [
+          2197,
+          2283
+        ],
+        [
+          2333,
+          2396
+        ]
+      ],
+      "wake/src/runtime.rs": [
+        [
+          29,
+          52
+        ]
+      ],
+      "wake/src/runtime_readiness.rs": [
+        [
+          19,
+          28
+        ],
+        [
+          218,
+          227
+        ],
+        [
+          344,
+          362
+        ],
+        [
+          508,
+          524
+        ],
+        [
+          617,
+          875
+        ],
+        [
+          965,
+          996
+        ]
+      ],
+      "wake/src/runtime_scoped_review.rs": [
+        [
+          94,
+          196
+        ]
+      ],
+      "src/project_task_manual_wake.rs": [
+        [
+          61,
+          129
+        ],
+        [
+          270,
+          301
+        ],
+        [
+          319,
+          435
+        ]
+      ],
+      "src/web_conversation_context.rs": [
+        [
+          357,
+          369
+        ],
+        [
+          740,
+          748
+        ],
+        [
+          953,
+          969
+        ]
+      ],
+      "src/web_work_state.rs": [
+        [
+          175,
+          239
+        ],
+        [
+          479,
+          513
+        ]
+      ],
+      "src/web_execution_lane.rs": [
+        [
+          1,
+          61
+        ],
+        [
+          76,
+          112
+        ],
+        [
+          238,
+          254
+        ]
+      ],
+      "src/web_review_authorization.rs": [
+        [
+          346,
+          362
+        ]
+      ]
+    },
+    "findings": 0,
+    "reviewBodySha256": "2a0e695e0a8e04fb0e4cce3ad1750af9ba16f78014ed086f2415ea4127fbb6e0",
+    "reviewRequestCount": 1,
+    "reviewRunLastStage": "GENERATION_ACTIVE",
+    "reviewTimeoutSeconds": 180,
+    "receipt": "EXACT_USER_MESSAGE_APPENDED",
+    "sendRetries": 0,
+    "closure": "CLOSED",
+    "nativeApprovalIssued": false,
+    "observations": [
+      "GENERATION_ACTIVE",
+      "GENERATION_ACTIVE",
+      "COMPLETE"
+    ],
+    "method": "Existing review-only registered owner, one public-source request and separate no-send observations. The automation under test did not send this review."
+  },
+  "limits": [
+    "The follow-up isolation and nonblocking witness fix is source tested separately. The scoped review covers only its parent.",
+    "The frozen cumulative candidate b84cbc6 excludes both changes. Its native start remains contract specific.",
+    "Automatic observation was off for both live projects at last verification. The B4 manual delivery receipt was already recovered. Its response remains unproven. A3 remains open. No installed clean streak credit."
+  ]
+}

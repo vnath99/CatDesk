@@ -1,5 +1,7 @@
 # CatDesk project handoff
 
+**2026-12-13 23:42 UTC** Development commit e4ff20a can confirm delivery after a fresh self-Wake generation timeout. Both manual Wake and observation must be enabled for the same conversation. The reader never submits. Independent review of 76c9e91 returned PASS with 0 findings. The later isolation and contention checks have source tests only. Production remains unchanged. Clean streak 0 of 3. Preserve the exact b84cbc6 native review gate. Qualify later corrections together before promotion. Keep A3 and B4 open and never resend either delivery. [Verification](docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json)
+
 **2026-12-13 23:15 UTC** The second automatic target read can encounter a busy Wake configuration after initial pairing. b19c703 preserves AWAITING_TARGET at this boundary. Six focused Windows tests, strict Clippy and an independent delta review passed. Production remains unchanged. A3 and B4 remain open. Clean streak 0 of 3. Preserve the exact b84cbc6 native start gate. Keep subsequent changes 0ad5f14 and b19c703 separate from that review and qualify them together before installation. Do not replay A3 or B4. [Verification](docs/verification/WEB_MANUAL_WAKE_ADMISSION_2026_12_13.json)
 
 **2026-12-13 22:58 UTC** The installed backend and tunnel remain healthy under the existing monitor. Recovery files passed isolated tests. The next production dependency is the exact report-only start for b84cbc6. Preserve its independent PASS, the A3 expiry evidence and the B4 delivery. No new Web messages were sent. [Verification](docs/verification/WEB_RECOVERY_SLOTS_2026_12_13.json)
@@ -785,5 +787,5 @@ Without a connector: clone GitHub, check out the canonical development branch, i
 The machine `source_sha` identifies the qualified integration checkpoint, not the self-referential publication SHA of this document. Read actual checkout HEAD and remote refs before work.
 
 ```json
-{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"b19c7036459de421e00a5d8b73e961bc0ba4b8d5","branch":"codex/wake-expired-fence-dec13","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"B84CBC6_NATIVE_REVIEW_START_REQUIRED_A3_EXPIRED_B4_ACK_UNPROVEN","next_action":"Preserve the exact b84cbc6 native start gate. Keep subsequent changes 0ad5f14 and b19c703 separate from that review and qualify them together before installation. Do not replay A3 or B4."}
+{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"e4ff20afe8946213e9d1e43acf1101a622e0a29c","branch":"codex/wake-expired-fence-dec13","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"B84CBC6_NATIVE_REVIEW_START_REQUIRED_A3_EXPIRED_B4_ACK_UNPROVEN","next_action":"Preserve the exact b84cbc6 native review gate. Qualify later corrections together before promotion. Keep A3 and B4 open and never resend either delivery."}
 ```
