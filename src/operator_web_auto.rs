@@ -364,7 +364,11 @@ fn error_stage(reason: &str) -> &'static str {
         "AWAITING_TARGET"
     } else if matches!(
         reason,
-        "SOURCE_SNAPSHOT_SCOPE_INVALID"
+        // The scoped sender checks earlier project timers before claim and
+        // before connecting. Preserve this wait without compounding a failure
+        // delay. The normal tick must still revalidate every delivery fence.
+        "SCOPED_REVIEW_PROJECT_BUSY"
+            | "SOURCE_SNAPSHOT_SCOPE_INVALID"
             | "BOOTSTRAP_SOURCE_QUEUE_PENDING"
             | "BOOTSTRAP_SOURCE_TURN_PENDING"
             | "CHATGPT_NOT_IDLE"
@@ -1054,6 +1058,52 @@ mod tests {
         .unwrap();
         assert_eq!(calls.get(), 1);
         assert_eq!(result["stage"], "MANUAL_WAKE_SENT");
+        let control: runtime::Control = read(&wake.root().join("control.json")).unwrap();
+        assert_eq!(control.desired, "STOPPED");
+        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn automatic_manual_wake_waits_for_prior_timer_without_penalizing_or_retrying() {
+        let (root, wake, expected) = automatic_manual_wake_tick_fixture();
+        let status_path = root.join(".catdesk/web-rollovers/alpha/auto-status.json");
+        let cancel = AtomicBool::new(false);
+        let calls = std::cell::Cell::new(0);
+        for count in 1..=2 {
+            let result = retry_transient_admission(
+                &cancel,
+                || {
+                    tick_project_mode_using(&root, "alpha", true, &|| Ok(()), |key, keep, _| {
+                        keep()?;
+                        assert_eq!(key, &expected);
+                        calls.set(calls.get() + 1);
+                        Err("SCOPED_REVIEW_PROJECT_BUSY".into())
+                    })
+                },
+                || panic!("a pending timer never authorizes a local retry"),
+            );
+            assert_eq!(result.unwrap_err(), "SCOPED_REVIEW_PROJECT_BUSY");
+            assert_eq!(calls.get(), count);
+            let status: Value = read(&status_path).unwrap();
+            assert_eq!(status["stage"], "AWAITING_QUIESCENCE");
+            assert_eq!(status["reason"], "SCOPED_REVIEW_PROJECT_BUSY");
+            assert!(status["lastFailure"].is_null());
+            assert!(
+                rollover::automatic_retry_after(&root, "alpha", expected.target_generation)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        // No previous result is evidence of permission: the next fresh tick
+        // can still find a fence and must persist that specific refusal.
+        let refused = tick_project_mode_using(&root, "alpha", true, &|| Ok(()), |_, _, _| {
+            Err("SCOPED_REVIEW_REPLAY_REFUSED".into())
+        });
+        assert_eq!(refused.unwrap_err(), "SCOPED_REVIEW_REPLAY_REFUSED");
+        let status: Value = read(&status_path).unwrap();
+        assert_eq!(status["stage"], "ATTENTION");
+        assert_eq!(status["retry"]["consecutiveFailures"], 1);
         let control: runtime::Control = read(&wake.root().join("control.json")).unwrap();
         assert_eq!(control.desired, "STOPPED");
         std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
