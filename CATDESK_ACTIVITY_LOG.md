@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 20:19 UTC** Two registered Web conversations edited and verified separate worktrees, checkpointed and acknowledged their own commits after automatic self-Wakes. Both inventories passed with zero native Codex calls. [Installed evidence](docs/verification/WEB_INSTALLED_TWO_PROJECT_CONTINUATION_2026_12_13.json)
+
 **2026-12-13 19:46 UTC** Installed B1 completed through automatic self-Wake and full checkpoint acknowledgement after timer recovery. A1 and B2 ended on read-only failures with all 30 checked witnesses preserved. Installed preflight refused the wrong repository for A2. [Installed evidence](docs/verification/WEB_INSTALLED_RECOVERY_AND_PROJECT_BOUNDARIES_2026_12_13.json)
 
 **2026-12-13 19:13 UTC** Independent source review passed for fe5a957 with all six cited blobs verified. Development scheduler records prior timer contention as a wait. Original timeout and replay fences remain in force. [Timer review](docs/verification/WEB_TIMERS_AND_SCOPED_REVIEW_2026_12_13.json)
@@ -1990,3 +1992,11 @@ Evidence: [docs/verification/WEB_TIMERS_AND_SCOPED_REVIEW_2026_12_13.json](docs/
 Agent: Codex. Source: df49c3aefdbce2f25e967982c18071caad8ad7de. Outcome: partial. Installed B1 completed through automatic self-Wake and full checkpoint acknowledgement after timer recovery. A1 and B2 ended on read-only failures with all 30 checked witnesses preserved. Installed preflight refused the wrong repository for A2. Next: Verify fresh automatic delivery, completed response, exact next-turn acknowledgement and closure per project. Keep the uninterrupted streak separate from recovered cycles..
 
 Evidence: [docs/verification/WEB_INSTALLED_RECOVERY_AND_PROJECT_BOUNDARIES_2026_12_13.json](docs/verification/WEB_INSTALLED_RECOVERY_AND_PROJECT_BOUNDARIES_2026_12_13.json); command: Installed continuation inventory, full checkpoint readback, two terminal preservation records and paired repository admission; exit 0; SHA-256 fab381df4323986045449b4ba29a1dbcce12b34fa2d4fbb03d6ad7ffdbfb6daa.
+
+<!-- catdesk-activity:dec13-two-installed-projects sha256:5938372117a0dfd5b900175f2aabd9f25196f20453d72fa8951af1a916e42f89 -->
+
+## 2026-12-13T20:19:20Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: e487cb859eda515e619ef414ab0119dc20d8ab0f. Outcome: partial. Two registered Web conversations edited and verified separate worktrees, checkpointed and acknowledged their own commits after automatic self-Wakes. Both inventories passed with zero native Codex calls. Next: Qualify three consecutive clean cycles. Preserve handoff and timer failures, exact checkpoint proofs and existing rollback..
+
+Evidence: [docs/verification/WEB_INSTALLED_TWO_PROJECT_CONTINUATION_2026_12_13.json](docs/verification/WEB_INSTALLED_TWO_PROJECT_CONTINUATION_2026_12_13.json); command: Independent local checkpoint, native task and continuation inventory, redacted registered response observation, timing and scope comparison; exit 0; SHA-256 3e6ac4721f886803c611690f73cd0302eadbe523f1b7ee186990d7133caff257.

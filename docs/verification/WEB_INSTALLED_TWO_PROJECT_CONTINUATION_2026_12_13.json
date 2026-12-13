@@ -1,0 +1,127 @@
+{
+  "observedUtc": "2026-12-13T20:19:20Z",
+  "productionSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+  "projects": {
+    "A2": {
+      "checkpoint": "7f10d596837d7d5eb3848b30aaa9e10463e11f3e",
+      "changedFiles": 2,
+      "toolCalls": 8,
+      "verificationModelCalls": 0,
+      "nativeCodexToolCallsRecorded": false,
+      "manualWakeCalls": 1,
+      "selfWakeDelivery": "EXACT_USER_MESSAGE_APPENDED",
+      "response": "COMPLETE",
+      "matchingCommitHexDigits": 40,
+      "closure": "CLOSED",
+      "privateInventorySha256": "3dca1fffb453a6b457b7dc053b9cfec3971ab3fef4fd426719d451fd2ddb8ac9",
+      "semanticEvidenceSha256": "fbffe472ec70b84cfe45b33cfc97ff4f73de898e642a5328b3d9c15c3ee61c23",
+      "changedPaths": [
+        "examples/key_counts.py",
+        "examples/test_key_counts.py"
+      ],
+      "scheduledDelaySeconds": 1800,
+      "priorReason": "PROJECT_TASK_ASSIGNMENT_UNAVAILABLE",
+      "observedAutomaticTransitions": [
+        {
+          "observed": "2026-12-13T20:15:06.001632+00:00",
+          "phase": null,
+          "response": null
+        },
+        {
+          "observed": "2026-12-13T20:15:11.001993+00:00",
+          "phase": "CLAIMED",
+          "response": null
+        },
+        {
+          "observed": "2026-12-13T20:15:51.008451+00:00",
+          "phase": "SUBMITTING",
+          "response": null
+        },
+        {
+          "observed": "2026-12-13T20:15:56.008840+00:00",
+          "phase": "SUBMITTING",
+          "response": "OBSERVING"
+        },
+        {
+          "observed": "2026-12-13T20:16:21.012365+00:00",
+          "phase": "SENT",
+          "response": "COMPLETE"
+        }
+      ],
+      "handoffAttempts": 1,
+      "recovery": "Original coding receipt and timer recovered by no-send observation after 180 seconds with active generation."
+    },
+    "B3": {
+      "checkpoint": "34a82569743d84df09cc72cf7c533328b15ba220",
+      "changedFiles": 2,
+      "toolCalls": 11,
+      "verificationModelCalls": 0,
+      "nativeCodexToolCallsRecorded": false,
+      "manualWakeCalls": 1,
+      "selfWakeDelivery": "EXACT_USER_MESSAGE_APPENDED",
+      "response": "COMPLETE",
+      "matchingCommitHexDigits": 40,
+      "closure": "CLOSED",
+      "privateInventorySha256": "9d0622be8476ef604764157c0d95e13fefe54a69b6dd4574182098099974d18b",
+      "semanticEvidenceSha256": "b74e39868fc8fc5c2fa4007cacef67dfcf0c34e7e0994e1b440488466126a1d1",
+      "changedPaths": [
+        "examples/csv_totals.py",
+        "examples/test_csv_totals.py"
+      ],
+      "scheduledDelaySeconds": 1800,
+      "priorReason": "PROJECT_TASK_ARCHIVE_UNAVAILABLE",
+      "observedAutomaticTransitions": [
+        {
+          "observed": "2026-12-13T20:07:06.000805+00:00",
+          "phase": null,
+          "response": null
+        },
+        {
+          "observed": "2026-12-13T20:07:11.001779+00:00",
+          "phase": "CLAIMED",
+          "response": null
+        },
+        {
+          "observed": "2026-12-13T20:07:51.006521+00:00",
+          "phase": "SUBMITTING",
+          "response": null
+        },
+        {
+          "observed": "2026-12-13T20:07:56.007148+00:00",
+          "phase": "SUBMITTING",
+          "response": "OBSERVING"
+        },
+        {
+          "observed": "2026-12-13T20:08:46.013809+00:00",
+          "phase": "SENT",
+          "response": "COMPLETE"
+        }
+      ],
+      "handoffAttempts": 2,
+      "recovery": "Pre-submit refusal with no fence, receipt or journal. Supported preparation then exact single private delivery. No coding recovery."
+    }
+  },
+  "pendingSnapshotSha256": "2961fce2b0edf5c083df7085f60e2b52993b0a6e1a8c8f4fd96d71c092cb89c5",
+  "overlapObservedUtc": "2026-12-13T19:56:17.067648+00:00",
+  "isolation": "Distinct registration, source event, assignment, target, Git common directory, execution workspace, changed paths, Wake and checkpoint. A2 executed while B3 waited. Both Wakes were queued at the same time. No explicit lane yield exercised.",
+  "releaseLimits": "These outcomes establish recovered operation. They do not establish a three-cycle uninterrupted run, reboot recovery or rollback.",
+  "developmentOnly": {
+    "commits": [
+      "e75b9b9a0c468d34c071b5d8ecc326ee9c1f19c7",
+      "e487cb859eda515e619ef414ab0119dc20d8ab0f"
+    ],
+    "change": "Expose exact pre-fence guards. Repeat only a busy config read up to twice, never submission or a snapshot. No inferred cause for the collapsed B3 error.",
+    "wakeTests": 18,
+    "cliTests": 1,
+    "guardTests": 4,
+    "strictClippy": "PASS",
+    "logHashes": {
+      "context-reasons-cli": "3cfe99203d0efbb69522e05504b261a032ca9496aae73d38b7bd7a4a19715aad",
+      "context-reasons-wake": "e208ed83398c4c403bc6f300f9599a44321354e7b4a703c2ccd5399ec64f6598",
+      "redaction-clippy": "1aab0a91f8d9c481fd27977f97949bdb5674748e29ce7d8cfeb1750c3306ba50",
+      "redaction-wake-clippy": "7c71e3489d59d5f2a12cbd78bfb9b7d414b3fbcf4e641ec51f35039f685d2b70",
+      "review-guard-rc": "00d94217b178763cd5c8670b5c9890499a583a98e0ecfe7dae2737f58199142f",
+      "review-guard-clippy": "dabbd5105adf3480961d51234a5d0e2a581e4c927c3a2eb36570bef6877dae08"
+    }
+  }
+}
