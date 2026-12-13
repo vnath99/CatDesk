@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 1,
+  "observedUtc": "2026-12-13T16:53:11.537891+00:00",
+  "review": {
+    "contract": "dec11-selection-retention-cumulative-review",
+    "nativeState": "COMPLETED_VERIFIED",
+    "contractFileSha256": "8ed6c89d429502d8c38264291b36f9f91188f91ffce5d5c0528865d1d6e4e70d",
+    "reports": [
+      {
+        "batch": "D",
+        "verdict": "INCONCLUSIVE",
+        "verifiedBlobEntries": 4,
+        "sha256": "57cfc2c6870ce4c62f2d2c05d218931640ee04c9496b54b0dd81a90aece52793",
+        "state": "CLOSED"
+      },
+      {
+        "batch": "C",
+        "verdict": "PASS",
+        "verifiedBlobEntries": 10,
+        "sha256": "5dd8aece0e28ab7d0d2162bb09b23d77e917e4741f4af6dcb7fbbe3059f9dafd",
+        "state": "CLOSED"
+      }
+    ],
+    "scope": "The D assessment covers the selection repair. C supplies the cumulative source PASS. The prior CF finding remains historical. No browser review was repeated.",
+    "limit": "The launcher parses observed_at but does not independently enforce storage receipt age."
+  },
+  "sourceComparison": {
+    "observedUtc": "2026-12-13T16:43:43.855149+00:00",
+    "source": "706e88b6b01c7280d534d0efb89879f922c106ee",
+    "contractHash": "fnv1a64:91b51732bcf88405",
+    "attempt": "3cc04175b699487993099a923c52a431",
+    "snapshotId": "66329bc071a90808e4dfd5b7b58fbfba0686ec735591dee97f04965a6d5fa3f8",
+    "manifestSha256": "f74c6a2bc2d69671a3ddc34ffc79d7ee59995fdaaf7f7463563df71e3bb24704",
+    "snapshotEntries": 265,
+    "gitByteExact": 61,
+    "gitLfSnapshotCrlf": 204,
+    "mismatch": [],
+    "materializedBuildInputsByteExact": 265,
+    "completionReportSha256": "5dd8aece0e28ab7d0d2162bb09b23d77e917e4741f4af6dcb7fbbe3059f9dafd"
+  },
+  "producer": {
+    "verifiedUtc": "2026-12-13T16:53:02.685149+00:00",
+    "state": "BUILD_ATTESTED",
+    "sourceCommit": "706e88b6b01c7280d534d0efb89879f922c106ee",
+    "nativeReviewRecord": "review-dec11-selection-retention-cumulative-review-6-independent_final_review",
+    "buildAttemptId": "3cc04175b699487993099a923c52a431",
+    "candidatePath": "development/target/reviewed-builds/3cc04175b699487993099a923c52a431/catdesk.exe",
+    "candidateSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+    "candidateBytes": 41306112,
+    "attestationFileSha256": "c72615be447ee22550423eebfedac537d7815526dad73d0d419c35f42d274eec",
+    "attestationDigest": "0e2629e914786efe0e749d0f705cc7ab6eeeeca10a75afd0da3f8aab94af6eff",
+    "snapshotId": "66329bc071a90808e4dfd5b7b58fbfba0686ec735591dee97f04965a6d5fa3f8",
+    "toolImagesVerified": [
+      "cargo",
+      "rustc"
+    ],
+    "preservedBeforePromotionPins": 10,
+    "installed": false
+  },
+  "workspaces": {
+    "observedUtc": "2026-12-13T16:47:19.619140+00:00",
+    "cycles": [
+      {
+        "cycle": "a1",
+        "targetHashVerified": true,
+        "generation": 1,
+        "activeContextMatches": true,
+        "contextRecordPresent": true,
+        "autoManualWakeEnabled": false,
+        "allPriorRequestsClosed": true,
+        "assignmentSha256": "a787736aa4b968d131ff3cac16c3ebe0ba1f94996b9d2b63e90c4f0f15041479",
+        "registeredGitMatches": true,
+        "taskBranchAndBaseMatch": true,
+        "clean": true,
+        "taskState": "NOT_STARTED",
+        "admission": "FRESH_ASSIGNMENT_VALIDATED"
+      },
+      {
+        "cycle": "b1",
+        "targetHashVerified": true,
+        "generation": 1,
+        "activeContextMatches": true,
+        "contextRecordPresent": true,
+        "autoManualWakeEnabled": false,
+        "allPriorRequestsClosed": true,
+        "assignmentSha256": "ed63a3bad988a45447c0869e1c9f875ffc6a3c4cbd4ac1b494e0e1d6346e7110",
+        "registeredGitMatches": true,
+        "taskBranchAndBaseMatch": true,
+        "clean": true,
+        "taskState": "NOT_STARTED",
+        "admission": "FRESH_ASSIGNMENT_VALIDATED"
+      }
+    ],
+    "distinctGitRepositories": 2,
+    "executionGrantsWritten": 0,
+    "webSends": 0
+  },
+  "recovery": {
+    "previousDisplayExited": true,
+    "observedBootUtc": "2026-12-13T09:00:16Z",
+    "explorerStartedMonitor": true,
+    "backendOwnedByMonitor": true,
+    "installedSha256": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "localDiagnosis": "HEALTHY",
+    "tunnelOwnerObserved": true,
+    "tunnelParentExited": true,
+    "controlledRestartQualification": false,
+    "connector": "A single Codex v5 send to the ChatGPT MCP endpoint failed before HTTP status or tool output. Web reachability remains unverified."
+  },
+  "predecessor": {
+    "transactionId": "e841c8492adf485993a5a08c71e6b8e1",
+    "receiptSha256": "b52bbca3d5b55bd6a306f893617857627cbe0e844d86655cfe605604b5ef0556",
+    "inspection": "ELIGIBLE",
+    "inspectionEvidenceSha256": "17e6caa7b8f26603d8e48c7267b3430c4b0f662d24eb3df0cbf6254c88a3c2f3",
+    "claimedRecords": 7,
+    "automaticReview": "Archival refused before execution pending specific operator authorization.",
+    "archived": false
+  },
+  "limits": [
+    "The three linked checkouts were absent. Their branches existed at ca74181. Restored with Git worktree add --lock without changing refs or grants. The cause of their absence was not determined.",
+    "Desktop attached both task worktrees. Its separate parent B attachment failed source discovery. Git and CatDesk verified both projects.",
+    "Three uninterrupted installed cycles, multi-project execution, controlled restart and rollback remain unverified. The December 3 recovered cycle is separate."
+  ],
+  "installedUninterruptedCycles": 0
+}
