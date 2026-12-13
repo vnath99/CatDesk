@@ -1,0 +1,58 @@
+{
+  "observedUtc": "2026-12-13T17:51:54.809009+00:00",
+  "source": "24a5278a16f08f14edf5f8ae3496cc2a9569a9b0",
+  "classification": "DEVELOPMENT_WINDOWS_FIXTURE",
+  "reason": "Full recovery invoked explicit start. With a registered target this could replace an intentional stop or pause with RUNNING. The installed scoped sender requires STOPPED and exclusive leases.",
+  "change": "Use recover-if-running through the selected WakeHost. The existing native install lease covers the desired-state check and conditional start. Explicit start remains available.",
+  "gitBlobs": {
+    "scripts/start-catdesk-stack.ps1": "67f814dec23073bcc69ff5c012eaffc63c659a09",
+    "scripts/test-start-catdesk-stack.ps1": "ba5fbed57d71ff3e2a325f4c502b1011119928f0",
+    "wake/src/bin/CatDeskWakeHost.rs": "baf26747ea5e790620879b4b4044d2f220148532",
+    "wake/tests/manual_cli.rs": "4af440c3d7f26289f689c3c206ac9b8c2fa23fbf"
+  },
+  "cliTest": "recovery_respects_persisted_intent_without_starting_unrequested_work",
+  "cliPassed": true,
+  "launcherCasesPerShell": 6,
+  "shells": [
+    "7.7.0",
+    "5.1.26100.10248"
+  ],
+  "bootstrapBehavioralSuite": "PASS",
+  "rustfmtChangedFiles": "PASS",
+  "integrated": {
+    "utc": "2026-12-13T17:49:33.5155526Z",
+    "hostSha256": "8F654AE98A3AF9F948CB5E202B70BD6F5608CDDCD412E6DB5548A3472B721DFB",
+    "testSupport": true,
+    "launcherSha256": "419B6F63A397AF536A460CE0DED79874A5FC798DCE48F865308A0B49C09E13CE",
+    "intentCases": 4,
+    "runtimeOwnerStarts": 0,
+    "targets": 0,
+    "liveOperations": 0
+  },
+  "integratedIntents": [
+    "STOPPED",
+    "PAUSED",
+    "RUNNING with no targets",
+    "INVALID rejected"
+  ],
+  "conflicts": {
+    "leaseHeld": "HOST_INSTALL_ALREADY_RUNNING",
+    "handoffPresent": "HOST_INSTALL_HANDOFF_CONFLICT",
+    "controlAndHandoffUnchanged": true,
+    "targets": 0,
+    "hostStarted": false
+  },
+  "checksumsSha256": {
+    "cli-1.private.txt": "a7a8f1db9f0252f47c5dc9135769677ce704ee40294ab081f444d0ef9de1c489",
+    "integrated.private.json": "4b71fbb966e07017d3f4763bc9baf794312d5550ff4fe463bcf1a59b3a04e9e1",
+    "lease-proof.private.json": "4dbd8b9e8175965d89a526e66276b9d78ad086bd5cab717629eb048bf9ea52a5",
+    "bootstrap-test.private.txt": "b3776baca320adcbaa3dcb289c24f34f5934779b219de9949ba56f80efcbc622"
+  },
+  "limits": [
+    "Test-only executable. No deployment, browser submission or live WakeHost control.",
+    "A missing or incompatible host must leave Wake pending. Roll out a compatible host before the new launcher. No start fallback.",
+    "A disposition of RUNNING indicates persisted intent only. This fixture did not prove a live browser owner, restart or Web cycle.",
+    "A1 was still queued without delivery at the initial live inspection. The independent October test submission remains uncertain. Automatic approval review previously refused stopping that owner."
+  ],
+  "uninterruptedInstalledCycles": 0
+}
