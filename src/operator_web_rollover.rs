@@ -1772,6 +1772,7 @@ fn record_auto_status_at(
     } else if matches!(
         stage,
         "OBSERVED"
+            | "MANUAL_WAKE_SENT"
             | "HANDOFF_REQUESTED"
             | "AWAITING_HANDOFF"
             | "AWAITING_RESPONSE"
@@ -6392,6 +6393,34 @@ mod tests {
         record_auto_status_at(&root, "alpha", "AWAITING_RESPONSE", Some(8), None, 11_001).unwrap();
         assert_eq!(automatic_retry_after(&root, "alpha", 8).unwrap(), None);
         assert!(status_read_only(&root, "alpha").unwrap()["automation"]["lastFailure"].is_null());
+        record_auto_status_at(
+            &root,
+            "alpha",
+            "ATTENTION",
+            Some(8),
+            Some("EXISTING_DRAFT"),
+            12_000,
+        )
+        .unwrap();
+        record_auto_status_at(
+            &root,
+            "alpha",
+            "AWAITING_TASK_JOURNAL",
+            Some(8),
+            None,
+            12_301,
+        )
+        .unwrap();
+        assert_eq!(
+            automatic_retry_after(&root, "alpha", 8).unwrap(),
+            Some(12_300)
+        );
+        record_auto_status_at(&root, "alpha", "MANUAL_WAKE_SENT", Some(8), None, 12_302).unwrap();
+        assert_eq!(automatic_retry_after(&root, "alpha", 8).unwrap(), None);
+        assert_eq!(
+            status_read_only(&root, "alpha").unwrap()["automation"]["lastFailure"]["reason"],
+            "EXISTING_DRAFT"
+        );
         assert_eq!(auto_retry_delay(u32::MAX), AUTO_RETRY_MAX_SECONDS);
         fs::remove_dir_all(root).unwrap();
     }

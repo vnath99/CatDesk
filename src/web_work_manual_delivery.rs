@@ -14,6 +14,7 @@ enum Selection<'a> {
         event_id: &'a str,
     },
     Next,
+    Automatic,
 }
 
 pub(crate) fn deliver(
@@ -45,7 +46,7 @@ pub(crate) fn deliver_next_guarded(
     project: &str,
     keep_running: &dyn Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
-    deliver_selected_guarded(workspace, project, Selection::Next, keep_running)
+    deliver_selected_guarded(workspace, project, Selection::Automatic, keep_running)
 }
 
 pub(crate) fn retire_expired(
@@ -234,7 +235,7 @@ fn deliver_with_sender_guarded(
     let ledger = WorkLedger::open_read_only(workspace, project)?;
     let record = match selection {
         Selection::Exact { request_id, .. } => ledger.record(request_id)?,
-        Selection::Next => ledger.active_record()?,
+        Selection::Next | Selection::Automatic => ledger.active_record()?,
     }
     .ok_or("WEB_WORK_REQUEST_MISSING")?;
     let request_id = record.request_id.as_str();
@@ -244,6 +245,18 @@ fn deliver_with_sender_guarded(
         .ok_or("WEB_WORK_PAIRED_TARGET_REQUIRED")?;
     let target = Target::new(paired.generation, paired.url)?;
     lease.check_source_task(&record.target, &target, &record.event_id)?;
+    if matches!(selection, Selection::Automatic)
+        && crate::project_mcp_task::awaiting_task_journal(prepared.scope(), &record)?
+    {
+        // A published invitation can be awaiting its first delivery. Once a
+        // delivery exists, retain the usual receipt requirement, even on a wait.
+        let wake =
+            Store::open_read_only(&wake_protocol_client::wake_root_for_workspace(workspace)?)?;
+        let require_sent = record.target == target && wake.delivery(&record.event_id)?.is_some();
+        require_assignment_source(workspace, project, &record, require_sent)?;
+        keep_running()?;
+        return Ok(json!({"status":"AWAITING_TASK_JOURNAL","browserAction":"NONE"}));
+    }
     require_assignment_source(workspace, project, &record, record.target == target)?;
     let wake = Store::open(&wake_protocol_client::wake_root_for_workspace(workspace)?)?;
     let (call_id, event) = match selection {
@@ -259,7 +272,7 @@ fn deliver_with_sender_guarded(
             }
             (call_id.to_owned(), event)
         }
-        Selection::Next => {
+        Selection::Next | Selection::Automatic => {
             crate::project_mcp_task::next_manual_wake(prepared.scope(), &record, &target, &wake)?
         }
     };
@@ -453,6 +466,9 @@ mod tests {
         let grant =
             crate::web_work::execution_permission_with_manual_wake(&control, pins, false, true)
                 .unwrap();
+        let waiting = deliver_next_guarded(&control, "alpha", &|| Ok(())).unwrap();
+        assert_eq!(waiting["status"], "AWAITING_TASK_JOURNAL");
+        assert_eq!(waiting["browserAction"], "NONE");
         let key: String = serde_json::from_slice(
             &std::fs::read(grant["executionKeyFile"].as_str().unwrap()).unwrap(),
         )
@@ -677,7 +693,7 @@ mod tests {
         let output = deliver_with_sender(
             &control,
             "alpha",
-            Selection::Next,
+            Selection::Automatic,
             |store, event, target, before, keep, handoff| {
                 before(event, target)?;
                 assert!(crate::operator_facade::acquire_web_work_lease(&control, "alpha").is_err());

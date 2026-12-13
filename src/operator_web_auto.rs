@@ -642,6 +642,9 @@ fn tick_project_mode_using(
             if manual_wake_enabled {
                 let work = WorkLedger::status(workspace, project);
                 if let Some(value) = manual_send(&key, keep_running, &work)? {
+                    if value["status"] == "AWAITING_TASK_JOURNAL" {
+                        return Ok(("AWAITING_TASK_JOURNAL", value));
+                    }
                     // A timeout/refusal may be an Ok JSON frame. Only the exact
                     // durable USER receipt proves sending, never response/task completion.
                     let stage = if value["phase"] == "SENT"
@@ -935,7 +938,13 @@ mod tests {
     #[cfg(windows)]
     fn automatic_manual_wake_tick_fixture() -> (PathBuf, Store, ConversationKey) {
         let (root, _, wake, _, _) = crate::web_work::tests::assignment_fixture_for("alpha");
-        let key = paired_key(&root, "alpha").unwrap();
+        let key = enable_fixture_manual_wake(&root, &wake);
+        (root, wake, key)
+    }
+
+    #[cfg(windows)]
+    fn enable_fixture_manual_wake(root: &Path, wake: &Store) -> ConversationKey {
+        let key = paired_key(root, "alpha").unwrap();
         let meter = WebContextStore::open(root.join(".catdesk/web-context")).unwrap();
         meter.bind_observed_target(key.clone(), None).unwrap();
         meter
@@ -947,8 +956,85 @@ mod tests {
                 },
             )
             .unwrap();
-        runtime::control(&wake, "STOPPED").unwrap();
-        (root, wake, key)
+        runtime::control(wake, "STOPPED").unwrap();
+        key
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn automatic_manual_wake_waits_for_first_call_without_backoff_or_replay() {
+        let (root, assignment, wake, pins, event) =
+            crate::web_work::tests::assignment_fixture_for("alpha");
+        let key = enable_fixture_manual_wake(&root, &wake);
+        wake.publish(&event).unwrap();
+        crate::web_work::associate(&root, pins, &assignment).unwrap();
+        let directory = root.join(".catdesk/project-mcp-tasks/alpha/task-fixture");
+        let wait = || {
+            let tick = tick_project_mode(&root, "alpha", true, &|| Ok(())).unwrap();
+            assert_eq!(tick["stage"], "AWAITING_TASK_JOURNAL");
+            assert_eq!(tick["result"]["browserAction"], "NONE");
+            assert_eq!(
+                rollover::automatic_retry_after(&root, "alpha", 1).unwrap(),
+                None
+            );
+            assert!(!directory.join("journal").exists());
+        };
+        wait();
+        assert!(wake.delivery(&event.event_id).unwrap().is_none());
+        assert_eq!(
+            crate::web_work::deliver_next_manual_wake(&root, "alpha").unwrap_err(),
+            "WEB_WORK_SOURCE_SENT_REQUIRED"
+        );
+        let host = wake.host_lock().unwrap();
+        let claimed = wake.claim(&event, &host).unwrap();
+        wake.transition(
+            &event.event_id,
+            &claimed.owner,
+            Phase::Submitting,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            crate::web_work::deliver_next_manual_wake_guarded(&root, "alpha", &|| Ok(()))
+                .unwrap_err(),
+            "WEB_WORK_SOURCE_SENT_REQUIRED"
+        );
+        let receipt = Receipt {
+            schema_version: 1,
+            event_id: event.event_id.clone(),
+            target_generation: key.target_generation,
+            target_digest: key.target_sha256(),
+            message_digest: digest(&event.message),
+            sent_utc: now(),
+            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
+        };
+        wake.transition(
+            &event.event_id,
+            &claimed.owner,
+            Phase::Sent,
+            Some(receipt.clone()),
+            None,
+        )
+        .unwrap();
+        drop(host);
+        wait();
+        assert_eq!(
+            wake.delivery(&event.event_id).unwrap().unwrap().receipt,
+            Some(receipt)
+        );
+        let archive = directory.join("assignment.json");
+        std::fs::write(&archive, b"changed").unwrap();
+        assert_eq!(
+            tick_project_mode(&root, "alpha", true, &|| Ok(())).unwrap_err(),
+            "PROJECT_TASK_CONTRACT_CHANGED"
+        );
+        assert!(
+            rollover::automatic_retry_after(&root, "alpha", 1)
+                .unwrap()
+                .is_some()
+        );
+        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
     }
 
     #[cfg(windows)]

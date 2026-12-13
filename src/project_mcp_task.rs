@@ -424,6 +424,39 @@ fn task_directory_for(
     Ok(path)
 }
 
+/// Background delivery has no work until the first tool creates the journal.
+/// Absence can only defer a tick. It never proves a fresh task or permits replay.
+pub(crate) fn awaiting_task_journal(
+    project: &ResolvedProjectScopeV1,
+    record: &crate::web_work_state::WorkRecord,
+) -> Result<bool, String> {
+    let link = record
+        .task_assignment
+        .as_ref()
+        .ok_or("WEB_WORK_ASSIGNMENT_REQUIRED")?;
+    let directory = task_directory(project, &link.task_id, false)?;
+    match fs::symlink_metadata(directory.join("journal")) {
+        Ok(_) => return Ok(false), // Existing journals require full sender validation.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err("PROJECT_TASK_RECOVERY_REQUIRED".into()),
+    }
+    let archive = read_assignment_bytes(&directory.join("assignment.json"))?;
+    let text = std::str::from_utf8(&archive).map_err(|_| "PROJECT_TASK_ASSIGNMENT_INVALID")?;
+    if catdesk_wake::protocol::digest(text) != link.assignment_sha256
+        || assignment_scope_sha256(project) != link.scope_sha256
+    {
+        return Err("PROJECT_TASK_CONTRACT_CHANGED".into());
+    }
+    if web_task_lane_revoked(
+        &project.control_workspace,
+        &project.project.project_id,
+        &link.task_id,
+    )? {
+        return Err("WEB_TASK_GRANT_REVOKED".into());
+    }
+    Ok(true)
+}
+
 /// Check the existing immutable revocation without opening the queued
 /// project's workspace, its credential file, or a task writer.
 pub(crate) fn web_task_lane_revoked(
