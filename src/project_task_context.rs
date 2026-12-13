@@ -8,6 +8,8 @@ use catdesk_wake::{
 };
 #[path = "project_task_context_checkpoint.rs"]
 mod checkpoint;
+#[cfg(all(test, windows))]
+pub(crate) use checkpoint::tests::with_waiting_coding_turn;
 #[path = "project_task_context_identity.rs"]
 mod identity;
 

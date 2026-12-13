@@ -34,6 +34,8 @@ pub(crate) use manual_delivery::{
 #[cfg(windows)]
 #[path = "project_task_recovery.rs"]
 mod recovery;
+#[cfg(all(test, windows))]
+pub(crate) use context_delivery::with_waiting_coding_turn;
 pub(crate) use context_delivery::{
     InitialContextAction, prepare_initial_context, retry_initial_context,
     run_initial_context_handoff, waiting_self_wake,

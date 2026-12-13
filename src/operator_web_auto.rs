@@ -295,6 +295,118 @@ fn run_automatic_manual_wake_with(
     }
 }
 
+fn require_manual_observation(
+    workspace: &Path,
+    key: &ConversationKey,
+    keep_running: &dyn Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    keep_running()?;
+    let meter = WebContextStore::open_read_only(workspace.join(".catdesk/web-context"))?;
+    if !meter.active_pressure(&key.project_id)?.is_some_and(|p| {
+        p.key == *key && p.automatic_manual_wake_enabled && p.automatic_observation_enabled
+    }) {
+        return Err("WEB_AUTO_OBSERVATION_DISABLED".into());
+    }
+    Ok(())
+}
+
+/// A busy prior timer is not a send failure. Only the active task's exact
+/// coding receipt may be observed, and only while its journaled self-Wake
+/// is still waiting. Leave delivery to a fresh admission on the next tick.
+fn observe_waiting_coding_turn(
+    workspace: &Path,
+    key: &ConversationKey,
+    work: &Value,
+    keep_running: &dyn Fn() -> Result<(), String>,
+    observe: impl FnOnce(&str, &super::review::WaitingGuard<'_>) -> Result<Value, String>,
+) -> Option<Value> {
+    require_manual_observation(workspace, key, keep_running).ok()?;
+    let project = key.project_id.as_str();
+    let target = Target::new(key.target_generation, key.conversation_url.clone()).ok()?;
+    let root = crate::wake_protocol_client::wake_root_for_workspace(workspace).ok()?;
+    let view = Store::open_read_only(&root).ok()?;
+    let timers = view.timers_for_project(project).ok()?;
+    let mut busy = timers
+        .iter()
+        .filter(|timer| timer.response_state != ResponseState::Complete);
+    let timer = busy.next()?;
+    if busy.next().is_some()
+        || timer.response_state != ResponseState::Observing
+        || timer.target_generation != target.generation
+        || timer.target_digest != target.digest
+        || timer.completed_utc.is_some()
+    {
+        return None;
+    }
+    let event = timer.event_id.as_str();
+    let prior = view.delivery(event).ok()??;
+    let meta = prior.event.wake_metadata().ok()??;
+    if prior.phase != Phase::Sent
+        || prior.receipt.is_none()
+        || prior.reason.is_some()
+        || prior.target != target
+        || prior.event.project_id != project
+        || meta.purpose != catdesk_wake::protocol::WakePurpose::NewTask
+        || !meta.source_turn_id.starts_with("initial-context-")
+        || work["active"]["eventId"] != meta.source_event_id
+    {
+        return None;
+    }
+    let ledger = WorkLedger::open_read_only(workspace, project).ok()?;
+    let record = ledger.active_record().ok()??;
+    ledger.require_ordinary_request(&record.request_id).ok()?;
+    if record.target != target
+        || record.event_id != meta.source_event_id
+        || record.task_assignment.is_none()
+        || work["active"] != WorkLedger::status(workspace, project)["active"]
+    {
+        return None;
+    }
+    // No paired-target mutex here. This also runs under the registration
+    // lock before the existing timer CAS. Do not extend the original budget.
+    let check = || {
+        require_manual_observation(workspace, key, keep_running)?;
+        if !matches!(now().checked_sub(timer.started_utc), Some(0..=5400))
+            || view.timer(event)?.as_ref() != Some(timer)
+            || view.delivery(event)?.as_ref() != Some(&prior)
+            || ledger.active_record()?.as_ref() != Some(&record)
+        {
+            return Err("WEB_WORK_DELIVERY_SELECTION_CHANGED".into());
+        }
+        crate::web_work_state::execution_lane::require_owner(workspace, project, &record)
+    };
+    check().ok()?;
+    let observed = observe(event, &|store, pending| {
+        check()?;
+        if store.root() != view.root()
+            || pending.project_id != project
+            || pending.target_generation != target.generation
+            || pending.is_expired_at(now())?
+            || pending.wake_metadata()?.is_none_or(|m| {
+                m.source_event_id != record.event_id
+                    || m.purpose != catdesk_wake::protocol::WakePurpose::ManualEndTurn
+            })
+            || view.delivery(&pending.event_id)?.is_some()
+        {
+            return Err("WEB_WORK_DELIVERY_SELECTION_CHANGED".into());
+        }
+        Ok(())
+    })
+    .ok()?;
+    let state = observed["observation"]["responseState"].as_str()?;
+    if observed["sendAttempted"] != false
+        || observed["eventId"] != event
+        || observed["projectId"] != project
+        || observed["target"] != json!(target)
+        || observed["observation"]["sendAttempted"] != false
+        || !matches!(state, "PENDING" | "COMPLETE")
+    {
+        return None;
+    }
+    Some(json!({"status":"AWAITING_QUIESCENCE","codingEventId":event,
+        "responseState":state,"sendAttempted":false,"taskCompletionVerified":false}))
+}
+
 /// Only the sender's current return value may enter this path. A later
 /// tick cannot select a historical timeout. Observation has its own opt-in
 /// and bounded owner. Any failed check retains the original no-retry frame.
@@ -324,16 +436,7 @@ fn reconcile_fresh_manual_timeout(
         return None;
     }
     let id = timeout["eventId"].as_str()?;
-    let consent = || {
-        keep_running()?;
-        let meter = WebContextStore::open_read_only(workspace.join(".catdesk/web-context"))?;
-        if !meter.active_pressure(project)?.is_some_and(|p| {
-            p.key == *key && p.automatic_manual_wake_enabled && p.automatic_observation_enabled
-        }) {
-            return Err("WEB_AUTO_OBSERVATION_DISABLED".to_string());
-        }
-        Ok(())
-    };
+    let consent = || require_manual_observation(workspace, key, keep_running);
     consent().ok()?;
     let proof = super::inspect_review_response_with(
         workspace,
@@ -635,8 +738,28 @@ fn tick_project_mode(
         keep_running,
         |key, keep, work| {
             run_automatic_manual_wake_with(workspace, key, keep, work, |guard| {
-                let result =
-                    crate::web_work::deliver_next_manual_wake_guarded(workspace, project, guard)?;
+                let result = match crate::web_work::deliver_next_manual_wake_guarded(
+                    workspace, project, guard,
+                ) {
+                    Err(reason) if reason == "SCOPED_REVIEW_PROJECT_BUSY" => {
+                        return observe_waiting_coding_turn(
+                            workspace,
+                            key,
+                            work,
+                            keep,
+                            |event, check| {
+                                super::review::reobserve_guarded(
+                                    workspace,
+                                    project,
+                                    event,
+                                    Some(check),
+                                )
+                            },
+                        )
+                        .ok_or(reason);
+                    }
+                    other => other?,
+                };
                 Ok(reconcile_fresh_manual_timeout(
                     workspace,
                     key,
@@ -753,6 +876,9 @@ fn tick_project_mode_using(
                 if let Some(value) = manual_send(&key, keep_running, &work)? {
                     if value["status"] == "AWAITING_TASK_JOURNAL" {
                         return Ok(("AWAITING_TASK_JOURNAL", value));
+                    }
+                    if value["status"] == "AWAITING_QUIESCENCE" {
+                        return Ok(("AWAITING_QUIESCENCE", value));
                     }
                     // A timeout/refusal may be an Ok JSON frame. Only the exact
                     // durable USER receipt proves sending, never response/task completion.
@@ -1242,6 +1368,87 @@ mod tests {
         assert_eq!(std::fs::read(&config).unwrap(), b"invalid");
         assert!(wake.delivery(&event.event_id).unwrap().is_none());
         std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn automatic_manual_wake_observes_only_the_queued_tasks_coding_timer() {
+        crate::project_mcp_task::with_waiting_coding_turn(|root, wake, event, pending| {
+            let key = enable_fixture_manual_wake(root,wake);
+            let meter = WebContextStore::open(root.join(".catdesk/web-context")).unwrap();
+            let consent = |enabled| meter.configure_policy("alpha",
+                crate::web_conversation_context::ContextPressurePolicy {
+                    automatic_manual_wake_enabled:true,
+                    automatic_observation_enabled:enabled,
+                    ..Default::default()
+                }).unwrap();
+            let work = WorkLedger::status(root,"alpha");
+            let envelope = wake.root().join("queue").join(format!("{}.json",pending.event_id));
+            let bytes = std::fs::read(&envelope).unwrap();
+            let delivery = wake.delivery(event).unwrap().unwrap();
+            let timer = wake.timer(event).unwrap().unwrap();
+            let refused = |key,work| {
+                assert!(observe_waiting_coding_turn(root,key,work,&||Ok(()),|_,_|panic!("unadmitted observation")).is_none());
+            };
+            refused(&key,&work);
+            consent(true);
+            let mut drift = key.clone();
+            drift.target_generation += 1;
+            refused(&drift,&work);
+            let mut replaced = work.clone();
+            replaced["active"]["taskAssignment"]["taskId"]=json!("other-task");
+            refused(&key,&replaced);
+            let cancelled=std::cell::Cell::new(false);
+            let result=observe_waiting_coding_turn(root,&key,&work,&|| {
+                if cancelled.get() {return Err("WEB_AUTO_OWNER_STOPPED".into())}
+                Ok(())
+            },|id,guard| {
+                assert_eq!(id,event);
+                // Drive the real journal, checkpoint and lease preflight.
+                // Interrupt the owner at the last boundary before browser I/O.
+                let refusal=super::super::review::reobserve_guarded(root,"alpha",id,Some(&|store,actual|{
+                    assert_eq!(actual,pending);
+                    guard(store,actual)?;
+                    cancelled.set(true);
+                    guard(store,actual)
+                }));
+                assert_eq!(refusal.unwrap_err(),"WEB_AUTO_OWNER_STOPPED");
+                Err("WEB_AUTO_OWNER_STOPPED".into())
+            });
+            assert!(result.is_none() && cancelled.get());
+            let held=observe_waiting_coding_turn(root,&key,&work,&||Ok(()),|_,guard| {
+                let mut wrong=pending.clone();
+                wrong.project_id="beta".into();
+                assert!(guard(wake,&wrong).is_err());
+                consent(false);
+                guard(wake,pending)?;
+                panic!("revoked observation")
+            });
+            assert!(held.is_none());
+            consent(true);
+            let result=observe_waiting_coding_turn(root,&key,&work,&||Ok(()),|id,guard| {
+                guard(wake,pending)?;
+                Ok(json!({"projectId":"alpha","eventId":id,"target":delivery.target,
+                    "sendAttempted":false,"observation":{"responseState":"PENDING","sendAttempted":false}}))
+            }).unwrap();
+            assert_eq!(result["status"],"AWAITING_QUIESCENCE");
+            assert_eq!(result["sendAttempted"],false);
+            assert_eq!(result["responseState"],"PENDING");
+            assert_eq!(wake.timer(event).unwrap().as_ref(),Some(&timer));
+            let path=wake.root().join("turns").join(format!("{event}.json"));
+            let mut aged=timer.clone();
+            aged.started_utc=now()-5401;
+            std::fs::write(&path,serde_json::to_vec(&aged).unwrap()).unwrap();
+            refused(&key,&work);
+            std::fs::write(&path,serde_json::to_vec(&timer).unwrap()).unwrap();
+            wake.set_timer_response_state(event,ResponseState::Attention).unwrap();
+            refused(&key,&work);
+            assert_eq!(wake.delivery(event).unwrap(),Some(delivery));
+            assert_eq!(std::fs::read(envelope).unwrap(),bytes);
+            assert!(wake.delivery(&pending.event_id).unwrap().is_none());
+            assert!(wake.timer(&pending.event_id).unwrap().is_none());
+            assert_eq!(WorkLedger::status(root,"alpha"),work);
+        }).await;
     }
 
     #[cfg(windows)]

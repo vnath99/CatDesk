@@ -156,7 +156,7 @@ pub(super) fn queue(
 }
 
 #[cfg(all(test, windows))]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::delegated::journal::{ToolCallRecordV1, ToolMutationKind};
 
@@ -403,6 +403,34 @@ mod tests {
             })
             .unwrap();
         assert!(validate(&scope, &record, &record.target, &store).is_err());
+        cleanup(scope, store);
+    }
+
+    pub(crate) async fn with_waiting_coding_turn(
+        check: impl FnOnce(&Path, &Store, &str, &catdesk_wake::protocol::Event),
+    ) {
+        let (scope, record, store, pins) = fixture();
+        let prior =
+            super::super::queue_continuation(&scope, &record, &record.target, &store).unwrap();
+        let event = queued_event(&store, &prior);
+        finish(&store, &event, false);
+        checkpoint(&scope, &record).await;
+        let (_, payload, _) = load(&scope, &record, &record.target).unwrap();
+        let wake = crate::web_work::manual_wake(
+            &scope.control_workspace,
+            pins,
+            payload.context["executionKey"].as_str().unwrap(),
+            "task-fixture",
+            "waiting-wake",
+            json!({"sourceTurnId":"waiting-turn","priority":1,"ttlSeconds":600}),
+        )
+        .unwrap();
+        check(
+            &scope.control_workspace,
+            &store,
+            &event.event_id,
+            &queued_event(&store, &wake),
+        );
         cleanup(scope, store);
     }
 

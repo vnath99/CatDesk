@@ -230,6 +230,20 @@ fn inspect_submitting(
 }
 
 pub(super) fn reobserve(workspace: &Path, project: &str, event: &str) -> Result<Value, String> {
+    reobserve_guarded(workspace, project, event, None)
+}
+
+pub(super) type WaitingGuard<'a> =
+    dyn Fn(&catdesk_wake::store::Store, &catdesk_wake::protocol::Event) -> Result<(), String> + 'a;
+
+/// Automatic admission is narrower than the operator's explicit observation.
+/// Require a proven waiting intent before the reader can acquire its owner.
+pub(super) fn reobserve_guarded(
+    workspace: &Path,
+    project: &str,
+    event: &str,
+    automatic: Option<&WaitingGuard<'_>>,
+) -> Result<Value, String> {
     let lease = crate::operator_facade::acquire_web_work_lease(workspace, project)?;
     let key = paired_key(workspace, project)?;
     let target =
@@ -296,13 +310,28 @@ pub(super) fn reobserve(workspace: &Path, project: &str, event: &str) -> Result<
             .map(Some)
     };
     let pending = waiting()?;
+    let check_wait = || {
+        if let Some(authorize) = automatic {
+            authorize(
+                &store,
+                pending
+                    .as_ref()
+                    .ok_or("WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT")?,
+            )?;
+        }
+        Ok::<(), String>(())
+    };
+    check_wait()?;
     let result = catdesk_wake::runtime::reobserve_task_response_guarded(
         &store,
         project,
         &target,
         event,
         pending.as_ref(),
-        &check_pair,
+        &|| {
+            check_wait()?;
+            check_pair()
+        },
         |commit| {
             if pending.is_some() && waiting()? != pending {
                 return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
@@ -319,6 +348,7 @@ pub(super) fn reobserve(workspace: &Path, project: &str, event: &str) -> Result<
                     return Err("WEB_REVIEW_TARGET_CHANGED".into());
                 }
                 lease.check_target(&target)?;
+                check_wait()?;
                 commit()
             })
         },
