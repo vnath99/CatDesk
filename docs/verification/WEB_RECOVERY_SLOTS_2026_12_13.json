@@ -1,0 +1,105 @@
+{
+  "recordedUtc": "2026-12-13T22:58:33Z",
+  "sourceCommit": "2229460a1f94a996af98f9993fc95cb7268ba605",
+  "installedRelease": "706e88b6b01c7280d534d0efb89879f922c106ee",
+  "installedObserved": {
+    "observedUtc": "2026-12-13T22:53:09.3971052Z",
+    "autostart": "AUTOSTART_ENABLED",
+    "diagnose": "HEALTHY",
+    "primary": "NONE",
+    "nextAction": "NONE",
+    "layers": [
+      {
+        "layer": "LIFECYCLE_ENGINE",
+        "state": "READY",
+        "gate": "READY"
+      },
+      {
+        "layer": "CANONICAL_RELEASE",
+        "state": "READY",
+        "gate": "READY"
+      },
+      {
+        "layer": "RECOVERY_AUTHORITY",
+        "state": "NOT_REQUIRED",
+        "gate": "NOT_REQUIRED"
+      },
+      {
+        "layer": "LOCAL_MCP_CONFIG",
+        "state": "READY",
+        "gate": "READY"
+      },
+      {
+        "layer": "LOCAL_DAEMON",
+        "state": "READY",
+        "gate": "READY"
+      },
+      {
+        "layer": "LOCAL_MCP_PROTOCOL",
+        "state": "READY",
+        "gate": "READY"
+      },
+      {
+        "layer": "WAKE_RUNTIME",
+        "state": "READY",
+        "gate": "READY"
+      },
+      {
+        "layer": "OFFICIAL_RUNTIME",
+        "state": "READY",
+        "gate": "READY"
+      },
+      {
+        "layer": "CODEX_CLI",
+        "state": "READY",
+        "gate": "READY"
+      }
+    ],
+    "planState": "LOCAL_BACKEND_READY",
+    "executed": false,
+    "selected": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+    "selectedGeneration": 6,
+    "previous": "8adeda901aea5631234003b7d50a0222f4e5d2d371a668a201d2b12a8024e0bf",
+    "previousGeneration": 5,
+    "handoff": "CANONICAL_HANDOFF_PROVEN",
+    "sameProcesses": true
+  },
+  "unchangedProcessCount": 4,
+  "unchangedFileHashes": 10,
+  "fileRecovery": {
+    "verifiedUtc": "2026-12-13T22:56:10.267022Z",
+    "scriptSha256": "7e70001a9de315878187fa9bd7f7d40e4ed0af249dcc049e5698835f45d91bed",
+    "controlCommit": "78d05a9e871bd249ec9b9947e8be0039ff974035",
+    "method": "Start with copies of the canonical pair, the generation 6 pointer and only the intact generation 5 slot. Check exact hash refusal before writing. Restore 5, then add the real generation 6 slot and restore 6.",
+    "wrongHashRefused": true,
+    "restoredGenerations": [
+      5,
+      6
+    ],
+    "bothCanonicalPairsReverified": true
+  },
+  "developmentSplitRecovery": {
+    "verifiedUtc": "2026-12-13T22:57:48.8846416Z",
+    "scriptSha256": "99d53fc655147f61d22f7db7b88d8e46030ad40e5d08b0479a38b342320cab96",
+    "sourceCommit": "b84cbc62f28e7bb326680e893b484e22246c44d6",
+    "method": "Keep both slots. Reject a healthy downgrade. In the isolated pair combine generation 6 image with generation 5 fingerprint. Restore the matching predecessor with explicit hash. Require the held lifecycle lease before confirming the pointer.",
+    "healthyDowngradeRefused": true,
+    "missingLeaseRefused": true,
+    "competingAccessBusy": true,
+    "confirmedGeneration": 5,
+    "bothRetainedSlotsPreserved": true
+  },
+  "limits": [
+    "Both recoveries used disposable files. Neither copy was executed. No live rollback, restart, logon or browser test occurred during these checks.",
+    "A3 and B4 remain open. No event was replayed. No clean cycle was added."
+  ],
+  "evidenceSha256": {
+    "installed-recovery-observation": "24b0f17ede65479880e21e5eff6a2495c79368714e6f6cd682fdde7ebd425c34",
+    "slot-admission": "9c33fea6251401d9ec5935032ec6c6e045c8d16c2cb1c9697254af76517db422",
+    "slot-qualification": "3bce09ff32ffc8116be0d6ffabcdf642a769210c1b5d08e1bc0aa9bc1fb4955c",
+    "slot-closeout": "8299eb598001569bb4c997f4a0fb6c03a6d3a4402d0cea92fdccfcc09061f877",
+    "split-admission": "5d70f301f994f0d3a78accc25ec4ad35cc40bb1bb633950e1e63409530e6a91c",
+    "split-qualification": "07bda1ad2c791c5aa876ef0c60911caa18f72d566d6b148039174f6e70a4fdf2",
+    "split-closeout": "e8d9d3919ac3b7768ffad4bfed911a324721fd96239ad32f3209db4ec50fed7d"
+  }
+}

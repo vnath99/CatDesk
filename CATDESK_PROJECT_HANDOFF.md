@@ -1,5 +1,7 @@
 # CatDesk project handoff
 
+**2026-12-13 22:58 UTC** The installed backend and tunnel remain healthy under the existing monitor. Recovery files passed isolated tests. The next production dependency is the exact report-only start for b84cbc6. Preserve its independent PASS, the A3 expiry evidence and the B4 delivery. No new Web messages were sent. [Verification](docs/verification/WEB_RECOVERY_SLOTS_2026_12_13.json)
+
 **2026-12-13 22:50 UTC** The cumulative Web handoff assessment passed for b84cbc6 with 28 verified Git citations. Native review bookkeeping remains DRAFT. A3 stopped at QUEUE_EVENT_EXPIRED with the original checkpoint intact, zero native calls and no proof of delivery. Follow-up 0ad5f14 passed its own scoped review and tests. The installed and frozen parent readers do not recognize the new proof-bound marker. Keep A3 and B4 open. Preserve b84cbc6 for the exact native start and producer. Require separate qualification before using the follow-up expiry path on real task state. [Verification](docs/verification/WEB_EXPIRY_BOUNDARY_2026_12_13.json)
 
 **2026-12-13 22:05 UTC** A3 verified examples/key_counts.py at 3462f7db30f1. All seven calls completed with zero native model calls. Two Wake attempts stopped before submission. Both refusal records were preserved and the original event returned to CLAIMED for its scheduled tick. Check A3 after the original tick at 22:21:09 UTC. Preserve the B4 receipt without resending. Obtain the cumulative review before producing a new backend. The uninterrupted streak remains zero. [Verification](docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json)
@@ -781,5 +783,5 @@ Without a connector: clone GitHub, check out the canonical development branch, i
 The machine `source_sha` identifies the qualified integration checkpoint, not the self-referential publication SHA of this document. Read actual checkout HEAD and remote refs before work.
 
 ```json
-{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"0df7a0ef1ce4abe793179973d1c00aecadf97c89","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"CORRECTED_SOURCE_CUMULATIVE_REVIEW_AND_DISPLAY_EXIT_BEFORE_PROMOTION","next_action":"Keep A3 and B4 open. Preserve b84cbc6 for the exact native start and producer. Require separate qualification before using the follow-up expiry path on real task state."}
+{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"0ad5f147f19663d4afa81c3a57cf502e4ccfda1d","branch":"codex/wake-expired-fence-dec13","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"B84CBC6_NATIVE_REVIEW_START_REQUIRED_A3_EXPIRED_B4_ACK_UNPROVEN","next_action":"Keep both tasks open without replay. Native review start for b84cbc6 requires its own matching decision. Qualify the subsequent expiry change separately. Live rollback and Windows logon remain open."}
 ```

@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 22:58 UTC** The recovery plan reported LOCAL_BACKEND_READY. Four original process identities and ten installed file hashes matched across two isolated exercises. The development helper confirmed the restored predecessor under its exclusive lease. All 19 disposable files and 15 temporary directories were retired after verification. No runtime was started or stopped. [Verification](docs/verification/WEB_RECOVERY_SLOTS_2026_12_13.json)
+
 **2026-12-13 22:50 UTC** A3 retains checkpoint 3462f7db30f1, one Wake intent and no submission marker or timer. Both prior pairing refusals remain recorded. Ten focused tests and two strict Clippy checks passed in the isolated follow-up worktree. B4 evidence and the five attested predecessor records were preserved. No live retirement, installation or service change occurred. [Verification](docs/verification/WEB_EXPIRY_BOUNDARY_2026_12_13.json)
 
 **2026-12-13 22:05 UTC** A3 verified examples/key_counts.py at 3462f7db30f1. All seven calls completed with zero native model calls. Two Wake attempts stopped before submission. Both refusal records were preserved and the original event returned to CLAIMED for its scheduled tick. A3 needed no-send reconciliation for its readiness invitation. Development cf65f81 increased the ordinary invitation window to 180 seconds and corrected the manual-Wake observation diagnostic. Seven focused tests and both strict Clippy checks passed. B3 and B4 checkouts were restored from intact branches without transferring grants. All four active checkpoint inventories passed. [Verification](docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json)
@@ -2030,3 +2032,11 @@ Evidence: [docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json](docs/verifica
 Agent: Codex. Source: 0ad5f147f19663d4afa81c3a57cf502e4ccfda1d. Outcome: partial. The cumulative Web handoff assessment passed for b84cbc6 with 28 verified Git citations. Native review bookkeeping remains DRAFT. A3 stopped at QUEUE_EVENT_EXPIRED with the original checkpoint intact, zero native calls and no proof of delivery. Follow-up 0ad5f14 passed its own scoped review and tests. The installed and frozen parent readers do not recognize the new proof-bound marker.. Next: Keep A3 and B4 open. Preserve b84cbc6 for the exact native start and producer. Require separate qualification before using the follow-up expiry path on real task state..
 
 Evidence: [docs/verification/WEB_EXPIRY_BOUNDARY_2026_12_13.json](docs/verification/WEB_EXPIRY_BOUNDARY_2026_12_13.json); command: Check cumulative review citations, installed expiry evidence and scoped manual Wake retirement fixtures; exit 0; SHA-256 145452c7da1f0745207fb0a9fb07dfe5d3a8c90e93c36e97cdf520d64886d196.
+
+<!-- catdesk-activity:dec13-live-recovery-and-isolated-slot-proof sha256:4a1aa8b2ed80cb660d26aa9a6fab294eb736770d9df81e6b9f4ce0ad25a237e6 -->
+
+## 2026-12-13T22:58:33Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 2229460a1f94a996af98f9993fc95cb7268ba605. Outcome: partial. Installed diagnostics passed with the standard monitor enabled. The installed recovery helper restored verified copies of generations 5 and 6 in isolation. The development helper separately refused healthy downgrade and lease-free confirmation. A3 expired before submission and B4 still lacks a verified acknowledgement. The uninterrupted streak remains 0 of 3.. Next: Keep both tasks open without replay. Native review start for b84cbc6 requires its own matching decision. Qualify the subsequent expiry change separately. Live rollback and Windows logon remain open..
+
+Evidence: [docs/verification/WEB_RECOVERY_SLOTS_2026_12_13.json](docs/verification/WEB_RECOVERY_SLOTS_2026_12_13.json); command: Read installed diagnostics and recovery plan, then verify isolated fallback and development split recovery; exit 0; SHA-256 098a73a7bcb48d937ef2097297e2cdc109e47da47ee8da37329f4807f4c47e0e.

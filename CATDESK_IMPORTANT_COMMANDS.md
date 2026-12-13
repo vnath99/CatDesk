@@ -1,5 +1,15 @@
 # CatDesk important commands
 
+**2026-12-13 22:58 UTC** For a read-only recovery plan from the installed root, use the command below. Omit -Execute. LOCAL_BACKEND_READY covers backend readiness only. Preserve stopped Wake and any pending or uncertain delivery. Never swap installed slot files by hand. [Verification](docs/verification/WEB_RECOVERY_SLOTS_2026_12_13.json)
+
+```powershell
+$root = (Get-Location).Path
+$expected = "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f"
+& .\scripts\start-catdesk-stack.ps1 -Mode recover -Workspace $root -BackendOnly -ExpectedBuildSha256 $expected
+```
+
+This fingerprint applies only to the December 13 serving release. For a later release use its verified promotion record.
+
 **2026-12-13 22:50 UTC** Preserve the exact delivery bytes for QUEUE_EVENT_EXPIRED after claim. Do not use the untouched-event command on a claim. The follow-up development command accepts the additional --expected-delivery-sha256 option only for the exact refusal. Keep the host stopped and the task open. Never reuse that call or treat retirement as delivery. [Verification](docs/verification/WEB_EXPIRY_BOUNDARY_2026_12_13.json)
 
 **2026-12-13 22:05 UTC** Treat a pairing refusal as a reason to inspect the exact delivery and target. Preserve the queue, original receipt and submission witnesses. Only the reviewed manual-wake-recover-pairing path can restore a qualifying unsubmitted event. Leave the original scheduler in control. Do not use this on SUBMITTING or SENT. [Verification](docs/verification/WEB_A3_AND_SCHEDULER_2026_12_13.json)

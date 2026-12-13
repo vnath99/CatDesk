@@ -68,6 +68,7 @@ Keep linked checkouts locked during assigned work and receipt verification. If a
 
 | Observation | Next action |
 | --- | --- |
+| Recovery preview | From the installed root, run the [read-only plan](../CATDESK_IMPORTANT_COMMANDS.md) using the fingerprint from the current promotion record. A healthy result does not confirm a Web delivery. An unexpected release hash requires reconciliation before recovery. The separate [fallback exercise](verification/WEB_RECOVERY_SLOTS_2026_12_13.json) used isolated copies. |
 | Local backend unavailable | Check the existing monitor, listener identity, active operations and rollback authority. For authorized backend-only recovery use `.\catdesk.ps1 recover -Workspace $root -BackendOnly`. Then verify status and authenticated MCP separately. `LOCAL_BACKEND_READY` covers only the backend. |
 | Web call fails while the daemon is healthy | Retain the exact error and check the existing tunnel owner and authentication. Avoid restarting a healthy service or creating a new connection. |
 | Browser needs attention | Verify ownership and pairing first. For the installed profile use `operator web browser inspect --project-id <id>` when eligible. For confirmed authentication expiry use `operator web browser login-preflight --project-id <id>` before the bounded `login` procedure. Sign in only in the browser. |
