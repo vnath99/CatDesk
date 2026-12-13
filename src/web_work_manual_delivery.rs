@@ -434,23 +434,31 @@ mod tests {
 
     #[test]
     fn manual_wake_delivery_retains_lease_until_fence_then_allows_scoped_task_progress() {
-        recovery_case(ManualWakeRecovery::Startup);
+        recovery_case(ManualWakeRecovery::Startup, "BROWSER_ADAPTER_START_FAILED");
     }
 
     #[test]
     fn manual_wake_pairing_recovery_requires_exact_original_proof() {
-        recovery_case(ManualWakeRecovery::Pairing);
+        recovery_case(
+            ManualWakeRecovery::Pairing,
+            "WEB_CONTEXT_PAIRED_TARGET_REQUIRED",
+        );
     }
 
-    fn recovery_case(kind: ManualWakeRecovery) {
-        let (reason, purpose, other) = match kind {
+    #[test]
+    fn manual_wake_config_contention_recovery_requires_exact_original_proof() {
+        for reason in ["CONFIG_LOCK_BUSY", "WEB_TARGET_WAKE_CONFIG_BUSY"] {
+            recovery_case(ManualWakeRecovery::Pairing, reason);
+        }
+    }
+
+    fn recovery_case(kind: ManualWakeRecovery, reason: &'static str) {
+        let (purpose, other) = match kind {
             ManualWakeRecovery::Startup => (
-                "BROWSER_ADAPTER_START_FAILED",
                 "TASK_MANUAL_WAKE_STARTUP_RETRY_PRIOR_DELIVERY",
                 ManualWakeRecovery::Pairing,
             ),
             ManualWakeRecovery::Pairing => (
-                "WEB_CONTEXT_PAIRED_TARGET_REQUIRED",
                 "TASK_MANUAL_WAKE_PAIRING_PRIOR_DELIVERY",
                 ManualWakeRecovery::Startup,
             ),

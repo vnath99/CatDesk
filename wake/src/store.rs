@@ -2654,11 +2654,20 @@ impl Store {
                     return Err("WEB_WORK_RECOVERY_HOST_NOT_STOPPED".into());
                 }
                 if !delivery.event.requires_scoped_manual_wake()?
-                    || delivery.reason.as_deref()
-                        != Some(match kind {
-                            ManualWakeRecovery::Startup => "BROWSER_ADAPTER_START_FAILED",
-                            ManualWakeRecovery::Pairing => "WEB_CONTEXT_PAIRED_TARGET_REQUIRED",
-                        })
+                    || !matches!(
+                        (kind, delivery.reason.as_deref()),
+                        (
+                            ManualWakeRecovery::Startup,
+                            Some("BROWSER_ADAPTER_START_FAILED")
+                        ) | (
+                            ManualWakeRecovery::Pairing,
+                            Some(
+                                "WEB_CONTEXT_PAIRED_TARGET_REQUIRED"
+                                    | "CONFIG_LOCK_BUSY"
+                                    | "WEB_TARGET_WAKE_CONFIG_BUSY"
+                            )
+                        )
+                    )
                     || delivery.event.is_expired_at(now())?
                     || read::<Event>(&self.event_path(id))? != delivery.event
                 {
