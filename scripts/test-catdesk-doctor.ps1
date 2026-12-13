@@ -91,7 +91,11 @@ try{
  Require ((Layer $recorded 'BROWSER').code -ceq 'HOME_EDITOR_MISSING' -and (Layer $recorded 'NATIVE_SESSION').code -ceq 'WORKER_GONE') 'independent retained gates lost'
  Require ((Layer $recorded 'WAKE_QUEUE').code -ceq 'WAKE_UNKNOWN_OUTCOME' -and (Layer $recorded 'WAKE_QUEUE').provenance -ceq 'CURRENT_PASSIVE_METADATA' -and (Layer $recorded 'WAKE_QUEUE').observedUtc -ceq $recorded.observedUtc) 'retained positive hid a current unknown send'
  Require ((Layer $recorded 'CODEX_CLI').code -ceq 'CODEX_PRESENT_AUTH_UNVERIFIED') 'retained absence hid current command discovery'
- Require ((Layer $report 'BROWSER').nextDiagnostic -ceq 'operator web-dev-runtime inspect-readiness --project-id <registered-project>') 'uninspected browser lost its first diagnostic'
+ foreach($name in @('PROJECT_REGISTRY','WAKE_QUEUE','BROWSER')){
+  Require ((Layer $report $name).nextDiagnostic -ceq 'operator web status') 'doctor skipped supported scope and pairing readback'
+ }
+ $routes=(Layer $report 'BROWSER').facts.afterOwnerAndTargetVerification
+ Require ($routes.INSTALLED_STORE -ceq 'operator web browser inspect --project-id <registered-project>' -and $routes.DEVELOPMENT_UNPROTECTED -ceq 'operator web-dev-runtime inspect-readiness --project-id <registered-project>') 'browser inspection mixed profile scopes'
  foreach($browserCode in @('HOME_EDITOR_MISSING','BROWSER_TARGET_MISSING','BROWSER_DRAFT_UNKNOWN')){
   $import.observations=@(@{layer='BROWSER';code=$browserCode});Save $observation $import
   $browserReport=Invoke-Doctor -Import;$browserLayer=Layer $browserReport 'BROWSER'
@@ -99,13 +103,17 @@ try{
   Require ($browserLayer.code -ceq $browserCode -and $browserLayer.status -ceq 'UNVERIFIED' -and $browserLayer.provenance -ceq 'IMPORTED_ADVISORY' -and $browserReport.runtimeStarts -eq 0 -and $browserReport.networkRequests -eq 0 -and $browserReport.repairs -eq 0) 'operator advice changed evidence or performed an action'
  }
  $import.observations=@(@{layer='BROWSER';code='BROWSER_EXACT_READY'});Save $observation $import
- Require ((Layer (Invoke-Doctor -Import) 'BROWSER').nextDiagnostic -cne 'operator web-dev-runtime login --project-id <registered-project>') 'retained readiness unnecessarily requested operator login'
+ Require ((Layer (Invoke-Doctor -Import) 'BROWSER').nextDiagnostic -ceq 'operator web status') 'retained readiness unnecessarily requested operator login'
  foreach($case in @(
-  @{code='BROWSER_AUTH_REQUIRED';next='operator web-dev-runtime login --project-id <registered-project>'},
+  @{code='BROWSER_AUTH_REQUIRED';next='operator web status'},
   @{code='BROWSER_OWNER_CLEANUP_UNVERIFIED';next='RECONCILE_EXISTING_BROWSER_OWNER_WITHOUT_MARKER_CLEAR_OR_RELAUNCH'},
   @{code='BROWSER_RESPONSE_LOAD_ERROR';next='ATTRIBUTE_EXACT_WAKE_RESPONSE_WITHOUT_USER_RESEND'})){
   $import.observations=@(@{layer='BROWSER';code=$case.code});Save $observation $import
   $browserReport=Invoke-Doctor -Import;$browserLayer=Layer $browserReport 'BROWSER'
+  if($case.code -ceq 'BROWSER_AUTH_REQUIRED'){
+   $routes=$browserLayer.facts.afterOwnerAndTargetVerification
+   Require ($routes.INSTALLED_STORE -ceq 'operator web browser login-preflight --project-id <registered-project>' -and $routes.DEVELOPMENT_UNPROTECTED -ceq 'operator web-dev-runtime inspect-readiness --project-id <registered-project>') 'retained auth report requested login or mixed scopes'
+  }
   Require ($browserLayer.nextDiagnostic -ceq $case.next -and $browserLayer.code -ceq $case.code) 'browser failure layers conflated'
   Require ($browserLayer.status -ceq 'UNVERIFIED' -and $browserLayer.provenance -ceq 'IMPORTED_ADVISORY' -and $browserReport.runtimeStarts -eq 0 -and $browserReport.networkRequests -eq 0 -and $browserReport.repairs -eq 0) 'retained browser failure gained authority or performed an action'
  }
@@ -295,6 +303,7 @@ try{
  [IO.File]::WriteAllText($alphaLedger,'PRIVATE_MARKER')
  $invalidSibling=Layer (Invoke-Doctor) 'PROJECT_REGISTRY'
  Require ($invalidSibling.facts.workReadiness[0].workState -ceq 'METADATA_UNAVAILABLE_OR_INVALID' -and $invalidSibling.facts.workReadiness[1].taskPreflightCandidate) 'malformed sibling ledger disabled the valid project'
+ Require (($human -join "`n") -notmatch 'operator web projects|operator web-dev-runtime login' -and @($human | Where-Object {$_ -match '^(PROJECT_REGISTRY|WAKE_QUEUE|BROWSER): .*next=operator web status'}).Count -eq 3) 'human diagnostics suggested unsupported actions'
  $workHuman=@(& $facade doctor -Workspace $testRoot -ProjectWorkspace $projectRoot -WakeRoot $wakeRoot -TestSeams $seams -Human)
  Require (($workHuman -join "`n") -match 'work=alpha=' -and ($workHuman -join "`n") -notmatch 'PRIVATE_MARKER|https://|C:\\') 'human project-work diagnostics missing or private'
  $many=@();$manyTargets=@{}
