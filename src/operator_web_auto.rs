@@ -295,6 +295,98 @@ fn run_automatic_manual_wake_with(
     }
 }
 
+/// Only the sender's current return value may enter this path. A later
+/// tick cannot select a historical timeout. Observation has its own opt-in
+/// and bounded owner. Any failed check retains the original no-retry frame.
+fn reconcile_fresh_manual_timeout(
+    workspace: &Path,
+    key: &ConversationKey,
+    work: &Value,
+    keep_running: &dyn Fn() -> Result<(), String>,
+    timeout: &Value,
+    read_receipt: &super::ReceiptReader<'_>,
+) -> Option<Value> {
+    let project = key.project_id.as_str();
+    let target = Target::new(key.target_generation, key.conversation_url.clone()).ok()?;
+    let diagnosis = &timeout["diagnosis"];
+    if !runtime::is_scoped_work_timeout(timeout)
+        || timeout["action"] != "scoped_manual_end_turn_run"
+        || timeout["projectId"] != project
+        || timeout["targetGeneration"] != target.generation
+        || timeout["targetDigest"] != target.digest
+        || timeout["deliveryPhase"] != "SUBMITTING"
+        || diagnosis["lastAdapterStage"] != "GENERATION_ACTIVE"
+        || diagnosis["beforeSubmitCalls"] != 1
+        || diagnosis["timingCapped"] != false
+        || diagnosis["maximumSeconds"] != 180
+        || diagnosis["elapsedMs"].as_u64()? < 180_000
+    {
+        return None;
+    }
+    let id = timeout["eventId"].as_str()?;
+    let consent = || {
+        keep_running()?;
+        let meter = WebContextStore::open_read_only(workspace.join(".catdesk/web-context"))?;
+        if !meter.active_pressure(project)?.is_some_and(|p| {
+            p.key == *key && p.automatic_manual_wake_enabled && p.automatic_observation_enabled
+        }) {
+            return Err("WEB_AUTO_OBSERVATION_DISABLED".to_string());
+        }
+        Ok(())
+    };
+    consent().ok()?;
+    let proof = super::inspect_review_response_with(
+        workspace,
+        project,
+        id,
+        super::TaskObservation::ReconcileSubmission,
+        |wake, delivery, record| {
+            // Also runs under the short registry commit lock. Do not
+            // reacquire paired_key here or invoke the sender's target guard.
+            consent()?;
+            let record = record.ok_or("WEB_REVIEW_TASK_BINDING_REQUIRED")?;
+            let timer = wake.timer(id)?.ok_or("TIMER_EVENT_MISSING")?;
+            if delivery.event.event_id != id
+                || delivery.event.project_id != project
+                || !delivery.event.wake_metadata()?.is_some_and(|meta| {
+                    meta.purpose == catdesk_wake::protocol::WakePurpose::ManualEndTurn
+                        && meta.source_event_id == record.event_id
+                })
+                || delivery.target != target
+                || timeout["messageSha256"] != delivery.message_digest
+                || delivery.reason.as_deref() != Some("SCOPED_REVIEW_TIMEOUT")
+                || timer.project_id != project
+                || timer.event_id != id
+                || timer.target_generation != target.generation
+                || timer.target_digest != target.digest
+                || timer.response_state != ResponseState::Observing
+                || timer.completed_utc.is_some()
+                || timer.started_utc < wake.require_submitting_witness(delivery)?
+                || record.phase != "OPEN"
+                || record.task_assignment.is_none()
+                || work["active"]["eventId"] != record.event_id
+                || work["active"]["requestId"] != record.request_id
+                || work["active"] != WorkLedger::status(workspace, project)["active"]
+            {
+                return Err("WEB_WORK_DELIVERY_SELECTION_CHANGED".into());
+            }
+            WorkLedger::open_read_only(workspace, project)?
+                .require_ordinary_request(&record.request_id)?;
+            crate::web_work_state::execution_lane::require_owner(workspace, project, record)
+        },
+        read_receipt,
+    )
+    .ok()?;
+    if proof["receiptCommitState"] != "COMMITTED" || proof["deliveryPhase"] != "SENT" {
+        return None;
+    }
+    Some(json!({"phase":"SENT","projectId":project,"eventId":id,
+        "requestId":work["active"]["requestId"],"receipt":proof["receipt"],
+        "receiptCommitState":"COMMITTED","originalTimeout":timeout,
+        "responseCompletionVerified":false,"taskCompletionVerified":false,
+        "retryAuthorized":false,"nativeSessionAction":"NONE"}))
+}
+
 fn gated_browser_step<F>(
     wake_state: &'static str,
     action: F,
@@ -540,7 +632,17 @@ fn tick_project_mode(
         keep_running,
         |key, keep, work| {
             run_automatic_manual_wake_with(workspace, key, keep, work, |guard| {
-                crate::web_work::deliver_next_manual_wake_guarded(workspace, project, guard)
+                let result =
+                    crate::web_work::deliver_next_manual_wake_guarded(workspace, project, guard)?;
+                Ok(reconcile_fresh_manual_timeout(
+                    workspace,
+                    key,
+                    work,
+                    keep,
+                    &result,
+                    &runtime::read_registered_delivery_receipt,
+                )
+                .unwrap_or(result))
             })
         },
     )
@@ -1183,6 +1285,148 @@ mod tests {
         let control: runtime::Control = read(&wake.root().join("control.json")).unwrap();
         assert_eq!(control.desired, "STOPPED");
         std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn automatic_manual_wake_generation_timeout_requires_fresh_bound_receipt() {
+        crate::web_task_dispatch::tests::with_fenced_manual_wake(|root, wake, id| {
+            let key = enable_fixture_manual_wake(root, wake);
+            let work = WorkLedger::status(root, "alpha");
+            let prior = wake.delivery(id).unwrap().unwrap();
+            let timer = wake.timer(id).unwrap().unwrap();
+            let frame = json!({"action":"scoped_manual_end_turn_run", "status":"attention",
+                "errorCode":"SCOPED_REVIEW_TIMEOUT", "projectId":"alpha","eventId":id,
+                "targetGeneration":prior.target.generation,"targetDigest":prior.target.digest,
+                "messageSha256":prior.message_digest,"deliveryPhase":"SUBMITTING",
+                "receiptPresent":false,"submissionOutcome":"UNKNOWN","retryAuthorized":false,
+                "nativeGrantCreatedBySender":false,"workResolved":false,
+                "diagnosis":{"schemaVersion":1,"lastAdapterStage":"GENERATION_ACTIVE",
+                    "elapsedMs":180100,"maximumSeconds":180,"guardCheckCalls":5,
+                    "guardCheckMaxMs":2,"beforeSubmitCalls":1,"beforeSubmitMaxMs":4,
+                    "timingCapped":false}});
+            let policy = |manual, observe, rollover| {
+                WebContextStore::open(root.join(".catdesk/web-context"))
+                    .unwrap()
+                    .configure_policy(
+                        "alpha",
+                        crate::web_conversation_context::ContextPressurePolicy {
+                            automatic_manual_wake_enabled: manual,
+                            automatic_observation_enabled: observe,
+                            automatic_rollover_enabled: rollover,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+            };
+            let attempt =
+                |input: &Value, snapshot: &Value, reader: &super::super::ReceiptReader<'_>| {
+                    reconcile_fresh_manual_timeout(root, &key, snapshot, &|| Ok(()), input, reader)
+                };
+            let never: &super::super::ReceiptReader<'_> =
+                &|_, _, _, _, _| panic!("unadmitted reader");
+            for (manual, observe, rollover) in [
+                (true, false, false),
+                (false, true, false),
+                (true, false, true),
+            ] {
+                policy(manual, observe, rollover);
+                assert!(attempt(&frame, &work, never).is_none());
+            }
+            policy(true, true, false);
+            for (path, bad) in [
+                ("/action", json!("scoped_review_run")),
+                ("/projectId", json!("beta")),
+                ("/targetGeneration", json!(99)),
+                ("/targetDigest", json!("0".repeat(64))),
+                ("/eventId", json!("another-event")),
+                ("/messageSha256", json!("f".repeat(64))),
+                ("/retryAuthorized", json!(true)),
+                ("/diagnosis/lastAdapterStage", json!("BEFORE_SUBMIT")),
+                ("/diagnosis/beforeSubmitCalls", json!(2)),
+                ("/diagnosis/elapsedMs", json!(140)),
+            ] {
+                let mut other = frame.clone();
+                *other.pointer_mut(path).unwrap() = bad;
+                assert!(attempt(&other, &work, never).is_none(), "{path}");
+            }
+            let mut changed = work.clone();
+            changed["active"]["taskAssignment"]["taskId"] = json!("another-task");
+            assert!(attempt(&frame, &changed, never).is_none());
+            let proof = json!({"ownedTreeExited":true,"sendAttempted":false,"persistedReceipt":{
+                "schemaVersion":1,"eventId":id,"targetGeneration":prior.target.generation,
+                "targetDigest":prior.target.digest,"messageDigest":prior.message_digest,
+                "sentUtc":now(),"evidence":"EXACT_USER_MESSAGE_APPENDED"}});
+            let mut wrong = proof.clone();
+            wrong["persistedReceipt"]["messageDigest"] = json!("a".repeat(64));
+            for observation in [
+                Err("BROWSER_SESSION_BUSY".to_string()),
+                Ok(json!({"persistedReceipt":null})),
+                Ok(wrong),
+            ] {
+                let calls = std::cell::Cell::new(0);
+                assert!(
+                    attempt(&frame, &work, &|_, _, _, _, _| {
+                        calls.set(calls.get() + 1);
+                        observation.clone()
+                    })
+                    .is_none()
+                );
+                assert_eq!(calls.get(), 1);
+            }
+            assert!(
+                attempt(&frame, &work, &|_, _, _, _, _| {
+                    policy(true, false, false);
+                    Ok(proof.clone())
+                })
+                .is_none()
+            );
+            policy(true, true, false);
+            let stopped = std::cell::Cell::new(false);
+            assert!(
+                reconcile_fresh_manual_timeout(
+                    root,
+                    &key,
+                    &work,
+                    &|| {
+                        if stopped.get() {
+                            return Err("WEB_AUTO_OWNER_STOPPED".into());
+                        }
+                        Ok(())
+                    },
+                    &frame,
+                    &|_, _, _, _, _| {
+                        stopped.set(true);
+                        Ok(proof.clone())
+                    }
+                )
+                .is_none()
+            );
+            assert!(stopped.get());
+            assert_eq!(wake.delivery(id).unwrap().as_ref(), Some(&prior));
+            assert_eq!(wake.timer(id).unwrap().as_ref(), Some(&timer));
+            let result = attempt(&frame, &work, &|store, project, target, delivery, guard| {
+                assert_eq!(store.root(), wake.root());
+                assert_eq!(project, "alpha");
+                assert_eq!(target, &prior.target);
+                assert_eq!(delivery, &prior);
+                guard()?;
+                Ok(proof.clone())
+            })
+            .unwrap();
+            assert_eq!(result["originalTimeout"], frame);
+            assert_eq!(result["phase"], "SENT");
+            assert_eq!(result["retryAuthorized"], false);
+            assert_eq!(result["responseCompletionVerified"], false);
+            assert_eq!(result["taskCompletionVerified"], false);
+            let sent = wake.delivery(id).unwrap().unwrap();
+            assert_eq!(sent.phase, Phase::Sent);
+            assert_eq!(json!(sent.receipt), proof["persistedReceipt"]);
+            assert_eq!(wake.timer(id).unwrap().as_ref(), Some(&timer));
+            assert_eq!(WorkLedger::status(root, "alpha"), work);
+            assert!(attempt(&frame, &work, never).is_none());
+        })
+        .await;
     }
 
     #[cfg(windows)]

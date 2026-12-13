@@ -567,6 +567,25 @@ pub(crate) mod tests {
         fixture_capabilities(id, false, true)
     }
 
+    pub(crate) async fn with_fenced_manual_wake(check: impl FnOnce(&Path, &Store, &str)) {
+        let f = fixture_with_manual_wake("alpha", true);
+        let wake = ready_manual_wake(&f);
+        wake.complete_timer(f.pins["sourceEventId"].as_str().unwrap())
+            .unwrap();
+        let queued = call(&f, manual_request(&f, "timeout-one", "turn-one")).await;
+        let id = queued["result"]["structuredContent"]["eventId"]
+            .as_str()
+            .unwrap();
+        let fenced = crate::web_work::fixture_manual_submission_fence(&f.control, "alpha").unwrap();
+        assert_eq!(fenced["eventId"], id);
+        wake.start_submission_timer(id).unwrap();
+        let path = wake.root().join("deliveries").join(format!("{id}.json"));
+        let mut delivery = wake.delivery(id).unwrap().unwrap();
+        delivery.reason = Some("SCOPED_REVIEW_TIMEOUT".into());
+        fs::write(path, serde_json::to_vec(&delivery).unwrap()).unwrap();
+        check(&f.control, &wake, id);
+    }
+
     pub(crate) fn with_native_context_fixture<T>(read: impl FnOnce(&Path, &Value) -> T) -> T {
         let fixture = native_fixture("alpha");
         read(&fixture.control, &fixture.pins)

@@ -1448,6 +1448,37 @@ fn inspect_review_response(
     event_id: &str,
     mode: TaskObservation,
 ) -> Result<Value, String> {
+    inspect_review_response_with(
+        workspace,
+        project,
+        event_id,
+        mode,
+        |_, _, _| Ok(()),
+        &catdesk_wake::runtime::read_registered_delivery_receipt,
+    )
+}
+
+type ReceiptReader<'a> = dyn Fn(
+        &catdesk_wake::store::Store,
+        &str,
+        &catdesk_wake::protocol::Target,
+        &catdesk_wake::store::Delivery,
+        &dyn Fn() -> Result<(), String>,
+    ) -> Result<Value, String>
+    + 'a;
+
+fn inspect_review_response_with(
+    workspace: &Path,
+    project: &str,
+    event_id: &str,
+    mode: TaskObservation,
+    authorize: impl Fn(
+        &catdesk_wake::store::Store,
+        &catdesk_wake::store::Delivery,
+        Option<&crate::web_work_state::WorkRecord>,
+    ) -> Result<(), String>,
+    read_receipt: &ReceiptReader<'_>,
+) -> Result<Value, String> {
     let pending = matches!(
         mode,
         TaskObservation::PendingSubmission | TaskObservation::ReconcileSubmission
@@ -1516,6 +1547,7 @@ fn inspect_review_response(
     };
     verify_manual_receipt()?;
     let guard = || {
+        authorize(&wake, &delivery, task_record.as_ref())?;
         prepared
             .revalidate_registration()
             .map_err(|_| "WEB_REVIEW_PROJECT_CHANGED")?;
@@ -1545,9 +1577,7 @@ fn inspect_review_response(
             &wake, project, &target, event_id, &guard,
         )?
     } else if mode == TaskObservation::ReconcileSubmission {
-        catdesk_wake::runtime::read_registered_delivery_receipt(
-            &wake, project, &target, &delivery, &guard,
-        )?
+        read_receipt(&wake, project, &target, &delivery, &guard)?
     } else if pending {
         catdesk_wake::runtime::inspect_registered_delivery_readiness(
             &wake, project, &target, &delivery, &guard,
@@ -1595,6 +1625,7 @@ fn inspect_review_response(
                     return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
                 }
                 lease.check_target(&target)?;
+                authorize(&wake, &delivery, task_record.as_ref())?;
                 let sent = wake.reconcile_task_continuation_sent_expected(
                     event_id,
                     receipt.clone(),
