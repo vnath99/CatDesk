@@ -42,6 +42,34 @@ class InventoryTests(unittest.TestCase):
             })
         return package
 
+    def test_scoped_sender_prepublication_conflict_is_separate_from_package_health(self):
+        self.package()
+        for desired in ("RUNNING", "PAUSED", "STOPPED"):
+            self.save(self.root / "control.json", {"schemaVersion": 1, "desired": desired})
+            # An unrelated historical submission must neither authorize nor identify this task.
+            self.save(self.root / "status.json", {"submission": "SUBMITTING", "lastEventId": "private"})
+            with patch.object(module, "source_inventory", return_value={}):
+                result = module.inventory(self.root, self.root, self.root, self.root)
+            self.assertEqual("PASS", result["installedWake"]["status"])
+            check = result["scopedSender"]
+            self.assertFalse(check["liveOwnerVerified"] or check["sendAuthorized"])
+            self.assertNotIn("private", json.dumps(check))
+            if desired == "STOPPED":
+                self.assertEqual("OWNER_CHECK_REQUIRED", check["status"])
+            else:
+                self.assertEqual("BLOCKED", check["status"])
+                self.assertEqual("SCOPED_REVIEW_HOST_NOT_STOPPED", check["reason"])
+
+    def test_scoped_sender_ambiguous_or_unavailable_intent_is_never_ready(self):
+        def inspect():
+            return module.observe(lambda: module.scoped_sender_inventory(self.root))
+        self.assertEqual("NOT_INSTALLED", inspect()["status"])
+        for raw in ('{"schemaVersion":true,"desired":"STOPPED"}',
+                    '{"schemaVersion":1,"desired":"RUNNING","desired":"STOPPED"}',
+                    '{"schemaVersion":1,"desired":"private"}', ' ' * 4097, 'null'):
+            (self.root / "control.json").write_text(raw, encoding="utf-8")
+            self.assertEqual({"status": "FAIL", "reason": "EVIDENCE_INVALID_OR_UNAVAILABLE"}, inspect())
+
     def test_missing_installation_is_not_pass(self):
         result = module.observe(lambda: module.package_inventory(self.root))
         self.assertEqual("NOT_INSTALLED", result["status"])

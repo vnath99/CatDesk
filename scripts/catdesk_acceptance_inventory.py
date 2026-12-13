@@ -589,6 +589,28 @@ def continuation_inventory(control, wake, project_id, task_id):
             'meaning': 'CORRELATED_LOCAL_RECORDS_NOT_BROWSER_TEXT_OR_RELEASE_AUTHORITY'}
 
 
+def scoped_sender_inventory(wake):
+    """Report the installed intent gate before publication. Never acquire a lease."""
+    def unique(items):
+        result = dict(items)
+        if len(result) != len(items):
+            raise ValueError("DUPLICATE_CONTROL_FIELD")
+        return result
+
+    control = json.loads(read(Path(wake) / "control.json", 4096).decode("utf-8-sig"),
+                         object_pairs_hook=unique)
+    if (not isinstance(control, dict) or set(control) != {"schemaVersion", "desired"}
+            or type(control["schemaVersion"]) is not int or control["schemaVersion"] != 1
+            or control["desired"] not in ("STOPPED", "RUNNING", "PAUSED")):
+        raise ValueError("WAKE_CONTROL_INVALID")
+    stopped = control["desired"] == "STOPPED"
+    return {
+        "status": "OWNER_CHECK_REQUIRED" if stopped else "BLOCKED",
+        "reason": "HOST_AND_BROWSER_LEASES_UNVERIFIED" if stopped else "SCOPED_REVIEW_HOST_NOT_STOPPED",
+        "desired": control["desired"], "liveOwnerVerified": False, "sendAuthorized": False,
+    }
+
+
 def inventory(source, canonical, development, wake, build_evidence=None, test_evidence=None, task_project=None, task_id=None, include_cycle=False):
     source_result = observe(lambda: source_inventory(source))
     cycle_result = observe(lambda: continuation_inventory(canonical, wake, task_project, task_id)) if include_cycle else {"status": "NOT_RUN"}
@@ -599,6 +621,7 @@ def inventory(source, canonical, development, wake, build_evidence=None, test_ev
         "sourceTests": observe(lambda: test_inventory(source, test_evidence, source_result.get("sourceCommit"))) if test_evidence else {"status": "NOT_RUN"},
         "canonical": observe(lambda: canonical_inventory(canonical)),
         "selectedDevelopment": observe(lambda: package_inventory(development, True)),
+        "scopedSender": observe(lambda: scoped_sender_inventory(wake)),
         "installedWake": observe(lambda: package_inventory(wake)),
         "runtimeAndConnector": "USE_EXISTING_DOCTOR_AND_BOUNDED_OWNER_EVIDENCE",
         "taskEvidence": cycle_result.get("nativeTaskEvidence", {"status": "NOT_RUN"}) if include_cycle else observe(lambda: task_inventory(canonical, task_project, task_id)) if task_project and task_id else {"status": "NOT_RUN"},
