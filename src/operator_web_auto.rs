@@ -1065,6 +1065,82 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn automatic_manual_wake_second_target_read_waits_without_failure_or_send() {
+        let (root, assignment, wake, pins, event) =
+            crate::web_work::tests::assignment_fixture_for("alpha");
+        let expected = enable_fixture_manual_wake(&root, &wake);
+        wake.publish(&event).unwrap();
+        crate::web_work::associate(&root, pins, &assignment).unwrap();
+        let status_path = root.join(".catdesk/web-rollovers/alpha/auto-status.json");
+        let config = wake.root().join("config.json");
+        let original = std::fs::read(&config).unwrap();
+        let mut calls = 0;
+        let mut waits = 0;
+        let result = retry_transient_admission(
+            &AtomicBool::new(false),
+            || {
+                tick_project_mode_using(&root, "alpha", true, &|| Ok(()), |key, keep, work| {
+                    assert_eq!(key, &expected);
+                    calls += 1;
+                    // Race only the delivery read, after the first paired read.
+                    let _writer = (calls == 1).then(|| {
+                        let lock = std::fs::OpenOptions::new()
+                            .read(true)
+                            .write(true)
+                            .open(wake.root().join("transaction.lock"))
+                            .unwrap();
+                        lock.lock().unwrap();
+                        lock
+                    });
+                    run_automatic_manual_wake_with(&root, key, keep, work, |guard| {
+                        crate::web_work::deliver_next_manual_wake_guarded(&root, "alpha", guard)
+                    })
+                })
+            },
+            || {
+                waits += 1;
+                let status: Value = read(&status_path).unwrap();
+                assert_eq!(status["stage"], "AWAITING_TARGET");
+                assert_eq!(status["reason"], "WEB_TARGET_WAKE_CONFIG_BUSY");
+                assert!(status["lastFailure"].is_null() && status["retry"].is_null());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!((calls, waits), (2, 1));
+        assert_eq!(result["stage"], "AWAITING_TASK_JOURNAL");
+        assert_eq!(result["result"]["browserAction"], "NONE");
+        assert!(wake.delivery(&event.event_id).unwrap().is_none());
+        assert_eq!(std::fs::read(&config).unwrap(), original);
+        assert!(
+            rollover::automatic_retry_after(&root, "alpha", expected.target_generation)
+                .unwrap()
+                .is_none()
+        );
+        // A genuine config failure at the same boundary must stay held.
+        let refused = retry_transient_admission(
+            &AtomicBool::new(false),
+            || {
+                tick_project_mode_using(&root, "alpha", true, &|| Ok(()), |key, keep, work| {
+                    std::fs::write(&config, b"invalid").unwrap();
+                    run_automatic_manual_wake_with(&root, key, keep, work, |guard| {
+                        crate::web_work::deliver_next_manual_wake_guarded(&root, "alpha", guard)
+                    })
+                })
+            },
+            || panic!("invalid config is not lock contention"),
+        );
+        assert_eq!(refused.unwrap_err(), "WEB_WORK_PAIRED_TARGET_REQUIRED");
+        let status: Value = read(&status_path).unwrap();
+        assert_eq!(status["stage"], "ATTENTION");
+        assert_eq!(status["retry"]["consecutiveFailures"], 1);
+        assert_eq!(std::fs::read(&config).unwrap(), b"invalid");
+        assert!(wake.delivery(&event.event_id).unwrap().is_none());
+        std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn automatic_manual_wake_waits_for_prior_timer_without_penalizing_or_retrying() {
         let (root, wake, expected) = automatic_manual_wake_tick_fixture();
         let status_path = root.join(".catdesk/web-rollovers/alpha/auto-status.json");

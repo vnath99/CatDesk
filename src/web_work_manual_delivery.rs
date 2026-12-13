@@ -262,8 +262,19 @@ fn deliver_with_sender_guarded(
     .ok_or("WEB_WORK_REQUEST_MISSING")?;
     let request_id = record.request_id.as_str();
     ledger.require_ordinary_request(request_id)?;
-    let paired = mcp::operator_read_project_web_target(workspace, project)
-        .map_err(|_| "WEB_WORK_PAIRED_TARGET_REQUIRED")?
+    // A writer can acquire the Wake transaction after the scheduler's first
+    // target read. Only this pre-claim read can defer automatic admission.
+    // Missing, changed or invalid bindings still require attention.
+    let paired = mcp::operator_read_project_web_target_diagnosed(workspace, project)
+        .map_err(|failure| {
+            if matches!(selection, Selection::Automatic)
+                && failure.code == "WEB_TARGET_WAKE_CONFIG_BUSY"
+            {
+                failure.code
+            } else {
+                "WEB_WORK_PAIRED_TARGET_REQUIRED"
+            }
+        })?
         .ok_or("WEB_WORK_PAIRED_TARGET_REQUIRED")?;
     let target = Target::new(paired.generation, paired.url)?;
     lease.check_source_task(&record.target, &target, &record.event_id)?;
