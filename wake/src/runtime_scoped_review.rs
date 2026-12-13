@@ -1501,7 +1501,7 @@ mod tests {
             let result = run_selected_with_adapter(
                 &store,
                 &event.event_id,
-                120,
+                180,
                 Selection::WorkRequest(event, target),
                 &mut |actual, actual_target| {
                     assert_eq!(actual, event);
@@ -1514,7 +1514,9 @@ mod tests {
             );
             assert_eq!(result.is_err(), unknown);
             if !unknown {
-                assert_eq!(result.unwrap()["action"], "scoped_work_request_run");
+                let sent = result.unwrap();
+                assert_eq!(sent["action"], "scoped_work_request_run");
+                assert_eq!(sent["maximumSeconds"], 180);
             }
             assert_eq!(acks.get(), 1);
             assert_eq!(
@@ -1529,7 +1531,7 @@ mod tests {
                 run_selected_with_adapter::<FakeAdapter>(
                     &store,
                     &event.event_id,
-                    120,
+                    180,
                     Selection::WorkRequest(event, target),
                     &mut |_, _| panic!("no replay admission"),
                     &|| Ok(()),

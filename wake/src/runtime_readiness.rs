@@ -587,6 +587,11 @@ fn require_delivery(
         && delivery.event.audit_references[0]
             .strip_prefix("catdesk-review-v1:")
             .is_some_and(|grant| grant.len() <= 128 && crate::protocol::valid_id(grant));
+    // A delivered manual Wake uses the existing scoped response observer.
+    // Do not report an unchanged receipt as drift or open the readiness probe.
+    if mode == Mode::SentDiagnostics && phase_valid && delivery.exact_task_manual_wake()? {
+        return Err("MANUAL_WAKE_USE_REVIEW_REOBSERVE".into());
+    }
     let manual_receipt = mode == Mode::Receipt && delivery.exact_task_manual_wake()?;
     let admitted_type = (delivery.event.event_type == "engineering_attention"
         && (ordinary || continuation || manual_receipt))
@@ -1311,6 +1316,37 @@ mod tests {
         assert!(require_delivery(&store, "beta", &target, &submitting, Mode::Receipt).is_err());
         assert!(require_delivery(&store, "alpha", &target, &submitting, Mode::Advisory).is_err());
         assert_eq!(store.delivery(&event.event_id).unwrap(), Some(submitting));
+        let receipt = Receipt {
+            schema_version: 1,
+            event_id: event.event_id.clone(),
+            target_generation: target.generation,
+            target_digest: target.digest.clone(),
+            message_digest: crate::protocol::digest(&event.message),
+            sent_utc: now(),
+            evidence: "EXACT_USER_MESSAGE_APPENDED".into(),
+        };
+        store
+            .record_exact_receipt_timer(&event.event_id, &receipt)
+            .unwrap();
+        let sent = store
+            .transition(
+                &event.event_id,
+                lease.owner(),
+                Phase::Sent,
+                Some(receipt),
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            require_delivery(&store, "alpha", &target, &sent, Mode::SentDiagnostics).unwrap_err(),
+            "MANUAL_WAKE_USE_REVIEW_REOBSERVE"
+        );
+        assert_ne!(
+            require_delivery(&store, "beta", &target, &sent, Mode::SentDiagnostics).unwrap_err(),
+            "MANUAL_WAKE_USE_REVIEW_REOBSERVE"
+        );
+        assert!(require_delivery(&store, "alpha", &target, &sent, Mode::Trace).is_err());
+        assert_eq!(store.delivery(&event.event_id).unwrap(), Some(sent));
     }
 
     #[test]

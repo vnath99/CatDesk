@@ -362,7 +362,9 @@ fn selected_work(
         }
         validate_selection(project, &record, actual_target, actual)
     };
-    runtime::run_scoped_work_request(&wake, &event, &target, 120, &mut before_submit, &guard)
+    // A v5 readiness call may still be generating at 120 seconds. Use the
+    // existing scoped sender limit for this single invitation, never a resend.
+    runtime::run_scoped_work_request(&wake, &event, &target, 180, &mut before_submit, &guard)
 }
 
 // Caller retains the project, registration, stopped-host and browser leases.
