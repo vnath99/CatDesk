@@ -5,6 +5,8 @@
 
 An open-source tool that turns ChatGPT Web into a coding agent. No reverse engineering, no API, no Codex. A ChatGPT Plus subscription is enough.
 
+[Windows user guide for startup, Web tasks and recovery](docs/CATDESK_USER_GUIDE.md)
+
 ## Current project handoff
 
 Begin with [CATDESK_PROJECT_HANDOFF.md](CATDESK_PROJECT_HANDOFF.md). It distinguishes current development, installed evidence and held operations. The five root documents divide resumption, roadmap, commands, chronological activity and ticket status. [Technical architecture](docs/orchestrator/CANONICAL_CURRENT_ARCHITECTURE.md) remains the design reference. Local `.catdesk` operational files are supporting state, absent from clean clones and never publication authority.
@@ -90,16 +92,18 @@ I tried this with GPT-5.2 before, and the results were poor. However, **GPT-5.4 
 
 ## Consumer lifecycle (Windows)
 
-For the provisioned Windows release, the supported routine lifecycle is the
-single repository-root facade:
+In the provisioned release root, check the current owners before starting or
+recovering anything. Use ordinary PowerShell 7.
 
 ```powershell
-./catdesk.ps1 install
-./catdesk.ps1 start
-./catdesk.ps1 status
-./catdesk.ps1 recover
-./catdesk.ps1 stop
+.\catdesk.ps1 status
+.\catdesk.ps1 autostart status
+.\catdesk.ps1 doctor -Human
 ```
+
+Use `diagnose` for active checks. Keep the existing v5 connection. Direct
+Web tasks use a project-scoped grant. Codex CLI authentication is separate
+and applies to native delegation.
 
 `install` validates/prepares local prerequisites without compiling, logging in,
 or creating connector resources. `start` and `recover` use only the fingerprinted
@@ -108,22 +112,15 @@ non-mutating and redacted. `stop` acts only on a positively verified local
 CatDesk daemon and never stops or removes the externally owned official Secure
 MCP tunnel runtime.
 
-One-time operator work remains separate: authenticate the current-user Codex
-CLI and complete the official Secure MCP tunnel/ChatGPT connector binding. The
-facade reports an actionable redacted state when that attention is needed; do
-not run internal bootstrap, setup, provisioning, or manual daemon commands for
-routine lifecycle use.
+Full-stack startup and recovery can start Wake. During exclusive Web delivery
+preserve the intentional stop. See the [recovery guide](docs/CATDESK_USER_GUIDE.md#recover-the-affected-layer)
+before taking action.
 
 ### Optional Windows autostart
 
-Autostart is optional and remains per-user/least-privilege. Enable it only if
-you want CatDesk to check itself after sign-in:
-
-```powershell
-./catdesk.ps1 autostart enable
-./catdesk.ps1 autostart status
-./catdesk.ps1 autostart disable
-```
+Use `autostart enable` as the standard user only when enabling the existing
+per-user monitor is intended. Check the result with `autostart status`. Use
+`autostart disable` only to intentionally retire that monitor.
 
 The registered task runs a persistent project-local supervisor which uses only
 the public `status` and `recover` lifecycle operations. It retains no
@@ -174,18 +171,10 @@ preserves the externally owned Secure MCP runtime, and retains rollback material
 only from reviewed authority. Runtime health by itself is not allowed to mint or
 advance LKG rollback authority.
 
-After the protected promotion reports `PROMOTED_CANONICAL_READY`, the ChatGPT
-Web task can use its normal allowlisted lifecycle command once:
-
-```powershell
-.\catdesk.ps1 recover
-```
-
-That command verifies the newly promoted canonical daemon and re-adopts the
-existing official runtime; it does not compile, change connector settings, or
-create a replacement tunnel. If the runtime is still coming back, leave the
-autostart supervisor enabled and let its bounded status polling converge rather
-than debugging tunnel processes manually.
+After promotion, verify the completion receipt, canonical identity and
+authenticated serving status. Preserve active work and any intentional Wake
+stop. Follow the [recovery guide](docs/CATDESK_USER_GUIDE.md#recover-the-affected-layer)
+only for a diagnosed failure.
 
 > [!CAUTION]
 > This tool is very powerful and can potentially wipe your whole disk or produce unexpected results.

@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-13 18:27 UTC** Installed operator web status confirmed both paired targets. Development doctor now directs registry and queue checks to status and separates installed browser preflight from development inspection. Both PowerShell hosts passed 226 assertions each. [Doctor evidence](docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json)
+
 **2026-12-13 18:19 UTC** The installed scheduler penalized A1 before its first tool call. Queued and delivered invitation states produced 20 and 30 minute delays. B1 remained idle. The automatic sender now waits for the first task journal in development. All 14 focused Windows tests passed. [Scheduler evidence](docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json)
 
 **2026-12-13 18:11 UTC** The original WakeHost exited through normal stop. The October fence stayed intact. A1 reached SENT and COMPLETE with exact USER proof. The registered Web chat confirmed serving parity and cached v5 transport. The task grant is local and the prepared private handoff has zero attempts. [Installed Web readiness](docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json)
@@ -1950,3 +1952,11 @@ Evidence: [docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json](docs/ve
 Agent: Codex. Source: 4ca9635f407d850afdbf83f899f3eda4813392bf. Outcome: partial. The installed scheduler penalized A1 before its first tool call. Queued and delivered invitation states produced 20 and 30 minute delays. B1 remained idle. The automatic sender now waits for the first task journal in development. All 14 focused Windows tests passed. Next: Preserve the installed retry schedule and pending A1 context. Obtain specific private handoff consent. Measure the real checkpoint to self-Wake interval and retain both timer receipts. Qualify 4ca9635 with the next compatible backend.
 
 Evidence: [docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json](docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json); command: Offline Windows catdesk tests for automatic manual Wake, delayed retries and leased delivery through the submission fence; exit 0; SHA-256 dd700fa0e408b7da4868ab9addf37ca0bd06b89241d72c468e80b7e1f5798410.
+
+<!-- catdesk-activity:dec13-web-doctor-runtime-scope sha256:54daf8cfc523f0cd95f1080363b3888a489e3a6dd39474505131ac5624a79424 -->
+
+## 2026-12-13T18:27:25Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: bee8523d2b8c653076da57a97e892509f363b701. Outcome: partial. Installed operator web status confirmed both paired targets. Development doctor now directs registry and queue checks to status and separates installed browser preflight from development inspection. Both PowerShell hosts passed 226 assertions each. Next: Keep the A1 assignment prepared. Check its original bindings and delivery state before a specifically authorized private handoff. Preserve the existing invitation, journal and pending retry schedule.
+
+Evidence: [docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json](docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json); command: Installed operator web status and development scripts/test-catdesk-doctor.ps1 on PowerShell 7 and Windows PowerShell; exit 0; SHA-256 936809b90363f4787a112412df795aa7e150ef618442eb5c30f5ac7dead2f379.

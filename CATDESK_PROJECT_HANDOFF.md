@@ -1,5 +1,7 @@
 # CatDesk project handoff
 
+**2026-12-13 18:27 UTC** The installed controller confirmed both paired targets. A1 has a completed readiness invitation and zero private handoff attempts. Preserve the prepared assignment until the exact disclosure is authorized. See the [Windows guide](docs/CATDESK_USER_GUIDE.md). [Doctor evidence](docs/verification/WEB_DOCTOR_SCOPE_2026_12_13.json)
+
 **2026-12-13 18:19 UTC** A1 is still awaiting consent for the original private context. The installed automatic scheduler has a 30-minute delay after treating the absent first journal as a failure. Preserve that state. Development 4ca9635 corrects future automatic waits. [Scheduler evidence](docs/verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json)
 
 **2026-12-13 18:11 UTC** The owner transition is complete. A1 received its original invitation and reported working cached v5 transport. The private task context remains PREPARED with zero sends. Automatic approval review requires consent for that specific transfer. Preserve the assigned checkout, October uncertainty and original invitation. [Installed Web readiness](docs/verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json)
@@ -765,5 +767,5 @@ Without a connector: clone GitHub, check out the canonical development branch, i
 The machine `source_sha` identifies the qualified integration checkpoint, not the self-referential publication SHA of this document. Read actual checkout HEAD and remote refs before work.
 
 ```json
-{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"0df7a0ef1ce4abe793179973d1c00aecadf97c89","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"CORRECTED_SOURCE_CUMULATIVE_REVIEW_AND_DISPLAY_EXIT_BEFORE_PROMOTION","next_action":"Preserve the installed retry schedule and pending A1 context. Obtain specific private handoff consent. Measure the real checkpoint to self-Wake interval and retain both timer receipts. Qualify 4ca9635 with the next compatible backend"}
+{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"0df7a0ef1ce4abe793179973d1c00aecadf97c89","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"CORRECTED_SOURCE_CUMULATIVE_REVIEW_AND_DISPLAY_EXIT_BEFORE_PROMOTION","next_action":"Keep the A1 assignment prepared. Check its original bindings and delivery state before a specifically authorized private handoff. Preserve the existing invitation, journal and pending retry schedule"}
 ```

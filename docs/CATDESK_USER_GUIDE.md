@@ -1,53 +1,73 @@
 # CatDesk user guide
 
-Updated December 11, 2026 local time. This is the pre-release operating guide for the existing canonical v5 connection. Three uninterrupted installed coding cycles, two-project execution, normal reboot/logon and guarded rollback acceptance are still open. The December 3 recovered cycle remains valid evidence of recovery, rather than an uninterrupted run.
+Updated December 13, 2026. Use the existing CatDesk Local Tunnel v5 connection. The [backend promotion](verification/WEB_BACKEND_PROMOTED_2026_12_13.json) and [Web readiness check](verification/WEB_A1_INSTALLED_READINESS_2026_12_13.json) passed. The December 3 cycle required recovery. Three uninterrupted cycles, two-project execution, logon recovery and guarded rollback still need installed verification.
 
-**Check startup.** In PowerShell, change to the canonical installation:
+## Check startup
 
-```powershell
-Set-Location -LiteralPath 'C:\Users\Volap\OneDrive\Desktop\Projects\CatDesk-codex-loop'
-.\catdesk.ps1 status -Workspace (Get-Location).Path
-.\catdesk.ps1 autostart status -Workspace (Get-Location).Path
-```
-
-The current expected states are READY and AUTOSTART_ENABLED. The existing hidden standard-user monitor survives closure of its launching terminal. Keep the single existing v5 app and Secure MCP connection. Normal reboot/logon recovery still needs its separate acceptance check.
-
-For one bounded diagnostic:
+Open ordinary PowerShell 7 in the verified installation root. Leave development checkouts and test profiles separate.
 
 ```powershell
-.\catdesk.ps1 doctor -Workspace (Get-Location).Path -Human
+$root = (Get-Location).Path
+.\catdesk.ps1 status -Workspace $root
+.\catdesk.ps1 autostart status -Workspace $root
+.\catdesk.ps1 doctor -Workspace $root -Human
 ```
 
-Read the failed layer. A listener, authenticated MCP response, tunnel readiness and a successful tool call from the actual Web conversation prove different things. A stored RUNNING label can be stale. When serving is ready, a single fresh `catdesk_transport_status` call in the affected v5 chat checks that client; it does not authorize project work.
+Look for `READY` and `AUTOSTART_ENABLED`. The standard-user monitor runs without a permanent console. `doctor` reads local metadata. For active protocol checks, run `.\catdesk.ps1 diagnose -Workspace $root` and read the primary layer and gate. A separate `CODEX_CLI` warning concerns optional delegation. The direct Web workflow uses no native Codex model calls.
 
-**Register a project once.** Use a verified Git checkout and an unused project ID. The supported operator command shape, run through the qualified controller in the correct serving control workspace, is:
+Check each project without printing the full registry. Keep raw output local.
+
+```powershell
+$controller = Join-Path $root 'target\release\catdesk.exe'
+$web = & $controller operator web status | ConvertFrom-Json -ErrorAction Stop
+if ($LASTEXITCODE -ne 0 -or $web.action -cne 'web_status' -or $web.readOnly -ne $true -or $web.runtimeMode -cne 'INSTALLED_STORE') {
+    throw 'Check the controller and serving workspace before continuing'
+}
+$web.projects | ForEach-Object {
+    $queue = $_.rollover.automation
+    [pscustomobject]@{
+        Project = $_.projectId
+        Pair = $_.wake.status
+        Stage = $queue.stage
+        Reason = $queue.reason
+        NextAttemptUtc = $queue.retry.nextAttemptUtc
+    }
+}
+```
+
+Expect `PAIRED` for each configured Web project. Older doctor scripts suggest `operator web projects` or a development login. Use the status command above first. Never switch profiles to work around a failed check.
+
+## Register and pair one project
+
+Use an unused project ID and a verified Git checkout. Run the following **templates** through the qualified controller from the serving control workspace. Substitute the reviewed inputs for this project only. Skip registration for an existing project.
 
 ```text
-<qualified-controller> operator web project register --project-id <new-project-id> --workspace <absolute-source-workspace> --git-identity <verified-origin>
+<controller> operator web project register --project-id <id> --workspace <absolute-source-checkout> --git-identity <verified-origin>
+<controller> operator web initialize prepare --project-id <id> --intent-id <unique-intent> --input-file <approved-initialization.json>
 ```
 
-This is an operator template, not a ready-to-paste command. Use the [current project procedure](../CATDESK_IMPORTANT_COMMANDS.md#november-22--recover-a-development-or-disposable-web-workspace-from-github) for controller and control-root selection. A task's isolated execution worktree remains distinct from the registered source checkout.
+After checking the prepared destination and submission authority, use `operator web initialize execute --project-id <id>` once. Check `operator web initialize status --project-id <id>` and `operator web target read --project-id <id>` locally. Match the actual conversation URL, target generation and digest against the paired Wake entry. Stop on a mismatch or uncertain creation. If manual setup is required, select v5 from the @ menu once in the new chat. Keep a separate conversation, execution worktree and assignment for each project.
 
-The existing qualified initializer can create the project's ChatGPT conversation and bind its actual URL, generation and digest. Its December 10 second-project initialization succeeded without manual chat creation. Select CatDesk Local Tunnel v5 once in a manually created new conversation when manual setup is specifically needed. A chat title or an enabled app alone does not establish project identity. Registration and pairing grant no file execution.
+## Run and verify a task
 
-**Run assigned work after its installed release is qualified.** The coordinator associates one frozen assignment and scoped execution grant with the registered project and exact request. The assignment specifies the task worktree, allowed files, verification profiles and checkpoint scope. CatDesk provides the scoped task context through its supported bound delivery. Keep credentials local, and do not copy execution keys into other conversations or reports.
+1. Specify the change, allowed files, test profile and local checkpoint scope. The coordinator binds one request to the frozen assignment and project. Enable manual self-Wake for that task. Registration alone grants no write access.
+2. Deliver the readiness invitation once. A fresh `catdesk_transport_status` result from the paired chat verifies that client. Check the assigned execution route and grant separately.
+3. Prepare the private context for the same task. The supported `context-send` step shares the assignment and a scoped execution key with that conversation. Verify the exact destination and permission for that disclosure before sending once. Never paste a key manually or put it in a report.
+4. Let the assigned chat apply the edit, run the approved checks, record a scoped Git checkpoint and request its self-Wake using the supplied calls. Keep the general WakeHost stopped during exclusive scoped delivery. Leave the owned browser open through generation, completion and guarded refresh.
+5. Check the native file receipts, test result, commit, changed paths and final file hashes. Require `EXACT_USER_MESSAGE_APPENDED`, `SENT` and a completed response timer for the self-Wake. Confirm the next turn acknowledges the same checkpoint and closes the original task. A local checkpoint does not publish to GitHub.
 
-In that project's paired chat, ask it to complete the assigned local task, run the assigned verification, create its scoped Git checkpoint and request its task self-Wake. Native Codex delegation is optional and is not part of this acceptance workflow. A queued work-request receipt proves neither file execution nor completion. A missing catalog name is not by itself permission to create a replacement plugin or execute an improvised shell command; use the supported advertised task route and frozen arguments.
+For a second project, keep the queued request intact until the existing owner yields or finishes. Verify each project against its own target, Git branch, files and receipts. Never transfer a task key between projects.
 
-At the end of the turn, keep the owned browser open through response completion. CatDesk observes the exact delivered exchange, its completion controls and qualified refreshed-page evidence. A draft, an assistant response-load failure, active generation, target drift and an unknown submission require their distinct guarded outcomes. Confirmed USER-message delivery is never a reason to send another wake when the assistant response fails.
+## Recover the affected layer
 
-A complete cycle needs native edit and verification records, a matching checkpoint and postimages, an exact SENT self-Wake receipt, completed next-turn observation and correct task closure. The development inventory's optional `--task-project PROJECT --task-id TASK` checks the native record/Git portion only; its PASS does not infer the remaining cycle evidence. A Git checkpoint is local unless a separate granted publication step succeeds. Add `--include-cycle` with the same exact task selection to correlate original/self-Wake receipts, completed response timers and recorded closure. That optional readback still leaves semantic acknowledgement, uninterrupted operation and live acceptance unproven; use the exact native response observer for the answer itself.
+| Observation | Next action |
+| --- | --- |
+| Local backend unavailable | Check the existing monitor, listener identity, active operations and rollback authority. For authorized backend-only recovery use `.\catdesk.ps1 recover -Workspace $root -BackendOnly`. Then verify status and authenticated MCP separately. `LOCAL_BACKEND_READY` covers only the backend. |
+| Web call fails while the daemon is healthy | Retain the exact error and check the existing tunnel owner and authentication. Avoid restarting a healthy service or creating a new connection. |
+| Browser needs attention | Verify ownership and pairing first. For the installed profile use `operator web browser inspect --project-id <id>` when eligible. For confirmed authentication expiry use `operator web browser login-preflight --project-id <id>` before the bounded `login` procedure. Sign in only in the browser. |
+| Self-Wake appears delayed | Check the task journal, stage, reason and retry time. The installed scheduler can report `PROJECT_TASK_ARCHIVE_UNAVAILABLE` before the first call. The [development correction](verification/WEB_SELF_WAKE_JOURNAL_WAIT_2026_12_13.json) waits with `AWAITING_TASK_JOURNAL`. Keep the original schedule intact. |
+| Unknown delivery or failed response | Preserve the event, request, draft and receipts. Use no-send reconciliation and the exact response observer. Never resend a delivered USER message to repair an assistant failure. |
 
-**Use multiple projects.** Each chat retains its own registered target, assignment, worktree and receipts. When an eligible project waits behind another execution owner, retain the queued work. Supported yield/resume and quiescence checks control ownership transitions; blocked or uncertain work must retain its audit evidence. Project A's context or grant cannot authorize project B.
+Full-stack `start` or `recover` can start the general Wake owner. Use them only when that transition is intended and no exclusive work is pending. Keep signing, installation and rollback on the existing reviewed release path.
 
-**Recover the failed layer.** Preserve the exact error and original task/event IDs. Read-only diagnosis and event-bound response observation come before any replay decision. The existing no-send reconciliation can prove a previously unknown original submission and completion; it does not authorize another USER message. Browser text is not a native execution receipt.
-
-When diagnosis identifies an eligible local serving failure, the established release-only recovery command is:
-
-```powershell
-.\catdesk.ps1 recover -Workspace (Get-Location).Path
-```
-
-Use it under the current lifecycle/release authority and active-work safeguards. It is not a reason to restart a healthy daemon after a Web UI timeout. Missing or damaged authority requires reconciliation. Signing, installation, root migration and guarded rollback use their current reviewed release procedure; retain the previous verified release and original transaction. Historical one-time bootstrap/selection commands and expired signatures are audit evidence, not routine startup instructions.
-
-See [important commands](../CATDESK_IMPORTANT_COMMANDS.md), [current handoff](../CATDESK_PROJECT_HANDOFF.md) and [release and recovery](architecture/CATDESK_RELEASE_AND_RECOVERY.md). The formatter promotion and compatible automatic self-Wake release remain prerequisites for new uninterrupted installed acceptance; this guide supplies no execution or release approval.
+[Operator commands](../CATDESK_IMPORTANT_COMMANDS.md) | [Project handoff](../CATDESK_PROJECT_HANDOFF.md) | [Release and recovery](architecture/CATDESK_RELEASE_AND_RECOVERY.md)

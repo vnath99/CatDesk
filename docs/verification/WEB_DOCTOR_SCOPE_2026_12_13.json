@@ -1,0 +1,65 @@
+{
+  "observedUtc": "2026-12-13T18:22:02.081593+00:00",
+  "command": "operator web status",
+  "exitCode": 0,
+  "action": "web_status",
+  "readOnly": true,
+  "runtimeMode": "INSTALLED_STORE",
+  "binarySha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+  "projects": {
+    "A1": {
+      "paired": true,
+      "targetGeneration": 1,
+      "automationFields": [
+        "lastFailure",
+        "projectId",
+        "reason",
+        "retry",
+        "schemaVersion",
+        "stage",
+        "targetGeneration",
+        "tickUtc"
+      ],
+      "stage": "ATTENTION",
+      "reason": "PROJECT_TASK_ARCHIVE_UNAVAILABLE"
+    },
+    "B1": {
+      "paired": true,
+      "targetGeneration": 1,
+      "automationFields": [
+        "lastFailure",
+        "projectId",
+        "reason",
+        "retry",
+        "schemaVersion",
+        "stage",
+        "targetGeneration",
+        "tickUtc"
+      ],
+      "stage": "MANUAL_WAKE_IDLE",
+      "reason": null
+    }
+  },
+  "developmentSource": "bee8523d2b8c653076da57a97e892509f363b701",
+  "updatedUtc": "2026-12-13T18:27:25Z",
+  "scope": "Installed status observation and development doctor regression. No installed doctor update or coding acceptance.",
+  "fixtures": {
+    "7.7.0": {
+      "command": "scripts/test-catdesk-doctor.ps1",
+      "exitCode": 0,
+      "assertions": 226,
+      "logSha256": "b00174a5aa0f559a0b3bb447ce25dddf460fa0e312bb792e8fb78605a86d6ccd"
+    },
+    "5.1.26100.10248": {
+      "command": "scripts/test-catdesk-doctor.ps1",
+      "exitCode": 0,
+      "assertions": 226,
+      "logSha256": "b00174a5aa0f559a0b3bb447ce25dddf460fa0e312bb792e8fb78605a86d6ccd"
+    }
+  },
+  "guideChecks": {
+    "parsedPowerShellBlocks": 3,
+    "resolvedGuideLinks": 6,
+    "readmeRecoveryAnchor": true
+  }
+}
