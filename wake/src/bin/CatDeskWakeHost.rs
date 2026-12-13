@@ -513,6 +513,17 @@ fn execute() -> Result<()> {
             return Ok(());
         }
         [command] if command == "--host" => runtime::run_resilient(&store)?,
+        // Logon and stack recovery may heal a running owner, but only an
+        // explicit start may override an operator stop or pause. Keep the
+        // intent read and start under the same native install lease.
+        [command] if command == "recover-if-running" => {
+            let requested = runtime::start_installed_only_if_desired_running(&store)?;
+            println!(
+                "{}",
+                serde_json::json!({"ok":true,"runningRequested":requested})
+            );
+            return Ok(());
+        }
         [command] if command == "start" => runtime::start_installed(&store)?,
         [command] if command == "pause" => runtime::control(&store, "PAUSED")?,
         [command] if command == "resume" => runtime::control(&store, "RUNNING")?,

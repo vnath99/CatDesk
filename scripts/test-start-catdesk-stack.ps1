@@ -72,6 +72,31 @@ try {
   # but once selected public recovery must heal only the immutable installed
   # WakeHost named by the per-user pointer and exact SHA-256.
   $wakeLifecycleRoot=Join-Path $root 'wake-lifecycle';$wakeSelectorDir=Join-Path $wakeLifecycleRoot '.catdesk\wake-bridge';$wakeInstallRoot=Join-Path $root 'wake-install';New-Item -ItemType Directory -Path $wakeSelectorDir,$wakeInstallRoot -Force|Out-Null;$wakeHostActions=[Collections.Generic.List[string]]::new();$script:BootstrapSeams['WakeHostStart']={param($wakeHostPath)[void]$wakeHostActions.Add([string]$wakeHostPath)};if(Start-CatDeskWakeHost -Root $wakeLifecycleRoot -WakeRoot $wakeInstallRoot){throw 'missing wake-owner selector started WakeHost'};[IO.File]::WriteAllText((Join-Path $wakeSelectorDir 'owner.json'),'{"schemaVersion":1,"owner":"legacy_python"}');if(Start-CatDeskWakeHost -Root $wakeLifecycleRoot -WakeRoot $wakeInstallRoot){throw 'legacy wake owner started independent WakeHost'};$wakeVersion='1.0.0-test';$wakeVersionDir=Join-Path $wakeInstallRoot ('versions\'+$wakeVersion);New-Item -ItemType Directory -Path $wakeVersionDir -Force|Out-Null;$wakeHostBinary=Join-Path $wakeVersionDir 'CatDeskWakeHost.exe';[IO.File]::WriteAllText($wakeHostBinary,'wake-host-fixture');$wakeHostHash=(Get-FixtureHash -LiteralPath $wakeHostBinary -Algorithm SHA256).Hash.ToLowerInvariant();@{schemaVersion=1;directory=$wakeVersion;hostSha256=$wakeHostHash;binagotchySha256=('b'*64)}|ConvertTo-Json -Compress|Set-Content -LiteralPath (Join-Path $wakeInstallRoot 'current.json') -Encoding utf8;[IO.File]::WriteAllText((Join-Path $wakeSelectorDir 'owner.json'),'{"schemaVersion":1,"owner":"independent_v1"}');if(-not(Start-CatDeskWakeHost -Root $wakeLifecycleRoot -WakeRoot $wakeInstallRoot)){throw 'independent wake owner did not heal installed WakeHost'};if($wakeHostActions.Count -ne 1 -or -not $wakeHostActions[0].Equals([IO.Path]::GetFullPath($wakeHostBinary),[StringComparison]::OrdinalIgnoreCase)){throw 'WakeHost recovery did not use exact installed executable'};[IO.File]::WriteAllText($wakeHostBinary,'tampered');try{$null=Start-CatDeskWakeHost -Root $wakeLifecycleRoot -WakeRoot $wakeInstallRoot;throw 'tampered WakeHost was started'}catch{if($_.Exception.Message -match 'tampered WakeHost was started'){throw};if($_.Exception.Message -ne 'WakeHost installation hash mismatch'){throw}};if($wakeHostActions.Count -ne 1){throw 'tampered WakeHost crossed start boundary'};$script:BootstrapSeams.Remove('WakeHostStart')
+  # Exercise the actual recovery branch with process creation intercepted.
+  # An older CLI refusal must never fall back to an unconditional start.
+  & {
+    function Resolve-VerifiedInstalledWakeHost { param($Root,$WakeRoot) return 'fixture-host' }
+    $calls = [Collections.Generic.List[string]]::new()
+    function Invoke-BoundedRecoveryHelper {
+      param($FileName,$Arguments,$TimeoutMilliseconds,$FailureMessage)
+      $calls.Add(($Arguments -join ' '))
+      if ($FileName -cne 'fixture-host' -or $TimeoutMilliseconds -ne 10000) { throw 'wrong recovery owner' }
+      if ($response -ceq 'legacy') { throw 'CLI_ARGUMENTS_INVALID' }
+      [pscustomobject]@{Stdout=$response}
+    }
+    foreach ($response in @('{"ok":true,"runningRequested":false}', '{"ok":true,"runningRequested":true}',
+                            'legacy', '{"ok":true}', '{"ok":false,"runningRequested":true}',
+                            '{"ok":true,"runningRequested":"false"}')) {
+      $calls.Clear()
+      $accepted = $false
+      try { $accepted = Start-CatDeskWakeHost -Root 'fixture' -WakeRoot 'fixture' }
+      catch { if ($_.Exception.Message -cnotin @('CLI_ARGUMENTS_INVALID','WakeHost conditional recovery response invalid')) { throw } }
+      if ($calls.Count -ne 1 -or $calls[0] -cne 'recover-if-running') { throw 'unexpected recovery command' }
+      if ($accepted -ne ($response -cin @('{"ok":true,"runningRequested":false}', '{"ok":true,"runningRequested":true}'))) {
+        throw 'conditional recovery result misclassified'
+      }
+    }
+  }
   $releaseHelperBootstrapPrefix=$source.Substring(0,[Math]::Min($source.Length,4000));if($releaseHelperBootstrapPrefix -notmatch 'Resolve-TrustedBootstrapHelperPath\s+-Path\s+\(Join-Path\s+\$PSScriptRoot\s+''catdesk-release-recovery\.ps1''\)'){throw "release recovery helper can execute before exact identity validation"}
   $inventoryIdentityNode=$ast.Find({param($n)$n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-BoundedWindowsInventoryProbe'},$true);if($null -eq $inventoryIdentityNode -or $inventoryIdentityNode.Extent.Text -notmatch 'Resolve-TrustedBootstrapHelperPath'){throw "Windows inventory helper lost shared exact project-helper identity validation"}
   # T-0355: the provisioned wake venv interpreter is itself executable recovery

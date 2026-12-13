@@ -140,7 +140,14 @@ function Start-CatDeskWakeHost {
     if (-not $wakeHostPath) { return $false }
     Invoke-BootstrapSeam -Name 'WakeHostStart' -Arguments @($wakeHostPath) -Default {
         param($wakeHost)
-        $null = Invoke-BoundedRecoveryHelper -FileName $wakeHost -Arguments @('start') -TimeoutMilliseconds 10000 -FailureMessage 'WakeHost failed to start'
+        # Checking control.json in PowerShell and then calling start would
+        # race an operator stop. The selected host owns the complete decision.
+        # An older host must yield Wake pending, never an unconditional start.
+        $reply = Invoke-BoundedRecoveryHelper -FileName $wakeHost -Arguments @('recover-if-running') -TimeoutMilliseconds 10000 -FailureMessage 'WakeHost conditional recovery unavailable'
+        $decision = $reply.Stdout | ConvertFrom-Json -ErrorAction Stop
+        if ($decision -isnot [pscustomobject] -or $decision.ok -isnot [bool] -or !$decision.ok -or $decision.runningRequested -isnot [bool]) {
+            throw 'WakeHost conditional recovery response invalid'
+        }
     }
     return $true
 }
