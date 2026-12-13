@@ -1,5 +1,7 @@
 # CatDesk project handoff
 
+**2026-12-13 19:46 UTC** Installed B1 completed with recovery. Nine tool receipts, two changed files, one self-Wake, full commit acknowledgement and closure passed. A1 and B2 were retired without writes. [Installed evidence](docs/verification/WEB_INSTALLED_RECOVERY_AND_PROJECT_BOUNDARIES_2026_12_13.json)
+
 **2026-12-13 19:13 UTC** The fe5a957 no-send review is closed with six verified citations. The installed B1 timer completed before that review returned. The scheduler change is development-only. [Timer review](docs/verification/WEB_TIMERS_AND_SCOPED_REVIEW_2026_12_13.json)
 
 **2026-12-13 19:07 UTC** B1 reached clean checkpoint dd55425 with eight completed tool calls and zero native model calls. Original receipt and timer recovered, manual Wake still queued. B2 has a separate linked worktree at that checkpoint. A1 remains open after reading an absent path. [B1 evidence](docs/verification/WEB_CODING_CHECKPOINT_AND_TIMER_2026_12_13.json)
@@ -771,5 +773,5 @@ Without a connector: clone GitHub, check out the canonical development branch, i
 The machine `source_sha` identifies the qualified integration checkpoint, not the self-referential publication SHA of this document. Read actual checkout HEAD and remote refs before work.
 
 ```json
-{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"0df7a0ef1ce4abe793179973d1c00aecadf97c89","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"CORRECTED_SOURCE_CUMULATIVE_REVIEW_AND_DISPLAY_EXIT_BEFORE_PROMOTION","next_action":"Let the installed owner honor its original retry deadline. Check the actual self-Wake receipt, acknowledgement and task closure separately. Preserve failed A1 and all historical deliveries"}
+{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"0df7a0ef1ce4abe793179973d1c00aecadf97c89","branch":"codex/wake-combined-recovery-ready-nov21","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"CORRECTED_SOURCE_CUMULATIVE_REVIEW_AND_DISPLAY_EXIT_BEFORE_PROMOTION","next_action":"Verify fresh automatic delivery, completed response, exact next-turn acknowledgement and closure per project. Keep the uninterrupted streak separate from recovered cycles."}
 ```

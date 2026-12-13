@@ -1,0 +1,42 @@
+{
+  "observedUtc": "2026-12-13T19:46:41Z",
+  "installedBackendSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+  "B1": {
+    "checkpoint": "dd55425ed4eaab9c05555f66da54251ecb11ca26",
+    "changedFiles": 2,
+    "toolCalls": 9,
+    "verificationModelCalls": 0,
+    "nativeCodexToolCallsRecorded": false,
+    "manualWakeCalls": 1,
+    "selfWakeDelivery": "EXACT_USER_MESSAGE_APPENDED",
+    "response": "COMPLETE",
+    "matchingCommitHexDigits": 40,
+    "closure": "CLOSED",
+    "privateInventorySha256": "9070e714f843810c08991a234dab36dff7352787c3c9c8cc46eae3c7d48b2476",
+    "semanticEvidenceSha256": "207e90ad72c90524258ae61c34b446d781c5f331bdad320d8f626d68dbfb2abc",
+    "recovered": true,
+    "reason": "A timeout required no-send receipt and timer reconciliation. The installed scheduler subsequently delivered the original queued Wake."
+  },
+  "A1": {
+    "reason": "Reading a path before creation failed. Clean base, no writes.",
+    "mutatingCalls": 0,
+    "closed": "retired",
+    "unchangedWitnesses": 19,
+    "preservationSha256": "b0c9b84aa3e4dbb1edefb59b2985bca97810a647f07ee28850b36684a54a1e62"
+  },
+  "B2": {
+    "reason": "The coordinator suggested a multi-file preview. T-0023D requires one file per patch.",
+    "mutatingCalls": 0,
+    "closed": "retired",
+    "unchangedWitnesses": 11,
+    "preservationSha256": "01f7eb329bc45982cf22c7854b0609384b0fd4cc05750ae508b1cc0730d34fb2"
+  },
+  "A2": {
+    "preflight": "PROJECT_TASK_WORKTREE_IDENTITY_MISMATCH",
+    "sameCommit": "ca74181eab1ef3f703b3fe4c216687d2c4c7b097",
+    "onlyChangedAssignmentField": "contract.workspace",
+    "registeredRepositoryPreflight": "FRESH_ASSIGNMENT_VALIDATED",
+    "unregisteredExecutionAuthorized": false
+  },
+  "scope": "Terminal B1, A1 and B2. A2 preflight only. No uninterrupted streak or final release claimed."
+}

@@ -56,6 +56,8 @@ After checking the prepared destination and submission authority, use `operator 
 4. Let the assigned chat apply the edit, run the approved checks, record a scoped Git checkpoint and request its self-Wake using the supplied calls. Keep the general WakeHost stopped during exclusive scoped delivery. Leave the owned browser open through generation, completion and guarded refresh.
 5. Check the native file receipts, test result, commit, changed paths and final file hashes. Require `EXACT_USER_MESSAGE_APPENDED`, `SENT` and a completed response timer for the self-Wake. Confirm the next turn acknowledges the same checkpoint and closes the original task. A local checkpoint does not publish to GitHub.
 
+Use a clean linked worktree from the registered project repository. A matching commit in another clone fails `PROJECT_TASK_WORKTREE_IDENTITY_MISMATCH`. Preview and apply one file per patch with a distinct patch ID. Verify the combined diff before a single scoped checkpoint.
+
 For new files, verify absence at the assigned clean base. Use create-only patch previews with an empty old value and stop on drift. A failed read alone cannot establish that a path is safe to create.
 
 For a second project, keep the queued request intact until the existing owner yields or finishes. Verify each project against its own target, Git branch, files and receipts. Never transfer a task key between projects.
