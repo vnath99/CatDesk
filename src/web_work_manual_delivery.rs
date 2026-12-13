@@ -3,7 +3,7 @@ use super::*;
 use catdesk_wake::{
     protocol::{Event, Target},
     runtime,
-    store::{Store, read},
+    store::{ManualWakeRecovery, Store, read},
 };
 
 #[derive(Clone, Copy)]
@@ -125,14 +125,15 @@ pub(crate) fn retire_expired(
     })
 }
 
-/// Prepare the exact journaled Wake after a proved adapter startup refusal.
+/// Prepare the exact journaled Wake after a proved pre-submission refusal.
 /// Reuse normal delivery admission, with a local no-send action as the sender.
-pub(crate) fn retry_startup(
+pub(crate) fn recover_pre_submit(
     workspace: &Path,
     project: &str,
     request_id: &str,
     call_id: &str,
     event_id: &str,
+    kind: ManualWakeRecovery,
     expected_sha256: &str,
 ) -> Result<Value, String> {
     deliver_with_sender(
@@ -153,14 +154,20 @@ pub(crate) fn retry_startup(
             if prior.event != *event || prior.target != *target {
                 return Err("WEB_TASK_MANUAL_WAKE_SELECTION_CHANGED".into());
             }
-            let recovered =
-                wake.retry_task_manual_wake_startup_expected(&prior, expected_sha256)?;
-            Ok(
-                json!({"action":"web_work_manual_wake_retry_startup","projectId":project,
+            let (action, recovered) = match kind {
+                ManualWakeRecovery::Startup => (
+                    "web_work_manual_wake_retry_startup",
+                    wake.retry_task_manual_wake_startup_expected(&prior, expected_sha256)?,
+                ),
+                ManualWakeRecovery::Pairing => (
+                    "web_work_manual_wake_recover_pairing",
+                    wake.recover_task_manual_wake_pairing_expected(&prior, expected_sha256)?,
+                ),
+            };
+            Ok(json!({"action":action,"projectId":project,
                 "eventId":event_id,"phase":recovered.phase,"priorDeliverySha256":expected_sha256,
                 "priorEvidencePreserved":true,"browserStarted":false,"sendAttempted":false,
-                "hostStarted":false,"receiptCreated":false}),
-            )
+                "hostStarted":false,"receiptCreated":false}))
         },
     )
 }
@@ -427,6 +434,27 @@ mod tests {
 
     #[test]
     fn manual_wake_delivery_retains_lease_until_fence_then_allows_scoped_task_progress() {
+        recovery_case(ManualWakeRecovery::Startup);
+    }
+
+    #[test]
+    fn manual_wake_pairing_recovery_requires_exact_original_proof() {
+        recovery_case(ManualWakeRecovery::Pairing);
+    }
+
+    fn recovery_case(kind: ManualWakeRecovery) {
+        let (reason, purpose, other) = match kind {
+            ManualWakeRecovery::Startup => (
+                "BROWSER_ADAPTER_START_FAILED",
+                "TASK_MANUAL_WAKE_STARTUP_RETRY_PRIOR_DELIVERY",
+                ManualWakeRecovery::Pairing,
+            ),
+            ManualWakeRecovery::Pairing => (
+                "WEB_CONTEXT_PAIRED_TARGET_REQUIRED",
+                "TASK_MANUAL_WAKE_PAIRING_PRIOR_DELIVERY",
+                ManualWakeRecovery::Startup,
+            ),
+        };
         let (control, assignment, wake, pins, source) =
             crate::web_work::tests::assignment_fixture_for("alpha");
         wake.publish(&source).unwrap();
@@ -624,7 +652,15 @@ mod tests {
             )
         };
         let recovery = |actual_call: &str, hash: &str| {
-            retry_startup(&control, "alpha", "request-a", actual_call, event_id, hash)
+            recover_pre_submit(
+                &control,
+                "alpha",
+                "request-a",
+                actual_call,
+                event_id,
+                kind,
+                hash,
+            )
         };
         {
             let owner = wake.host_lock().unwrap();
@@ -635,13 +671,25 @@ mod tests {
                 owner.owner(),
                 Phase::Attention,
                 None,
-                Some("BROWSER_ADAPTER_START_FAILED".into()),
+                Some(reason.into()),
             )
             .unwrap();
             assert!(recovery("wake-one", &prior_hash()).is_err());
         }
         let original_delivery = std::fs::read(&delivery_path).unwrap();
         let exact_hash = prior_hash();
+        assert!(
+            recover_pre_submit(
+                &control,
+                "alpha",
+                "request-a",
+                "wake-one",
+                event_id,
+                other,
+                &exact_hash
+            )
+            .is_err()
+        );
         assert_eq!(
             wake.retry_pre_submit(event_id).unwrap_err(),
             "TASK_MANUAL_WAKE_SCOPED_RETRY_REQUIRED"
@@ -678,10 +726,7 @@ mod tests {
                 .join(format!("pre-submit-retry-{event_id}-{exact_hash}.json")),
         )
         .unwrap();
-        assert_eq!(
-            evidence["purpose"],
-            "TASK_MANUAL_WAKE_STARTUP_RETRY_PRIOR_DELIVERY"
-        );
+        assert_eq!(evidence["purpose"], purpose);
         assert_eq!(evidence["deliverySha256"], exact_hash);
         assert_eq!(
             evidence["delivery"],

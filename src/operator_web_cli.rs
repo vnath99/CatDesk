@@ -180,7 +180,7 @@ pub(crate) enum WebAction {
         call_id: String,
         event_id: String,
         retire_expired: bool,
-        retry_startup_sha256: Option<String>,
+        recovery: Option<(catdesk_wake::store::ManualWakeRecovery, String)>,
     },
     WorkInspect {
         project_id: String,
@@ -426,7 +426,10 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
         }
         (
             "work",
-            "manual-wake-deliver" | "manual-wake-retire-expired" | "manual-wake-retry-startup",
+            "manual-wake-deliver"
+            | "manual-wake-retire-expired"
+            | "manual-wake-retry-startup"
+            | "manual-wake-recover-pairing",
         ) => {
             let mut id = |option| {
                 options
@@ -437,19 +440,24 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
             let request_id = id("--request-id")?;
             let call_id = id("--call-id")?;
             let event_id = id("--event-id")?;
-            let retry_startup_sha256 = if verb == "manual-wake-retry-startup" {
-                Some(
-                    options
-                        .remove("--expected-delivery-sha256")
-                        .filter(|hash| {
-                            hash.len() == 64
-                                && hash.bytes().all(|byte| {
-                                    byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
-                                })
-                        })
-                        .ok_or("WEB_USAGE: --expected-delivery-sha256 is required")?
-                        .to_owned(),
-                )
+            use catdesk_wake::store::ManualWakeRecovery;
+            let kind = match verb {
+                "manual-wake-retry-startup" => Some(ManualWakeRecovery::Startup),
+                "manual-wake-recover-pairing" => Some(ManualWakeRecovery::Pairing),
+                _ => None,
+            };
+            let recovery = if let Some(kind) = kind {
+                let hash = options
+                    .remove("--expected-delivery-sha256")
+                    .filter(|hash| {
+                        hash.len() == 64
+                            && hash
+                                .bytes()
+                                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+                    })
+                    .ok_or("WEB_USAGE: --expected-delivery-sha256 is required")?
+                    .to_owned();
+                Some((kind, hash))
             } else {
                 None
             };
@@ -462,7 +470,7 @@ pub(crate) fn parse(args: &[String]) -> Result<WebAction, String> {
                 call_id: call_id.into(),
                 event_id: event_id.into(),
                 retire_expired: verb == "manual-wake-retire-expired",
-                retry_startup_sha256,
+                recovery,
             })
         }
         ("browser", "inspect") if options.is_empty() => Ok(WebAction::BrowserInspect {
@@ -2383,15 +2391,16 @@ pub(crate) async fn execute(action: WebAction, workspace: &Path) -> Result<Value
             call_id,
             event_id,
             retire_expired,
-            retry_startup_sha256,
+            recovery,
         } => {
-            if let Some(hash) = retry_startup_sha256 {
-                return crate::web_work::retry_manual_wake_startup(
+            if let Some((kind, hash)) = recovery {
+                return crate::web_work::recover_manual_wake(
                     &workspace,
                     &project_id,
                     &request_id,
                     &call_id,
                     &event_id,
+                    kind,
                     &hash,
                 );
             }
@@ -4323,7 +4332,7 @@ mod tests {
                 call_id: "wake-one".into(),
                 event_id: "wake-intent-one".into(),
                 retire_expired: false,
-                retry_startup_sha256: None,
+                recovery: None,
             }
         );
         let mut retry = base.clone();
@@ -4334,9 +4343,18 @@ mod tests {
         *retry.last_mut().unwrap() = "a".repeat(64);
         assert!(
             matches!(parse(&retry).unwrap(), WebAction::WorkManualWakeDeliver {
-            retire_expired: false, retry_startup_sha256: Some(hash), ..
+            retire_expired: false, recovery: Some((catdesk_wake::store::ManualWakeRecovery::Startup,hash)), ..
         } if hash == "a".repeat(64))
         );
+        retry[3] = "manual-wake-recover-pairing".into();
+        assert!(
+            matches!(parse(&retry).unwrap(), WebAction::WorkManualWakeDeliver {
+            retire_expired: false, recovery: Some((catdesk_wake::store::ManualWakeRecovery::Pairing,hash)), ..
+        } if hash == "a".repeat(64))
+        );
+        assert!(parse(&retry[..retry.len() - 2]).is_err());
+        retry.extend(args(&["--force", "true"]));
+        assert!(parse(&retry).is_err());
         for option in [
             "--message",
             "--conversation-url",

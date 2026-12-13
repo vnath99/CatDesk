@@ -4275,10 +4275,12 @@ pub(crate) fn with_current_project_web_target<T>(
         }
         Ok(target)
     };
-    check_target(
-        paired_project_target_readback_locked(&workspace, &wake, project_id)
-            .map_err(|_| "WEB_CONTEXT_PAIRED_TARGET_REQUIRED")?,
-    )?;
+    wake.with_paired_config_read(|config| {
+        check_target(
+            paired_project_target_readback_with_config(&workspace, project_id, config)
+                .map_err(|_| "WEB_CONTEXT_PAIRED_TARGET_REQUIRED")?,
+        )
+    })?;
     let registry =
         crate::delegated::autonomy_projects::AutonomousProjectRegistryStoreV1::open_read_only(
             workspace.join(".catdesk/projects"),
@@ -4286,7 +4288,7 @@ pub(crate) fn with_current_project_web_target<T>(
         .map_err(|_| "WEB_CONTEXT_PROJECT_UNAVAILABLE")?;
     registry
         .with_registration_lock(|| {
-            wake.with_config_read_only(|config| {
+            wake.with_paired_config_read(|config| {
                 let selected = crate::wake_protocol_client::wake_root_for_workspace(&workspace)
                     .and_then(|root| {
                         root.canonicalize()

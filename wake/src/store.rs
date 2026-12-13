@@ -165,6 +165,12 @@ pub enum Phase {
     Stale,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ManualWakeRecovery {
+    Startup,
+    Pairing,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Delivery {
@@ -500,6 +506,32 @@ impl Store {
         let _lock = self.read_lock()?;
         operation(&self.read_config()?)
     }
+    /// A paired operation may already hold the registration lock. Bound
+    /// contention before entering the callback, never repeat the callback.
+    pub fn with_paired_config_read<T>(
+        &self,
+        operation: impl FnOnce(&Config) -> Result<T>,
+    ) -> Result<T> {
+        if !self.read_only {
+            return Err("CONFIG_READ_ONLY_REQUIRED".into());
+        }
+        let mut remaining = 2;
+        let _lock = loop {
+            match self.read_lock() {
+                Ok(lock) => break lock,
+                Err(code) if code == "CONFIG_LOCK_BUSY" && remaining > 0 => {
+                    remaining -= 1;
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(code) if code == "CONFIG_LOCK_BUSY" => {
+                    return Err("WEB_TARGET_WAKE_CONFIG_BUSY".into());
+                }
+                Err(code) => return Err(code),
+            }
+        };
+        operation(&self.read_config()?)
+    }
+
     pub fn set_target(&self, project: &str, expected: u64, url: &str) -> Result<Target> {
         self.set_target_with_submission_policy(project, expected, url, false, None, None)
     }
@@ -2491,7 +2523,7 @@ impl Store {
     }
 
     pub fn retry_pre_submit(&self, id: &str) -> Result<()> {
-        self.retry_pre_submit_inner(id, None, None, false)
+        self.retry_pre_submit_inner(id, None, None, None)
             .map(|_| ())
     }
 
@@ -2504,7 +2536,7 @@ impl Store {
         expected: &Delivery,
         expected_sha256: &str,
     ) -> Result<Delivery> {
-        self.retry_pre_submit_inner(id, Some((expected, expected_sha256)), None, false)
+        self.retry_pre_submit_inner(id, Some((expected, expected_sha256)), None, None)
     }
 
     /// Explicit recovery of an ordinary scoped timeout at the input barrier.
@@ -2523,7 +2555,7 @@ impl Store {
             id,
             Some((expected, expected_sha256)),
             Some((timeout_bytes, timeout_sha256)),
-            false,
+            None,
         )
     }
 
@@ -2538,7 +2570,22 @@ impl Store {
             &expected.event.event_id,
             Some((expected, expected_sha256)),
             None,
-            true,
+            Some(ManualWakeRecovery::Startup),
+        )
+    }
+
+    /// Same local leases and exact delivery CAS as startup recovery. Only
+    /// the original pre-fence pairing refusal is eligible. No browser I/O.
+    pub fn recover_task_manual_wake_pairing_expected(
+        &self,
+        expected: &Delivery,
+        expected_sha256: &str,
+    ) -> Result<Delivery> {
+        self.retry_pre_submit_inner(
+            &expected.event.event_id,
+            Some((expected, expected_sha256)),
+            None,
+            Some(ManualWakeRecovery::Pairing),
         )
     }
 
@@ -2547,7 +2594,7 @@ impl Store {
         id: &str,
         expected: Option<(&Delivery, &str)>,
         timeout_proof: Option<(&[u8], &str)>,
-        manual_startup: bool,
+        manual: Option<ManualWakeRecovery>,
     ) -> Result<Delivery> {
         let _lock = self.lock()?;
         let mut delivery = self.read_delivery(id)?.ok_or("SUBMISSION_CLAIM_MISSING")?;
@@ -2601,17 +2648,25 @@ impl Store {
             {
                 return Err("SUBMISSION_RETRY_CAS_CHANGED".into());
             }
-            if manual_startup {
+            if let Some(kind) = manual {
                 let control: crate::runtime::Control = read(&self.root.join("control.json"))?;
                 if control.schema_version != 1 || control.desired != "STOPPED" {
                     return Err("WEB_WORK_RECOVERY_HOST_NOT_STOPPED".into());
                 }
                 if !delivery.event.requires_scoped_manual_wake()?
-                    || delivery.reason.as_deref() != Some("BROWSER_ADAPTER_START_FAILED")
+                    || delivery.reason.as_deref()
+                        != Some(match kind {
+                            ManualWakeRecovery::Startup => "BROWSER_ADAPTER_START_FAILED",
+                            ManualWakeRecovery::Pairing => "WEB_CONTEXT_PAIRED_TARGET_REQUIRED",
+                        })
                     || delivery.event.is_expired_at(now())?
                     || read::<Event>(&self.event_path(id))? != delivery.event
                 {
-                    return Err("TASK_MANUAL_WAKE_STARTUP_RETRY_REFUSED".into());
+                    return Err(match kind {
+                        ManualWakeRecovery::Startup => "TASK_MANUAL_WAKE_STARTUP_RETRY_REFUSED",
+                        ManualWakeRecovery::Pairing => "TASK_MANUAL_WAKE_PAIRING_RECOVERY_REFUSED",
+                    }
+                    .into());
                 }
             } else if delivery.event.event_type != "engineering_attention"
                 || !delivery.event.audit_references.is_empty()
@@ -2651,10 +2706,10 @@ impl Store {
         if self.read_config()?.targets.get(&delivery.event.project_id) != Some(&delivery.target) {
             return Err("TARGET_GENERATION_STALE".into());
         }
-        if !manual_startup && delivery.event.requires_scoped_manual_wake()? {
+        if manual.is_none() && delivery.event.requires_scoped_manual_wake()? {
             return Err("TASK_MANUAL_WAKE_SCOPED_RETRY_REQUIRED".into());
         }
-        if manual_startup
+        if manual.is_some()
             && self.unresolved_scoped_submission_locked(
                 &delivery.event.project_id,
                 &delivery.target,
@@ -2664,10 +2719,12 @@ impl Store {
             return Err("SCOPED_PROJECT_SUBMISSION_UNRESOLVED".into());
         }
         if let Some((_, hash)) = expected {
-            let purpose = if manual_startup {
-                "TASK_MANUAL_WAKE_STARTUP_RETRY_PRIOR_DELIVERY"
-            } else {
-                "ORDINARY_PRE_SUBMIT_RECOVERY_PRIOR_DELIVERY"
+            let purpose = match manual {
+                Some(ManualWakeRecovery::Startup) => {
+                    "TASK_MANUAL_WAKE_STARTUP_RETRY_PRIOR_DELIVERY"
+                }
+                Some(ManualWakeRecovery::Pairing) => "TASK_MANUAL_WAKE_PAIRING_PRIOR_DELIVERY",
+                None => "ORDINARY_PRE_SUBMIT_RECOVERY_PRIOR_DELIVERY",
             };
             let mut evidence = serde_json::json!({"schemaVersion":1,"purpose":purpose,
                 "deliverySha256":hash,"delivery":delivery});
@@ -4623,7 +4680,21 @@ mod read_only_store_tests {
             reader.delivery("missing-event").unwrap_err(),
             "CONFIG_LOCK_BUSY"
         );
+        assert_eq!(
+            reader
+                .with_paired_config_read::<()>(|_| panic!("no callback while busy"))
+                .unwrap_err(),
+            "WEB_TARGET_WAKE_CONFIG_BUSY"
+        );
+        assert_eq!(reader.config().unwrap_err(), "CONFIG_LOCK_BUSY");
         drop(held);
+        let calls = std::cell::Cell::new(0);
+        let refusal = reader.with_paired_config_read::<()>(|_| {
+            calls.set(calls.get() + 1);
+            Err("CONFIG_LOCK_BUSY".into())
+        });
+        assert_eq!(refusal.unwrap_err(), "CONFIG_LOCK_BUSY");
+        assert_eq!(calls.get(), 1);
         assert!(reader.config().is_ok());
         fs::remove_dir_all(&root).unwrap();
     }
