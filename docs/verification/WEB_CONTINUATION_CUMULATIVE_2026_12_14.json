@@ -1,0 +1,65 @@
+{
+  "recordedUtc": "2026-12-14T00:33:54Z",
+  "sourceCommit": "a778ad3796fdc17be3ef531a94d0ca57a17a835b",
+  "codeRevision": "f8628fe5db3e4f9276a734e245d2a5bd2783d322",
+  "comparisonBase": "706e88b6b01c7280d534d0efb89879f922c106ee",
+  "independentReview": {
+    "verdict": "PASS",
+    "scope": "CUMULATIVE_BACKEND_SOURCE_REVIEW",
+    "reportSha256": "305cf8787fc2d6b9ee04a752a2e96827699faa2eeba2020e46fbfdf91a246f9a",
+    "findings": 0,
+    "remainingCriticalReads": 0,
+    "citedGitObjects": 39,
+    "candidateReferences": 38,
+    "rollbackReferences": 1,
+    "rangeEntries": 93,
+    "earlierReportFilePairs": 43,
+    "integrationRanges": 16,
+    "changedBlocks": 155,
+    "confirmedPriorOverlap": 70,
+    "additionalProductionBlocksVerified": 36,
+    "otherTests": 49,
+    "coverageNote": "The inherited stack launcher citation ends with an empty line after the final newline. Only actual lines 1810 through 1881 count. Counts establish traceability, not release approval.",
+    "reviewRoute": "One public review submission, exact no-send reconciliation after timeout, generation observed, COMPLETE, event-bound report verified, CLOSED. No resubmission.",
+    "rollbackLimit": "The installed reader returns WEB_TASK_MANUAL_WAKE_DELIVERY_HELD for the proof-bound expiry marker. Preserve original evidence and restore a compatible reader before trying to settle an affected event. Never relabel or replay."
+  },
+  "routing": {
+    "developmentBranch": "codex/web-continuation-qualified-dec14",
+    "priorBranch": "codex/wake-combined-recovery-ready-nov21",
+    "priorCommit": "b84cbc62f28e7bb326680e893b484e22246c44d6",
+    "priorDraft": "Unclaimed DRAFT preserved on its original records. Its old launcher requires the old checkout and must stay unused.",
+    "sourceSwitch": "Clean existing nested development checkout switched to the reviewed feature branch. External worktree is not a valid producer path.",
+    "retainedHashes": 9,
+    "previousProducerFiles": 5,
+    "installedSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f"
+  },
+  "native": {
+    "contractId": "dec14-web-continuation-cumulative-review",
+    "contractHash": "fnv1a64:e5c4ded6bf80e68f",
+    "fileSha256": "a28c73999e428c7b230eba25bb224809677a79fa86fca2fc8415af7893392d21",
+    "leaseExpiresUtc": "2026-12-16T00:31:06Z",
+    "valid": true,
+    "start": "APPROVAL_REQUIRED",
+    "session": "DRAFT",
+    "providerTurns": 0,
+    "controllerExited": true,
+    "approvalOrClaim": false,
+    "attestationCreated": false,
+    "promoted": false
+  },
+  "acceptance": {
+    "installedCleanStreak": 0,
+    "required": 3,
+    "priorRecoveredCyclesPreserved": true,
+    "A3": "Expired at the pre-submit fence. No retirement performed.",
+    "B4": "Exact delivery preserved. Assistant continuation unconfirmed.",
+    "lane": "Do not activate over prior activity.",
+    "open": [
+      "installed uninterrupted coding cycles",
+      "two-project lane yield and continuation",
+      "Windows restart and logon",
+      "guarded installed rollback and return",
+      "release publication"
+    ]
+  }
+}

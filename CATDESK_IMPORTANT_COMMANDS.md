@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-14 00:33 UTC** Use the existing nested development checkout on codex/web-continuation-qualified-dec14 for the a778ad3 producer. Preserve the old review branch. Do not run its launcher on the new branch or move producer receipts. A rollback may report WEB_TASK_MANUAL_WAKE_DELIVERY_HELD on a proof-bound expiry. Restore a compatible reader and retain the proof without changing owner labels or resending. [Verification](docs/verification/WEB_CONTINUATION_CUMULATIVE_2026_12_14.json)
+
 **2026-12-14 00:09 UTC** On RESPONSE_TARGET_DRIFT, stop the observation. Check the registered target and generation against the original SENT receipt. Only an unchanged, exact pair permits the guarded read for that event. Require eventVerified and independent timer completion before closing the review. Never infer a new destination or send again. [Verification](docs/verification/WEB_QUEUED_WAKE_REVIEW_2026_12_14.json)
 
 **2026-12-13 23:54 UTC** Use operator web status to distinguish AWAITING_QUIESCENCE from a delivery receipt. With automaticManualWakeEnabled and automaticObservationEnabled the development scheduler can check the same coding turn under its lease. Even a COMPLETE observation must wait for fresh delivery admission. Never resubmit an unproven Wake or reset its timer. [Verification](docs/verification/WEB_QUEUED_WAKE_TIMER_2026_12_13.json)
