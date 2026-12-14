@@ -625,6 +625,72 @@ fn same_state_local_user_unenrolled_policy_refuses_before_intent() {
 }
 
 #[test]
+fn local_selection_client_and_first_broker_must_see_the_same_fallback() {
+    let mut fixture = Fixture::qualified_selection(true, false);
+    let handle = fixture.handle.try_clone().unwrap();
+    let guard = BrokerLedgerGuard::acquire(&handle).unwrap();
+    let request = fixture.local_request(&guard);
+    let admission = guard
+        .same_state_admission_v3(&digest(&request), 1000)
+        .unwrap();
+    let previous_id = &fixture
+        .payload
+        .rollback_authority
+        .release()
+        .manifest
+        .package_id;
+    let mut client = fixture.observe(&admission, Some(previous_id)).unwrap();
+    client.local_user = true;
+    let observed = client
+        .observed(&fixture.policy, &fixture.payload, &admission)
+        .unwrap();
+    crate::install_broker_approval::same_state::verify_local_user_selection_request_v1(
+        &request, &observed,
+    )
+    .unwrap();
+    client.revalidate_for_payload(&fixture.payload).unwrap();
+    // Test-only user-writable storage must not pass the real protected intake gate.
+    assert!(client.require_protected_review_intake().is_err());
+    drop(client);
+
+    let mut fixed = fixture.pins(&admission);
+    let older = fixed
+        .observed(&fixture.policy, &fixture.payload, &admission)
+        .unwrap();
+    assert_eq!(older, observed);
+    assert_eq!(fixed.review_intake.receipts.len(), 5);
+    fixed.revalidate_for_payload(&fixture.payload).unwrap();
+    assert!(fixed.require_protected_review_intake().is_err());
+    drop(fixed);
+
+    // Changing only the old broker's fixed inbox must fail even though the
+    // installed predecessor used by the new reader remains intact.
+    std::fs::write(fixture.intake.join("previous/adapter.py"), b"changed").unwrap();
+    let mut client = fixture.observe(&admission, Some(previous_id)).unwrap();
+    client.local_user = true;
+    assert_eq!(
+        observed,
+        client
+            .observed(&fixture.policy, &fixture.payload, &admission)
+            .unwrap()
+    );
+    drop(client);
+    let result = fixture
+        .observe(&admission, None)
+        .and_then(|mut pins| pins.observed(&fixture.policy, &fixture.payload, &admission));
+    assert!(result.is_err());
+    assert_eq!(
+        std::fs::read(fixture.state.join("current.json")).unwrap(),
+        fixture.before
+    );
+    assert_eq!(std::fs::read_dir(&fixture.broker).unwrap().count(), 2);
+    fixture.preserved();
+    drop(guard);
+    drop(handle);
+    fixture.cleanup();
+}
+
+#[test]
 fn same_state_local_user_enrolled_select_and_rollback_preserve_state() {
     for rollback in [false, true] {
         let mut fixture = Fixture::qualified_selection(true, rollback);

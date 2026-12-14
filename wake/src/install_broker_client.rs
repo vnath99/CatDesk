@@ -1370,6 +1370,38 @@ pub fn inspect_fresh_signed_selection(request: &[u8]) -> Result<serde_json::Valu
     }))
 }
 
+// The fixed broker built from 5965face reads the original five receipts and
+// refuses overlap with the current package. This pin only ADDS compatibility
+// checks. It never supplies a service identity, policy grant or release proof.
+const FIRST_BROKER_IMAGE_SHA256: &str =
+    "9535a7185341b8683a01a4920eb5c3823f10c9bbcdaaf715e28554692bc46d3c";
+
+fn require_distinct_recorded_fallback(original: &[u8], previous_id: &str) -> Result<()> {
+    let doc = crate::runtime::inspect_install_selection(original)?;
+    let current = doc["current"]["directory"]
+        .as_str()
+        .ok_or("WAKE_SAME_STATE_SELECTION_INVALID")?;
+    if previous_id.eq_ignore_ascii_case(current) {
+        return Err("WAKE_SAME_STATE_LEGACY_PREVIOUS_IMAGE_OVERLAP".into());
+    }
+    if doc["selection"]["previous"]["pointer"]["directory"].as_str() != Some(previous_id) {
+        return Err("WAKE_SAME_STATE_LOCAL_PREDECESSOR_INVALID".into());
+    }
+    Ok(())
+}
+
+fn require_quiet_legacy_inventory(
+    inventory: &crate::install_broker_legacy_owner::LegacyOwnerInventoryV1,
+) -> Result<()> {
+    use crate::install_broker_legacy_owner::LegacyOwnerDispositionV1;
+    if inventory.disposition != LegacyOwnerDispositionV1::NoMatchingNamedProcessInSnapshot
+        || !inventory.processes.is_empty()
+    {
+        return Err("WAKE_SAME_STATE_LEGACY_OWNER_UNPROVEN".into());
+    }
+    Ok(())
+}
+
 fn inspect_local_update_request(
     request: &[u8],
     payload: &crate::install_broker_approval::same_state::SameStateRootSelectionApprovalV3,
@@ -1387,6 +1419,18 @@ fn inspect_local_update_request(
     }
     let request_sha256 = format!("{:x}", Sha256::digest(request));
     if inspect_fresh_state {
+        let service = crate::install_broker_preflight::inspect_fixed_broker_with_policy(policy)?;
+        let legacy_selection = payload.operation == "SELECT_SAME_STATE_RELEASE"
+            && service
+                .service_image_sha256
+                .eq_ignore_ascii_case(FIRST_BROKER_IMAGE_SHA256);
+        if legacy_selection {
+            // Include the caller. The Host-named CLI is itself a conflict.
+            // The broker still repeats the full exclusive inventory at commit.
+            require_quiet_legacy_inventory(
+                &crate::install_broker_legacy_owner::inspect_legacy_owner_candidates(),
+            )?;
+        }
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_err(|_| "WAKE_SELECTION_TIME_INVALID")?
@@ -1412,12 +1456,33 @@ fn inspect_local_update_request(
                     )?;
                 pins.revalidate_for_payload(payload)?;
                 pins.require_protected_review_intake()?;
+                if legacy_selection {
+                    require_distinct_recorded_fallback(
+                        pins.original_selection(),
+                        &payload.rollback_authority.release().manifest.package_id,
+                    )?;
+                    // Also reproduce the older broker's fixed previous-package
+                    // lookup and full intake. Never substitute a newer client's
+                    // retained predecessor evidence for missing protected files.
+                    drop(pins);
+                    let mut fixed =
+                        crate::runtime::SameStateReadPinsV3::observe(policy, admission)?;
+                    let older = fixed.observed(policy, payload, admission)?;
+                    if older != observed {
+                        return Err("WAKE_LOCAL_UPDATE_BROKER_VIEW_MISMATCH".into());
+                    }
+                    fixed.revalidate_for_payload(payload)?;
+                    fixed.require_protected_review_intake()?;
+                }
                 Ok((
                     verified.payload().approval_id.clone(),
                     verified.payload_sha256().into(),
                 ))
             },
         )?;
+        if crate::install_broker_preflight::inspect_fixed_broker_with_policy(policy)? != service {
+            return Err("WAKE_BROKER_SERVICE_CHANGED".into());
+        }
     } else {
         crate::runtime::inspect_fixed_local_review_intake(payload)?;
     }
@@ -2081,6 +2146,59 @@ fn write_one_message(pipe: &OwnedHandle, approval: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_broker_selection_requires_the_exact_distinct_recorded_previous() {
+        let hash = "e".repeat(64);
+        let pointer = |id: &str| {
+            serde_json::json!({
+                "schemaVersion":1,"directory":id,"hostSha256":hash,
+                "binagotchySha256":hash,"adapterSha256":hash,"wakeBridgeSha256":hash
+            })
+        };
+        let mut current = pointer("current");
+        let accepts = |doc: &serde_json::Value, id| {
+            require_distinct_recorded_fallback(&serde_json::to_vec(doc).unwrap(), id)
+        };
+        assert!(accepts(&current, "previous").is_err());
+        current["selection"] = serde_json::json!({
+            "schemaVersion":2,"generation":1,
+            "current":{"pointer":pointer("current"),"qualificationSha256":hash},
+            "previous":{"pointer":pointer("previous"),"qualificationSha256":hash}
+        });
+        accepts(&current, "previous").unwrap();
+        assert!(accepts(&current, "unrelated").is_err());
+        for id in ["current", "CURRENT"] {
+            assert_eq!(
+                accepts(&current, id).unwrap_err(),
+                "WAKE_SAME_STATE_LEGACY_PREVIOUS_IMAGE_OVERLAP"
+            );
+        }
+        current["selection"]["previous"] = serde_json::Value::Null;
+        assert!(accepts(&current, "previous").is_err());
+    }
+
+    #[test]
+    fn first_broker_inventory_must_be_proven_empty_before_start() {
+        use crate::install_broker_legacy_owner::{
+            LegacyOwnerDispositionV1::*, LegacyOwnerInventoryV1,
+        };
+        let mut snapshot = LegacyOwnerInventoryV1 {
+            schema_version: 1,
+            disposition: NoMatchingNamedProcessInSnapshot,
+            reason: "fixture",
+            processes: vec![],
+            roots: vec![],
+        };
+        require_quiet_legacy_inventory(&snapshot).unwrap();
+        for state in [Ambiguous, UnprovenLegacyOwner] {
+            snapshot.disposition = state;
+            assert_eq!(
+                require_quiet_legacy_inventory(&snapshot).unwrap_err(),
+                "WAKE_SAME_STATE_LEGACY_OWNER_UNPROVEN"
+            );
+        }
+    }
 
     fn local_update_fixture_root(label: &str) -> PathBuf {
         let root =

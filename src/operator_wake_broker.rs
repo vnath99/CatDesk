@@ -1,10 +1,10 @@
-//! Signed maintenance submission in the existing CatDesk controller process.
+//! Wake maintenance submission in the existing CatDesk controller process.
 //!
 //! The legacy inventory intentionally refuses live CatDeskWakeHost.exe actors.
 //! A Host-named installer client waiting for that broker therefore cannot be
-//! the submission process. This closed controller action uses the existing
-//! native client directly; it does not rename a Host, exempt a PID, start the
-//! service, sign, retry, or replace the broker's independent admission checks.
+//! the submission process. The signed route never starts the service. Only
+//! the existing native local updater may start it for an admitted fresh request.
+//! Neither route renames a host, exempts a PID, signs or retries a submission.
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -35,6 +35,8 @@ pub(crate) fn refusal(error: &str) -> Value {
 pub(crate) enum Action {
     Preflight,
     Submit(Submission),
+    PreflightLocal(Submission),
+    UpdateLocalOnce(Submission),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,15 +49,23 @@ pub(crate) fn parse(args: &[String]) -> Result<Action, String> {
     if args == ["operator", "wake-broker", "preflight"] {
         return Ok(Action::Preflight);
     }
-    if args.len() != 7
-        || args[..4]
-            != [
-                "operator",
-                "wake-broker",
-                "submit-signed-selection",
-                "--approval-file",
-            ]
-        || args[5] != "--expected-approval-sha256"
+    if args.len() != 7 || args[..2] != ["operator", "wake-broker"] {
+        return Err(ARGUMENTS.into());
+    }
+    let action: fn(Submission) -> Action =
+        match (args[2].as_str(), args[3].as_str(), args[5].as_str()) {
+            ("submit-signed-selection", "--approval-file", "--expected-approval-sha256") => {
+                Action::Submit
+            }
+            ("preflight-local-update", "--request-file", "--expected-request-sha256") => {
+                Action::PreflightLocal
+            }
+            ("update-local-once", "--request-file", "--expected-request-sha256") => {
+                Action::UpdateLocalOnce
+            }
+            _ => return Err(ARGUMENTS.into()),
+        };
+    if args[4].is_empty()
         || args[4].len() > 4096
         || args[4].chars().any(char::is_control)
         || !local_absolute_path(&args[4])
@@ -66,7 +76,7 @@ pub(crate) fn parse(args: &[String]) -> Result<Action, String> {
     {
         return Err(ARGUMENTS.into());
     }
-    Ok(Action::Submit(Submission {
+    Ok(action(Submission {
         approval: args[4].clone().into(),
         expected_sha256: args[6].clone(),
     }))
@@ -109,7 +119,15 @@ struct SignedFrame {
     signature_hex: String,
 }
 
-fn with_frozen_request(
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LocalFrame {
+    authorization: String,
+    payload: Value,
+}
+
+// The same bounded file handle and hash check protect both disjoint formats.
+fn with_frozen_bytes(
     action: Submission,
     submit_once: impl FnOnce(&[u8]) -> Result<Value, String>,
 ) -> Result<Value, String> {
@@ -144,24 +162,53 @@ fn with_frozen_request(
     {
         return Err("WAKE_MAINTENANCE_ENVELOPE_HASH_MISMATCH".into());
     }
-    let frame: SignedFrame =
-        serde_json::from_slice(&raw).map_err(|_| "WAKE_MAINTENANCE_SIGNED_FRAME_INVALID")?;
-    if frame.signature_hex.len() != 128
-        || !frame
-            .signature_hex
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        || frame.payload["schemaVersion"] != 3
-        || frame.payload["operation"] != "SELECT_SAME_STATE_RELEASE"
-    {
-        return Err("WAKE_MAINTENANCE_SIGNED_FRAME_INVALID".into());
-    }
-    // This framing/hash check grants no signature or transaction authority.
-    // Native policy/service/pipe attestation and the broker verify the original
-    // complete signed bytes. The wrapper retains its durable one-shot fence.
     let result = submit_once(&raw);
     drop(file);
     result
+}
+
+fn with_frozen_request(
+    action: Submission,
+    submit_once: impl FnOnce(&[u8]) -> Result<Value, String>,
+) -> Result<Value, String> {
+    with_frozen_bytes(action, |raw| {
+        let frame: SignedFrame =
+            serde_json::from_slice(raw).map_err(|_| "WAKE_MAINTENANCE_SIGNED_FRAME_INVALID")?;
+        if frame.signature_hex.len() != 128
+            || !frame
+                .signature_hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            || frame.payload["schemaVersion"] != 3
+            || frame.payload["operation"] != "SELECT_SAME_STATE_RELEASE"
+        {
+            return Err("WAKE_MAINTENANCE_SIGNED_FRAME_INVALID".into());
+        }
+        // This framing/hash check grants no signature or transaction authority.
+        // Native policy/service/pipe attestation and the broker verify the original
+        // complete signed bytes. The wrapper retains its durable one-shot fence.
+        submit_once(raw)
+    })
+}
+
+fn with_local_selection(
+    action: Submission,
+    check_or_submit: impl FnOnce(&[u8]) -> Result<Value, String>,
+) -> Result<Value, String> {
+    with_frozen_bytes(action, |raw| {
+        // Only ordinary selection. The native decoder independently checks
+        // every field and canonical byte before policy or service access.
+        let frame: LocalFrame =
+            serde_json::from_slice(raw).map_err(|_| "WAKE_MAINTENANCE_LOCAL_FRAME_INVALID")?;
+        if frame.authorization != "LOCAL_USER_POLICY"
+            || frame.payload["schemaVersion"] != 3
+            || frame.payload["operation"] != "SELECT_SAME_STATE_RELEASE"
+            || frame.payload["rollbackAuthority"]["mode"] != "VERIFIED_WORKING_PREVIOUS"
+        {
+            return Err("WAKE_MAINTENANCE_LOCAL_FRAME_INVALID".into());
+        }
+        check_or_submit(raw)
+    })
 }
 
 fn read_bounded(file: &mut File) -> Result<Vec<u8>, String> {
@@ -197,6 +244,14 @@ pub(crate) fn execute(action: Action) -> Result<Value, String> {
                     "approvalSubmitted":false,"installationAttempted":false
                 }))
             }
+            Action::PreflightLocal(submission) => with_local_selection(
+                submission,
+                catdesk_wake::install_broker_client::inspect_fresh_local_user_update,
+            ),
+            Action::UpdateLocalOnce(submission) => with_local_selection(
+                submission,
+                catdesk_wake::install_broker_client::update_fixed_broker_local_once,
+            ),
             Action::Submit(submission) => with_frozen_request(submission, |raw| {
                 catdesk_wake::install_broker_preflight::inspect_fixed_broker_read_only()?;
                 let policy =
@@ -374,6 +429,90 @@ mod tests {
         assert_eq!(calls, 1);
         assert_eq!(error, "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY");
         std::fs::write(&f.input, b"released").unwrap();
+    }
+
+    #[test]
+    fn local_selection_verbs_pin_operation_hash_and_request_domain() {
+        let mut args = arguments();
+        args[3] = "--request-file".into();
+        args[5] = "--expected-request-sha256".into();
+        assert!(parse(&args).is_err());
+        for verb in ["preflight-local-update", "update-local-once"] {
+            args[2] = verb.into();
+            assert!(matches!(
+                crate::operator_facade::parse_operator_action(args.clone()),
+                Ok(Some(crate::operator_facade::OperatorAction::WakeBroker(action)))
+                    if matches!((verb, &action),
+                        ("preflight-local-update",Action::PreflightLocal(_)) |
+                        ("update-local-once",Action::UpdateLocalOnce(_)))
+            ));
+            for (i, value) in [
+                (3, "--approval-file"),
+                (5, "--expected-approval-sha256"),
+                (4, r"\\server\share\request"),
+                (4, r"C:\fixed\..\request"),
+                (6, "bad"),
+            ] {
+                let mut wrong = args.clone();
+                wrong[i] = value.into();
+                assert!(parse(&wrong).is_err());
+            }
+            let mut extra = args.clone();
+            extra.push("--retry".into());
+            assert!(parse(&extra).is_err());
+        }
+        let frame = serde_json::json!({"authorization":"LOCAL_USER_POLICY","payload":{
+            "schemaVersion":3,"operation":"SELECT_SAME_STATE_RELEASE",
+            "rollbackAuthority":{"mode":"VERIFIED_WORKING_PREVIOUS"}
+        }});
+        let bytes = serde_json::to_vec(&frame).unwrap();
+        let (f, request) = Fixture::new(&bytes);
+        assert!(with_frozen_request(request.clone(), |_| panic!("wrong domain")).is_err());
+        let mut changed = request.clone();
+        changed.expected_sha256 = "0".repeat(64);
+        assert!(with_local_selection(changed, |_| panic!("wrong hash")).is_err());
+        let mut calls = 0;
+        let error = with_local_selection(request.clone(), |received| {
+            calls += 1;
+            assert_eq!(received, bytes);
+            assert!(std::fs::write(&f.input, b"changed").is_err());
+            Err("WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY".into())
+        })
+        .unwrap_err();
+        assert_eq!(
+            (calls, error.as_str()),
+            (1, "WAKE_SAME_STATE_RESULT_UNKNOWN_NO_RETRY")
+        );
+        // The synthetic frame lacks the native V3 fields. Both public verbs
+        // must refuse it in the pure decoder, before opening policy or SCM.
+        use catdesk_wake::install_broker_client::{
+            inspect_fresh_local_user_update, update_fixed_broker_local_once,
+        };
+        for action in [
+            inspect_fresh_local_user_update,
+            update_fixed_broker_local_once,
+        ] {
+            assert_eq!(
+                with_local_selection(request.clone(), action).unwrap_err(),
+                "WAKE_SAME_STATE_REQUEST_INVALID"
+            );
+        }
+        for i in 0..4 {
+            let mut wrong = frame.clone();
+            match i {
+                0 => wrong["payload"]["operation"] = "ROLLBACK_SAME_STATE_RELEASE".into(),
+                1 => {
+                    wrong["payload"]["rollbackAuthority"]["mode"] =
+                        "REVIEWED_SOURCE_RECONSTRUCTION".into()
+                }
+                2 => wrong["signatureHex"] = "0".repeat(128).into(),
+                _ => wrong["authorization"] = "other".into(),
+            }
+            let (_f, action) = Fixture::new(&serde_json::to_vec(&wrong).unwrap());
+            assert!(with_local_selection(action, |_| panic!("invalid selection")).is_err());
+        }
+        let (_f, action) = Fixture::new(&raw());
+        assert!(with_local_selection(action, |_| panic!("signed frame")).is_err());
     }
 
     struct InertActor {
