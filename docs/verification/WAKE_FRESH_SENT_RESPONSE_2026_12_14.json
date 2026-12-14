@@ -1,0 +1,56 @@
+{
+  "recordedUtc": "2026-12-14T01:47:40Z",
+  "source": "e7be26f3cd2c868a73dfbb1a5f5d10033ca9e1f9",
+  "base": "aa436b55e91a7d1bf6a9fde8a0ac442733ed79a4",
+  "gitBlobs": {
+    "src/operator_web_auto.rs": "f83bb2b33cb20893173538e600fbf3ca5dfca0f0",
+    "src/operator_web_review.rs": "7f19cbafe34087fa9e3d3b3c399291083768711d",
+    "src/operator_web_cli.rs": "e6f81801d585e584fb79756fe27a94dee4ea332c"
+  },
+  "scope": "Development on Windows. Fresh automatic ManualEndTurn recovery only. The frozen a778ad3 release intake is unchanged.",
+  "trigger": "An exact generation timeout followed by a committed SENT receipt can leave the timer OBSERVING. The sender skips deliveries that are already SENT.",
+  "checks": {
+    "backendTestTargetMetadata": "PASS",
+    "strictClippyTestTargetMetadata": "PASS",
+    "dependencySource": "Retained development dependencies for the Windows test target",
+    "format": "PASS",
+    "nativeReadbackFunctionSha256": "261d3d53dcdf708b65e8b4f404f19cbb7f61ec809e37a51f5c526afb2b38d652",
+    "readbackHarness": "Extracted the exact verified_response_state function and linked it to the actual Wake types with synthetic inputs. No Web calls.",
+    "valid": [
+      "PENDING with the original timer",
+      "COMPLETE with the matching terminal timer"
+    ],
+    "refused": [
+      "claim without timer change",
+      "pending with terminal timer",
+      "changed receipt",
+      "wrong event",
+      "wrong project",
+      "wrong generation",
+      "wrong target digest",
+      "outer send",
+      "inner send",
+      "browser absent",
+      "already complete",
+      "unknown state",
+      "missing completion time",
+      "early completion",
+      "future completion",
+      "changed timer start"
+    ]
+  },
+  "limits": [
+    "The two Windows task-level regressions were type-checked only. No hosted push run was listed.",
+    "A single inconclusive read leaves the delivery SENT. No automatic historical retry.",
+    "A verified timer is not assistant acknowledgement or task closure. No installed cycle was exercised."
+  ],
+  "originalTasks": {
+    "A3": "Preserved at expired pre-submit fence",
+    "B4": "SENT, acknowledgement unproved"
+  },
+  "installedStreak": 0,
+  "requiredStreak": 3,
+  "productionChanged": false,
+  "liveBrowserActions": 0,
+  "taskReplays": 0
+}
