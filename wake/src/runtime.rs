@@ -2858,6 +2858,12 @@ const SUPPORTED_SCOPED_NATIVE_ENTRY_PAIRS: &[(&str, &str)] = &[
         "6d7c8b08bb993fa3e50c549337d701d09da3c35d19bf0a85f608f5d2e11708ad",
         "f2d4c63bcedbfbdf6f234c586a7db2da68e2337dae736e4a17c551e057568d4e",
     ),
+    // e4a6812 pair: durable USER receipt and a separate persisted response
+    // error. Never mix this adapter with the earlier bridge signature.
+    (
+        "ccb2db2dbacf645a38969f7d0b2314f38ebb2ab859a6acaac9a782cb2d2fb9e4",
+        "a81c3994e62c507fe613ffb159f541e6d9b9ec5e0d8803873d09e1fe89f3d7b3",
+    ),
 ];
 
 fn installed_scoped_work_browser_directory(store: &Store) -> Result<PathBuf> {

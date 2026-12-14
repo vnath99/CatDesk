@@ -866,6 +866,34 @@ mod tests {
         directory
     }
 
+    #[test]
+    fn scoped_native_entry_response_pair_admits_work_and_manual_without_claiming() {
+        let (store, _, target) = fixture("native-entry-response-pair");
+        let work = work_event(&store, "alpha", &target);
+        let manual = manual_event(&store, "alpha", &target);
+        let adapter = include_bytes!("../adapter.py");
+        let bridge = include_bytes!("../../scripts/wake_bridge.py");
+        native_entry_fixture(&store, adapter, bridge);
+        for event in [&work, &manual] {
+            scoped_work_package_preflight(&store, event).unwrap();
+            assert!(store.delivery(&event.event_id).unwrap().is_none());
+            assert!(!store.submission_witness_present(&event.event_id).unwrap());
+        }
+        // The manifest and pointer both agree with this different bridge.
+        // The adapter alone cannot authorize it.
+        let mut changed = bridge.to_vec();
+        changed.push(b'\n');
+        native_entry_fixture(&store, adapter, &changed);
+        for event in [&work, &manual] {
+            assert_eq!(
+                scoped_work_package_preflight(&store, event).unwrap_err(),
+                "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED"
+            );
+            assert!(store.delivery(&event.event_id).unwrap().is_none());
+            assert!(!store.submission_witness_present(&event.event_id).unwrap());
+        }
+    }
+
     fn reviewed_native_entry_artifacts() -> (Vec<u8>, Vec<u8>) {
         let directory = PathBuf::from(
             std::env::var_os("CATDESK_TEST_REVIEWED_WAKE_PACKAGE")
