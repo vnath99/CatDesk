@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-14 00:09 UTC** One development review timed out. Receipt reconciliation proved the exact USER append. Observation showed active generation and later target drift. Registration stayed paired. A fresh read verified the exact response and a separate observation proved COMPLETE. The review closed without resending. [Verification](docs/verification/WEB_QUEUED_WAKE_REVIEW_2026_12_14.json)
+
 **2026-12-13 23:54 UTC** The installed B4 read returned PENDING with ASSISTANT_NOT_MOUNTED. Its timer and delivery hashes stayed unchanged. f8628fe passed six Windows tests and strict Clippy, including cancellation before the browser opened, consent revocation and wrong-project rejection. The fixture simulated a pending response. No release or registration change. [Verification](docs/verification/WEB_QUEUED_WAKE_TIMER_2026_12_13.json)
 
 **2026-12-13 23:42 UTC** 76c9e91 passed 18 Windows checks. Independent review of 76c9e91 returned PASS with 0 findings. e4ff20a adds development target isolation on receipt reads and nonblocking witness checks. Four targeted Windows checks passed on this revision, including real transaction lock contention. Strict Clippy passed on each revision. No Web coding task, grant or production change occurred. [Verification](docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json)
@@ -2070,3 +2072,11 @@ Evidence: [docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json](docs/verification
 Agent: Codex. Source: f8628fe5db3e4f9276a734e245d2a5bd2783d322. Outcome: partial. f8628fe adds read-only observation when the prior coding TurnTimer blocks a queued self-Wake. Six focused tests and strict Clippy passed. No installed change. B4 remains pending after an extended no-send observation. Clean streak 0 of 3.. Next: Keep the existing b84cbc6 review gate separate. Qualify the cumulative recovery changes before release. Preserve A3 and B4 without resends or lane changes..
 
 Evidence: [docs/verification/WEB_QUEUED_WAKE_TIMER_2026_12_13.json](docs/verification/WEB_QUEUED_WAKE_TIMER_2026_12_13.json); command: Verify queued coding timer tests, strict Clippy, Git source and retained no-send result; exit 0; SHA-256 048e2d5bb82095a24aa1e68e9b2dea0a68df635cdaaca3e09212d3416170801b.
+
+<!-- catdesk-activity:dec14-queued-wake-timer-independent-review sha256:0d3a74e3d75eae5acd327a73a5cce4771a9eca750beefecc2317b6d4a292189d -->
+
+## 2026-12-14T00:09:30Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: 193df1d715cc211dc38f91c430d8c04736071b6e. Outcome: partial. Independent source review passed for the queued coding timer and receipt isolation changes through f8628fe. All 10 Git blobs and nine requested ranges verified. The reviewer received one message. This does not count as an installed coding cycle.. Next: Preserve the pending b84cbc6 native approval boundary and both open deliveries. Match cumulative review and producer evidence to the exact release source before promotion..
+
+Evidence: [docs/verification/WEB_QUEUED_WAKE_REVIEW_2026_12_14.json](docs/verification/WEB_QUEUED_WAKE_REVIEW_2026_12_14.json); command: Verify original receipt, review response, cited Git blobs and ranges, timer completion and closure; exit 0; SHA-256 8905aa4be19d8294350363f624bf93b38f466362699def6b15d59a383b4b198b.

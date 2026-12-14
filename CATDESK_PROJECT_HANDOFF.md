@@ -1,5 +1,7 @@
 # CatDesk project handoff
 
+**2026-12-14 00:09 UTC** Independent source review passed for the queued coding timer and receipt isolation changes through f8628fe. All 10 Git blobs and nine requested ranges verified. The reviewer received one message. This does not count as an installed coding cycle. Preserve the pending b84cbc6 native approval boundary and both open deliveries. Match cumulative review and producer evidence to the exact release source before promotion. [Verification](docs/verification/WEB_QUEUED_WAKE_REVIEW_2026_12_14.json)
+
 **2026-12-13 23:54 UTC** f8628fe adds read-only observation when the prior coding TurnTimer blocks a queued self-Wake. Six focused tests and strict Clippy passed. No installed change. B4 remains pending after an extended no-send observation. Clean streak 0 of 3. Keep the existing b84cbc6 review gate separate. Qualify the cumulative recovery changes before release. Preserve A3 and B4 without resends or lane changes. [Verification](docs/verification/WEB_QUEUED_WAKE_TIMER_2026_12_13.json)
 
 **2026-12-13 23:42 UTC** Development commit e4ff20a can confirm delivery after a fresh self-Wake generation timeout. Both manual Wake and observation must be enabled for the same conversation. The reader never submits. Independent review of 76c9e91 returned PASS with 0 findings. The later isolation and contention checks have source tests only. Production remains unchanged. Clean streak 0 of 3. Preserve the exact b84cbc6 native review gate. Qualify later corrections together before promotion. Keep A3 and B4 open and never resend either delivery. [Verification](docs/verification/WEB_AUTO_RECEIPT_2026_12_13.json)
@@ -789,5 +791,5 @@ Without a connector: clone GitHub, check out the canonical development branch, i
 The machine `source_sha` identifies the qualified integration checkpoint, not the self-referential publication SHA of this document. Read actual checkout HEAD and remote refs before work.
 
 ```json
-{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"f8628fe5db3e4f9276a734e245d2a5bd2783d322","branch":"codex/wake-expired-fence-dec13","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"B84CBC6_NATIVE_REVIEW_START_REQUIRED_A3_EXPIRED_B4_ACK_UNPROVEN","next_action":"Keep the existing b84cbc6 review gate separate. Qualify the cumulative recovery changes before release. Preserve A3 and B4 without resends or lane changes."}
+{"schemaVersion":1,"milestone":"M-WEB","ticket":"WAKE-LIFECYCLE","source_sha":"193df1d715cc211dc38f91c430d8c04736071b6e","branch":"codex/wake-expired-fence-dec13","status":"IN_PROGRESS","runtime_status":"VERIFIED_AT_RECORDED_TIME","blocker":"B84CBC6_NATIVE_REVIEW_START_REQUIRED_A3_EXPIRED_B4_ACK_UNPROVEN","next_action":"Preserve the pending b84cbc6 native approval boundary and both open deliveries. Match cumulative review and producer evidence to the exact release source before promotion."}
 ```

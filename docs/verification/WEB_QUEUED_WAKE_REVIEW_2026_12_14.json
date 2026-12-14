@@ -1,0 +1,191 @@
+{
+  "recordedUtc": "2026-12-14T00:09:30Z",
+  "sourceCommit": "f8628fe5db3e4f9276a734e245d2a5bd2783d322",
+  "comparisonBase": "76c9e91981707754778a5460a09d4725d5d1b47e",
+  "scope": "Independent read-only review of queued coding-turn observation and receipt isolation only",
+  "verdict": "PASS",
+  "findings": [],
+  "reportSha256": "d8f853a139fafba12d14001927ec0e920f1dcb4b890954caa1e005d187dfeea7",
+  "sourceEvidence": "WEB_QUEUED_WAKE_TIMER_2026_12_13.json",
+  "citedBlobs": [
+    {
+      "path": "src/operator_web_auto.rs",
+      "sha": "a4c42e51ba8aa061831f4099eccc8ac86aa0abe7",
+      "ranges": [
+        [
+          234,
+          297
+        ],
+        [
+          298,
+          412
+        ],
+        [
+          413,
+          499
+        ],
+        [
+          738,
+          766
+        ],
+        [
+          873,
+          889
+        ],
+        [
+          1372,
+          1451
+        ],
+        [
+          1583,
+          1630
+        ]
+      ]
+    },
+    {
+      "path": "src/operator_web_review.rs",
+      "sha": "505ae267706d77293cc059485ca1444b4413630e",
+      "ranges": [
+        [
+          232,
+          361
+        ]
+      ]
+    },
+    {
+      "path": "src/operator_web_cli.rs",
+      "sha": "23acbc4efba901d30544cf4fe6d5d6005e045268",
+      "ranges": [
+        [
+          1445,
+          1541
+        ],
+        [
+          1542,
+          1566
+        ],
+        [
+          1567,
+          1659
+        ]
+      ]
+    },
+    {
+      "path": "src/project_task_context.rs",
+      "sha": "1d87e3f8550b355b0596317ca7fd042e0e1dd174",
+      "ranges": [
+        [
+          1,
+          18
+        ],
+        [
+          820,
+          845
+        ]
+      ]
+    },
+    {
+      "path": "src/project_task_context_checkpoint.rs",
+      "sha": "73d51146b8b01b89b93416fdf4cd653268a4233e",
+      "ranges": [
+        [
+          154,
+          166
+        ],
+        [
+          409,
+          437
+        ]
+      ]
+    },
+    {
+      "path": "src/project_mcp_task.rs",
+      "sha": "3904ce11c3104bbe5af8006b8658d6ae5824506a",
+      "ranges": [
+        [
+          25,
+          46
+        ]
+      ]
+    },
+    {
+      "path": "wake/src/runtime_reobserve.rs",
+      "sha": "4d6fd78aebe138664ff1928dc6131935dfbca4b5",
+      "ranges": [
+        [
+          63,
+          181
+        ],
+        [
+          182,
+          200
+        ]
+      ]
+    },
+    {
+      "path": "wake/src/store_reobserve.rs",
+      "sha": "38f4e73521bdc1cd1f4e5659d1c88cd6bf183785",
+      "ranges": [
+        [
+          55,
+          200
+        ],
+        [
+          201,
+          274
+        ]
+      ]
+    },
+    {
+      "path": "wake/src/store.rs",
+      "sha": "f3d5128ba4e7b1ff999431bb88842d0bab61ef4b",
+      "ranges": [
+        [
+          350,
+          475
+        ],
+        [
+          480,
+          560
+        ],
+        [
+          2184,
+          2196
+        ]
+      ]
+    },
+    {
+      "path": "wake/src/development_runtime.rs",
+      "sha": "297313a2565637a27e8e3dbafdeffa2e047f4554",
+      "ranges": [
+        [
+          1333,
+          1345
+        ],
+        [
+          1723,
+          1769
+        ],
+        [
+          1781,
+          1803
+        ]
+      ]
+    }
+  ],
+  "requestedRangesCovered": 9,
+  "reviewDelivery": {
+    "attempts": 1,
+    "result": "SCOPED_REVIEW_TIMEOUT",
+    "reconciliation": "EXACT_USER_MESSAGE_APPENDED",
+    "initial": "GENERATION_ACTIVE",
+    "intermediate": "RESPONSE_TARGET_DRIFT",
+    "pairUnchanged": true,
+    "driftCause": "UNDETERMINED",
+    "readOnlyEventVerified": true,
+    "finalResponse": "COMPLETE",
+    "request": "CLOSED",
+    "resends": 0
+  },
+  "limits": "No new coding cycle, native start approval, producer attestation, production promotion or rollback. Existing A3 and B4 remain open. Clean streak 0/3."
+}
