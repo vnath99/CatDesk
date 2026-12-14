@@ -1456,6 +1456,7 @@ fn inspect_review_response(
         |_, _, _| Ok(()),
         &catdesk_wake::runtime::read_registered_delivery_receipt,
     )
+    .map(|(value, _)| value)
 }
 
 type ReceiptReader<'a> = dyn Fn(
@@ -1478,7 +1479,13 @@ fn inspect_review_response_with(
         Option<&crate::web_work_state::WorkRecord>,
     ) -> Result<(), String>,
     read_receipt: &ReceiptReader<'_>,
-) -> Result<Value, String> {
+) -> Result<
+    (
+        Value,
+        crate::delegated::autonomy_projects::PreparedProjectScopeV1,
+    ),
+    String,
+> {
     let pending = matches!(
         mode,
         TaskObservation::PendingSubmission | TaskObservation::ReconcileSubmission
@@ -1684,7 +1691,7 @@ fn inspect_review_response_with(
     }));
     value["eventVerified"] = json!(false);
     value["reviewAuthorityGranted"] = json!(false);
-    Ok(value)
+    Ok((value, prepared))
 }
 
 pub(super) fn read_review_guarded(

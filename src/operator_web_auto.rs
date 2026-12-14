@@ -1,7 +1,7 @@
 //! Small periodic driver for the existing exact-target Web operator steps.
 //! One project can wait on its browser without holding up another project.
 
-use super::{paired_key, rollover};
+use super::{paired_key, review::AutomaticObservation, rollover};
 use crate::{
     delegated::autonomy_projects::AutonomousProjectRegistryStoreV1,
     state::SharedState,
@@ -417,6 +417,11 @@ fn reconcile_fresh_manual_timeout(
     keep_running: &dyn Fn() -> Result<(), String>,
     timeout: &Value,
     read_receipt: &super::ReceiptReader<'_>,
+    observe: impl FnOnce(
+        &str,
+        &crate::web_work_state::WorkRecord,
+        &super::review::SentGuard<'_>,
+    ) -> Result<Value, String>,
 ) -> Option<Value> {
     let project = key.project_id.as_str();
     let target = Target::new(key.target_generation, key.conversation_url.clone()).ok()?;
@@ -438,7 +443,8 @@ fn reconcile_fresh_manual_timeout(
     let id = timeout["eventId"].as_str()?;
     let consent = || require_manual_observation(workspace, key, keep_running);
     consent().ok()?;
-    let proof = super::inspect_review_response_with(
+    let original = std::cell::OnceCell::new();
+    let (proof, prepared) = super::inspect_review_response_with(
         workspace,
         project,
         id,
@@ -478,7 +484,16 @@ fn reconcile_fresh_manual_timeout(
             }
             WorkLedger::open_read_only(workspace, project)?
                 .require_ordinary_request(&record.request_id)?;
-            crate::web_work_state::execution_lane::require_owner(workspace, project, record)
+            crate::web_work_state::execution_lane::require_owner(workspace, project, record)?;
+            original.get_or_init(|| {
+                (
+                    wake.root().to_owned(),
+                    delivery.clone(),
+                    timer,
+                    record.clone(),
+                )
+            });
+            Ok(())
         },
         read_receipt,
     )
@@ -486,11 +501,100 @@ fn reconcile_fresh_manual_timeout(
     if proof["receiptCommitState"] != "COMMITTED" || proof["deliveryPhase"] != "SENT" {
         return None;
     }
+    // Do not lose a committed USER receipt if the separate response owner
+    // cannot start, loses consent or fails its CAS. No later tick retries it.
+    let response = (|| -> Option<&'static str> {
+        let (root, prior, timer, record) = original.into_inner()?;
+        let view = Store::open_read_only(&root).ok()?;
+        let sent = view.delivery(id).ok()??;
+        if sent.phase != Phase::Sent
+            || sent.event != prior.event
+            || sent.target != target
+            || sent.owner != prior.owner
+            || sent.reason.is_some()
+            || sent.message_digest != prior.message_digest
+            || sent.receipt.is_none()
+            || json!(sent.receipt) != proof["receipt"]
+        {
+            return None;
+        }
+        let ledger = WorkLedger::open_read_only(workspace, project).ok()?;
+        let check = |store: &Store| {
+            consent()?;
+            prepared
+                .revalidate_registration()
+                .map_err(|_| "WEB_REVIEW_PROJECT_CHANGED")?;
+            if store.root() != root
+                || !matches!(now().checked_sub(timer.started_utc), Some(0..=5400))
+                || view.delivery(id)?.as_ref() != Some(&sent)
+                || view.timer(id)?.as_ref() != Some(&timer)
+                || ledger.active_record()?.as_ref() != Some(&record)
+            {
+                return Err("WEB_WORK_DELIVERY_SELECTION_CHANGED".into());
+            }
+            ledger.require_ordinary_request(&record.request_id)?;
+            crate::web_work_state::execution_lane::require_owner(workspace, project, &record)
+        };
+        check(&view).ok()?;
+        let result = observe(id, &record, &check).ok()?;
+        consent().ok()?;
+        if ledger.active_record().ok()?? != record {
+            return None;
+        }
+        verified_response_state(
+            &result,
+            &sent,
+            &view.delivery(id).ok()??,
+            timer,
+            view.timer(id).ok()??,
+        )
+    })();
     Some(json!({"phase":"SENT","projectId":project,"eventId":id,
         "requestId":work["active"]["requestId"],"receipt":proof["receipt"],
         "receiptCommitState":"COMMITTED","originalTimeout":timeout,
-        "responseCompletionVerified":false,"taskCompletionVerified":false,
+        "responseState":response.unwrap_or("UNVERIFIED"),
+        "responseCompletionVerified":response==Some("COMPLETE"),"taskCompletionVerified":false,
         "retryAuthorized":false,"nativeSessionAction":"NONE"}))
+}
+
+/// The reader frame alone cannot close even the response timer. Require the
+/// exact post-CAS readback and keep task closure separate from both proofs.
+fn verified_response_state(
+    result: &Value,
+    sent: &catdesk_wake::store::Delivery,
+    current: &catdesk_wake::store::Delivery,
+    mut timer: catdesk_wake::store::TurnTimer,
+    after: catdesk_wake::store::TurnTimer,
+) -> Option<&'static str> {
+    let id = sent.event.event_id.as_str();
+    let project = sent.event.project_id.as_str();
+    let target = &sent.target;
+    let observed = &result["observation"];
+    if result["eventId"] != id
+        || result["projectId"] != project
+        || result["target"] != json!(target)
+        || result["sendAttempted"] != false
+        || observed["sendAttempted"] != false
+        || observed["alreadyComplete"] != false
+        || observed["browserStarted"] != true
+        || current != sent
+    {
+        return None;
+    }
+
+    match observed["responseState"].as_str()? {
+        "PENDING" if after == timer => Some("PENDING"),
+        "COMPLETE"
+            if after
+                .completed_utc
+                .is_some_and(|end| (timer.started_utc..=now()).contains(&end)) =>
+        {
+            timer.response_state = ResponseState::Complete;
+            timer.completed_utc = after.completed_utc;
+            (after == timer).then_some("COMPLETE")
+        }
+        _ => None,
+    }
 }
 
 fn gated_browser_step<F>(
@@ -752,7 +856,7 @@ fn tick_project_mode(
                                     workspace,
                                     project,
                                     event,
-                                    Some(check),
+                                    Some(AutomaticObservation::Waiting(check)),
                                 )
                             },
                         )
@@ -767,6 +871,14 @@ fn tick_project_mode(
                     keep,
                     &result,
                     &runtime::read_registered_delivery_receipt,
+                    |event, record, check| {
+                        super::review::reobserve_guarded(
+                            workspace,
+                            project,
+                            event,
+                            Some(AutomaticObservation::FreshManual(record, check)),
+                        )
+                    },
                 )
                 .unwrap_or(result))
             })
@@ -1406,12 +1518,12 @@ mod tests {
                 assert_eq!(id,event);
                 // Drive the real journal, checkpoint and lease preflight.
                 // Interrupt the owner at the last boundary before browser I/O.
-                let refusal=super::super::review::reobserve_guarded(root,"alpha",id,Some(&|store,actual|{
+                let refusal=super::super::review::reobserve_guarded(root,"alpha",id,Some(AutomaticObservation::Waiting(&|store,actual|{
                     assert_eq!(actual,pending);
                     guard(store,actual)?;
                     cancelled.set(true);
                     guard(store,actual)
-                }));
+                })));
                 assert_eq!(refusal.unwrap_err(),"WEB_AUTO_OWNER_STOPPED");
                 Err("WEB_AUTO_OWNER_STOPPED".into())
             });
@@ -1498,14 +1610,9 @@ mod tests {
     }
 
     #[cfg(windows)]
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn automatic_manual_wake_generation_timeout_requires_fresh_bound_receipt() {
-        crate::web_task_dispatch::tests::with_fenced_manual_wake(|root, wake, id| {
-            let key = enable_fixture_manual_wake(root, wake);
-            let work = WorkLedger::status(root, "alpha");
-            let prior = wake.delivery(id).unwrap().unwrap();
-            let timer = wake.timer(id).unwrap().unwrap();
-            let frame = json!({"action":"scoped_manual_end_turn_run", "status":"attention",
+    fn manual_timeout_frame(prior: &catdesk_wake::store::Delivery) -> Value {
+        let id = &prior.event.event_id;
+        json!({"action":"scoped_manual_end_turn_run", "status":"attention",
                 "errorCode":"SCOPED_REVIEW_TIMEOUT", "projectId":"alpha","eventId":id,
                 "targetGeneration":prior.target.generation,"targetDigest":prior.target.digest,
                 "messageSha256":prior.message_digest,"deliveryPhase":"SUBMITTING",
@@ -1514,7 +1621,98 @@ mod tests {
                 "diagnosis":{"schemaVersion":1,"lastAdapterStage":"GENERATION_ACTIVE",
                     "elapsedMs":180100,"maximumSeconds":180,"guardCheckCalls":5,
                     "guardCheckMaxMs":2,"beforeSubmitCalls":1,"beforeSubmitMaxMs":4,
-                    "timingCapped":false}});
+                    "timingCapped":false}})
+    }
+
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn automatic_manual_wake_response_requires_durable_timer_and_same_receipt() {
+        for case in [
+            "complete",
+            "pending",
+            "claim_only",
+            "wrong_event",
+            "cancel",
+            "changed_timer",
+        ] {
+            crate::web_task_dispatch::tests::with_fenced_manual_wake(|root, wake, id| {
+                let key = enable_fixture_manual_wake(root, wake);
+                WebContextStore::open(root.join(".catdesk/web-context"))
+                    .unwrap()
+                    .configure_policy("alpha", crate::web_conversation_context::ContextPressurePolicy {
+                        automatic_manual_wake_enabled: true,
+                        automatic_observation_enabled: true,
+                        ..Default::default()
+                    })
+                    .unwrap();
+                let work = WorkLedger::status(root, "alpha");
+                let prior = wake.delivery(id).unwrap().unwrap();
+                let input = manual_timeout_frame(&prior);
+                let stopped = std::cell::Cell::new(false);
+                let calls = std::cell::Cell::new(0);
+                let proof = json!({"ownedTreeExited":true,"sendAttempted":false,
+                    "persistedReceipt":{"schemaVersion":1,"eventId":id,"targetGeneration":prior.target.generation,
+                    "targetDigest":prior.target.digest,"messageDigest":prior.message_digest,
+                    "sentUtc":now(),"evidence":"EXACT_USER_MESSAGE_APPENDED"}});
+                let result = reconcile_fresh_manual_timeout(
+                    root, &key, &work,
+                    &|| if stopped.get() { Err("WEB_AUTO_OWNER_STOPPED".into()) } else { Ok(()) },
+                    &input,
+                    &|_, _, _, _, _| Ok(proof.clone()),
+                    |event, _, guard| {
+                        calls.set(calls.get() + 1);
+                        assert_eq!(event, id);
+                        guard(wake)?;
+                        match case {
+                            "complete" | "wrong_event" => wake.complete_timer(id)?,
+                            "cancel" => {
+                                stopped.set(true);
+                                guard(wake)?;
+                                panic!("cancel ignored")
+                            }
+                            "changed_timer" => {
+                                wake.set_timer_response_state(id, ResponseState::Attention)?;
+                                guard(wake)?;
+                                panic!("changed timer ignored")
+                            }
+                            _ => {}
+                        }
+                        Ok(json!({"eventId":if case == "wrong_event" {"wrong"} else {id},"projectId":"alpha",
+                            "target":prior.target,"sendAttempted":false,"observation":{"sendAttempted":false,
+                            "browserStarted":true,"alreadyComplete":false,
+                            "responseState":if case == "pending" {"PENDING"} else {"COMPLETE"}}}))
+                    },
+                ).unwrap();
+                assert_eq!(calls.get(), 1);
+                let expected = match case {
+                    "complete" => "COMPLETE",
+                    "pending" => "PENDING",
+                    _ => "UNVERIFIED",
+                };
+                assert_eq!(result["responseState"], expected);
+                assert_eq!(result["responseCompletionVerified"], case == "complete");
+                assert_eq!(result["phase"], "SENT");
+                assert_eq!(result["retryAuthorized"], false);
+                assert_eq!(result["taskCompletionVerified"], false);
+                assert_eq!(WorkLedger::status(root, "alpha"), work);
+                assert!(reconcile_fresh_manual_timeout(
+                    root, &key, &work, &|| Ok(()), &input,
+                    &|_, _, _, _, _| panic!("second receipt read"),
+                    |_, _, _| panic!("second observation"),
+                ).is_none());
+            }).await;
+        }
+    }
+
+    #[cfg(windows)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn automatic_manual_wake_generation_timeout_requires_fresh_bound_receipt() {
+        crate::web_task_dispatch::tests::with_fenced_manual_wake(|root, wake, id| {
+            let key = enable_fixture_manual_wake(root, wake);
+            let work = WorkLedger::status(root, "alpha");
+            let prior = wake.delivery(id).unwrap().unwrap();
+            let timer = wake.timer(id).unwrap().unwrap();
+            let frame = manual_timeout_frame(&prior);
             let policy = |manual, observe, rollover| {
                 WebContextStore::open(root.join(".catdesk/web-context"))
                     .unwrap()
@@ -1531,7 +1729,35 @@ mod tests {
             };
             let attempt =
                 |input: &Value, snapshot: &Value, reader: &super::super::ReceiptReader<'_>| {
-                    reconcile_fresh_manual_timeout(root, &key, snapshot, &|| Ok(()), input, reader)
+                    reconcile_fresh_manual_timeout(
+                        root,
+                        &key,
+                        snapshot,
+                        &|| Ok(()),
+                        input,
+                        reader,
+                        |event, record, guard| {
+                            assert_eq!(event, id);
+                            assert_eq!(record.event_id, work["active"]["eventId"]);
+                            guard(wake)?;
+                            // Real lease, target and journal. Cancel before acquiring the browser.
+                            let checked = std::cell::Cell::new(false);
+                            let observation = super::super::review::reobserve_guarded(
+                                root,
+                                "alpha",
+                                event,
+                                Some(AutomaticObservation::FreshManual(record, &|store| {
+                                    guard(store)?;
+                                    if checked.replace(true) {
+                                        return Err("WEB_AUTO_OWNER_STOPPED".into());
+                                    }
+                                    Ok(())
+                                })),
+                            );
+                            assert_eq!(observation.unwrap_err(), "WEB_AUTO_OWNER_STOPPED");
+                            Err("WEB_AUTO_OWNER_STOPPED".into())
+                        },
+                    )
                 };
             let never: &super::super::ReceiptReader<'_> =
                 &|_, _, _, _, _| panic!("unadmitted reader");
@@ -1624,7 +1850,8 @@ mod tests {
                     &|_, _, _, _, _| {
                         stopped.set(true);
                         Ok(proof.clone())
-                    }
+                    },
+                    |_, _, _| panic!("cancelled before receipt"),
                 )
                 .is_none()
             );
@@ -1641,6 +1868,7 @@ mod tests {
             })
             .unwrap();
             assert_eq!(result["originalTimeout"], frame);
+            assert_eq!(result["responseState"], "UNVERIFIED");
             assert_eq!(result["phase"], "SENT");
             assert_eq!(result["retryAuthorized"], false);
             assert_eq!(result["responseCompletionVerified"], false);

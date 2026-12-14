@@ -236,13 +236,20 @@ pub(super) fn reobserve(workspace: &Path, project: &str, event: &str) -> Result<
 pub(super) type WaitingGuard<'a> =
     dyn Fn(&catdesk_wake::store::Store, &catdesk_wake::protocol::Event) -> Result<(), String> + 'a;
 
-/// Automatic admission is narrower than the operator's explicit observation.
-/// Require a proven waiting intent before the reader can acquire its owner.
+pub(super) type SentGuard<'a> = dyn Fn(&catdesk_wake::store::Store) -> Result<(), String> + 'a;
+
+pub(super) enum AutomaticObservation<'a> {
+    Waiting(&'a WaitingGuard<'a>),
+    FreshManual(&'a crate::web_work_state::WorkRecord, &'a SentGuard<'a>),
+}
+
+/// An automatic read must prove either a waiting intent or the exact manual
+/// delivery just reconciled by this tick. Neither selects historical work.
 pub(super) fn reobserve_guarded(
     workspace: &Path,
     project: &str,
     event: &str,
-    automatic: Option<&WaitingGuard<'_>>,
+    automatic: Option<AutomaticObservation<'_>>,
 ) -> Result<Value, String> {
     let lease = crate::operator_facade::acquire_web_work_lease(workspace, project)?;
     let key = paired_key(workspace, project)?;
@@ -310,18 +317,35 @@ pub(super) fn reobserve_guarded(
             .map(Some)
     };
     let pending = waiting()?;
-    let check_wait = || {
-        if let Some(authorize) = automatic {
-            authorize(
-                &store,
-                pending
-                    .as_ref()
-                    .ok_or("WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT")?,
-            )?;
+    let check_wait = || match &automatic {
+        None => Ok(()),
+        Some(AutomaticObservation::Waiting(authorize)) => authorize(
+            &store,
+            pending
+                .as_ref()
+                .ok_or("WEB_TASK_MANUAL_WAKE_NO_PENDING_INTENT")?,
+        ),
+        Some(AutomaticObservation::FreshManual(record, authorize)) => {
+            if pending.is_some() {
+                return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
+            }
+            lease.check_source_task(&record.target, &target, &record.event_id)?;
+            authorize(&store)
+        }
+    };
+    // Receipt reconciliation released its work lease before we acquired this
+    // one. Re-prove the call under this lease, outside the registration lock.
+    let check_manual = || {
+        if let Some(AutomaticObservation::FreshManual(record, _)) = &automatic {
+            let scope = resolve_registered_project_from_control_root(workspace, project)
+                .map_err(|_| "WEB_REVIEW_PROJECT_UNAVAILABLE")?;
+            let sent = store.delivery(event)?.ok_or("WEB_REVIEW_EVENT_MISSING")?;
+            crate::project_mcp_task::require_journaled_manual_wake(&scope, record, &sent)?;
         }
         Ok::<(), String>(())
     };
     check_wait()?;
+    check_manual()?;
     let result = catdesk_wake::runtime::reobserve_task_response_guarded(
         &store,
         project,
@@ -333,6 +357,7 @@ pub(super) fn reobserve_guarded(
             check_pair()
         },
         |commit| {
+            check_manual()?;
             if pending.is_some() && waiting()? != pending {
                 return Err("WEB_REVIEW_TASK_BINDING_CHANGED".into());
             }
