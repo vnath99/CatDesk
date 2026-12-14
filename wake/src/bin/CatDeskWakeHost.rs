@@ -289,6 +289,40 @@ fn guarded_install_store(
     Ok((guard, store))
 }
 
+// Stdio::null directs the resident host's own output to NUL, but on Windows
+// it does not exclude *other* inheritable handles from CreateProcess. Keep the
+// short-lived CLI's redirected pipes usable here without passing them to --host.
+#[cfg(windows)]
+fn isolate_cli_pipes() -> Result<()> {
+    use std::ffi::c_void;
+    const STD_INPUT_HANDLE: u32 = -10_i32 as u32;
+    const STD_OUTPUT_HANDLE: u32 = -11_i32 as u32;
+    const STD_ERROR_HANDLE: u32 = -12_i32 as u32;
+    const FILE_TYPE_PIPE: u32 = 3;
+    const HANDLE_FLAG_INHERIT: u32 = 1;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetStdHandle(which: u32) -> *mut c_void;
+        fn GetFileType(handle: *mut c_void) -> u32;
+        fn SetHandleInformation(handle: *mut c_void, mask: u32, flags: u32) -> i32;
+    }
+    for which in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: borrowed process handles, before launching any worker.
+        // Change only the inheritance bit. Never close or redirect a stream.
+        let handle = unsafe { GetStdHandle(which) };
+        if handle.is_null() {
+            continue;
+        }
+        if handle as isize == -1
+            || (unsafe { GetFileType(handle) } == FILE_TYPE_PIPE
+                && unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0)
+        {
+            return Err("HOST_CLI_PIPE_ISOLATION_FAILED".into());
+        }
+    }
+    Ok(())
+}
+
 fn main() {
     if let Err(error) = execute() {
         println!("{}", serde_json::json!({"error": error}));
@@ -504,6 +538,8 @@ fn execute() -> Result<()> {
                 "MANUAL WAKE DEBUG — CatDesk diagnostic test-event {} — NOT natural acceptance.",
                 id
             );
+            #[cfg(windows)]
+            isolate_cli_pipes()?;
             let event = store.produce_expected(id, "catdesk", "test", &message, &expected)?;
             runtime::start_installed(&store)?;
             println!(
@@ -517,6 +553,8 @@ fn execute() -> Result<()> {
         // explicit start may override an operator stop or pause. Keep the
         // intent read and start under the same native install lease.
         [command] if command == "recover-if-running" => {
+            #[cfg(windows)]
+            isolate_cli_pipes()?;
             let requested = runtime::start_installed_only_if_desired_running(&store)?;
             println!(
                 "{}",
@@ -524,7 +562,11 @@ fn execute() -> Result<()> {
             );
             return Ok(());
         }
-        [command] if command == "start" => runtime::start_installed(&store)?,
+        [command] if command == "start" => {
+            #[cfg(windows)]
+            isolate_cli_pipes()?;
+            runtime::start_installed(&store)?;
+        }
         [command] if command == "pause" => runtime::control(&store, "PAUSED")?,
         [command] if command == "resume" => runtime::control(&store, "RUNNING")?,
         [command] if command == "stop" => runtime::control(&store, "STOPPED")?,

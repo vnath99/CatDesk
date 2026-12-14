@@ -160,3 +160,98 @@ fn recovery_respects_persisted_intent_without_starting_unrequested_work() {
     drop(store);
     fs::remove_dir_all(base).unwrap();
 }
+
+#[cfg(windows)]
+#[test]
+fn resident_host_releases_the_recovery_cli_output_pipes() {
+    use catdesk_wake::runtime;
+    use serde_json::json;
+    use sha2::{Digest, Sha256};
+    use std::{
+        process::Stdio,
+        sync::mpsc,
+        thread,
+        time::{Duration, Instant},
+    };
+
+    let base = std::env::temp_dir().join(format!("catdesk-recovery-pipes-{}", std::process::id()));
+    fs::create_dir(&base).unwrap();
+    let root = base.join("CatDeskWake");
+    let store = Store::open_scoped_for_test(&root, &base).unwrap();
+    store.initialize().unwrap();
+    store
+        .set_target("catdesk", 0, "https://chatgpt.com/c/fixture")
+        .unwrap();
+    let package = root.join("versions/fixture");
+    fs::create_dir_all(&package).unwrap();
+    let exe = package.join("CatDeskWakeHost.exe");
+    fs::copy(env!("CARGO_BIN_EXE_CatDeskWakeHost"), &exe).unwrap();
+    // A real selected executable with no activation, event or browser.
+    for name in ["adapter.py", "wake_bridge.py"] {
+        fs::write(package.join(name), b"# inert").unwrap();
+    }
+    let hash = format!("{:x}", Sha256::digest(b"# inert"));
+    let host = format!("{:x}", Sha256::digest(fs::read(&exe).unwrap()));
+    fs::write(package.join("manifest.json"), json!({
+        "schemaVersion":1, "artifacts":{"adapter.py":hash,"wake_bridge.py":hash,"CatDeskWakeHost.exe":host}
+    }).to_string()).unwrap();
+    fs::write(root.join("current.json"), json!({
+        "schemaVersion":1,"directory":"fixture","hostSha256":host,"adapterSha256":hash,"wakeBridgeSha256":hash
+    }).to_string()).unwrap();
+
+    runtime::control(&store, "RUNNING").unwrap();
+    let mut child = Command::new(&exe)
+        .arg("recover-if-running")
+        .env("LOCALAPPDATA", &base)
+        .env("CATDESK_WAKE_TEST_ONLY_ROOT_PARENT", &base)
+        .current_dir(&base)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while matches!(child.try_wait(), Ok(None)) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(25));
+    }
+    let exited = matches!(child.try_wait(), Ok(Some(_)));
+    if !exited {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    // Match the launcher's separate, bounded drain *after* CLI exit. Always
+    // stop the isolated resident before asserting, including on regression.
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(child.wait_with_output());
+    });
+    let drained = rx.recv_timeout(Duration::from_secs(2));
+    let live = runtime::status(&store);
+    runtime::control(&store, "STOPPED").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while store.host_lock().is_err() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(50));
+    }
+    assert!(store.host_lock().is_ok());
+    assert!(store.events().unwrap().is_empty());
+    assert!(!root.join("browser-profile").exists());
+    drop(store);
+    // The singleton lease is released just before Windows unmaps the image.
+    while exe.exists() && fs::remove_file(&exe).is_err() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(50));
+    }
+    fs::remove_dir_all(base).unwrap();
+
+    assert!(exited);
+    let status = live.unwrap();
+    assert_eq!(status.host, "RUNNING");
+    assert_ne!(status.pid, 0);
+    let output = drained
+        .expect("CLI streams remained open in the resident")
+        .unwrap();
+    assert!(output.status.success() && output.stderr.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
+        json!({"ok":true,"runningRequested":true})
+    );
+}
