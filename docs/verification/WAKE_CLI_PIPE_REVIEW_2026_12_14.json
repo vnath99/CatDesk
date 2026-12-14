@@ -1,0 +1,175 @@
+{
+  "recordedUtc": "2026-12-14T00:57:30.304796+00:00",
+  "sourceCommit": "a873d412d9e8a97629fc33c2a3709fbce6ab7777",
+  "baseCommit": "632c5c74400ebbf1eb7fe334bb6aa804ef960c6e",
+  "scope": "Independent public-source delta review of the Windows Wake CLI pipe change and test only",
+  "verdict": "PASS",
+  "findings": 0,
+  "reportSha256": "78ccb703fc09c8e79084af673162f4f465b1d73813149fbee756b84b7280584b",
+  "inspectedPaths": [
+    {
+      "path": "wake/src/bin/CatDeskWakeHost.rs",
+      "blobSha": "33211a2b2cae8d3e1324d4ac77518466535381c7",
+      "ranges": [
+        {
+          "startLine": 292,
+          "endLine": 341
+        },
+        {
+          "startLine": 342,
+          "endLine": 418
+        },
+        {
+          "startLine": 525,
+          "endLine": 573
+        }
+      ]
+    },
+    {
+      "path": "wake/tests/manual_cli.rs",
+      "blobSha": "04c4fda85f9d8a6626899b557dfb0150423dfe7e",
+      "ranges": [
+        {
+          "startLine": 164,
+          "endLine": 257
+        }
+      ]
+    },
+    {
+      "path": "wake/src/runtime.rs",
+      "blobSha": "7d4942ce5062236cbc1d348478a849775c69c024",
+      "ranges": [
+        {
+          "startLine": 607,
+          "endLine": 647
+        },
+        {
+          "startLine": 648,
+          "endLine": 657
+        },
+        {
+          "startLine": 659,
+          "endLine": 730
+        },
+        {
+          "startLine": 1043,
+          "endLine": 1130
+        },
+        {
+          "startLine": 1172,
+          "endLine": 1225
+        }
+      ]
+    },
+    {
+      "path": "scripts/start-catdesk-stack.ps1",
+      "blobSha": "67f814dec23073bcc69ff5c012eaffc63c659a09",
+      "ranges": [
+        {
+          "startLine": 66,
+          "endLine": 133
+        },
+        {
+          "startLine": 134,
+          "endLine": 153
+        },
+        {
+          "startLine": 195,
+          "endLine": 257
+        },
+        {
+          "startLine": 258,
+          "endLine": 286
+        },
+        {
+          "startLine": 287,
+          "endLine": 336
+        }
+      ]
+    }
+  ],
+  "requiredRanges": {
+    "wake/src/bin/CatDeskWakeHost.rs": [
+      [
+        292,
+        341
+      ],
+      [
+        525,
+        573
+      ]
+    ],
+    "wake/tests/manual_cli.rs": [
+      [
+        164,
+        257
+      ]
+    ],
+    "wake/src/runtime.rs": [
+      [
+        648,
+        657
+      ],
+      [
+        1172,
+        1225
+      ]
+    ],
+    "scripts/start-catdesk-stack.ps1": [
+      [
+        134,
+        153
+      ],
+      [
+        258,
+        286
+      ]
+    ]
+  },
+  "reconciliation": {
+    "sends": 1,
+    "terminalSenderStatus": "SCOPED_REVIEW_TIMEOUT",
+    "receipt": "EXACT_USER_MESSAGE_APPENDED",
+    "verifiedTargetAndMessage": true,
+    "observations": [
+      "GENERATION_ACTIVE",
+      "COMPLETE"
+    ],
+    "responseEventVerified": true,
+    "phase": "CLOSED",
+    "resends": 0
+  },
+  "evidence": {
+    "run": "27e740129310ec2979acb2d6ab2a67992918d4139f87d107400540a4d5fb35fc",
+    "reconcile": "6e4f9fe68d6294b94006184a14e855f3b64c2e9e2d79d25ec7b291f3f86e57fd",
+    "reobserve": "3721c12cf5e1c2d0d87be9d9c5cc438a018693f94c220db3aa39df08e0460eed",
+    "reobserve-final": "531f0286891d68e17beaf7d9a93281e04349e8865c2413d0886358e3c8d89acb",
+    "read": "736fe26bc3ad3af2e15cfcda3b43daf2b1bff035f82b5d036ffae857a8c0d8a5",
+    "resolve": "bf9464e2f47d53c9f37645f76a12fec7760193b48e037a9a955d3e2e7b55008f"
+  },
+  "windowsBroker": {
+    "service": "CatDeskWakeInstallBroker",
+    "scmReported": "Stopped",
+    "servicePid": 0,
+    "scmImagePathVisible": false,
+    "fixedProgramFilesPathSha256": "9535a7185341b8683a01a4920eb5c3823f10c9bbcdaaf715e28554692bc46d3c",
+    "sourceBinding": "5965face75d42931eaac8d0a7dc995db8bf9a5bf",
+    "checks": [
+      "The fixed image hash matches the recorded broker. The service query did not return its binary path. This is not fresh service attestation.",
+      "At the recorded broker revision runtime_same_state_install.rs:780 rejects the original selected image as its own fallback. Use a distinct qualified working previous package.",
+      "At lines 853-855 the same broker rejects a named WakeHost during acquisition. install_broker_legacy_owner.rs:23 names CatDeskWakeHost.exe. A client of this name waiting for selection is itself a conflict.",
+      "The new Wake CLI at line 228 calls update_fixed_broker_local_once. The existing catdesk.exe maintenance role at src/operator_wake_broker.rs:205 accepts a signed frame. It does not forward a local-user request.",
+      "Keep the current fallback. Verify candidate and previous protected intake and a compatible submitting role before any selection. Never rename the host, bypass its inventory or retry previous generations. No new signature requested."
+    ]
+  },
+  "status": {
+    "backendSource": "a778ad3796fdc17be3ef531a94d0ca57a17a835b",
+    "backendReviewStart": "APPROVAL_REQUIRED",
+    "newProductionActions": 0,
+    "installedCleanCycles": 0,
+    "cyclesRequired": 3,
+    "newSelfWakes": 0,
+    "installedRestartVerified": false,
+    "rollbackExercised": false
+  }
+}
