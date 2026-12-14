@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-14 01:21 UTC** Development d0c94ad only. From the eligible CatDesk maintenance controller use operator wake-broker preflight-local-update --request-file <absolute-local-file> --expected-request-sha256 <lowercase-sha256>. WAKE_LOCAL_UPDATE_PREFLIGHT_ONLY does not start the broker or approve a release. Only a separately qualified fresh ordinary selection can use update-local-once with the same two parameters. On uncertainty preserve the exact attempt and query its result. Never retry, use the Host-named client for the original broker or substitute a signed frame. [Verification](docs/verification/WAKE_MAINTENANCE_LOCAL_SELECTION_2026_12_14.json)
+
 **2026-12-14 00:57 UTC** For the fixed broker image 9535a718, do not invoke update-local-once from CatDeskWakeHost.exe. The waiting client conflicts with the broker inventory. Do not rename it or substitute a local request for a signed maintenance frame. Retain the qualified distinct fallback. The completed first selection stays closed. [Verification](docs/verification/WAKE_CLI_PIPE_REVIEW_2026_12_14.json)
 
 **2026-12-14 00:45 UTC** On a bounded recovery output drain timeout, check Wake status, the live owner and persisted intent before any action. The original helper may have started the host. Do not issue another start or replay a Wake. The development fix requires a compatible selected host before logon testing. [Verification](docs/verification/WAKE_CONDITIONAL_OWNER_2026_12_14.json)

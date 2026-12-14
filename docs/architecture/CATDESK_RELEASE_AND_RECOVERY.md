@@ -1,5 +1,7 @@
 # CatDesk — Release, Diagnostics and Recovery
 
+**2026-12-14 01:21 UTC** Use the existing CatDesk maintenance controller to present an enrolled local Wake selection to the fixed native updater. Keep the signed command separate. The original broker must see a quiet host inventory, a distinct recorded previous release and all five protected receipts. Compare both package views before a fresh start. Retained attempts still use the original result fence. [Qualification and limits](../verification/WAKE_MAINTENANCE_LOCAL_SELECTION_2026_12_14.json)
+
 **2026-12-14 00:45 UTC** Keep the two-second output drain. The Windows CLI must keep redirected pipes out of the long-lived host. A successful child exit alone cannot prove complete output. Require a real selected package with nonempty targets in recovery tests. Maintain separate WakeHost and backend promotion evidence. [Windows qualification](../verification/WAKE_CONDITIONAL_OWNER_2026_12_14.json)
 
 **2026-12-13 17:51 UTC** Qualify and select a WakeHost supporting recover-if-running before deploying the corresponding launcher. Verify preservation of stop and pause, permitted owner recovery and scoped Web delivery after logon. Fixtures do not satisfy installed acceptance. [Wake recovery evidence](../verification/WAKE_RECOVERY_INTENT_2026_12_13.json)

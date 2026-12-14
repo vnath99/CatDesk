@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-14 01:21 UTC** The frozen controller confirmed the broker image, policy and delegated update setting without starting the service. Passed 34 scoped tests and two strict Clippy checks. The independent review closed after one confirmed delivery. Verified eight source blobs and seven requested ranges. No signing or installation. [Verification](docs/verification/WAKE_MAINTENANCE_LOCAL_SELECTION_2026_12_14.json)
+
 **2026-12-14 00:57 UTC** A single scoped review timed out. Reconciliation proved EXACT_USER_MESSAGE_APPENDED. The first observation found active generation. The second proved completion. Readback matched the event, and the reviewer found no defects. The fixed broker file matched its recorded hash. The service was stopped with PID 0. Its SCM path was unavailable. [Verification](docs/verification/WAKE_CLI_PIPE_REVIEW_2026_12_14.json)
 
 **2026-12-14 00:45 UTC** The original helper exited successfully but both pipes stayed open for 2.469 seconds, closing after stop. Three CLI tests and strict Clippy passed on the final build. Two isolated runs verified owner reuse, pause, stop, stale heartbeat recovery and original handle exits. The fixture digest reported by the harness was shadowed. Independent file identity, bytes and both target records matched. [Verification](docs/verification/WAKE_CONDITIONAL_OWNER_2026_12_14.json)
@@ -2110,3 +2112,11 @@ Evidence: [docs/verification/WAKE_CONDITIONAL_OWNER_2026_12_14.json](docs/verifi
 Agent: Codex. Source: d5fc933dd7787cc750c14dfc417883f52b0b0a2d. Outcome: partial. The independent reviewer passed the a873d41 Windows Wake CLI delta. Four Git blobs and all seven requested ranges matched. The review closed after one delivery. Installed acceptance remains open.. Next: First complete the exact a778ad3 report-only native start and matching backend producer. Preserve pending A3 and B4. Separately verify the Wake submission role, distinct working fallback and protected intake before any selection..
 
 Evidence: [docs/verification/WAKE_CLI_PIPE_REVIEW_2026_12_14.json](docs/verification/WAKE_CLI_PIPE_REVIEW_2026_12_14.json); command: Check the exact sent receipt, completed response, seven Git ranges, closure, fixed image and broker compatibility; exit 0; SHA-256 ee00a036eaf8e9c0a1bde577a375a21b0ea7f5d95f5d2e2131af8abde61fabd4.
+
+<!-- catdesk-activity:dec14-local-selection-broker-compatibility sha256:7e3c45462d21070833898b5a76ce0db04877923d7bc01fdb4cd46ebb2915ec3b -->
+
+## 2026-12-14T01:21:05.274866+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: d0c94adf602da0693baeadf309733841f327cef2. Outcome: partial. Independent source review passed for d0c94ad. The existing CatDesk maintenance controller can now preflight and submit a hash-pinned local Wake selection using the enrolled policy. The installed service and policy passed read-only inspection. No selection was made.. Next: Complete the a778ad3 backend report-only native start, producer and guarded promotion independently. Preserve A3 and B4. Qualify the maintenance controller, Wake candidate, distinct working fallback and protected intake before selection..
+
+Evidence: [docs/verification/WAKE_MAINTENANCE_LOCAL_SELECTION_2026_12_14.json](docs/verification/WAKE_MAINTENANCE_LOCAL_SELECTION_2026_12_14.json); command: Run scoped Windows controller, broker client and paired intake tests, strict Clippy, verify retained preflight and review citations; exit 0; SHA-256 1c96ec2be9c0045b3c4d2db9f380ebc03d019e3ee693be2718503869bf980f8f.

@@ -1,0 +1,240 @@
+{
+  "schemaVersion": 1,
+  "recordedUtc": "2026-12-14T01:21:05.274866+00:00",
+  "sourceCommit": "d0c94adf602da0693baeadf309733841f327cef2",
+  "base": "ad39456ce50371199500d2f1fcf43f520fa4439c",
+  "scope": "Source and disposable Windows qualification of the local Wake selection client. No installed update, signed selection or production trial.",
+  "changes": [
+    "Existing maintenance controller accepts separate hash-pinned preflight-local-update and update-local-once operations for ordinary V3 selection. The native updater checks the enrolled user and protected evidence before any fresh request.",
+    "The previous signed interface still requires the signed frame. Local selection rejects reconstruction and rollback. Attempts with uncertain results remain fenced.",
+    "For the original fixed broker, verify the live process inventory and a distinct recorded predecessor. Compare the installed and fixed package observations with the full protected receipt set. Refuse any mismatch."
+  ],
+  "readOnlyProductionPreflight": {
+    "observedUtc": "2026-12-14T01:03:30.471476+00:00",
+    "controllerSha256": "ebfa411090d3aa7829ea61560938a46cb41cef5ed02afbd9904e46d43d1d8df3",
+    "brokerImageSha256": "9535a7185341b8683a01a4920eb5c3823f10c9bbcdaaf715e28554692bc46d3c",
+    "policySha256": "6508ffc30ade16dddf0de652d56c9fbb6d9ff3d3cbef492c8caa733560517dc9",
+    "localUserUpdatesAuthorized": true,
+    "serviceStarted": false,
+    "approvalSubmitted": false,
+    "selectionChanged": false,
+    "stdoutSha256": "97b8133c5a5c0d78f5054f5e69ede71693b006a6cefa0f5576b6cb5288c1b164"
+  },
+  "checks": {
+    "native": {
+      "testPasses": 23,
+      "sha256": "237581290c5deacaaa4a488c14dabdd72f526c3bbb7375c82c0087f81040c7a7",
+      "exitCode": 0
+    },
+    "facade2": {
+      "testPasses": 8,
+      "sha256": "c542b66dc70c29dd57f0364a5014a85510fbb208859ab655efd213173ee81d89",
+      "exitCode": 0
+    },
+    "mirror2": {
+      "testPasses": 3,
+      "sha256": "8a30ca8e32964ac5027d943018c4af7318a86fe0d1b1c8e8990afeda2208d36a",
+      "exitCode": 0
+    },
+    "wake-lint": {
+      "testPasses": 0,
+      "sha256": "0f29fefcf40b98e700e5bb94c9e408064bfdb22dac4d62a5ba05f28b330f5750",
+      "exitCode": 0
+    },
+    "controller-lint": {
+      "testPasses": 0,
+      "sha256": "7f77b23cc785b880d488b0451843ba06698d79a484ac12b95eed56983d8843a7",
+      "exitCode": 0
+    }
+  },
+  "sourceBlobs": {
+    "src/operator_wake_broker.rs": "edc581e4ba906a8d4b7def17690bd3303f786e4a",
+    "wake/src/install_broker_client.rs": "45dfecfd238cb5f1b5fc53ec97820688f536a8d5",
+    "wake/src/runtime_same_state_install_tests.rs": "bc418790ab0ca84b16f7a1d8361b6ec4d8d375e9"
+  },
+  "testScope": "23 Windows broker-client tests, 8 controller tests, 3 disposable selection tests and both strict Clippy gates. The controller and Wake tests used the same changed production sources. A test-only Rust match was corrected before the controller tests ran. A Cargo filter syntax error was corrected before the three disposable tests ran. Both original failures were retained.",
+  "integration": "A disposable installed copy and separate broker inbox agreed. Changing only the inbox copy caused refusal without changing current.json. User-writable receipts failed the protected intake check. Separate enrolled fixture selection and rollback both completed stopped.",
+  "review": {
+    "source": "d0c94adf602da0693baeadf309733841f327cef2",
+    "scope": "Read-only public-source delta",
+    "verdict": "PASS",
+    "findings": 0,
+    "inspectedPaths": [
+      {
+        "path": "src/operator_wake_broker.rs",
+        "blobSha": "edc581e4ba906a8d4b7def17690bd3303f786e4a",
+        "ranges": [
+          {
+            "startLine": 1,
+            "endLine": 303
+          },
+          {
+            "startLine": 434,
+            "endLine": 517
+          }
+        ]
+      },
+      {
+        "path": "wake/src/install_broker_client.rs",
+        "blobSha": "45dfecfd238cb5f1b5fc53ec97820688f536a8d5",
+        "ranges": [
+          {
+            "startLine": 954,
+            "endLine": 1105
+          },
+          {
+            "startLine": 1252,
+            "endLine": 1307
+          },
+          {
+            "startLine": 1373,
+            "endLine": 1517
+          },
+          {
+            "startLine": 1543,
+            "endLine": 1819
+          },
+          {
+            "startLine": 1953,
+            "endLine": 2139
+          },
+          {
+            "startLine": 2150,
+            "endLine": 2202
+          }
+        ]
+      },
+      {
+        "path": "wake/src/runtime_same_state_install_tests.rs",
+        "blobSha": "bc418790ab0ca84b16f7a1d8361b6ec4d8d375e9",
+        "ranges": [
+          {
+            "startLine": 627,
+            "endLine": 692
+          }
+        ]
+      },
+      {
+        "path": "wake/src/install_broker_policy.rs",
+        "blobSha": "b67a1c2e11c8469e2fa13c425955e5811b5d8685",
+        "ranges": [
+          {
+            "startLine": 850,
+            "endLine": 925
+          }
+        ]
+      },
+      {
+        "path": "wake/src/install_broker_lifecycle.rs",
+        "blobSha": "3c751c6d7d08015e0918fb64e24f7a373e4ae456",
+        "ranges": [
+          {
+            "startLine": 60,
+            "endLine": 99
+          },
+          {
+            "startLine": 125,
+            "endLine": 242
+          }
+        ]
+      },
+      {
+        "path": "wake/src/install_broker_operator.rs",
+        "blobSha": "f828e6a983fcfa7fba20af6c0dae5950dc3c9523",
+        "ranges": [
+          {
+            "startLine": 220,
+            "endLine": 286
+          },
+          {
+            "startLine": 477,
+            "endLine": 590
+          }
+        ]
+      },
+      {
+        "path": "wake/src/runtime_same_state_install.rs",
+        "blobSha": "886017af931fc91b9aa9762d656ef94597ac9576",
+        "ranges": [
+          {
+            "startLine": 352,
+            "endLine": 856
+          }
+        ]
+      },
+      {
+        "path": "wake/src/runtime.rs",
+        "blobSha": "7d4942ce5062236cbc1d348478a849775c69c024",
+        "ranges": [
+          {
+            "startLine": 1,
+            "endLine": 110
+          }
+        ]
+      }
+    ],
+    "requiredRanges": {
+      "src/operator_wake_broker.rs": [
+        [
+          1,
+          264
+        ],
+        [
+          434,
+          517
+        ]
+      ],
+      "wake/src/install_broker_client.rs": [
+        [
+          1252,
+          1307
+        ],
+        [
+          1373,
+          1505
+        ],
+        [
+          1777,
+          1819
+        ],
+        [
+          2150,
+          2202
+        ]
+      ],
+      "wake/src/runtime_same_state_install_tests.rs": [
+        [
+          627,
+          692
+        ]
+      ]
+    },
+    "sha256": "4efb1f36821b27018a306dfec416aed167b0c536373d89a18072167c6c4df688",
+    "phase": "CLOSED",
+    "senderStatus": "SCOPED_REVIEW_TIMEOUT",
+    "sends": 1,
+    "retries": 0,
+    "receipt": "EXACT_USER_MESSAGE_APPENDED",
+    "readback": [
+      "PENDING",
+      "PENDING",
+      "COMPLETE"
+    ],
+    "eventVerified": true
+  },
+  "release": {
+    "installedChange": false,
+    "newWakePackageAccepted": false,
+    "pendingBackendSource": "a778ad3796fdc17be3ef531a94d0ca57a17a835b",
+    "installedBackendSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+    "uninterruptedInstalledCycles": 0,
+    "required": 3,
+    "productionRestart": false,
+    "liveRollback": false,
+    "remaining": [
+      "The existing backend source contract still needs native start and a matching producer attestation. Its scope excludes these later Wake changes.",
+      "Use the qualified controller only after package-specific verification and independent review, a distinct working fallback, protected receipt publication, quiescence and fresh native preflight. Never reuse the prior selection request.",
+      "No new Web coding task ran. Preserve A3 expiry and B4 delivery awaiting independent continuation evidence."
+    ]
+  }
+}
