@@ -304,7 +304,107 @@ try{
  $invalidSibling=Layer (Invoke-Doctor) 'PROJECT_REGISTRY'
  Require ($invalidSibling.facts.workReadiness[0].workState -ceq 'METADATA_UNAVAILABLE_OR_INVALID' -and $invalidSibling.facts.workReadiness[1].taskPreflightCandidate) 'malformed sibling ledger disabled the valid project'
  Require (($human -join "`n") -notmatch 'operator web projects|operator web-dev-runtime login' -and @($human | Where-Object {$_ -match '^(PROJECT_REGISTRY|WAKE_QUEUE|BROWSER): .*next=operator web status'}).Count -eq 3) 'human diagnostics suggested unsupported actions'
+ [IO.File]::WriteAllBytes($alphaLedger,$fixturePins[$alphaLedger])
+ # The run suffix is an independent fixture for Rust safe_run_segment("task-beta").
+ $journalDir=Join-Path $betaGrantDirectory 'journal/task-beta-a664d9a8044b02f1'
+ [void][IO.Directory]::CreateDirectory($journalDir)
+ [void][IO.Directory]::CreateDirectory((Join-Path $wakeRoot 'turns'))
+ $journalPath=Join-Path $journalDir 'tool_calls.json'
+ $source=$betaDelivery.event.eventId
+ $turn='test-turn'
+ $intent='wake-intent-'+(Digest ('["beta","'+$source+'","'+$turn+'","MANUAL_END_TURN"]'))
+ $call=@{schemaVersion=1;runId='task-beta';toolCallId='first';toolName='wake.manual_end_turn';status='COMPLETED';
+    outcomeSummary="manual Wake intent $intent recorded; delivery unverified"}
+ $body="CatDesk manual continuation. Project: beta Request: request-beta Task: task-beta Source event: $source Source turn: $turn Continue this project's unfinished authorized task using its existing handoff and current grants. Preserve task ownership and reconcile unknown outcomes before further execution."
+ $clock=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+ $wakeEvent=@{schemaVersion=1;eventId=$intent;projectId='beta';eventType='engineering_attention';targetGeneration=1;createdUtc=($clock-7000);message=$body;
+    auditReferences=@('catdesk.wake.v1:purpose:MANUAL_END_TURN',"catdesk.wake.v1:source-event:$source","catdesk.wake.v1:source-turn:$turn",'catdesk.wake.v1:priority:1',('catdesk.wake.v1:expires-utc:'+($clock-6000)))}
+ $manual=@{schemaVersion=1;event=$wakeEvent;target=$targetBeta;phase='SENT';reason=$null;messageDigest=(Digest $body);
+    receipt=@{schemaVersion=1;eventId=$intent;targetGeneration=1;targetDigest=$targetBeta.digest;sentUtc=($clock-6800);messageDigest=(Digest $body);evidence='EXACT_USER_MESSAGE_APPENDED'}}
+ $deliveryFile=Join-Path $wakeRoot ('deliveries/'+$intent+'.json')
+ $timerFile=Join-Path $wakeRoot ('turns/'+$intent+'.json')
+ $timer=@{schemaVersion=1;eventId=$intent;projectId='beta';targetGeneration=1;targetDigest=$targetBeta.digest;startedUtc=($clock-6900);completedUtc=$null;responseState='OBSERVING'}
+ function Require-Turn([string]$Expected) {
+    $observed=Read-WorkFixtureRow 'beta'
+    Require ($observed.manualWakeEvidence -ceq $Expected) ("expected "+$Expected+" observed "+$observed.manualWakeEvidence)
+    Require (-not $observed.retryAuthorized -and -not $observed.executionAuthorized -and -not $observed.taskPreflightCandidate) 'manual metadata became authorization'
+ }
+ Save $journalPath @{first=$call}
+ Require-Turn 'INTENT_WITHOUT_DELIVERY'
+ Save $deliveryFile $manual
+ Require-Turn 'SENT_TIMER_UNVERIFIED'
+ Save $timerFile $timer
+ Require-Turn 'SENT_TIMER_UNVERIFIED'
+ [void][IO.Directory]::CreateDirectory((Join-Path $wakeRoot 'logs'))
+ $startFile=Join-Path $wakeRoot ('logs/submission-start-'+$intent+'.json')
+ $start=@{schemaVersion=1;eventId=$intent;targetGeneration=2;targetDigest=$targetBeta.digest;startedUtc=($clock-6950)}
+ Save $startFile $start
+ Require-Turn 'SENT_TIMER_UNVERIFIED'
+ $start.targetGeneration=1
+ Save $startFile $start
+ Require-Turn 'SENT_OBSERVATION_WINDOW_ELAPSED'
+ $row=Read-WorkFixtureRow 'beta'
+ Require ($row.nextDiagnostic -ceq 'RECONCILE_EXACT_RESPONSE_WITHOUT_RESET_OR_REPLAY') 'elapsed observation suggested retry'
+ $recent=$timer.Clone();$recent.startedUtc=$clock-5
+ Save $timerFile $recent
+ Require-Turn 'SENT_TIMER_UNVERIFIED'
+ $newDelivery=$manual|ConvertTo-Json -Depth 12|ConvertFrom-Json
+ $newDelivery.receipt.sentUtc=$recent.startedUtc
+ Save $deliveryFile $newDelivery
+ Require-Turn 'SENT_RESPONSE_OBSERVING'
+ $recent.responseState='COMPLETE'
+ Save $timerFile $recent
+ Require-Turn 'SENT_TIMER_UNVERIFIED'
+ $recent.completedUtc=$clock
+ Save $timerFile $recent
+ Require-Turn 'SENT_TIMER_COMPLETE_METADATA'
+ foreach($case in @('target','project','id','time','wrongType','inconsistent')){
+    $bad=$recent.Clone()
+    switch($case){
+        'target' {$bad.targetGeneration=2}
+        'project' {$bad.projectId='alpha'}
+        'id' {$bad.eventId=$source}
+        'time' {$bad.completedUtc=$clock+7200}
+        'wrongType' {$bad.startedUtc='1'}
+        'inconsistent' {$bad.responseState='OBSERVING'}
+    }
+    Save $timerFile $bad
+    Require-Turn 'SENT_TIMER_UNVERIFIED'
+ }
+ Save $timerFile $timer
+ foreach($case in @('body','turn','project','receipt','unknown','expired')){
+    $bad=$manual|ConvertTo-Json -Depth 12|ConvertFrom-Json
+    $expected='MANUAL_SCOPE_MISMATCH'
+    switch($case){
+        'body' {$bad.event.message='PRIVATE_MARKER'}
+        'turn' {$bad.event.auditReferences[2]='catdesk.wake.v1:source-turn:wrong'}
+        'project' {$bad.event.projectId='alpha'}
+        'receipt' {$bad.receipt.targetDigest=$digest;$expected='MANUAL_RECEIPT_UNVERIFIED'}
+        'unknown' {$bad.phase='SUBMITTING';$bad.receipt=$null;$expected='MANUAL_SUBMISSION_UNKNOWN'}
+        'expired' {$bad.phase='ATTENTION';$bad.reason='QUEUE_EVENT_EXPIRED';$bad.receipt=$null;$expected='MANUAL_EXPIRY_RECORDED'}
+    }
+    Save $deliveryFile $bad
+    Require-Turn $expected
+ }
+ Save $deliveryFile $manual
+ $alias=$call.Clone();$alias.toolCallId='alias'
+ Save $journalPath @{first=$call;alias=$alias}
+ Require-Turn 'SENT_OBSERVATION_WINDOW_ELAPSED'
+ $alias.outcomeSummary=('manual Wake intent wake-intent-'+('c'*64)+' recorded; delivery unverified')
+ Save $journalPath @{first=$call;alias=$alias}
+ Require-Turn 'MULTIPLE_MANUAL_INTENTS'
+ $alias.runId='task-alpha'
+ Save $journalPath @{first=$call;alias=$alias}
+ Require-Turn 'JOURNAL_UNVERIFIED'
+ [IO.File]::WriteAllText($journalPath,('x'*65537))
+ Require-Turn 'MANUAL_METADATA_UNVERIFIED'
+ Save $journalPath @{first=$call}
+ $pair=Invoke-Doctor
+ $pairRows=(Layer $pair 'PROJECT_REGISTRY').facts.workReadiness
+ Require ($pairRows[0].sourceEvidence -ceq 'SUBMITTING_UNKNOWN' -and $pairRows[1].manualWakeEvidence -ceq 'SENT_OBSERVATION_WINDOW_ELAPSED') 'mixed project responses'
+ Require ((Layer $pair 'WAKE_QUEUE').code -ceq 'WAKE_UNKNOWN_OUTCOME' -and ($pair|ConvertTo-Json -Depth 15) -notmatch 'wake-intent-|test-turn|request-beta|task-beta') 'turn diagnosis hid global unknown or exposed task identity'
  $workHuman=@(& $facade doctor -Workspace $testRoot -ProjectWorkspace $projectRoot -WakeRoot $wakeRoot -TestSeams $seams -Human)
+ Require (($workHuman -join ' ') -match 'SENT_OBSERVATION_WINDOW_ELAPSED' -and ($workHuman -join ' ') -notmatch 'wake-intent-|test-turn|request-beta|task-beta') 'manual turn evidence missing or private'
  Require (($workHuman -join "`n") -match 'work=alpha=' -and ($workHuman -join "`n") -notmatch 'PRIVATE_MARKER|https://|C:\\') 'human project-work diagnostics missing or private'
  $many=@();$manyTargets=@{}
  foreach($i in 1..33){

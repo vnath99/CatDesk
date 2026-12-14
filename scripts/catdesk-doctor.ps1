@@ -78,11 +78,130 @@ function Test-DoctorIntegerEqual($Value,[long]$Expected) {
     return ($Value -is [int] -or $Value -is [long]) -and $Value -eq $Expected
 }
 
+# Reproduce delegated/journal.rs safe_run_segment only for an already checked
+# ASCII task ID. Resolve one exact journal, never search old task directories.
+function Get-DoctorTaskRunSegment([string]$TaskId) {
+    if($TaskId -cnotmatch '\A[A-Za-z0-9_-]{1,128}\z'){throw 'INVALID_TASK_ID'}
+    $hash=[bigint]::Parse('14695981039346656037')
+    $mask=[bigint]::Parse('18446744073709551615')
+    foreach($byte in [Text.Encoding]::ASCII.GetBytes('"'+$TaskId+'"')){
+        $hash=(($hash -bxor [bigint]$byte) * [bigint]1099511628211) -band $mask
+    }
+    return $TaskId.Substring(0,[Math]::Min(48,$TaskId.Length))+'-'+([uint64]$hash).ToString('x16')
+}
+
+# The summary is a locator only. No assignment/grant bytes, browser reads or
+# inference of task closure. Read a single bounded journal and one distinct
+# intent. Aliases of the same intent cannot trigger multiple observations.
+function Get-DoctorManualWakeEvidence($TaskRoot,$WakeRoot,$ProjectId,$Record,$Target) {
+    $taskId=$Record.taskAssignment.taskId
+    $run=Get-DoctorTaskRunSegment $taskId
+    $path=Join-Path $TaskRoot ('journal/'+$run+'/tool_calls.json')
+    Assert-DoctorLocalPath $path
+    try{$null=Get-Item -LiteralPath $path -Force -ErrorAction Stop}
+    catch [System.Management.Automation.ItemNotFoundException]{return 'NO_JOURNAL_OBSERVED'}
+    $calls=Read-DoctorJson $path 65536
+    if($calls -isnot [pscustomobject] -or @($calls.PSObject.Properties).Count -gt 128){return 'JOURNAL_UNVERIFIED'}
+    $id=$null
+    foreach($entry in $calls.PSObject.Properties){
+        $call=$entry.Value
+        if(-not (Test-DoctorIntegerEqual $call.schemaVersion 1) -or $call.runId -isnot [string] -or
+            $call.runId -cne $taskId -or $call.toolCallId -isnot [string] -or $call.toolCallId -cne $entry.Name -or
+            $call.toolName -isnot [string]){return 'JOURNAL_UNVERIFIED'}
+        if($call.toolName -cne 'wake.manual_end_turn'){continue}
+        if($call.status -isnot [string] -or $call.status -cne 'COMPLETED' -or $call.outcomeSummary -isnot [string] -or
+            $call.outcomeSummary -cnotmatch '\Amanual Wake intent (wake-intent-[a-f0-9]{64}) recorded; delivery unverified\z'){
+            return 'MANUAL_CALL_UNRESOLVED'
+        }
+        if($id -and $id -cne $Matches[1]){return 'MULTIPLE_MANUAL_INTENTS'}
+        $id=$Matches[1]
+    }
+    if(-not $id){return 'NO_MANUAL_INTENT_OBSERVED'}
+    $deliveryPath=Join-Path $WakeRoot ('deliveries/'+$id+'.json')
+    Assert-DoctorLocalPath $deliveryPath
+    try{$null=Get-Item -LiteralPath $deliveryPath -Force -ErrorAction Stop}
+    catch [System.Management.Automation.ItemNotFoundException]{return 'INTENT_WITHOUT_DELIVERY'}
+    $delivery=Read-DoctorJson $deliveryPath 65536
+    $event=$delivery.event
+    $refs=$event.auditReferences
+    $prefix='catdesk.wake.v1:'
+    $now=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    if($refs -isnot [array] -or $refs.Count -ne 5 -or @($refs|Where-Object{$_ -isnot [string]}).Count -ne 0 -or
+        $refs[0] -cne ($prefix+'purpose:MANUAL_END_TURN') -or $refs[1] -cne ($prefix+'source-event:'+$Record.eventId) -or
+        $refs[2] -cnotmatch '\Acatdesk\.wake\.v1:source-turn:([A-Za-z0-9_-]{1,200})\z'){return 'MANUAL_SCOPE_MISMATCH'}
+    $turn=$Matches[1]
+    $identity='["'+$ProjectId+'","'+$Record.eventId+'","'+$turn+'","MANUAL_END_TURN"]'
+    $created=$event.createdUtc
+    if($created -isnot [int] -and $created -isnot [long] -or $created -le 0 -or $created -gt $now -or
+        $refs[3] -cnotmatch '\Acatdesk\.wake\.v1:priority:(0|[1-9][0-9]{0,2})\z' -or [int]$Matches[1] -gt 255 -or
+        $refs[4] -cnotmatch '\Acatdesk\.wake\.v1:expires-utc:([1-9][0-9]{0,11})\z' -or
+        [long]$Matches[1] -le $created -or [long]$Matches[1] -gt $created+86400){return 'MANUAL_SCOPE_MISMATCH'}
+    $expires=[long]$Matches[1]
+    $message="CatDesk manual continuation. Project: $ProjectId Request: $($Record.requestId) Task: $taskId Source event: $($Record.eventId) Source turn: $turn Continue this project's unfinished authorized task using its existing handoff and current grants. Preserve task ownership and reconcile unknown outcomes before further execution."
+    if($id -cne ('wake-intent-'+(Get-LifecycleSha256Hex $identity)) -or
+        -not (Test-DoctorIntegerEqual $delivery.schemaVersion 1) -or -not (Test-DoctorIntegerEqual $event.schemaVersion 1) -or
+        $event.eventId -isnot [string] -or $event.eventId -cne $id -or $event.projectId -isnot [string] -or $event.projectId -cne $ProjectId -or
+        $event.eventType -isnot [string] -or $event.eventType -cne 'engineering_attention' -or
+        $event.message -isnot [string] -or $event.message -cne $message -or
+        $delivery.messageDigest -isnot [string] -or $delivery.messageDigest -cne (Get-LifecycleSha256Hex $message) -or
+        -not (Test-DoctorIntegerEqual $event.targetGeneration $Target.generation) -or
+        -not (Test-DoctorIntegerEqual $delivery.target.generation $Target.generation) -or
+        $delivery.target.url -isnot [string] -or $delivery.target.url -cne $Target.url -or
+        $delivery.target.digest -isnot [string] -or $delivery.target.digest -cne $Target.digest -or
+        $delivery.phase -isnot [string]){return 'MANUAL_SCOPE_MISMATCH'}
+    if($delivery.phase -ceq 'SUBMITTING'){return 'MANUAL_SUBMISSION_UNKNOWN'}
+    if($delivery.phase -cne 'SENT'){
+        if($delivery.phase -ceq 'ATTENTION' -and $delivery.reason -is [string] -and $delivery.reason -ceq 'QUEUE_EVENT_EXPIRED' -and
+            $null -eq $delivery.receipt -and $expires -le $now){return 'MANUAL_EXPIRY_RECORDED'}
+        return 'MANUAL_DELIVERY_UNRESOLVED'
+    }
+    $receipt=$delivery.receipt
+    if($null -ne $delivery.reason -or -not (Test-DoctorIntegerEqual $receipt.schemaVersion 1) -or
+        $receipt.evidence -isnot [string] -or $receipt.evidence -cne 'EXACT_USER_MESSAGE_APPENDED' -or
+        $receipt.messageDigest -isnot [string] -or $receipt.messageDigest -cne $delivery.messageDigest -or
+        $receipt.eventId -isnot [string] -or $receipt.eventId -cne $id -or
+        -not (Test-DoctorIntegerEqual $receipt.targetGeneration $Target.generation) -or
+        $receipt.targetDigest -isnot [string] -or $receipt.targetDigest -cne $Target.digest -or
+        ($receipt.sentUtc -isnot [int] -and $receipt.sentUtc -isnot [long]) -or
+        $receipt.sentUtc -lt $created -or $receipt.sentUtc -gt $now){return 'MANUAL_RECEIPT_UNVERIFIED'}
+    try{
+        $timer=Read-DoctorJson (Join-Path $WakeRoot ('turns/'+$id+'.json')) 4096
+        if(-not (Test-DoctorIntegerEqual $timer.schemaVersion 1) -or
+            $timer.eventId -isnot [string] -or $timer.eventId -cne $id -or $timer.projectId -isnot [string] -or $timer.projectId -cne $ProjectId -or
+            -not (Test-DoctorIntegerEqual $timer.targetGeneration $Target.generation) -or
+            $timer.targetDigest -isnot [string] -or $timer.targetDigest -cne $Target.digest -or
+            ($timer.startedUtc -isnot [int] -and $timer.startedUtc -isnot [long]) -or
+            $timer.startedUtc -lt $created -or $timer.startedUtc -gt $receipt.sentUtc -or $timer.responseState -isnot [string]){return 'SENT_TIMER_UNVERIFIED'}
+        # Recovery may commit the receipt later than the accepted turn. Keep
+        # that earlier clock only with the same immutable submission witness.
+        if($timer.startedUtc -lt $receipt.sentUtc){
+            $start=Read-DoctorJson (Join-Path $WakeRoot ('logs/submission-start-'+$id+'.json')) 4096
+            if(-not (Test-DoctorIntegerEqual $start.schemaVersion 1) -or $start.eventId -isnot [string] -or $start.eventId -cne $id -or
+                -not (Test-DoctorIntegerEqual $start.targetGeneration $Target.generation) -or
+                $start.targetDigest -isnot [string] -or $start.targetDigest -cne $Target.digest -or
+                ($start.startedUtc -isnot [int] -and $start.startedUtc -isnot [long]) -or
+                $start.startedUtc -lt $created -or $start.startedUtc -gt $timer.startedUtc){return 'SENT_TIMER_UNVERIFIED'}
+        }
+        if($timer.responseState -ceq 'COMPLETE'){
+            if(($timer.completedUtc -is [int] -or $timer.completedUtc -is [long]) -and
+                $timer.completedUtc -ge $timer.startedUtc -and $timer.completedUtc -le $now){return 'SENT_TIMER_COMPLETE_METADATA'}
+            return 'SENT_TIMER_UNVERIFIED'
+        }
+        if($null -ne $timer.completedUtc){return 'SENT_TIMER_UNVERIFIED'}
+        if($timer.responseState -ceq 'OBSERVING'){
+            if($now-$timer.startedUtc -gt 5400){return 'SENT_OBSERVATION_WINDOW_ELAPSED'}
+            return 'SENT_RESPONSE_OBSERVING'
+        }
+        if($timer.responseState -cin @('ATTENTION','RETRYING')){return 'SENT_RESPONSE_UNRESOLVED'}
+    }catch{}
+    return 'SENT_TIMER_UNVERIFIED'
+}
+
 function Get-DoctorProjectWorkReadiness([string]$ProjectWorkspace,[string]$WakeRoot,[string]$ProjectId,$Target,[bool]$Bound,[bool]$Paired) {
     # Observe one existing ledger only. Never create a grant, import a receipt,
     # select another root, or turn metadata absence into resend permission.
     $row=[ordered]@{projectId=$ProjectId;routing=if(-not $Bound){'UNBOUND'}elseif($Paired){'PAIRED_METADATA'}else{'TARGET_PAIR_MISMATCH'};
-        workState='NOT_CHECKED';openRequests=0;sourceEvidence='NOT_CHECKED';executionGrant='NOT_CHECKED';
+        workState='NOT_CHECKED';manualWakeEvidence='NOT_CHECKED';openRequests=0;sourceEvidence='NOT_CHECKED';executionGrant='NOT_CHECKED';
         taskPreflightCandidate=$false;executionAuthorized=$false;retryAuthorized=$false;
         nextDiagnostic='RECONCILE_EXACT_PROJECT_TARGET_WITHOUT_REBIND_OR_REPLAY'}
     if(-not $Paired){return [pscustomobject]$row}
@@ -166,6 +285,19 @@ function Get-DoctorProjectWorkReadiness([string]$ProjectWorkspace,[string]$WakeR
             # authenticate a conversation, validate a contract or grant a call.
             $row.executionGrant='PRESENT_UNVERIFIED'
         }catch [System.Management.Automation.ItemNotFoundException]{$row.executionGrant='ABSENT'}
+        try{
+            $row.manualWakeEvidence=Get-DoctorManualWakeEvidence ([IO.Path]::GetDirectoryName($grantPath)) $WakeRoot $ProjectId $record $Target
+        }catch{$row.manualWakeEvidence='MANUAL_METADATA_UNVERIFIED'}
+        if($row.manualWakeEvidence -cnotin @('NO_JOURNAL_OBSERVED','NO_MANUAL_INTENT_OBSERVED')){
+            $row.nextDiagnostic=switch -CaseSensitive ($row.manualWakeEvidence) {
+                'SENT_TIMER_COMPLETE_METADATA' {'VERIFY_EXACT_NEXT_TURN_AND_TASK_CLOSURE_WITHOUT_REPLAY'}
+                'SENT_RESPONSE_OBSERVING' {'WAIT_FOR_BOUND_RESPONSE_WITHOUT_REPLAY'}
+                'SENT_OBSERVATION_WINDOW_ELAPSED' {'RECONCILE_EXACT_RESPONSE_WITHOUT_RESET_OR_REPLAY'}
+                'MANUAL_EXPIRY_RECORDED' {'VERIFY_ORIGINAL_SUBMISSION_FENCE_WITHOUT_REPLAY'}
+                default {'RECONCILE_ORIGINAL_TASK_WITHOUT_REPLAY'}
+            }
+            return [pscustomobject]$row
+        }
         # This names local scope validation, not a native model invocation.
         # Optional Codex discovery cannot admit or block a direct Web task.
         $row.taskPreflightCandidate=$true;$row.nextDiagnostic='VERIFY_ORIGINAL_ASSIGNMENT_GRANT_AND_OWNER_WITH_EXISTING_LOCAL_PREFLIGHT'
@@ -451,7 +583,7 @@ function Invoke-CatDeskDoctor([string]$ObservationFile = '', [string]$ProjectWor
     if($Human){foreach($layer in $report.layers){
         $summary='{0}: {1} {2}; next={3}' -f $layer.layer,$layer.status,$layer.code,$layer.nextDiagnostic
         if($layer.layer -ceq 'PROJECT_REGISTRY' -and (Get-DoctorProperty $layer.facts 'workReadiness')){
-            $summary+='; work='+(@($layer.facts.workReadiness|ForEach-Object{'{0}={1}/{2}/{3}' -f $_.projectId,$_.routing,$_.workState,$_.sourceEvidence}) -join ',')
+            $summary+='; work='+(@($layer.facts.workReadiness|ForEach-Object{'{0}={1}/{2}/{3}/{4}' -f $_.projectId,$_.routing,$_.workState,$_.sourceEvidence,$_.manualWakeEvidence}) -join ',')
         }
         $summary
     }}
