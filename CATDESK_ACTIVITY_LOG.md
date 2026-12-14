@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-14 01:34 UTC** Verified b73ba1c on GitHub. A focused Windows regression admitted both task and manual Wake events without a claim. Both inconsistent pairings and a modified bridge failed. All 12 scoped adapter tests passed. Readback matched 16 installed and retained artifact comparisons and the previous three receipts. Standard-user protected intake reads returned Windows error 5. [Verification](docs/verification/WAKE_SCOPED_PAIR_2026_12_14.json)
+
 **2026-12-14 01:21 UTC** The frozen controller confirmed the broker image, policy and delegated update setting without starting the service. Passed 34 scoped tests and two strict Clippy checks. The independent review closed after one confirmed delivery. Verified eight source blobs and seven requested ranges. No signing or installation. [Verification](docs/verification/WAKE_MAINTENANCE_LOCAL_SELECTION_2026_12_14.json)
 
 **2026-12-14 00:57 UTC** A single scoped review timed out. Reconciliation proved EXACT_USER_MESSAGE_APPENDED. The first observation found active generation. The second proved completion. Readback matched the event, and the reviewer found no defects. The fixed broker file matched its recorded hash. The service was stopped with PID 0. Its SCM path was unavailable. [Verification](docs/verification/WAKE_CLI_PIPE_REVIEW_2026_12_14.json)
@@ -2120,3 +2122,11 @@ Evidence: [docs/verification/WAKE_CLI_PIPE_REVIEW_2026_12_14.json](docs/verifica
 Agent: Codex. Source: d0c94adf602da0693baeadf309733841f327cef2. Outcome: partial. Independent source review passed for d0c94ad. The existing CatDesk maintenance controller can now preflight and submit a hash-pinned local Wake selection using the enrolled policy. The installed service and policy passed read-only inspection. No selection was made.. Next: Complete the a778ad3 backend report-only native start, producer and guarded promotion independently. Preserve A3 and B4. Qualify the maintenance controller, Wake candidate, distinct working fallback and protected intake before selection..
 
 Evidence: [docs/verification/WAKE_MAINTENANCE_LOCAL_SELECTION_2026_12_14.json](docs/verification/WAKE_MAINTENANCE_LOCAL_SELECTION_2026_12_14.json); command: Run scoped Windows controller, broker client and paired intake tests, strict Clippy, verify retained preflight and review citations; exit 0; SHA-256 1c96ec2be9c0045b3c4d2db9f380ebc03d019e3ee693be2718503869bf980f8f.
+
+<!-- catdesk-activity:dec14-scoped-response-pair sha256:5ae3e0ffe09d173d38c74b7f5c3b1406258bada9fbf5e3cedc94c74bdab7d42d -->
+
+## 2026-12-14T01:34:28.931957+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: b73ba1c922f410f31d8e2386974c59afa2885c2e. Outcome: partial. Development b73ba1c admits the exact persisted-response adapter and bridge together. Both the installed backend source and a778ad3 would refuse this pair. The selected Wake package and its distinct fallback remain compatible.. Next: Keep the current Wake files for a778ad3. Finish the existing native start and producer before backend promotion. Preserve A3 and B4. Deploy a qualified compatible reader before switching browser files. Verify protected intake separately..
+
+Evidence: [docs/verification/WAKE_SCOPED_PAIR_2026_12_14.json](docs/verification/WAKE_SCOPED_PAIR_2026_12_14.json); command: Compare native package gates before and after, run the scoped Rust regression, type-check Wake tests, run 12 adapter cases and check retained fallback evidence; exit 0; SHA-256 132850eb0eeed169e7f6224ba081952c4c12dfa4e061f9408c91104ff085ef2d.

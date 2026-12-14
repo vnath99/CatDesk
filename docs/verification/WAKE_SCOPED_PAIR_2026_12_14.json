@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 1,
+  "recordedUtc": "2026-12-14T01:34:28.931957+00:00",
+  "sourceCommit": "b73ba1c922f410f31d8e2386974c59afa2885c2e",
+  "parent": "9498b0002d1e846b0b92ad99ff517b8a638b9c0f",
+  "scope": "Development compatibility of the exact browser source pair with the scoped Web task and manual end-turn paths. No new release artifact was produced.",
+  "finding": "The installed 706e88b and frozen a778ad3 source gates match the parent gate byte for byte after checkout line-ending normalization. The newer pair would be refused before claim. This does not explain earlier deliveries on the old installed pair.",
+  "sourcePairs": {
+    "candidateNormalizedSha256": {
+      "adapter.py": "ccb2db2dbacf645a38969f7d0b2314f38ebb2ab859a6acaac9a782cb2d2fb9e4",
+      "wake_bridge.py": "a81c3994e62c507fe613ffb159f541e6d9b9ec5e0d8803873d09e1fe89f3d7b3"
+    },
+    "retainedNormalizedSha256": {
+      "adapter.py": "6d7c8b08bb993fa3e50c549337d701d09da3c35d19bf0a85f608f5d2e11708ad",
+      "wake_bridge.py": "f2d4c63bcedbfbdf6f234c586a7db2da68e2337dae736e4a17c551e057568d4e"
+    },
+    "sourceBlobs": {
+      "wake/src/runtime.rs": "e9e8ce0dbc556474ea87fc19046b64ee91fdecb4",
+      "wake/src/runtime_scoped_review.rs": "aebcef4198e41f87112921bc44132ae884ae87af",
+      "wake/adapter.py": "c59172b54a8f47a1a68a98fbbff76508691bf8ad",
+      "scripts/wake_bridge.py": "61f918be9717506b8781ec12e45fc3d0b344469c"
+    }
+  },
+  "behavior": "Retains both older pairs. Checks actual pointer, manifest and raw bytes before applying the LF-only compatibility comparison. No trust based on matching a build directory or flag.",
+  "nativeGate": {
+    "method": "Compiled the exact before and after selection functions on Windows with the cached Store library, original test package helpers and synthetic host bytes. The mixed and edited pairs had consistent manifests. The tamper case changed a file after hashing.",
+    "before": {
+      "old": "OK",
+      "new_lf": "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED",
+      "new_crlf": "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED",
+      "mix1": "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED",
+      "mix2": "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED",
+      "changed": "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED",
+      "tampered": "BROWSER_PRIMITIVES_HASH_MISMATCH"
+    },
+    "after": {
+      "old": "OK",
+      "new_lf": "OK",
+      "new_crlf": "OK",
+      "mix1": "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED",
+      "mix2": "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED",
+      "changed": "SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED",
+      "tampered": "BROWSER_PRIMITIVES_HASH_MISMATCH"
+    },
+    "checkedSourceDigest": [
+      "7524cdced531a83180119ca09394f2931617b77dabf4b1d73366345c7bd041c2",
+      "81e2467627b793119f1c541632da09e6839f11132721d23920af91e959b6ab6f"
+    ]
+  },
+  "nativeRegression": {
+    "test": "scoped_native_entry_response_pair_admits_work_and_manual_without_claiming",
+    "testBodySha256": "95799d83ab9eea1a2bf62276abae6449ee329e2222680f490aebf33b278e626a",
+    "exitCode": 0,
+    "method": "Ran the new test body in a focused Rust executable with the working Wake modules, existing scheduler fixture and scoped package preflight. The fixture used local synthetic events and never called a browser. The full library test target was type-checked separately with rustc --test --emit=metadata.",
+    "newClaims": 0,
+    "newSubmissionWitnesses": 0,
+    "fullCargoSuiteRun": false,
+    "developmentOnly": true
+  },
+  "browserProtocol": {
+    "attemptThroughSubmitAstUnchanged": true,
+    "changedFunctions": {
+      "adapter.py": [
+        "attempt",
+        "observe_response",
+        "source_snapshot",
+        "startup_reason"
+      ],
+      "wake_bridge.py": [
+        "CdpSink.wait_for_persisted_response",
+        "CdpSink.wait_for_submission_accepted",
+        "NewConversationSink.visible_message_snapshot"
+      ]
+    },
+    "tests": [
+      "success_preserves_sender_until_response_then_proves_durable_receipt",
+      "cooperative_send_keeps_browser_until_completion_refresh_and_persisted_response",
+      "cooperative_delivery_keeps_uncertainty_when_fresh_receipt_fails",
+      "no_permission_never_submits",
+      "post_refresh_response_failure_preserves_one_send_and_cannot_report_sent",
+      "exact_persisted_load_error_proves_delivery_without_response_completion",
+      "navigation_during_authorization_wait_never_submits",
+      "draft_change_during_authorization_wait_never_submits",
+      "reconciliation_observes_only_and_never_submits",
+      "probe_rejects_wrong_chat_and_mismatched_receipt_before_any_write",
+      "read_only_probes_for_a_then_b_do_not_submit_or_block_one_another",
+      "probe_requires_latest_exact_user_and_usable_completed_assistant"
+    ],
+    "passed": 12,
+    "method": "Python 3.12 isolated adapter fixtures with synthetic CDP. A persisted assistant error after exact USER delivery remains distinct from a completed response."
+  },
+  "qualificationNotes": [
+    "A first disposable probe compile needed the sha2 test import. A later stdin harness required absolute include paths. Neither failure was in production source. Both corrected probes ran to exit 0.",
+    "The previous package and three immutable receipts were checked against the selected generation, historical review and retained source. Historical working evidence covers isolated owner, start and normal stop. No new live rollback was performed."
+  ],
+  "fallback": {
+    "utc": "2026-12-14T01:29:15.787344+00:00",
+    "selection": "7364bc02c335c53aa972f405706e9eb1fc3de5aafb0c22f782b906f725b3540f",
+    "roles": {
+      "previous": {
+        "package": "1.0.0-dev.85-ccc8e62fcf69-6efc11e337e6",
+        "source": "5a939df267719322758df0598fd46532f07b8126",
+        "manifest": "ac62635aa756aafd3340888ac6197c8b430e603dc02bebd773c3c2cae292f4d1",
+        "runtimeManifest": "91e7bfd36667bf8fac7c90146c1ea602ffcba2614506a3ffba8b66045bc69d3a",
+        "qualification": "d9d4fbb3956be08930378ca5e57593858d7c3365fb73f05aa5cb6a8beafa5520",
+        "artifactCount": 4
+      },
+      "current": {
+        "package": "1.0.0-dev.85-5dcbc92ce367-eeacab849df8",
+        "source": "56aa9912fe790bc50084329aa4932b02c0bbfc4e",
+        "manifest": "b0937273a9e2e706ca0c6a998a66c48fb254977e5dda137ef7b3ced3f6cfff61",
+        "runtimeManifest": "9ffa6ccaa12478c0e96efea3c11cfdb5d1c721d82c709ef1f5b04e2185b383d2",
+        "qualification": "facab65a76cc714555f7a696e981137fd5c5536e10e70e4602c7739a609ecf13",
+        "artifactCount": 4
+      }
+    },
+    "fallbackReceipts": {
+      "previous-local.json": "69efc700a215fdeedb2c81bf30b12b0f180bd2d0ffcbfec969f49f58ac28680b",
+      "previous-review.json": "6297564178ef3991412c2a14d123afedbd2b56a35a2850de35ec3c3a980020f3",
+      "previous-working.json": "5ac9fdeed4f663ddf33950515653d0602ad13fc88ea0adfbc80d80f507241275"
+    },
+    "retainedReview": "972db6d20c5778fd26500cd406ca28322bd0edca3e8fcee5f1868e27a54fb1de",
+    "installedAndRetainedArtifactComparisons": 16,
+    "protectedIntakeReadback": false,
+    "activeAttemptCreated": false
+  },
+  "standardUserIntake": {
+    "result": "ACCESS_DENIED",
+    "win32Error": 5,
+    "paths": [
+      "candidate/manifest.json",
+      "previous/manifest.json",
+      "receipts/previous-working.json"
+    ],
+    "method": "Read-only .NET File.OpenRead from the current Windows context. No ACL or owner change. Does not establish missing files, a failed broker request or the result of native preflight under another authorized context."
+  },
+  "remaining": {
+    "installedBackendSha256": "008e5fd197a869f8610d741283fe0f9f2e653e13ae57f211b10e7ebf74d6649f",
+    "newPairInstalled": false,
+    "productionChanged": false,
+    "cleanCycles": 0,
+    "required": 3,
+    "independentReviewOfNewPairAdmission": false,
+    "order": [
+      "Keep the selected Wake and fallback with the current backend and a778ad3. Preserve A3 and B4 without replay.",
+      "Complete the pending native start for the exact a778ad3 contract before its producer and guarded handoff. The later pair pin is outside this contract.",
+      "Before switching Python files, qualify and deploy a compatible backend reader, keep a rollback-compatible package, verify the new artifact and protected intake through the existing owner and recheck native preflight. No signature or prior selection request is reused."
+    ]
+  }
+}
