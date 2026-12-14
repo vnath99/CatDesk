@@ -1,0 +1,70 @@
+{
+  "recordedUtc": "2026-12-14T01:55:45Z",
+  "source": "d8869081a393a07ff2de75480c1282eed87a3c84",
+  "gitBlobs": {
+    "scripts/catdesk-doctor.ps1": "4d6151fb4613da90ebb86fca3fbfa8ceb2bc4769",
+    "scripts/test-catdesk-doctor.ps1": "57c7edc0adaffb96a16bb56bb7b665e826cfa4b6"
+  },
+  "verificationScope": "Development facade on Windows, exact installed passive metadata only. No release replacement.",
+  "fixture": "scripts/test-catdesk-doctor.ps1",
+  "checks": [
+    {
+      "host": "PowerShell 7",
+      "passedAssertions": 307,
+      "exitCode": 0
+    },
+    {
+      "host": "Windows PowerShell 5.1",
+      "passedAssertions": 307,
+      "exitCode": 0
+    }
+  ],
+  "cases": [
+    "manual intent without delivery",
+    "accepted earlier clock requires submission witness",
+    "expired observation window",
+    "complete and observing clocks",
+    "target generation or project drift",
+    "bad receipt",
+    "unknown submission",
+    "manual expiry",
+    "duplicate alias and ambiguous intent",
+    "oversize journal",
+    "mixed projects",
+    "fixed codes with private metadata withheld"
+  ],
+  "passiveObservation": {
+    "observedAt": "2026-12-13T20:54:05.0880058-05:00",
+    "registryCode": "PROJECT_WAKE_TARGET_MISMATCH",
+    "release": "RELEASE_PAIR_VERIFIED",
+    "queue": "WAKE_UNKNOWN_OUTCOME",
+    "work": [
+      {
+        "label": "A3",
+        "workState": "OPEN_REQUEST",
+        "sourceEvidence": "SENT_METADATA_MATCHED",
+        "manualWakeEvidence": "MANUAL_EXPIRY_RECORDED",
+        "retryAuthorized": false,
+        "executionAuthorized": false
+      },
+      {
+        "label": "B4",
+        "workState": "OPEN_REQUEST",
+        "sourceEvidence": "SENT_METADATA_MATCHED",
+        "manualWakeEvidence": "SENT_OBSERVATION_WINDOW_ELAPSED",
+        "retryAuthorized": false,
+        "executionAuthorized": false
+      }
+    ],
+    "networkRequests": 0,
+    "runtimeStarts": 0,
+    "repairs": 0
+  },
+  "limits": [
+    "Observed root is not serving owner proof. These observations cannot authorize release, retry, closure or retirement.",
+    "A completed timer alone does not prove next-turn acknowledgement.",
+    "No installed coding cycle, restart or rollback was exercised."
+  ],
+  "installedStreak": 0,
+  "requiredStreak": 3
+}

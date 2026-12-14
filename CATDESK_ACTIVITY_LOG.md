@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-14 01:55 UTC** Doctor d886908 passed 307 assertions on each of two Windows PowerShell hosts. The development facade read installed records without network requests, runtime starts or repairs. The existing global queue uncertainty and registry mismatch stayed visible alongside both project diagnoses. [Verification](docs/verification/WEB_DOCTOR_MANUAL_WAKE_2026_12_14.json)
+
 **2026-12-14 01:47 UTC** Windows Rust test metadata and strict Clippy passed for e7be26f. The extracted readback function accepted both valid transitions and refused 16 inconsistent frames or records. The full task fixtures were type-checked only. No live sends or production changes. [Verification](docs/verification/WAKE_FRESH_SENT_RESPONSE_2026_12_14.json)
 
 **2026-12-14 01:34 UTC** Verified b73ba1c on GitHub. A focused Windows regression admitted both task and manual Wake events without a claim. Both inconsistent pairings and a modified bridge failed. All 12 scoped adapter tests passed. Readback matched 16 installed and retained artifact comparisons and the previous three receipts. Standard-user protected intake reads returned Windows error 5. [Verification](docs/verification/WAKE_SCOPED_PAIR_2026_12_14.json)
@@ -2140,3 +2142,11 @@ Evidence: [docs/verification/WAKE_SCOPED_PAIR_2026_12_14.json](docs/verification
 Agent: Codex. Source: e7be26f3cd2c868a73dfbb1a5f5d10033ca9e1f9. Outcome: partial. Development e7be26f adds one read-only response check after a fresh timeout and committed self-Wake receipt. Automatic observation and manual Wake must both be enabled. A matching timer readback can verify the response. Task closure still requires separate evidence.. Next: Preserve A3 and B4. Complete the existing a778ad3 native review start, producer and guarded promotion with the current Wake selection. Qualify e7be26f separately with the task fixtures and an installed cycle..
 
 Evidence: [docs/verification/WAKE_FRESH_SENT_RESPONSE_2026_12_14.json](docs/verification/WAKE_FRESH_SENT_RESPONSE_2026_12_14.json); command: Windows rustc and strict Clippy test metadata, rustfmt check and a focused native readback harness; exit 0; SHA-256 3e07ec0147892c85a356c8b84639b0b17a6bc54abee63abffe9d443b58cf809c.
+
+<!-- catdesk-activity:dec14-doctor-manual-wake sha256:d847c0f0a69e614a26bc5aa16681029eeb5c92dd795b509d95d511a5d464ee14 -->
+
+## 2026-12-14T01:55:45Z — WAKE-LIFECYCLE
+
+Agent: Codex. Source: d8869081a393a07ff2de75480c1282eed87a3c84. Outcome: partial. Development doctor d886908 now checks the journaled manual Wake separately from the initial task receipt. Passive inspection of installed metadata found A3 expiry and B4 elapsed response time. Both tasks remain open. Neither observation authorizes replay.. Next: Preserve both records. Complete the existing a778ad3 native review start and source-matched producer before guarded promotion. Only the supported fence verification may establish A3 retirement. B4 still needs bound next-turn evidence or supported disposition..
+
+Evidence: [docs/verification/WEB_DOCTOR_MANUAL_WAKE_2026_12_14.json](docs/verification/WEB_DOCTOR_MANUAL_WAKE_2026_12_14.json); command: Run scripts/test-catdesk-doctor.ps1 under PowerShell 7 and Windows PowerShell 5.1, then use the development doctor on passive installed metadata; exit 0; SHA-256 dc2058abb20bf8b569bdd2cfd68e1d858909f27c8f3dad400645c82a1527d76e.

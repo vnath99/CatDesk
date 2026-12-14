@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-14 01:55 UTC** From the development branch, run `& .\catdesk.ps1 doctor -Workspace $releaseRoot -ProjectWorkspace $releaseRoot -WakeRoot $wakeRoot` with the verified installed workspace and Wake root. Inspect `PROJECT_REGISTRY.facts.workReadiness` for each project. `MANUAL_EXPIRY_RECORDED` requires fence verification. `SENT_OBSERVATION_WINDOW_ELAPSED` requires exact response reconciliation without resetting the timer. Neither permits another send. [Verification](docs/verification/WEB_DOCTOR_MANUAL_WAKE_2026_12_14.json)
+
 **2026-12-14 01:47 UTC** For a focused Windows run in the development checkout after storage admission, use `cargo test --locked --offline --jobs 1 --bin catdesk -- automatic_manual_wake_generation_timeout automatic_manual_wake_response_requires --test-threads=1` with the approved development target directory. A SENT receipt with UNVERIFIED response never authorizes another send. [Verification](docs/verification/WAKE_FRESH_SENT_RESPONSE_2026_12_14.json)
 
 **2026-12-14 01:34 UTC** SCOPED_WORK_INSTALLED_ADAPTER_UPGRADE_REQUIRED can also mean that the browser files are newer than the backend. Check the exact adapter and bridge pair against the serving reader. Leave the registered event untouched. For a protected intake read denial, preserve the evidence and use the supported owner. Never edit the ACL or replay a delivery as a compatibility test. [Verification](docs/verification/WAKE_SCOPED_PAIR_2026_12_14.json)
