@@ -1,5 +1,7 @@
 # CatDesk — Release, Diagnostics and Recovery
 
+**2026-12-14 00:45 UTC** Keep the two-second output drain. The Windows CLI must keep redirected pipes out of the long-lived host. A successful child exit alone cannot prove complete output. Require a real selected package with nonempty targets in recovery tests. Maintain separate WakeHost and backend promotion evidence. [Windows qualification](../verification/WAKE_CONDITIONAL_OWNER_2026_12_14.json)
+
 **2026-12-13 17:51 UTC** Qualify and select a WakeHost supporting recover-if-running before deploying the corresponding launcher. Verify preservation of stop and pause, permitted owner recovery and scoped Web delivery after logon. Fixtures do not satisfy installed acceptance. [Wake recovery evidence](../verification/WAKE_RECOVERY_INTENT_2026_12_13.json)
 
 **Decision 2026-12-11T02:37:48.118028+00:00.** Normal native daemon startup already starts the existing project driver; backend-only startup deliberately omits it. A compatible qualified release and exact opt-in remain necessary for automatic task Wake. The evidence reader adds no promotion gate and does not replay or upgrade the recovered December3 cycle. [Qualification](../verification/NATIVE_WEB_TASK_EVIDENCE_READER_2026_12_11.json). Update 2026-12-11T02:42:11.924688+00:00: successful verification postimages are bound to the paired native checkpoint intent, preserving distinct project-scope and checkpoint-policy hash domains. [Snapshot correction](../verification/NATIVE_WEB_TASK_SNAPSHOT_LINK_2026_12_11.json).

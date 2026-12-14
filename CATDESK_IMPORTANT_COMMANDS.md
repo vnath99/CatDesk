@@ -1,5 +1,7 @@
 # CatDesk important commands
 
+**2026-12-14 00:45 UTC** On a bounded recovery output drain timeout, check Wake status, the live owner and persisted intent before any action. The original helper may have started the host. Do not issue another start or replay a Wake. The development fix requires a compatible selected host before logon testing. [Verification](docs/verification/WAKE_CONDITIONAL_OWNER_2026_12_14.json)
+
 **2026-12-14 00:33 UTC** Use the existing nested development checkout on codex/web-continuation-qualified-dec14 for the a778ad3 producer. Preserve the old review branch. Do not run its launcher on the new branch or move producer receipts. A rollback may report WEB_TASK_MANUAL_WAKE_DELIVERY_HELD on a proof-bound expiry. Restore a compatible reader and retain the proof without changing owner labels or resending. [Verification](docs/verification/WEB_CONTINUATION_CUMULATIVE_2026_12_14.json)
 
 **2026-12-14 00:09 UTC** On RESPONSE_TARGET_DRIFT, stop the observation. Check the registered target and generation against the original SENT receipt. Only an unchanged, exact pair permits the guarded read for that event. Require eventVerified and independent timer completion before closing the review. Never infer a new destination or send again. [Verification](docs/verification/WEB_QUEUED_WAKE_REVIEW_2026_12_14.json)

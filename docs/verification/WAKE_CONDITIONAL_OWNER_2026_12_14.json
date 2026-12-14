@@ -1,0 +1,123 @@
+{
+  "recordedUtc": "2026-12-14T00:45:57.038662+00:00",
+  "sourceCommit": "a873d412d9e8a97629fc33c2a3709fbce6ab7777",
+  "backendScope": "a778ad3796fdc17be3ef531a94d0ca57a17a835b",
+  "scope": "Windows development build with test-support. Synthetic bindings, real selected executable and production-shaped manifest. No activation or browser.",
+  "baseline": {
+    "source": "a778ad3796fdc17be3ef531a94d0ca57a17a835b",
+    "exeSha256": "2bfb2e005a43dac6297782dafd55e4cab1fe5bcf386ba40c77cffe08614c1b38",
+    "phase": "recover-1",
+    "failure": "bounded helper output drain timed out",
+    "eofObservation": {
+      "utc": "2026-12-14T00:41:43.196247+00:00",
+      "rc": 0,
+      "live": true,
+      "stillOpen": [
+        "stdout",
+        "stderr"
+      ],
+      "exited": true,
+      "post": "STOPPED",
+      "drainMs": {
+        "stdout": 2469,
+        "stderr": 2469
+      },
+      "stopMs": 2219,
+      "stdoutOK": true,
+      "stderrEmpty": true
+    },
+    "reason": "The resident inherited redirected CLI pipe handles even though its own standard streams were NUL. Both drains completed only after stop."
+  },
+  "fix": "Clear HANDLE_FLAG_INHERIT only on standard pipe handles of the short-lived host-launching CLI. Keep the original bounded drain, verified selection, installation lease and intent checks.",
+  "verification": {
+    "commands": [
+      [
+        "cargo",
+        "test",
+        "--manifest-path",
+        "wake/Cargo.toml",
+        "--locked",
+        "--offline",
+        "--features",
+        "test-support",
+        "--jobs",
+        "1",
+        "--test",
+        "manual_cli",
+        "--",
+        "--test-threads=1"
+      ],
+      [
+        "cargo",
+        "clippy",
+        "--manifest-path",
+        "wake/Cargo.toml",
+        "--locked",
+        "--offline",
+        "--features",
+        "test-support",
+        "--jobs",
+        "1",
+        "--bin",
+        "CatDeskWakeHost",
+        "--test",
+        "manual_cli",
+        "--",
+        "-D",
+        "warnings"
+      ]
+    ],
+    "testCount": 3,
+    "lintExit": 0,
+    "fixtureSha256": "7441c29e897a51f2a0ad7511ecf587851c558d1604cbc198dd402b1f19e2dc10",
+    "actualLauncher": "scripts/start-catdesk-stack.ps1",
+    "drainLimitMs": 2000,
+    "verifiedFixtureConfigSha256": "f1686db273f661658a9bb4da0e21de8f3997f9579fc6f2d56fa6e900299fda13",
+    "configEvidence": "The dot-sourced launcher parameter shadowed the harness configPath variable. Its reported config digest is excluded. Independent before and after checks matched the exact fixture file ID, SHA-256 and both target records.",
+    "sourceGitBlobs": {
+      "wake/src/bin/CatDeskWakeHost.rs": "33211a2b2cae8d3e1324d4ac77518466535381c7",
+      "wake/tests/manual_cli.rs": "04c4fda85f9d8a6626899b557dfb0150423dfe7e"
+    },
+    "result": {
+      "utc": "2026-12-14T00:44:30.6556191Z",
+      "state": "TWO_TARGET_CONDITIONAL_RECOVERY_VERIFIED",
+      "targets": 2,
+      "hostSha256": "d3f3bb2bd199dc4f680d0dc14aa3aeff4ba0a9b7a90a8f3e18d562be9a233403",
+      "launcherSha256": "419b6f63a397af536a460ce0ded79874a5fc798dce48f865308a0b49c09e13ce",
+      "staleHeartbeatInjected": true,
+      "dispatchActivated": false,
+      "taskEvents": 0,
+      "browserProfileCreated": false
+    },
+    "rounds": [
+      {
+        "round": 1,
+        "createdUtc": "2026-12-14T00:44:28.7445306Z",
+        "originalHandleExit": 0,
+        "runningOwnerReused": true,
+        "pausedOwnerPreserved": true,
+        "stopRetained": true
+      },
+      {
+        "round": 2,
+        "createdUtc": "2026-12-14T00:44:29.7489898Z",
+        "originalHandleExit": 0,
+        "runningOwnerReused": true,
+        "pausedOwnerPreserved": true,
+        "stopRetained": true
+      }
+    ],
+    "evidenceSha256": {
+      "owner-result.private.txt": "22e482177450fd19d065196d0cf55565af9e3465c380406716e946c90651dd9c",
+      "build.private.txt": "1159eb9618e18ed5ff4e82302e538a1d80cfb965f6f64227f2823c9576836607",
+      "lint.private.txt": "09924b46f0dbb14e3c0d7e6ef6095f95c778ab2488b1361ed996662003d34f5c"
+    }
+  },
+  "limits": [
+    "No production startup or selection change",
+    "No OS restart or logon exercised",
+    "No live Web cycle or Codex model call in this test",
+    "A3 expiry and B4 unconfirmed continuation remain fenced",
+    "Separate Wake release and rollback compatibility required before startup deployment"
+  ]
+}

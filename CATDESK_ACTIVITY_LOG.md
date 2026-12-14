@@ -1,5 +1,7 @@
 # CatDesk activity log
 
+**2026-12-14 00:45 UTC** The original helper exited successfully but both pipes stayed open for 2.469 seconds, closing after stop. Three CLI tests and strict Clippy passed on the final build. Two isolated runs verified owner reuse, pause, stop, stale heartbeat recovery and original handle exits. The fixture digest reported by the harness was shadowed. Independent file identity, bytes and both target records matched. [Verification](docs/verification/WAKE_CONDITIONAL_OWNER_2026_12_14.json)
+
 **2026-12-14 00:33 UTC** One reviewer send was reconciled after timeout and the completed response was read and closed. Verified 39 Git references, 16 integration ranges and all 43 prior report/file pairs. The isolated controller exited cleanly after validating the new DRAFT. No provider turn, signature, installation or coding task. [Verification](docs/verification/WEB_CONTINUATION_CUMULATIVE_2026_12_14.json)
 
 **2026-12-14 00:09 UTC** One development review timed out. Receipt reconciliation proved the exact USER append. Observation showed active generation and later target drift. Registration stayed paired. A fresh read verified the exact response and a separate observation proved COMPLETE. The review closed without resending. [Verification](docs/verification/WEB_QUEUED_WAKE_REVIEW_2026_12_14.json)
@@ -2090,3 +2092,11 @@ Evidence: [docs/verification/WEB_QUEUED_WAKE_REVIEW_2026_12_14.json](docs/verifi
 Agent: Codex. Source: a778ad3796fdc17be3ef531a94d0ca57a17a835b. Outcome: partial. Independent cumulative source review passed at a778ad3. The nested development checkout now selects codex/web-continuation-qualified-dec14. The prior b84cbc6 branch and its unclaimed draft are retained. The installed backend and rollback are unchanged.. Next: Use only the exact report-only start gate for dec14-web-continuation-cumulative-review. Then retain the verified report, obtain the matching producer attestation and perform guarded handoff. Keep A3 and B4 fenced. No intermediate b84cbc6 installation is needed..
 
 Evidence: [docs/verification/WEB_CONTINUATION_CUMULATIVE_2026_12_14.json](docs/verification/WEB_CONTINUATION_CUMULATIVE_2026_12_14.json); command: Verify original cumulative report and 39 Git citations, read native admission and retained producer evidence; exit 0; SHA-256 ab2381fab79d1a8dc82d523e675b21619adf51494ac9ff8d418dda671b17b111.
+
+<!-- catdesk-activity:dec14-wake-conditional-owner sha256:af1a0fb960648bf19718bd276bf672fc162264296f43bcaeac87988dfa23675c -->
+
+## 2026-12-14T00:45:57.038662+00:00 — WAKE-LIFECYCLE
+
+Agent: Codex. Source: a873d412d9e8a97629fc33c2a3709fbce6ab7777. Outcome: partial. Fixed Windows recovery in WakeHost a873d41. The resident inherited the command output pipes, so a successful launch appeared to time out. Both isolated recovery rounds now pass with the unchanged launcher. Production and rollback are unchanged.. Next: Complete the separate a778ad3 native review start and producer attestation for Web continuation. Preserve A3 expiry and B4 unconfirmed continuation. Qualify the corrected WakeHost and its fallback before deploying the logon launcher..
+
+Evidence: [docs/verification/WAKE_CONDITIONAL_OWNER_2026_12_14.json](docs/verification/WAKE_CONDITIONAL_OWNER_2026_12_14.json); command: Windows manual_cli tests and Clippy, selected two-target WakeHost through the bounded stack launcher, independent fixture readback; exit 0; SHA-256 0d8aea3d101fae81b7acbf45646e0617e93b39701886495f80db368b73d8aa93.
